@@ -1,0 +1,162 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://curator.example/spec/v2/schemas/curator-skill.schema.json",
+  "title": "Curator v2 Portable Skill Manifest (curator-skill/2, SPEC-02)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "name", "version"],
+  "properties": {
+    "type": { "const": "curator-skill/2" },
+    "name": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+    "version": { "$ref": "curator-common.schema.json#/$defs/Semver" },
+    "min_spec_version": { "$ref": "curator-common.schema.json#/$defs/Semver" },
+    "description": { "type": "string", "minLength": 1, "maxLength": 1024 },
+    "locale": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["default"],
+      "properties": {
+        "default": { "type": "string", "pattern": "^[a-z]{2,3}(-[A-Z][a-z]{3})?(-[A-Z]{2}|-[0-9]{3})?$", "maxLength": 32 },
+        "supported": {
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[a-z]{2,3}(-[A-Z][a-z]{3})?(-[A-Z]{2}|-[0-9]{3})?$", "maxLength": 32 }
+        },
+        "preserve_frontmatter_keys": { "type": "boolean" }
+      }
+    },
+    "entrypoints": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "skill_doc": { "const": "SKILL.md" },
+        "references": {
+          "type": "array",
+          "maxItems": 256,
+          "items": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" }
+        }
+      }
+    },
+    "capabilities": {
+      "type": "array",
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+      "description": "Declared intent tokens audited for drift against observed behavior (SPEC-02 CR-MNFT-003)."
+    },
+    "dependencies": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "skills": {
+          "type": "array",
+          "maxItems": 128,
+          "items": { "$ref": "#/$defs/SkillDep" }
+        },
+        "system_commands": {
+          "type": "array",
+          "maxItems": 64,
+          "description": "Host OS prerequisite commands (checked without executing; never create command exports; missing commands collected into one diagnostic before mutation).",
+          "items": { "$ref": "#/$defs/SystemCommandDep" }
+        },
+        "tools": {
+          "type": "array",
+          "maxItems": 64,
+          "description": "Module-gated by tool-provisioning-v1 (name@version only; arbitrary URLs forbidden).",
+          "items": { "$ref": "#/$defs/ToolDep" }
+        },
+        "scripts": {
+          "type": "array",
+          "maxItems": 64,
+          "description": "Module-gated by script-worker-v1.",
+          "items": { "$ref": "#/$defs/ScriptDep" }
+        },
+        "builds": {
+          "type": "array",
+          "maxItems": 32,
+          "description": "Module-gated by build-go-v1 / build-swiftpm-v1 / build-rust-v1.",
+          "items": { "$ref": "#/$defs/BuildDep" }
+        },
+        "mcp": {
+          "type": "array",
+          "maxItems": 32,
+          "description": "Module-gated by mcp-v1.",
+          "items": { "$ref": "#/$defs/McpReqRef" }
+        }
+      }
+    },
+    "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+  },
+  "$defs": {
+    "SkillDep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "source"],
+      "properties": {
+        "name": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "source": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "dir": { "type": "string", "maxLength": 512, "pattern": "^(|[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*)$" },
+        "range": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "tag": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "revision": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
+        "mode": { "type": "string", "enum": ["full", "runtime"] }
+      },
+      "oneOf": [
+        { "required": ["range"] },
+        { "required": ["tag"] },
+        { "required": ["revision"] }
+      ]
+    },
+    "SystemCommandDep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "hint": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "search_policy": { "type": "string", "enum": ["qualified_fixed_only", "standard_filtered_path"] }
+      }
+    },
+    "ToolDep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": {
+        "name": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "version": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "catalog": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "command": { "$ref": "curator-common.schema.json#/$defs/SafeName" }
+      }
+    },
+    "ScriptDep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["command", "entry", "runtime"],
+      "properties": {
+        "command": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "entry": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
+        "runtime": { "type": "string", "enum": ["python3-v1"] }
+      }
+    },
+    "BuildDep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["driver", "command", "target"],
+      "properties": {
+        "driver": { "type": "string", "enum": ["go-v1", "swiftpm-v1", "rust-v1"] },
+        "command": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "target": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" }
+      }
+    },
+    "McpReqRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "required": { "type": "boolean" }
+      }
+    }
+  }
+}

@@ -1,0 +1,660 @@
+{
+  "cases": [
+    {
+      "case_id": "cli-envelope-v2-test-mode-valid",
+      "description": "Canonical curator-cli-envelope/2 with test_mode=true passes closed Draft 2020-12 schema (X14)",
+      "expected": {
+        "outputs": {
+          "type": "curator-cli-envelope/2"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "complete": true,
+          "data": {
+            "status": "healthy"
+          },
+          "evidence_class": "observed",
+          "exit_code": 0,
+          "obligations": [],
+          "reason": null,
+          "refusal_code": null,
+          "spec_version": "2.0.0",
+          "test_mode": true,
+          "type": "curator-cli-envelope/2",
+          "verb": "doctor",
+          "verdict": "admit",
+          "warnings": []
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-CLI-002"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "cli-headless-ignores-unregistered-ci-env",
+      "description": "Env marker outside closed CI set does not flip interactive TTY predicate (D-32)",
+      "expected": {
+        "outputs": {
+          "headless": false
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "env": {
+          "RANDOM_TOOL_FLAG": "1"
+        },
+        "op": "headless_and_confirm",
+        "tty_all_three": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-CLI-003"
+      ],
+      "runner": "cli_contract_gate"
+    },
+    {
+      "case_id": "cli-headless-github-actions-marker-flips-headless",
+      "description": "Registered GITHUB_ACTIONS marker classifies session as headless (D-32)",
+      "expected": {
+        "outputs": {
+          "headless": true
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "env": {
+          "GITHUB_ACTIONS": "true"
+        },
+        "op": "headless_and_confirm",
+        "tty_all_three": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-CLI-003"
+      ],
+      "runner": "cli_contract_gate"
+    },
+    {
+      "case_id": "cli-confirm-refuses-piped-y-without-yes-flag",
+      "description": "Piped 'y' without controlling TTY or --yes refuses INTERACTION_REQUIRED (CLI-1)",
+      "expected": {
+        "outputs": {
+          "confirmed": false
+        },
+        "refusal_code": "INTERACTION_REQUIRED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "op": "headless_and_confirm",
+        "requires_confirm": true,
+        "tty_all_three": false,
+        "tty_answer": "y"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "cli-confirm-admits-tty-yes",
+      "rule_ids": [
+        "CR-CLI-003"
+      ],
+      "runner": "cli_contract_gate"
+    },
+    {
+      "case_id": "cli-confirm-aborts-on-yep",
+      "description": "Interactive TTY answer 'yep' (not exact y/yes) aborts with zero side effects (CLI-1)",
+      "expected": {
+        "outputs": {
+          "confirmed": false
+        },
+        "refusal_code": "INTERACTION_REQUIRED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "op": "headless_and_confirm",
+        "requires_confirm": true,
+        "tty_all_three": true,
+        "tty_answer": "yep"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "cli-confirm-admits-tty-yes",
+      "rule_ids": [
+        "CR-CLI-003"
+      ],
+      "runner": "cli_contract_gate"
+    },
+    {
+      "case_id": "cli-confirm-admits-tty-yes",
+      "description": "Interactive TTY answer 'yes' confirms cleanly (CLI-1)",
+      "expected": {
+        "outputs": {
+          "confirmed": true,
+          "headless": false
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "op": "headless_and_confirm",
+        "requires_confirm": true,
+        "tty_all_three": true,
+        "tty_answer": "YES"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-CLI-003"
+      ],
+      "runner": "cli_contract_gate"
+    },
+    {
+      "case_id": "cli-enumeration-incomplete-never-admits-zero-findings",
+      "description": "Bounded enumeration with complete=false and zero findings refuses rather than admitting (XP-8)",
+      "expected": {
+        "outputs": {
+          "admitted": false,
+          "complete": false
+        },
+        "refusal_code": "STATE_CONTENTION",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "complete": false,
+        "findings_count": 0,
+        "op": "enumeration_gate"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "cli-enumeration-complete-zero-findings-admits",
+      "rule_ids": [
+        "CR-ARCH-002",
+        "CR-CLI-002"
+      ],
+      "runner": "cli_contract_gate"
+    },
+    {
+      "case_id": "cli-enumeration-complete-zero-findings-admits",
+      "description": "Complete enumeration with zero findings admits cleanly (XP-8)",
+      "expected": {
+        "outputs": {
+          "admitted": true,
+          "complete": true
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "complete": true,
+        "findings_count": 0,
+        "op": "enumeration_gate"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-CLI-002"
+      ],
+      "runner": "cli_contract_gate"
+    },
+    {
+      "case_id": "cli-child-exit-3-without-envelope-not-reclassified",
+      "description": "Child exiting 3 with no refusal envelope or fd-4 record stays child_exit=3 (H1/H2)",
+      "expected": {
+        "outputs": {
+          "classified_as": "child_exit",
+          "exit_code": 3
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "child_exit_code": 3,
+        "has_fd4_refusal_record": false,
+        "has_refusal_envelope": false,
+        "op": "child_exit_classify"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-CLI-005"
+      ],
+      "runner": "cli_contract_gate"
+    },
+    {
+      "case_id": "cli-child-sigterm-propagates-143",
+      "description": "Direct child killed by SIGTERM (15) propagates exit code 143 (H1)",
+      "expected": {
+        "outputs": {
+          "classified_as": "child_exit",
+          "exit_code": 143
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "child_signal": 15,
+        "has_fd4_refusal_record": false,
+        "has_refusal_envelope": false,
+        "op": "child_exit_classify"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-CLI-005"
+      ],
+      "runner": "cli_contract_gate"
+    },
+    {
+      "case_id": "cli-fd4-record-classifies-as-curator-refusal",
+      "description": "Presence of fd-4 refusal record classifies exit 3 as typed Curator refusal (H2)",
+      "expected": {
+        "outputs": {
+          "classified_as": "curator_refusal",
+          "exit_code": 3
+        },
+        "refusal_code": "POLICY_WIDENING_FORBIDDEN",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "has_fd4_refusal_record": true,
+        "op": "child_exit_classify",
+        "refusal_code": "POLICY_WIDENING_FORBIDDEN",
+        "refusal_exit_code": 3
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "cli-child-exit-3-without-envelope-not-reclassified",
+      "rule_ids": [
+        "CR-CLI-005"
+      ],
+      "runner": "cli_contract_gate"
+    },
+    {
+      "case_id": "cli-multi-target-order-independent-most-severe",
+      "description": "Multi-target evaluation returns identical worst exit code (6 > 3 > 5 > 4 > 1 > 0) regardless of target order (CLI-7)",
+      "expected": {
+        "outputs": {
+          "aggregate_exit_code": 3,
+          "targets_evaluated": 4
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "op": "multi_target_exit",
+        "target_exit_codes": [
+          0,
+          5,
+          3,
+          1
+        ]
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-CLI-005"
+      ],
+      "runner": "cli_contract_gate"
+    },
+    {
+      "case_id": "cli-claims-forbid-isolated-on-same-user-home",
+      "description": "Same-user managed home MUST NOT emit 'isolated_from_other_homes' claim (D-56)",
+      "expected": {
+        "refusal_code": "WIRE_MEMBER",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "claim": "isolated_from_other_homes",
+        "op": "claims_check",
+        "same_user": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "cli-claims-admit-turn-completed-with-capability",
+      "rule_ids": [
+        "CR-CLI-002"
+      ],
+      "runner": "cli_contract_gate"
+    },
+    {
+      "case_id": "cli-claims-forbid-turn-completed-without-capability",
+      "description": "Raw PTY host lacking turn-observation/1 MUST NOT claim turn_completed (A2A/station seam)",
+      "expected": {
+        "refusal_code": "SESSION_CAPABILITY_MISSING",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "claim": "turn_completed",
+        "frozen_capabilities": [
+          "pty_persistent",
+          "tmux_attach"
+        ],
+        "op": "claims_check"
+      },
+      "module": "session-host-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "cli-claims-admit-turn-completed-with-capability",
+      "rule_ids": [
+        "CR-CLI-002"
+      ],
+      "runner": "cli_contract_gate"
+    },
+    {
+      "case_id": "cli-claims-admit-turn-completed-with-capability",
+      "description": "Host advertising frozen turn-observation/1 may report turn_completed",
+      "expected": {
+        "outputs": {
+          "claim_admitted": "turn_completed"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "claim": "turn_completed",
+        "frozen_capabilities": [
+          "status/1",
+          "turn-observation/1"
+        ],
+        "op": "claims_check"
+      },
+      "module": "session-host-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-CLI-002"
+      ],
+      "runner": "cli_contract_gate"
+    },
+    {
+      "case_id": "cli-refuse-v1-harness-positional-codex",
+      "description": "Legacy v1 positional `curator run codex` refuses CLI_USAGE_ERROR with v2 migration hint",
+      "expected": {
+        "refusal_code": "CLI_USAGE_ERROR",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "resolve_run_target",
+        "op": "project_and_resume_parse",
+        "registered_projects": [
+          "seallink-spec"
+        ],
+        "target": "codex"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "cli-admit-registered-project-alias",
+      "rule_ids": [
+        "CR-CLI-001",
+        "CR-CLI-006"
+      ],
+      "runner": "cli_contract_gate"
+    },
+    {
+      "case_id": "cli-refuse-reserved-project-alias",
+      "description": "Registering project alias colliding with reserved verb/runtime/UUID refuses CLI_USAGE_ERROR",
+      "expected": {
+        "refusal_code": "CLI_USAGE_ERROR",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "register_alias",
+        "alias": "claude-code",
+        "op": "project_and_resume_parse"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "cli-admit-registered-project-alias",
+      "rule_ids": [
+        "CR-CLI-001"
+      ],
+      "runner": "cli_contract_gate"
+    },
+    {
+      "case_id": "cli-refuse-unregistered-bare-project-alias",
+      "description": "Bare token without path syntax not in projects registry refuses PROJECT_NOT_REGISTERED (never stat-guessed)",
+      "expected": {
+        "refusal_code": "PROJECT_NOT_REGISTERED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "resolve_run_target",
+        "op": "project_and_resume_parse",
+        "registered_projects": [
+          "seallink-spec"
+        ],
+        "target": "unknown-repo"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "cli-admit-registered-project-alias",
+      "rule_ids": [
+        "CR-CLI-001"
+      ],
+      "runner": "cli_contract_gate"
+    },
+    {
+      "case_id": "cli-refuse-project-identity-changed",
+      "description": "Registered project whose root_file_id changed refuses PROJECT_IDENTITY_CHANGED",
+      "expected": {
+        "refusal_code": "PROJECT_IDENTITY_CHANGED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "resolve_run_target",
+        "op": "project_and_resume_parse",
+        "registered_projects": [
+          "seallink-spec"
+        ],
+        "root_file_id_changed": true,
+        "target": "seallink-spec"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "cli-admit-registered-project-alias",
+      "rule_ids": [
+        "CR-CLI-001"
+      ],
+      "runner": "cli_contract_gate"
+    },
+    {
+      "case_id": "cli-admit-registered-project-alias",
+      "description": "Registered project alias with intact root_file_id resolves unambiguously",
+      "expected": {
+        "outputs": {
+          "project_id": "seallink-spec",
+          "resolution_kind": "alias"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "action": "resolve_run_target",
+        "op": "project_and_resume_parse",
+        "registered_projects": [
+          "seallink-spec"
+        ],
+        "target": "seallink-spec"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-CLI-001"
+      ],
+      "runner": "cli_contract_gate"
+    },
+    {
+      "case_id": "cli-admit-explicit-path-syntax-target",
+      "description": "Explicit path syntax ./local-repo resolves as path without hitting project alias registry",
+      "expected": {
+        "outputs": {
+          "path": "./local-repo",
+          "resolution_kind": "path"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "action": "resolve_run_target",
+        "op": "project_and_resume_parse",
+        "registered_projects": [],
+        "target": "./local-repo"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-CLI-001"
+      ],
+      "runner": "cli_contract_gate"
+    },
+    {
+      "case_id": "cli-resume-ambiguous-multiple-sessions-refuses",
+      "description": "curator resume with multiple active sessions and no --session/--last refuses INTERACTION_REQUIRED",
+      "expected": {
+        "refusal_code": "INTERACTION_REQUIRED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "resolve_resume",
+        "matching_sessions": [
+          "ses-1111111111111111",
+          "ses-2222222222222222"
+        ],
+        "op": "project_and_resume_parse"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "cli-resume-single-session-admits",
+      "rule_ids": [
+        "CR-CLI-001",
+        "CR-CLI-003"
+      ],
+      "runner": "cli_contract_gate"
+    },
+    {
+      "case_id": "cli-resume-single-session-admits",
+      "description": "curator resume with unique matching session selects it deterministically",
+      "expected": {
+        "outputs": {
+          "selected_session": "ses-1111111111111111"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "action": "resolve_resume",
+        "matching_sessions": [
+          "ses-1111111111111111"
+        ],
+        "op": "project_and_resume_parse"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-CLI-001"
+      ],
+      "runner": "cli_contract_gate"
+    }
+  ],
+  "protocol": "Curator",
+  "suite": "cli-and-exit-contracts",
+  "version": "2.0.0-draft.1"
+}

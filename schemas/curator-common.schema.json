@@ -1,0 +1,198 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://curator.example/spec/v2/schemas/curator-common.schema.json",
+  "title": "Curator v2 Common Wire Primitives (SPEC-01)",
+  "$defs": {
+    "Uint53": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "PositiveUint53": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "Hex64": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "Hex96": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{96}$"
+    },
+    "Hex128": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{128}$"
+    },
+    "TaggedDigest": {
+      "type": "string",
+      "pattern": "^(sha256:[0-9a-f]{64}|sha384:[0-9a-f]{96}|sha512:[0-9a-f]{128}|shake256:[0-9a-f]{128})$",
+      "description": "Hash-agile algorithm-tagged digest string (SPEC-01 CR-WIRE-005)."
+    },
+    "SafeName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$"
+    },
+    "Semver": {
+      "type": "string",
+      "minLength": 5,
+      "maxLength": 64,
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$"
+    },
+    "RelPosixPath": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$",
+      "description": "Portable relative POSIX path segment sequence; semantic checks additionally refuse '.', '..', '.git', Windows reserved names, and trailing dots/spaces (SPEC-01 CR-WIRE-005)."
+    },
+    "Scope": {
+      "type": "string",
+      "enum": ["project", "global", "profile"]
+    },
+    "ResourceKind": {
+      "type": "string",
+      "enum": ["skill", "context", "tool", "mcp", "settings"]
+    },
+    "ResourceID": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scope", "kind", "source_id", "dir", "name"],
+      "properties": {
+        "scope": { "$ref": "#/$defs/Scope" },
+        "kind": { "$ref": "#/$defs/ResourceKind" },
+        "source_id": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "dir": {
+          "type": "string",
+          "maxLength": 512,
+          "pattern": "^(|[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*)$",
+          "description": "Canonical subdirectory selector within source_id (empty string for source root)."
+        },
+        "name": { "$ref": "#/$defs/SafeName" }
+      }
+    },
+    "KernelFileID": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["platform", "volume_id", "file_id"],
+      "properties": {
+        "platform": { "type": "string", "enum": ["linux", "darwin", "windows"] },
+        "volume_id": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,38})$", "description": "Canonical unsigned decimal string in [0, 2^128-1] without leading zeros (FS-3; Windows volume serials can exceed 2^63)." },
+        "file_id": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,38})$", "description": "Canonical unsigned decimal string in [0, 2^128-1] without leading zeros (NTFS 64-bit, ReFS 128-bit, APFS 64-bit)." }
+      }
+    },
+    "KernelProcessIdentity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["boot_id", "pid", "start_time", "uid"],
+      "properties": {
+        "boot_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "pid": { "$ref": "#/$defs/PositiveUint53" },
+        "start_time": { "$ref": "#/$defs/Uint53" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 }
+      }
+    },
+    "Verdict": {
+      "type": "string",
+      "enum": ["admit", "close", "refuse", "pending_close"]
+    },
+    "ObservationKind": {
+      "type": "string",
+      "enum": ["present", "absent", "unavailable"]
+    },
+    "SignatureAlgorithm": {
+      "type": "string",
+      "enum": [
+        "ml-dsa-87",
+        "ml-dsa-65",
+        "slh-dsa-shake-256s",
+        "ssh-mldsa44-ed25519",
+        "p384+ml-dsa-87",
+        "bip340+ml-dsa-65",
+        "slh-dsa-sha2-128s",
+        "sk-ssh-mldsa44-ed25519",
+        "p384",
+        "rsa-pss-3072",
+        "ssh-ed25519",
+        "ed25519",
+        "bip340",
+        "p256"
+      ]
+    },
+    "PublicKey": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["alg", "key_id", "pubkey_hex"],
+      "properties": {
+        "alg": { "$ref": "#/$defs/SignatureAlgorithm" },
+        "key_id": { "$ref": "#/$defs/SafeName" },
+        "pubkey_hex": { "type": "string", "pattern": "^([0-9a-f]{2})+$", "minLength": 64, "maxLength": 16384 }
+      }
+    },
+    "SignatureEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["alg", "key_id", "sig_hex"],
+      "properties": {
+        "alg": { "$ref": "#/$defs/SignatureAlgorithm" },
+        "key_id": { "$ref": "#/$defs/SafeName" },
+        "sig_hex": { "type": "string", "pattern": "^([0-9a-f]{2})+$", "minLength": 128, "maxLength": 65536 }
+      }
+    },
+    "ArtifactIdentity": {
+      "description": "Canonical SealLink SL-ARTF-002 compatible artifact identity plus CNSA 2.0 SHA-384/SHA-512 schemes.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scheme", "digest"],
+      "properties": {
+        "scheme": {
+          "type": "string",
+          "pattern": "^([a-z0-9-]+(\\.[a-z0-9-]+)+/[a-z0-9][a-z0-9._-]{0,63}|sha256|sha384|sha512|fsverity-sha256|oci-digest-sha256|git-tree-sha256|apple-cdhash-sha256)$",
+          "maxLength": 128
+        },
+        "digest": { "type": "string", "pattern": "^([0-9a-f]{64}|[0-9a-f]{96}|[0-9a-f]{128})$" },
+        "params": {
+          "type": "object",
+          "maxProperties": 16,
+          "additionalProperties": {
+            "oneOf": [
+              { "type": "string", "maxLength": 512 },
+              { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+            ]
+          }
+        }
+      }
+    },
+    "ExtensionPayload": {
+      "type": "object",
+      "maxProperties": 32,
+      "additionalProperties": {
+        "oneOf": [
+          { "type": "string", "maxLength": 1024 },
+          { "type": "boolean" },
+          { "$ref": "#/$defs/Uint53" }
+        ]
+      }
+    },
+    "Extensions": {
+      "description": "X.509/SSH-style evolution envelope for authored manifests (unknown critical refuses WIRE_MEMBER; unknown non_critical is ignored).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "critical": {
+          "type": "object",
+          "maxProperties": 16,
+          "additionalProperties": { "$ref": "#/$defs/ExtensionPayload" }
+        },
+        "non_critical": {
+          "type": "object",
+          "maxProperties": 32,
+          "additionalProperties": { "$ref": "#/$defs/ExtensionPayload" }
+        }
+      }
+    }
+  }
+}

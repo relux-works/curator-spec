@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://curator.example/spec/v2/schemas/curator-context-manifest.schema.json",
+  "title": "Curator v2 Context & Overlay Package Manifest (curator-context-manifest/2, SPEC-02)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "name", "version", "modules"],
+  "properties": {
+    "type": { "const": "curator-context-manifest/2" },
+    "name": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+    "version": { "$ref": "curator-common.schema.json#/$defs/Semver" },
+    "min_spec_version": { "$ref": "curator-common.schema.json#/$defs/Semver" },
+    "tag_prefix": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9._/-]+$" },
+    "modules": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 128,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "path"],
+        "properties": {
+          "id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+          "path": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
+          "pinned": { "type": "boolean" },
+          "boundary": { "type": "boolean" }
+        }
+      }
+    },
+    "requires": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "skills": {
+          "type": "array",
+          "maxItems": 128,
+          "items": { "$ref": "curator-skill.schema.json#/$defs/SkillDep" }
+        },
+        "mcp": {
+          "type": "array",
+          "maxItems": 64,
+          "description": "Module-gated by mcp-v1.",
+          "items": { "$ref": "curator-skillfile.schema.json#/$defs/McpDecl" }
+        }
+      }
+    },
+    "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+  }
+}

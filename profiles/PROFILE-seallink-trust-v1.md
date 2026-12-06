@@ -1,0 +1,65 @@
+# PROFILE-seallink-trust-v1: Decentralized SealLink `PROFILE-artifact-v1` Verification (`seallink-ledger`)
+
+- **Status:** `decided`
+- **Module ID:** `seallink-trust-v1` (registered in [`registry/modules.json`](../registry/modules.json))
+- **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md), [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md), [`PROFILE-registry-service-v1`](PROFILE-registry-service-v1.md), SealLink `1.0.0-draft.22` (pinned in [`spec-config.json`](../spec-config.json))
+
+---
+
+## 1. Scope, Module Tag & Explicit Non-Goals
+
+This profile specifies decentralized artifact verification via `trust-verifier/1` against SealLink `PROFILE-artifact-v1` (`1.0.0-draft.22`), supporting both **Tier-1 ChainView** (authenticated local/federated node chainview) and **Tier-2 SPV** (self-contained block-header chain + Merkle inclusion proof) over `seallink-ledger`.
+
+- `PR-SLNK-001` (`decided`) **Fail-Closed Module Gate:** If `seallink-trust-v1` is disabled, `seallink-ticket/1` and `seallink-ledger` verification requests MUST refuse `MODULE_UNSUPPORTED`.
+- **Explicit Non-Goals:** Curator Core NEVER embeds a blockchain P2P node or miner; all ledger header validation and SPV proof checking executes behind the `trust-verifier/1` out-of-process provider boundary (`SPEC-05` `CR-PROV-007`).
+
+---
+
+## 2. Honest Threat Model
+
+- **Three-Level SealLink Interop (`SPEC-04` `CR-PLCY-006`):**
+  1. **Level 1 (Data Isomorphism):** `ArtifactIdentity`, `seallink-artifact-id/1` (`target_sha256`), `seallink-release/1`, `seallink-notary/1`, `seallink-log-revocation/1`, and `seallink-log-reinstatement/1` are byte-identical between `PROFILE-registry-service-v1` and `PROFILE-seallink-trust-v1`.
+  2. **Level 2 (Crypto Suite Compatibility):** SealLink draft.22 supports hybrid `bip340+ml-dsa-65` and pure PQC (`ml-dsa-87`, `ml-dsa-65`, `slh-dsa-shake-256s`). Under Curator's default `crypto.min_suite = "pqc-or-hybrid"`, classical-only `bip340` or `ed25519` acts MUST refuse `CRYPTO_SUITE_POLICY_DENIED` unless `legacy-ecc-v1` + `transitional` are explicitly enabled.
+  3. **Level 3 (Tiered Ledger Finality):** Tier-1 ChainView trusts a pinned ChainView endpoint; Tier-2 SPV independently verifies PoW/finality header chains and Merkle inclusion without trusting any single HTTP witness.
+
+---
+
+## 3. Canonical Data Model & Schema References
+
+All SealLink record schemas live in [`schemas/curator-trust-records.schema.json`](../schemas/curator-trust-records.schema.json):
+- `seallink-ticket/1` (`#/$defs/SealLinkTicketRef`),
+- `seallink-release/1` (`#/$defs/ReleaseRecord`),
+- `seallink-notary/1` (`#/$defs/ArtifactNotarization`),
+- `seallink-log-revocation/1` (`#/$defs/LogRevocation`),
+- `seallink-log-reinstatement/1` (`#/$defs/LogReinstatement`).
+
+---
+
+## 4. Deterministic Verification Rules
+
+- `PR-SLNK-002` (`decided`) **Exact `seallink-artifact-id/1` Parity:** Every `seallink-ticket/1` verification MUST independently recompute `target_sha256 = H_tag("seallink-artifact-id/1", JCS({"digest": ai.digest, "scheme": ai.scheme}))` strictly excluding `params` (`SPEC-01` `CR-WIRE-005`) and refuse `CRYPTO_DIGEST_MISMATCH` if it differs from the ticket or release record.
+- `PR-SLNK-003` (`decided`) **Zero-`null` Signed Payload Discipline:** Signed SealLink records (`seallink-release/1`, `seallink-notary/1`, `seallink-log-revocation/1`, `seallink-log-reinstatement/1`) MUST omit absent optional properties rather than encoding `null` (`SL-WIRE-004..006`). Any `null` member inside a signed SealLink payload MUST refuse `WIRE_MEMBER` (`reason: "null_where_absent_required"`).
+- `PR-SLNK-004` (`decided`) **Tier-1 / Tier-2 Finality & Mandatory Closure Propagation:**
+  1. `trust-verifier/1` MUST return explicit `verification_tier` (`tier1_chainview` or `tier2_spv`), `anchor_height`, `revocation_state_seq`, and `verdict` (`admit | refuse | close`).
+  2. Core enforces `min_verification_tier` policy (if `tier2_spv` is required and only `tier1_chainview` is offered, refuse `ARTIFACT_POLICY_DENIED`).
+  3. Any `TRUST_LOG_COMPROMISED` or `TRUST_REVOKED_PERMANENT` closing verdict propagates through Core's mandatory obligation pipeline (`SPEC-01` `CR-WIRE-008`).
+
+---
+
+## 5. Exact Refusal Precedence Order
+
+1. `MODULE_UNSUPPORTED` — `seallink-trust-v1` disabled.
+2. `WIRE_NOT_CANONICAL` / `WIRE_MEMBER` — non-canonical JCS or `null` inside signed SealLink payload.
+3. `CRYPTO_ALG_DENIED` / `CRYPTO_SUITE_POLICY_DENIED` / `CRYPTO_SIGNATURE_INVALID` / `CRYPTO_DIGEST_MISMATCH`.
+4. `TRUST_LOG_COMPROMISED` (verdict `close` / `pending_close`) — ledger equivocation or checkpoint fraud.
+5. `REVOCATION_STATE_ROLLBACK` — regressed `revocation_state_seq`.
+6. `TRUST_REVOKED_PERMANENT` (verdict `close` / `pending_close`) — active denial key.
+7. `ARTIFACT_POLICY_DENIED` — unmet verification tier, quorum, or `"fail"` claim veto.
+8. `TRUST_VERIFICATION_UNAVAILABLE` — ChainView/SPV verifier unreachable.
+
+---
+
+## 6. Conformance & Vector Mapping
+
+- **Required For:** Optional (`seallink-trust-v1` module, `trust-verifier` class).
+- **Vectors:** `seallink-artifact-target-id-golden` (`vectors/wire-jcs-and-hashes.json`), plus `seallink-ticket-ref-valid-schema`, `seallink-release-refuse-null-optional-member`, and `seallink-tier2-spv-required-refuses-tier1` in `vectors/security-conformance.json`.

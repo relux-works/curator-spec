@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://curator.example/spec/v2/schemas/curator-consumer-registry.schema.json",
+  "title": "Curator v2 Store Reachability & Consumer Registry (curator-consumer-registry/2, SPEC-03)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "consumers"],
+  "properties": {
+    "type": { "const": "curator-consumer-registry/2" },
+    "consumers": {
+      "type": "array",
+      "maxItems": 4096,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["consumer_id", "scope", "root_path", "root_file_id", "last_lock_digest", "last_seen_unix", "retention"],
+        "properties": {
+          "consumer_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+          "scope": { "$ref": "curator-common.schema.json#/$defs/Scope" },
+          "profile_name": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+          "root_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
+          "root_file_id": { "$ref": "curator-common.schema.json#/$defs/KernelFileID" },
+          "last_lock_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+          "last_seen_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+          "retention": { "type": "string", "enum": ["active", "pinned", "missing_retained"] }
+        }
+      }
+    }
+  }
+}

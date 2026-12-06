@@ -1,0 +1,910 @@
+{
+  "cases": [
+    {
+      "case_id": "lock-requested-tag-admitted",
+      "description": "curator-lock/2 LockEntry.requested with tag passes Draft 2020-12 schema",
+      "expected": {
+        "outputs": {
+          "type": "curator-lock/2"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "entries": [
+            {
+              "manifest_mode": "manifest",
+              "requested": {
+                "tag": "v0.1.2"
+              },
+              "resource_id": {
+                "dir": "skills/colab-g4-glm53",
+                "kind": "skill",
+                "name": "colab-g4-glm53",
+                "scope": "profile",
+                "source_id": "colab"
+              },
+              "tree_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          ],
+          "lock_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "profile_name": "colab-g4",
+          "protected_commands_pin": {
+            "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "version": "2.0.0"
+          },
+          "scope": "profile",
+          "spec_version": "2.0.0",
+          "type": "curator-lock/2"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-LOCK-002"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "lock-requested-range-admitted",
+      "description": "curator-lock/2 LockEntry.requested with range passes Draft 2020-12 schema",
+      "expected": {
+        "outputs": {
+          "type": "curator-lock/2"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "entries": [
+            {
+              "manifest_mode": "manifest",
+              "requested": {
+                "range": "^0.1.0"
+              },
+              "resource_id": {
+                "dir": "skills/colab-g4-glm53",
+                "kind": "skill",
+                "name": "colab-g4-glm53",
+                "scope": "profile",
+                "source_id": "colab"
+              },
+              "tree_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          ],
+          "lock_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "profile_name": "colab-g4",
+          "protected_commands_pin": {
+            "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "version": "2.0.0"
+          },
+          "scope": "profile",
+          "spec_version": "2.0.0",
+          "type": "curator-lock/2"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-LOCK-002"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "lock-requested-revision-admitted",
+      "description": "curator-lock/2 LockEntry.requested with revision passes Draft 2020-12 schema",
+      "expected": {
+        "outputs": {
+          "type": "curator-lock/2"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "entries": [
+            {
+              "manifest_mode": "manifest",
+              "requested": {
+                "revision": "d40f2610061ae9c27172af37416f89141acfaced"
+              },
+              "resource_id": {
+                "dir": "skills/colab-g4-glm53",
+                "kind": "skill",
+                "name": "colab-g4-glm53",
+                "scope": "profile",
+                "source_id": "colab"
+              },
+              "tree_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          ],
+          "lock_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "profile_name": "colab-g4",
+          "protected_commands_pin": {
+            "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "version": "2.0.0"
+          },
+          "scope": "profile",
+          "spec_version": "2.0.0",
+          "type": "curator-lock/2"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-LOCK-002"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "lock-requested-two-selectors-refused",
+      "description": "curator-lock/2 LockEntry.requested with both tag and range refuses WIRE_MEMBER",
+      "expected": {
+        "refusal_code": "WIRE_MEMBER",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "doc": {
+          "entries": [
+            {
+              "manifest_mode": "manifest",
+              "requested": {
+                "range": "^0.1.0",
+                "tag": "v0.1.2"
+              },
+              "resource_id": {
+                "dir": "skills/colab-g4-glm53",
+                "kind": "skill",
+                "name": "colab-g4-glm53",
+                "scope": "profile",
+                "source_id": "colab"
+              },
+              "tree_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          ],
+          "lock_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "profile_name": "colab-g4",
+          "protected_commands_pin": {
+            "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "version": "2.0.0"
+          },
+          "scope": "profile",
+          "spec_version": "2.0.0",
+          "type": "curator-lock/2"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "lock-requested-tag-admitted",
+      "rule_ids": [
+        "CR-LOCK-002"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "legacy-v1-state-refuses-clean-break",
+      "description": "Legacy v1 on-disk marker (schema_version without v2 type) refuses LEGACY_STATE_MIGRATION_REQUIRED (closes G06-C12)",
+      "expected": {
+        "refusal_code": "LEGACY_STATE_MIGRATION_REQUIRED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "is_machine_state": true,
+        "raw_text": "{\"schema_version\":4,\"name\":\"old-skill\"}"
+      },
+      "legacy_p1": "G06-C12",
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "marker-v2-admits-owned-and-ds-store",
+      "rule_ids": [
+        "CR-LOCK-001",
+        "CR-LOCK-003"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "marker-v2-admits-owned-and-ds-store",
+      "description": "Valid curator-install-marker/2 admits owned files and ignores regular .DS_Store",
+      "expected": {
+        "outputs": {
+          "verified_count": 1
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "actual_entries": [
+          {
+            "kind": "file",
+            "path": "skills/demo/SKILL.md"
+          },
+          {
+            "kind": "file",
+            "path": "skills/demo/.DS_Store"
+          }
+        ],
+        "op": "marker_check",
+        "owned_paths": [
+          "skills/demo/SKILL.md"
+        ]
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-LOCK-003",
+        "CR-LOCK-005"
+      ],
+      "runner": "ownership_and_commands"
+    },
+    {
+      "case_id": "marker-v2-refuses-unowned-sibling",
+      "description": "Unowned sibling file inside managed root refuses MARKER_OWNERSHIP_UNPROVEN",
+      "expected": {
+        "refusal_code": "MARKER_OWNERSHIP_UNPROVEN",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "actual_entries": [
+          {
+            "kind": "file",
+            "path": "skills/demo/SKILL.md"
+          },
+          {
+            "kind": "file",
+            "path": "skills/demo/user-notes.md"
+          }
+        ],
+        "op": "marker_check",
+        "owned_paths": [
+          "skills/demo/SKILL.md"
+        ]
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "marker-v2-admits-owned-and-ds-store",
+      "rule_ids": [
+        "CR-LOCK-003"
+      ],
+      "runner": "ownership_and_commands"
+    },
+    {
+      "case_id": "entry-ownership-admits-curator-owned-key",
+      "description": "Co-owned file update admitted when key is recorded in curator-entry-ownership/2",
+      "expected": {
+        "outputs": {
+          "entry_admitted": "mcpServers.docs"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "existing_keys": [
+          "mcpServers.docs",
+          "mcpServers.user_custom"
+        ],
+        "op": "entry_ownership",
+        "owned_keys": [
+          "mcpServers.docs"
+        ],
+        "write_key": "mcpServers.docs"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-LOCK-003"
+      ],
+      "runner": "ownership_and_commands"
+    },
+    {
+      "case_id": "entry-ownership-refuses-foreign-same-name-equal-bytes",
+      "description": "Foreign same-name entry in co-owned file refuses ENTRY_OWNERSHIP_CONFLICT even at equal bytes",
+      "expected": {
+        "refusal_code": "ENTRY_OWNERSHIP_CONFLICT",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "existing_keys": [
+          "mcpServers.docs"
+        ],
+        "op": "entry_ownership",
+        "owned_keys": [],
+        "write_key": "mcpServers.docs"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "entry-ownership-admits-curator-owned-key",
+      "rule_ids": [
+        "CR-LOCK-003"
+      ],
+      "runner": "ownership_and_commands"
+    },
+    {
+      "case_id": "entry-ownership-refuses-unpreservable-syntax",
+      "description": "Co-owned file whose comments/syntax cannot be preserved refuses ENTRY_OWNERSHIP_CONFLICT before write",
+      "expected": {
+        "refusal_code": "ENTRY_OWNERSHIP_CONFLICT",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "existing_keys": [
+          "mcpServers.docs"
+        ],
+        "op": "entry_ownership",
+        "owned_keys": [
+          "mcpServers.docs"
+        ],
+        "syntax_unpreservable": true,
+        "write_key": "mcpServers.docs"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "entry-ownership-admits-curator-owned-key",
+      "rule_ids": [
+        "CR-LOCK-003"
+      ],
+      "runner": "ownership_and_commands"
+    },
+    {
+      "case_id": "command-check-admits-disjoint-safe-commands",
+      "description": "Non-colliding commands with distinct package owners admitted",
+      "expected": {
+        "outputs": {
+          "admitted_commands": [
+            "helper",
+            "mytool"
+          ]
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "current_inventory": [
+          "git",
+          "ssh",
+          "bash",
+          "curator"
+        ],
+        "exports": [
+          {
+            "command": "mytool",
+            "owner": "pkg-a"
+          },
+          {
+            "command": "helper",
+            "owner": "pkg-b"
+          }
+        ],
+        "op": "command_check",
+        "platform": "darwin"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-LOCK-007"
+      ],
+      "runner": "ownership_and_commands"
+    },
+    {
+      "case_id": "command-check-refuses-protected-collision-unix",
+      "description": "Export colliding with protected command refuses PROTECTED_CMD_COLLISION",
+      "expected": {
+        "refusal_code": "PROTECTED_CMD_COLLISION",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "current_inventory": [
+          "git",
+          "ssh"
+        ],
+        "exports": [
+          {
+            "command": "git",
+            "owner": "evil-pkg"
+          }
+        ],
+        "op": "command_check",
+        "platform": "linux"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "command-check-admits-disjoint-safe-commands",
+      "rule_ids": [
+        "CR-LOCK-007"
+      ],
+      "runner": "ownership_and_commands"
+    },
+    {
+      "case_id": "command-check-refuses-windows-suffix-collision",
+      "description": "Windows case/suffix normalization catches GIT.CMD collision with protected git (closes G02-C58)",
+      "expected": {
+        "refusal_code": "PROTECTED_CMD_COLLISION",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "current_inventory": [
+          "git",
+          "ssh"
+        ],
+        "exports": [
+          {
+            "command": "GIT.CMD",
+            "owner": "evil-pkg"
+          }
+        ],
+        "op": "command_check",
+        "platform": "windows"
+      },
+      "module": "core",
+      "platforms": [
+        "windows"
+      ],
+      "positive_control_id": "command-check-admits-disjoint-safe-commands",
+      "rule_ids": [
+        "CR-LOCK-007"
+      ],
+      "runner": "ownership_and_commands"
+    },
+    {
+      "case_id": "command-check-refuses-missing-locked-inventory",
+      "description": "Unavailable locked protected-command baseline refuses PROTECTED_INVENTORY_UNAVAILABLE (closes G02-C55)",
+      "expected": {
+        "refusal_code": "PROTECTED_INVENTORY_UNAVAILABLE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "current_inventory": [
+          "git"
+        ],
+        "exports": [
+          {
+            "command": "mytool",
+            "owner": "pkg-a"
+          }
+        ],
+        "locked_inventory": null,
+        "locked_inventory_pin_present": true,
+        "op": "command_check",
+        "platform": "darwin"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "command-check-admits-disjoint-safe-commands",
+      "rule_ids": [
+        "CR-LOCK-007"
+      ],
+      "runner": "ownership_and_commands"
+    },
+    {
+      "case_id": "command-check-refuses-duplicate-owner",
+      "description": "Two packages exporting the same command name refuse COMMAND_OWNER_CONFLICT",
+      "expected": {
+        "refusal_code": "COMMAND_OWNER_CONFLICT",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "current_inventory": [
+          "git"
+        ],
+        "exports": [
+          {
+            "command": "lint",
+            "owner": "pkg-a"
+          },
+          {
+            "command": "lint",
+            "owner": "pkg-b"
+          }
+        ],
+        "op": "command_check",
+        "platform": "darwin"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "command-check-admits-disjoint-safe-commands",
+      "rule_ids": [
+        "CR-LOCK-007"
+      ],
+      "runner": "ownership_and_commands"
+    },
+    {
+      "case_id": "command-check-refuses-manager-namespace",
+      "description": "Skill exporting manager-reserved prefix curator-evil refuses PROTECTED_CMD_COLLISION (D-66)",
+      "expected": {
+        "refusal_code": "PROTECTED_CMD_COLLISION",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "current_inventory": [
+          "git"
+        ],
+        "exports": [
+          {
+            "command": "curator-evil",
+            "owner": "pkg-a"
+          }
+        ],
+        "op": "command_check",
+        "platform": "linux"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "command-check-admits-disjoint-safe-commands",
+      "rule_ids": [
+        "CR-LOCK-007"
+      ],
+      "runner": "ownership_and_commands"
+    },
+    {
+      "case_id": "install-never-activates-default-profile-g06-c43",
+      "description": "install without explicit operator config change never mutates defaults.profile (closes G06-C43)",
+      "expected": {
+        "outputs": {
+          "defaults_profile_after": null
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "defaults_profile_before": null,
+        "op": "install_activation"
+      },
+      "legacy_p1": "G06-C43",
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-LOCK-010"
+      ],
+      "runner": "ownership_and_commands"
+    },
+    {
+      "case_id": "currentness-unavailable-never-degrades",
+      "description": "Unavailable store observation yields unavailable currentness, never current or absent",
+      "expected": {
+        "outputs": {
+          "currentness": "unavailable"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "op": "currentness",
+        "store_observation": "unavailable"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-ARCH-002",
+        "CR-LOCK-011"
+      ],
+      "runner": "ownership_and_commands"
+    },
+    {
+      "case_id": "crash-cp1-prepared-clean-noop",
+      "description": "CP-1 crash after prepared with matching preimage cleans journal safely",
+      "expected": {
+        "outputs": {
+          "action": "clean_noop",
+          "journal_retained": false
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "file_id_matches": true,
+        "phase": "prepared",
+        "preimage_matches": true,
+        "target_present": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-LOCK-013"
+      ],
+      "runner": "crash_recover"
+    },
+    {
+      "case_id": "crash-cp3-staging-written-rollback",
+      "description": "CP-3 crash after staging_written with matching preimage rolls back staging cleanly",
+      "expected": {
+        "outputs": {
+          "action": "rollback_staging",
+          "journal_retained": false
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "file_id_matches": true,
+        "phase": "staging_written",
+        "preimage_matches": true,
+        "target_present": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-LOCK-013"
+      ],
+      "runner": "crash_recover"
+    },
+    {
+      "case_id": "crash-cp4-preimage-verified-deterministic-rollback",
+      "description": "CP-4 crash after preimage_verified before rename deterministically rolls back staging (no ambiguity)",
+      "expected": {
+        "outputs": {
+          "action": "rollback_staging",
+          "journal_retained": false
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "file_id_matches": true,
+        "phase": "preimage_verified",
+        "preimage_matches": true,
+        "target_equals_staging": false,
+        "target_present": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-LOCK-013"
+      ],
+      "runner": "crash_recover"
+    },
+    {
+      "case_id": "crash-cp5-post-rename-finalize",
+      "description": "CP-5 crash after atomic rename recognized by staging digest finalizes commit",
+      "expected": {
+        "outputs": {
+          "action": "finalize_committed",
+          "journal_retained": false
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "file_id_matches": true,
+        "phase": "preimage_verified",
+        "preimage_matches": false,
+        "target_equals_staging": true,
+        "target_present": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-LOCK-013"
+      ],
+      "runner": "crash_recover"
+    },
+    {
+      "case_id": "crash-cp7-missing-volume-retains-journal",
+      "description": "CP-7 target missing/unmounted refuses LOCK_INTEGRITY_FAILED and NEVER drops journal",
+      "expected": {
+        "outputs": {
+          "action": "retain_journal",
+          "journal_retained": true
+        },
+        "refusal_code": "LOCK_INTEGRITY_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "file_id_matches": false,
+        "phase": "staging_written",
+        "target_present": false
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "crash-cp3-staging-written-rollback",
+      "rule_ids": [
+        "CR-LOCK-012",
+        "CR-LOCK-013"
+      ],
+      "runner": "crash_recover"
+    },
+    {
+      "case_id": "crash-cp7-substituted-file-id-retains-journal",
+      "description": "CP-7 target path substituted with different (dev, ino) refuses LOCK_INTEGRITY_FAILED and retains journal",
+      "expected": {
+        "outputs": {
+          "action": "retain_journal",
+          "journal_retained": true
+        },
+        "refusal_code": "LOCK_INTEGRITY_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "file_id_matches": false,
+        "phase": "preimage_verified",
+        "target_present": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "crash-cp5-post-rename-finalize",
+      "rule_ids": [
+        "CR-WIRE-004",
+        "CR-LOCK-013"
+      ],
+      "runner": "crash_recover"
+    },
+    {
+      "case_id": "crash-cp8-store-publish-thawed-cleans-staging",
+      "description": "CP-8 macOS store_publish crash in thawed_for_rename before rename deletes staging cleanly (X7/L09)",
+      "expected": {
+        "outputs": {
+          "action": "clean_staging",
+          "journal_retained": false
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "operation": "store_publish",
+        "store_publish_phase": "thawed_for_rename"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-LOCK-004",
+        "CR-LOCK-013"
+      ],
+      "runner": "crash_recover"
+    },
+    {
+      "case_id": "crash-cp8-store-publish-renamed-unsealed-reseals",
+      "description": "CP-8 store_publish crash in renamed_unsealed with verified L3 digest re-seals read-only and finishes (X7/L09)",
+      "expected": {
+        "outputs": {
+          "action": "reseal_and_clean",
+          "journal_retained": false
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "l3_digest_matches": true,
+        "operation": "store_publish",
+        "store_publish_phase": "renamed_unsealed"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-LOCK-006",
+        "CR-LOCK-013"
+      ],
+      "runner": "crash_recover"
+    },
+    {
+      "case_id": "crash-cp8-store-publish-renamed-corrupt-quarantines",
+      "description": "CP-8 store_publish crash in renamed_unsealed with L3 mismatch refuses STORE_INTEGRITY_FAILED and quarantines (X7/L09)",
+      "expected": {
+        "outputs": {
+          "action": "quarantine"
+        },
+        "refusal_code": "STORE_INTEGRITY_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "l3_digest_matches": false,
+        "operation": "store_publish",
+        "store_publish_phase": "renamed_unsealed"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "crash-cp8-store-publish-renamed-unsealed-reseals",
+      "rule_ids": [
+        "CR-LOCK-006",
+        "CR-LOCK-013"
+      ],
+      "runner": "crash_recover"
+    }
+  ],
+  "protocol": "Curator",
+  "suite": "locks-markers-and-leases",
+  "version": "2.0.0-draft.1"
+}

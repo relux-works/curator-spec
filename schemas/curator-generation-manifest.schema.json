@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://curator.example/spec/v2/schemas/curator-generation-manifest.schema.json",
+  "title": "Curator v2 Immutable Generation & Materialize Manifest (curator-generation-manifest/2, SPEC-06)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "generation_digest",
+    "lock_digest",
+    "effective_context_digest",
+    "created_at_unix",
+    "materialization_mode",
+    "protected_tool_dir",
+    "store_refs",
+    "exported_commands",
+    "files"
+  ],
+  "properties": {
+    "type": { "const": "curator-generation-manifest/2" },
+    "generation_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+    "lock_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+    "system_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+    "capability_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+    "effective_context_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+    "created_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+    "materialization_mode": { "type": "string", "enum": ["generation", "copy_plain", "copy_cow"] },
+    "protected_tool_dir": { "type": "string", "minLength": 1, "maxLength": 1024 },
+    "store_refs": {
+      "type": "array",
+      "maxItems": 1024,
+      "uniqueItems": true,
+      "items": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" }
+    },
+    "exported_commands": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["command", "owner", "binary_digest"],
+        "properties": {
+          "command": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+          "owner": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+          "binary_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" }
+        }
+      }
+    },
+    "files": {
+      "type": "array",
+      "maxItems": 10000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "digest", "mode"],
+        "properties": {
+          "path": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
+          "digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+          "mode": { "type": "string", "enum": ["0444", "0555", "0644", "0755"] },
+          "resume_class": { "type": "string", "enum": ["reference", "capability", "system"] }
+        }
+      }
+    }
+  }
+}

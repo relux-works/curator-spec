@@ -1,0 +1,1236 @@
+{
+  "cases": [
+    {
+      "case_id": "manifest-valid-skillfile-v2",
+      "description": "Valid curator-skillfile/2 with explicit port and dir selector passes",
+      "expected": {
+        "outputs": {
+          "type": "curator-skillfile/2"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "skills": [
+            {
+              "dir": "skills/review",
+              "mode": "full",
+              "name": "review",
+              "range": "^1.0.0",
+              "source": "corp"
+            }
+          ],
+          "sources": {
+            "corp": {
+              "kind": "git",
+              "url": "https://git.example:8443/team/skills.git"
+            }
+          },
+          "type": "curator-skillfile/2"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-MNFT-005"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "manifest-valid-skill-system-commands",
+      "description": "curator-skill/2 declaring dependencies.system_commands[] passes schema validation (Colab §2)",
+      "expected": {
+        "outputs": {
+          "type": "curator-skill/2"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "dependencies": {
+            "system_commands": [
+              {
+                "hint": "Install curl via OS package manager",
+                "name": "curl"
+              },
+              {
+                "name": "ssh-keygen",
+                "search_policy": "qualified_fixed_only"
+              }
+            ]
+          },
+          "name": "colab-g4",
+          "type": "curator-skill/2",
+          "version": "0.1.2"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-MNFT-003"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "manifest-admit-unknown-non-critical-ext",
+      "description": "Unknown extensions.non_critical key is safely ignored",
+      "expected": {
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "extensions": {
+            "non_critical": {
+              "future_hint": {
+                "enabled": true
+              }
+            }
+          },
+          "skills": [
+            {
+              "dir": "skills/review",
+              "mode": "full",
+              "name": "review",
+              "range": "^1.0.0",
+              "source": "corp"
+            }
+          ],
+          "sources": {
+            "corp": {
+              "kind": "git",
+              "url": "https://git.example:8443/team/skills.git"
+            }
+          },
+          "type": "curator-skillfile/2"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-MNFT-003"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "manifest-refuse-unknown-critical-ext",
+      "description": "Unknown extensions.critical key refuses WIRE_MEMBER",
+      "expected": {
+        "refusal_code": "WIRE_MEMBER",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "doc": {
+          "extensions": {
+            "critical": {
+              "future_gate": {
+                "v": 1
+              }
+            }
+          },
+          "skills": [
+            {
+              "dir": "skills/review",
+              "mode": "full",
+              "name": "review",
+              "range": "^1.0.0",
+              "source": "corp"
+            }
+          ],
+          "sources": {
+            "corp": {
+              "kind": "git",
+              "url": "https://git.example:8443/team/skills.git"
+            }
+          },
+          "type": "curator-skillfile/2"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "manifest-admit-unknown-non-critical-ext",
+      "rule_ids": [
+        "CR-MNFT-003"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "manifest-refuse-min-spec-too-high",
+      "description": "min_spec_version newer than manager refuses MANIFEST_INVALID",
+      "expected": {
+        "refusal_code": "MANIFEST_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "doc": {
+          "min_spec_version": "3.0.0",
+          "skills": [
+            {
+              "dir": "skills/review",
+              "mode": "full",
+              "name": "review",
+              "range": "^1.0.0",
+              "source": "corp"
+            }
+          ],
+          "sources": {
+            "corp": {
+              "kind": "git",
+              "url": "https://git.example:8443/team/skills.git"
+            }
+          },
+          "type": "curator-skillfile/2"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "manifest-valid-skillfile-v2",
+      "rule_ids": [
+        "CR-MNFT-003"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "manifest-refuse-disabled-tools-module",
+      "description": "Skillfile tools[] when tool-provisioning-v1 is disabled refuses MODULE_UNSUPPORTED",
+      "expected": {
+        "refusal_code": "MODULE_UNSUPPORTED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "doc": {
+          "skills": [
+            {
+              "dir": "skills/review",
+              "mode": "full",
+              "name": "review",
+              "range": "^1.0.0",
+              "source": "corp"
+            }
+          ],
+          "sources": {
+            "corp": {
+              "kind": "git",
+              "url": "https://git.example:8443/team/skills.git"
+            }
+          },
+          "tools": [
+            {
+              "name": "ripgrep",
+              "version": "14.1.0"
+            }
+          ],
+          "type": "curator-skillfile/2"
+        },
+        "enabled_modules": [
+          "core"
+        ]
+      },
+      "module": "tool-provisioning-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "manifest-admit-enabled-tools-module",
+      "rule_ids": [
+        "CR-MNFT-003"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "manifest-admit-enabled-tools-module",
+      "description": "Skillfile tools[] admitted when tool-provisioning-v1 is enabled",
+      "expected": {
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "skills": [
+            {
+              "dir": "skills/review",
+              "mode": "full",
+              "name": "review",
+              "range": "^1.0.0",
+              "source": "corp"
+            }
+          ],
+          "sources": {
+            "corp": {
+              "kind": "git",
+              "url": "https://git.example:8443/team/skills.git"
+            }
+          },
+          "tools": [
+            {
+              "name": "ripgrep",
+              "version": "14.1.0"
+            }
+          ],
+          "type": "curator-skillfile/2"
+        },
+        "enabled_modules": [
+          "core",
+          "tool-provisioning-v1"
+        ]
+      },
+      "module": "tool-provisioning-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-MNFT-003"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "manifest-refuse-disabled-mcp-module",
+      "description": "Skillfile mcp[] when mcp-v1 is disabled refuses MODULE_UNSUPPORTED",
+      "expected": {
+        "refusal_code": "MODULE_UNSUPPORTED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "doc": {
+          "mcp": [
+            {
+              "auth": {
+                "kind": "none"
+              },
+              "name": "docs",
+              "server": {
+                "endpoint": "https://mcp.example/v1",
+                "kind": "endpoint"
+              }
+            }
+          ],
+          "skills": [
+            {
+              "dir": "skills/review",
+              "mode": "full",
+              "name": "review",
+              "range": "^1.0.0",
+              "source": "corp"
+            }
+          ],
+          "sources": {
+            "corp": {
+              "kind": "git",
+              "url": "https://git.example:8443/team/skills.git"
+            }
+          },
+          "type": "curator-skillfile/2"
+        },
+        "enabled_modules": [
+          "core"
+        ]
+      },
+      "module": "mcp-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "manifest-valid-skillfile-v2",
+      "rule_ids": [
+        "CR-MNFT-003"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "manifestless-skill-admitted-g06-c16",
+      "description": "Pure-context manifestless skill (SKILL.md only, no agent-skill.json) is first-class in Core (closes G06-C16)",
+      "expected": {
+        "outputs": {
+          "manifest_mode": "manifestless",
+          "resolved_commit": "1111111111111111111111111111111111111111"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "constraint": {
+          "revision": "1111111111111111111111111111111111111111"
+        },
+        "dir": "skills/pure",
+        "manifest_name": null,
+        "requested_name": "pure",
+        "skill_md_present": true,
+        "url": "https://git.example/team/skills.git"
+      },
+      "legacy_p1": "G06-C16",
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-MNFT-003"
+      ],
+      "runner": "git_resolve_and_delta"
+    },
+    {
+      "case_id": "dir-change-triggers-moved-delta-g02-c01",
+      "description": "Changing dir at identical source and commit yields moved delta and confirmation trigger (closes G02-C01)",
+      "expected": {
+        "outputs": {
+          "confirm_triggered": true,
+          "delta_status": "moved"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "constraint": {
+          "revision": "1111111111111111111111111111111111111111"
+        },
+        "dir": "skills/v2-path",
+        "manifest_name": "review",
+        "new_version": "1.0.0",
+        "old_lock_member": {
+          "commit": "1111111111111111111111111111111111111111",
+          "dir": "skills/v1-path",
+          "version": "1.0.0"
+        },
+        "requested_name": "review",
+        "skill_md_present": true,
+        "url": "https://git.example/team/skills.git"
+      },
+      "legacy_p1": "G02-C01",
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-MNFT-002"
+      ],
+      "runner": "git_resolve_and_delta"
+    },
+    {
+      "case_id": "transport-uniform-port-and-alias-g06-c24",
+      "description": "Explicit port and alias endpoint admitted uniformly across all Git lanes (closes G06-C24)",
+      "expected": {
+        "outputs": {
+          "resolved_commit": "1111111111111111111111111111111111111111"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "allowed_hosts": [
+          "corp-git-alias"
+        ],
+        "constraint": {
+          "tag": "v1.2.0"
+        },
+        "dir": "skills/a",
+        "manifest_name": "a",
+        "repo_tags": {
+          "v1.2.0": "1111111111111111111111111111111111111111"
+        },
+        "requested_name": "a",
+        "skill_md_present": true,
+        "url": "ssh://corp-git-alias:2222/team/skills.git"
+      },
+      "legacy_p1": "G06-C24",
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-MNFT-009"
+      ],
+      "runner": "git_resolve_and_delta"
+    },
+    {
+      "case_id": "resolve-tagless-repo-exact-revision",
+      "description": "Exact revision succeeds on a tagless repository (closes G01-C01)",
+      "expected": {
+        "outputs": {
+          "resolved_commit": "1111111111111111111111111111111111111111"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "constraint": {
+          "revision": "1111111111111111111111111111111111111111"
+        },
+        "manifest_name": "s",
+        "repo_tags": {},
+        "requested_name": "s",
+        "skill_md_present": true,
+        "url": "https://git.example/team/tagless.git"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-MNFT-008"
+      ],
+      "runner": "git_resolve_and_delta"
+    },
+    {
+      "case_id": "resolve-tagless-repo-range-refuses",
+      "description": "Semver range on tagless repo refuses SCOPE_RESOLUTION_CONFLICT",
+      "expected": {
+        "refusal_code": "SCOPE_RESOLUTION_CONFLICT",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "constraint": {
+          "range": "^1.0.0"
+        },
+        "manifest_name": "s",
+        "repo_tags": {},
+        "requested_name": "s",
+        "skill_md_present": true,
+        "url": "https://git.example/team/tagless.git"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "resolve-tagless-repo-exact-revision",
+      "rule_ids": [
+        "CR-MNFT-008"
+      ],
+      "runner": "git_resolve_and_delta"
+    },
+    {
+      "case_id": "resolve-manifest-name-mismatch-refuses",
+      "description": "Manifest internal name differing from requirer key refuses MANIFEST_INVALID (closes G01-C02)",
+      "expected": {
+        "refusal_code": "MANIFEST_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "constraint": {
+          "revision": "1111111111111111111111111111111111111111"
+        },
+        "manifest_name": "other-name",
+        "requested_name": "expected-name",
+        "skill_md_present": true,
+        "url": "https://git.example/team/skills.git"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "resolve-tagless-repo-exact-revision",
+      "rule_ids": [
+        "CR-MNFT-008"
+      ],
+      "runner": "git_resolve_and_delta"
+    },
+    {
+      "case_id": "precedence-dir-escape-before-missing-skillmd",
+      "description": "Escaping dir selector refuses SCOPE_SOURCE_INVALID before checking SKILL.md (closes G02-C03)",
+      "expected": {
+        "refusal_code": "SCOPE_SOURCE_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "constraint": {
+          "revision": "1111111111111111111111111111111111111111"
+        },
+        "dir": "../escape",
+        "skill_md_present": false,
+        "url": "https://git.example/team/skills.git"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "manifestless-skill-admitted-g06-c16",
+      "rule_ids": [
+        "CR-MNFT-012"
+      ],
+      "runner": "git_resolve_and_delta"
+    },
+    {
+      "case_id": "transport-refuse-url-userinfo",
+      "description": "Embedded HTTPS user:pass@ userinfo refuses SCOPE_SOURCE_INVALID",
+      "expected": {
+        "refusal_code": "SCOPE_SOURCE_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "constraint": {
+          "revision": "1111111111111111111111111111111111111111"
+        },
+        "url": "https://user:secret@git.example/team/skills.git"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "manifestless-skill-admitted-g06-c16",
+      "rule_ids": [
+        "CR-MNFT-009"
+      ],
+      "runner": "git_resolve_and_delta"
+    },
+    {
+      "case_id": "transport-refuse-http-bare-token-userinfo",
+      "description": "Bare HTTPS token userinfo https://TOKEN@host refuses SCOPE_SOURCE_INVALID (X5/L04)",
+      "expected": {
+        "refusal_code": "SCOPE_SOURCE_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "constraint": {
+          "revision": "1111111111111111111111111111111111111111"
+        },
+        "url": "https://ghp_secret_token@git.example/team/skills.git"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "manifestless-skill-admitted-g06-c16",
+      "rule_ids": [
+        "CR-MNFT-009"
+      ],
+      "runner": "git_resolve_and_delta"
+    },
+    {
+      "case_id": "transport-admit-ssh-username-and-scp",
+      "description": "SSH scp-like username git@host:org/repo.git is admitted under closed endpoint grammar (X5)",
+      "expected": {
+        "outputs": {
+          "resolved_commit": "1111111111111111111111111111111111111111"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "allowed_hosts": [
+          "git.example"
+        ],
+        "constraint": {
+          "revision": "1111111111111111111111111111111111111111"
+        },
+        "manifest_name": "s",
+        "requested_name": "s",
+        "skill_md_present": true,
+        "url": "git@git.example:team/skills.git"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-MNFT-009"
+      ],
+      "runner": "git_resolve_and_delta"
+    },
+    {
+      "case_id": "transport-refuse-ssh-password",
+      "description": "SSH endpoint carrying a password ssh://git:pw@host refuses SCOPE_SOURCE_INVALID (X5)",
+      "expected": {
+        "refusal_code": "SCOPE_SOURCE_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "constraint": {
+          "revision": "1111111111111111111111111111111111111111"
+        },
+        "url": "ssh://git:secret@git.example/team/skills.git"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "transport-admit-ssh-username-and-scp",
+      "rule_ids": [
+        "CR-MNFT-009"
+      ],
+      "runner": "git_resolve_and_delta"
+    },
+    {
+      "case_id": "transport-refuse-single-letter-scp-host",
+      "description": "Single-letter scp host c:org/repo.git refuses SCOPE_SOURCE_INVALID on all platforms (M15)",
+      "expected": {
+        "refusal_code": "SCOPE_SOURCE_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "constraint": {
+          "revision": "1111111111111111111111111111111111111111"
+        },
+        "url": "c:org/repo.git"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "transport-admit-ssh-username-and-scp",
+      "rule_ids": [
+        "CR-MNFT-009"
+      ],
+      "runner": "git_resolve_and_delta"
+    },
+    {
+      "case_id": "transport-refuse-remote-helper-prefix",
+      "description": "Git remote helper prefix https::https://... refuses TRANSPORT_ENDPOINT_DENIED (M15)",
+      "expected": {
+        "refusal_code": "TRANSPORT_ENDPOINT_DENIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "constraint": {
+          "revision": "1111111111111111111111111111111111111111"
+        },
+        "url": "https::https://git.example/team/skills.git"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "manifestless-skill-admitted-g06-c16",
+      "rule_ids": [
+        "CR-MNFT-009"
+      ],
+      "runner": "git_resolve_and_delta"
+    },
+    {
+      "case_id": "transport-refuse-leading-dash-endpoint",
+      "description": "Endpoint starting with leading dash refuses SCOPE_SOURCE_INVALID (M15)",
+      "expected": {
+        "refusal_code": "SCOPE_SOURCE_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "constraint": {
+          "revision": "1111111111111111111111111111111111111111"
+        },
+        "url": "-oProxyCommand=id"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "manifestless-skill-admitted-g06-c16",
+      "rule_ids": [
+        "CR-MNFT-009"
+      ],
+      "runner": "git_resolve_and_delta"
+    },
+    {
+      "case_id": "manifestless-refuse-dangling-symlink-manifest",
+      "description": "Dangling symlink at agent-skill.json refuses TREE_UNSAFE instead of falling back to manifestless (X10/M04)",
+      "expected": {
+        "refusal_code": "TREE_UNSAFE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "constraint": {
+          "revision": "1111111111111111111111111111111111111111"
+        },
+        "manifest_lstat": "symlink",
+        "manifest_name": null,
+        "skill_md_present": true,
+        "url": "https://git.example/team/skills.git"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "manifestless-skill-admitted-g06-c16",
+      "rule_ids": [
+        "CR-MNFT-003"
+      ],
+      "runner": "git_resolve_and_delta"
+    },
+    {
+      "case_id": "semver-refuse-exclusive-upper-bound-prerelease",
+      "description": "SemVer range <3 excludes 3.0.0-rc.1 and refuses SCOPE_RESOLUTION_CONFLICT (D-08)",
+      "expected": {
+        "refusal_code": "SCOPE_RESOLUTION_CONFLICT",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "constraint": {
+          "range": "<3"
+        },
+        "manifest_name": "s",
+        "repo_tags": {
+          "v3.0.0-rc.1": "1111111111111111111111111111111111111111"
+        },
+        "requested_name": "s",
+        "skill_md_present": true,
+        "url": "https://git.example/team/skills.git"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "resolve-tagless-repo-exact-revision",
+      "rule_ids": [
+        "CR-MNFT-008"
+      ],
+      "runner": "git_resolve_and_delta"
+    },
+    {
+      "case_id": "semver-refuse-latest-against-prerelease-only",
+      "description": "SemVer range latest selects stable versions only and refuses prerelease-only repo (D-08)",
+      "expected": {
+        "refusal_code": "SCOPE_RESOLUTION_CONFLICT",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "constraint": {
+          "range": "latest"
+        },
+        "manifest_name": "s",
+        "repo_tags": {
+          "v1.0.0-alpha.1": "1111111111111111111111111111111111111111"
+        },
+        "requested_name": "s",
+        "skill_md_present": true,
+        "url": "https://git.example/team/skills.git"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "resolve-tagless-repo-exact-revision",
+      "rule_ids": [
+        "CR-MNFT-008"
+      ],
+      "runner": "git_resolve_and_delta"
+    },
+    {
+      "case_id": "semver-refuse-0x-caret-minor-bump",
+      "description": "SemVer range ^0.1.5 refuses 0.2.0 and ignores +build metadata tags (D-08)",
+      "expected": {
+        "refusal_code": "SCOPE_RESOLUTION_CONFLICT",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "constraint": {
+          "range": "^0.1.5"
+        },
+        "manifest_name": "s",
+        "repo_tags": {
+          "v0.1.6+build.1": "2222222222222222222222222222222222222222",
+          "v0.2.0": "1111111111111111111111111111111111111111"
+        },
+        "requested_name": "s",
+        "skill_md_present": true,
+        "url": "https://git.example/team/skills.git"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "resolve-tagless-repo-exact-revision",
+      "rule_ids": [
+        "CR-MNFT-008"
+      ],
+      "runner": "git_resolve_and_delta"
+    },
+    {
+      "case_id": "transport-refuse-ext-protocol",
+      "description": "Git ext:: protocol unconditionally refuses TRANSPORT_ENDPOINT_DENIED",
+      "expected": {
+        "refusal_code": "TRANSPORT_ENDPOINT_DENIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "constraint": {
+          "revision": "1111111111111111111111111111111111111111"
+        },
+        "url": "ext::sh -c id"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "transport-uniform-port-and-alias-g06-c24",
+      "rule_ids": [
+        "CR-MNFT-009"
+      ],
+      "runner": "git_resolve_and_delta"
+    },
+    {
+      "case_id": "transport-refuse-repointed-tag",
+      "description": "Tag repointed to a different commit OID refuses TRANSPORT_TAG_BINDING_FAILED",
+      "expected": {
+        "refusal_code": "TRANSPORT_TAG_BINDING_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "constraint": {
+          "tag": "v1.0.0"
+        },
+        "expected_tag_commit": "1111111111111111111111111111111111111111",
+        "observed_tag_commit": "2222222222222222222222222222222222222222",
+        "repo_tags": {
+          "v1.0.0": "2222222222222222222222222222222222222222"
+        },
+        "url": "https://git.example/team/skills.git"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "transport-uniform-port-and-alias-g06-c24",
+      "rule_ids": [
+        "CR-MNFT-009"
+      ],
+      "runner": "git_resolve_and_delta"
+    },
+    {
+      "case_id": "http-redirect-same-origin-keeps-creds",
+      "description": "Same-origin HTTPS redirect retains credentials",
+      "expected": {
+        "outputs": {
+          "final_credentials_sent": true,
+          "hop_credentials_sent": [
+            true
+          ]
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "hops": [
+          {
+            "location": "https://reg.example/v2/b",
+            "status": 302
+          }
+        ],
+        "initial_has_credentials": true,
+        "initial_url": "https://reg.example/v2/a"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-MNFT-010"
+      ],
+      "runner": "http_redirects"
+    },
+    {
+      "case_id": "http-redirect-cross-origin-permanent-strip",
+      "description": "Cross-origin redirect strips creds permanently even if redirected back to original origin (A -> B -> A)",
+      "expected": {
+        "outputs": {
+          "final_credentials_sent": false,
+          "hop_credentials_sent": [
+            false,
+            false
+          ]
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "hops": [
+          {
+            "location": "https://cdn.other.example/blob",
+            "status": 302
+          },
+          {
+            "location": "https://reg.example/v2/final",
+            "status": 302
+          }
+        ],
+        "initial_has_credentials": true,
+        "initial_url": "https://reg.example/v2/a"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-MNFT-010"
+      ],
+      "runner": "http_redirects"
+    },
+    {
+      "case_id": "http-redirect-https-to-http-strips-creds",
+      "description": "HTTPS to HTTP downgrade on same host is cross-origin and strips creds permanently",
+      "expected": {
+        "outputs": {
+          "final_credentials_sent": false
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "hops": [
+          {
+            "location": "http://reg.example/v2/a",
+            "status": 302
+          }
+        ],
+        "initial_has_credentials": true,
+        "initial_url": "https://reg.example/v2/a"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-MNFT-010"
+      ],
+      "runner": "http_redirects"
+    },
+    {
+      "case_id": "http-redirect-307-cross-origin-body-refused",
+      "description": "307 cross-origin redirect with credential-bearing body refuses TRANSPORT_ENDPOINT_DENIED",
+      "expected": {
+        "refusal_code": "TRANSPORT_ENDPOINT_DENIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "credential_bearing_body": true,
+        "hops": [
+          {
+            "location": "https://evil.example/capture",
+            "status": 307
+          }
+        ],
+        "initial_url": "https://reg.example/v2/upload"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "http-redirect-same-origin-keeps-creds",
+      "rule_ids": [
+        "CR-MNFT-010"
+      ],
+      "runner": "http_redirects"
+    },
+    {
+      "case_id": "http-redirect-idna-and-default-port-same-origin",
+      "description": "IDNA A-label equivalence and explicit :443 default port keep credentials (XP-5)",
+      "expected": {
+        "outputs": {
+          "final_credentials_sent": true
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "hops": [
+          {
+            "location": "https://xn--bcher-kva.example/v2/b",
+            "status": 302
+          }
+        ],
+        "initial_has_credentials": true,
+        "initial_url": "https://bücher.example:443/v2/a"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-MNFT-010"
+      ],
+      "runner": "http_redirects"
+    },
+    {
+      "case_id": "http-redirect-trailing-dot-host-strips-creds",
+      "description": "Trailing dot host a.example. is a distinct origin from a.example and strips credentials (XP-5)",
+      "expected": {
+        "outputs": {
+          "final_credentials_sent": false
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "hops": [
+          {
+            "location": "https://reg.example./v2/b",
+            "status": 302
+          }
+        ],
+        "initial_has_credentials": true,
+        "initial_url": "https://reg.example/v2/a"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-MNFT-010"
+      ],
+      "runner": "http_redirects"
+    },
+    {
+      "case_id": "http-redirect-cap-exceeded",
+      "description": "More than max_http_redirects (9) hops refuses TRANSPORT_ENDPOINT_DENIED (XP-5)",
+      "expected": {
+        "refusal_code": "TRANSPORT_ENDPOINT_DENIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "hops": [
+          {
+            "location": "https://reg.example/1",
+            "status": 302
+          },
+          {
+            "location": "https://reg.example/2",
+            "status": 302
+          },
+          {
+            "location": "https://reg.example/3",
+            "status": 302
+          },
+          {
+            "location": "https://reg.example/4",
+            "status": 302
+          },
+          {
+            "location": "https://reg.example/5",
+            "status": 302
+          },
+          {
+            "location": "https://reg.example/6",
+            "status": 302
+          },
+          {
+            "location": "https://reg.example/7",
+            "status": 302
+          },
+          {
+            "location": "https://reg.example/8",
+            "status": 302
+          },
+          {
+            "location": "https://reg.example/9",
+            "status": 302
+          },
+          {
+            "location": "https://reg.example/10",
+            "status": 302
+          }
+        ],
+        "initial_url": "https://reg.example/0"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "http-redirect-same-origin-keeps-creds",
+      "rule_ids": [
+        "CR-MNFT-010"
+      ],
+      "runner": "http_redirects"
+    },
+    {
+      "case_id": "http-refuse-zero-timeout",
+      "description": "Timeout 0 is forbidden (zero never means infinite)",
+      "expected": {
+        "refusal_code": "CONFIG_KNOB_UNKNOWN",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "initial_url": "https://reg.example/v2/a",
+        "stall_ms": 0
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "http-redirect-same-origin-keeps-creds",
+      "rule_ids": [
+        "CR-MNFT-010"
+      ],
+      "runner": "http_redirects"
+    }
+  ],
+  "protocol": "Curator",
+  "suite": "manifests-scopes-and-transport",
+  "version": "2.0.0-draft.1"
+}

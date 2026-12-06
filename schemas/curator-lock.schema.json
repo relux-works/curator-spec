@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://curator.example/spec/v2/schemas/curator-lock.schema.json",
+  "title": "Curator v2 Unified Lockfile (curator-lock/2, SPEC-03)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "spec_version", "scope", "lock_digest", "protected_commands_pin", "entries"],
+  "properties": {
+    "type": { "const": "curator-lock/2" },
+    "spec_version": { "$ref": "curator-common.schema.json#/$defs/Semver" },
+    "scope": { "$ref": "curator-common.schema.json#/$defs/Scope" },
+    "profile_name": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+    "lock_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+    "protected_commands_pin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "digest"],
+      "properties": {
+        "version": { "$ref": "curator-common.schema.json#/$defs/Semver" },
+        "digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" }
+      }
+    },
+    "entries": {
+      "type": "array",
+      "maxItems": 1024,
+      "items": { "$ref": "#/$defs/LockEntry" }
+    },
+    "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+  },
+  "allOf": [
+    {
+      "if": { "required": ["scope"], "properties": { "scope": { "const": "profile" } } },
+      "then": { "required": ["profile_name"] },
+      "else": { "not": { "required": ["profile_name"] } }
+    }
+  ],
+  "$defs": {
+    "LockEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["resource_id", "manifest_mode", "tree_digest"],
+      "properties": {
+        "resource_id": { "$ref": "curator-common.schema.json#/$defs/ResourceID" },
+        "manifest_mode": { "type": "string", "enum": ["manifest", "manifestless"] },
+        "version": { "$ref": "curator-common.schema.json#/$defs/Semver" },
+        "mode": { "type": "string", "enum": ["full", "runtime"] },
+        "requested": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "range": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "tag": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "revision": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" }
+          },
+          "oneOf": [
+            { "required": ["range"] },
+            { "required": ["tag"] },
+            { "required": ["revision"] }
+          ]
+        },
+        "tree_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "artifact_identity": { "$ref": "curator-common.schema.json#/$defs/ArtifactIdentity" },
+        "source_pin": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["endpoint", "commit_locator"],
+          "properties": {
+            "endpoint": { "type": "string", "minLength": 1, "maxLength": 2048 },
+            "commit_locator": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
+            "tag": { "type": "string", "minLength": 1, "maxLength": 128 }
+          }
+        },
+        "declared_source": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["endpoint"],
+          "properties": {
+            "endpoint": { "type": "string", "minLength": 1, "maxLength": 2048 },
+            "substituted_by": { "type": "string", "enum": ["dev_overlay", "operator_override"] }
+          }
+        },
+        "exported_commands": {
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": { "$ref": "curator-common.schema.json#/$defs/SafeName" }
+        },
+        "trust_tier": { "type": "string", "enum": ["builtin-catalog", "signed-git-registry", "registry-service-v1", "seallink-trust-v1"] }
+      }
+    }
+  }
+}

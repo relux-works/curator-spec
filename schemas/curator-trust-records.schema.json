@@ -1,0 +1,242 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://curator.example/spec/v2/schemas/curator-trust-records.schema.json",
+  "title": "Curator v2 PQC Registry & SealLink-Isomorphic Trust Records (PROFILE-registry-service-v1, PROFILE-seallink-trust-v1)",
+  "oneOf": [
+    { "$ref": "#/$defs/RegistryCheckpoint" },
+    { "$ref": "#/$defs/TrustTicket" },
+    { "$ref": "#/$defs/OfflineBundle" },
+    { "$ref": "#/$defs/ReleaseRecord" },
+    { "$ref": "#/$defs/ArtifactNotarization" },
+    { "$ref": "#/$defs/LogRevocation" },
+    { "$ref": "#/$defs/LogReinstatement" },
+    { "$ref": "#/$defs/SealLinkTicketRef" }
+  ],
+  "$defs": {
+    "MerkleProof": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tree_size", "leaf_index", "audit_path"],
+      "properties": {
+        "tree_size": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+        "leaf_index": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "audit_path": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "$ref": "curator-common.schema.json#/$defs/Hex64" }
+        }
+      }
+    },
+    "ConsistencyProof": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["first_size", "second_size", "proof_hashes"],
+      "properties": {
+        "first_size": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+        "second_size": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+        "proof_hashes": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "$ref": "curator-common.schema.json#/$defs/Hex64" }
+        }
+      }
+    },
+    "Smt256Proof": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key_prefix", "key_hash", "state", "siblings"],
+      "properties": {
+        "key_prefix": { "type": "string", "enum": ["act:", "rel:", "target:"] },
+        "key_hash": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "state": { "type": "string", "enum": ["absent", "revoked", "reinstated"] },
+        "state_seq": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "siblings": {
+          "type": "array",
+          "maxItems": 256,
+          "items": { "$ref": "curator-common.schema.json#/$defs/Hex64" }
+        }
+      }
+    },
+    "RegistryCheckpoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "log_id",
+        "checkpoint_seq",
+        "tree_size",
+        "batch_root",
+        "denials_root",
+        "checkpoints_root",
+        "revocation_state_seq",
+        "issued_at_unix",
+        "witness_signatures"
+      ],
+      "properties": {
+        "type": { "const": "curator-registry-checkpoint/2" },
+        "log_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "checkpoint_seq": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+        "tree_size": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "batch_root": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "denials_root": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "checkpoints_root": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "revocation_state_seq": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "issued_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "witness_signatures": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": { "$ref": "curator-common.schema.json#/$defs/SignatureEntry" }
+        }
+      }
+    },
+    "ReleaseRecord": {
+      "description": "SealLink-isomorphic signed release record (absent optional fields rather than null per SL-WIRE-004..006).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "log_id", "release_id", "publisher_key_id", "artifact", "issued_at_unix", "signature"],
+      "properties": {
+        "type": { "const": "seallink-release/1" },
+        "log_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "release_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "publisher_key_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "artifact": { "$ref": "curator-common.schema.json#/$defs/ArtifactIdentity" },
+        "version": { "$ref": "curator-common.schema.json#/$defs/Semver" },
+        "issued_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "signature": { "$ref": "curator-common.schema.json#/$defs/SignatureEntry" }
+      }
+    },
+    "ArtifactNotarization": {
+      "description": "SealLink-isomorphic notarization act carrying claims[] with pass|fail|inconclusive verdicts (no null members).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "log_id", "act_id", "notary_key_id", "target_sha256", "claims", "issued_at_unix", "signature"],
+      "properties": {
+        "type": { "const": "seallink-notary/1" },
+        "log_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "act_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "notary_key_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "target_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "claims": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["claim_id", "verdict"],
+            "properties": {
+              "claim_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+              "verdict": { "type": "string", "enum": ["pass", "fail", "inconclusive"] },
+              "summary": { "type": "string", "maxLength": 512 }
+            }
+          }
+        },
+        "issued_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "signature": { "$ref": "curator-common.schema.json#/$defs/SignatureEntry" }
+      }
+    },
+    "LogRevocation": {
+      "description": "SealLink-isomorphic denial-key revocation (act:/rel:/target:, no null members).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "log_id", "denial_key", "state_seq", "reason", "issued_at_unix", "signature"],
+      "properties": {
+        "type": { "const": "seallink-log-revocation/1" },
+        "log_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "denial_key": { "type": "string", "pattern": "^(act|rel|target):[0-9a-f]{64}$" },
+        "state_seq": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+        "reason": { "type": "string", "enum": ["compromised_key", "malicious_artifact", "policy_violation", "superseded_for_cause"] },
+        "issued_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "signature": { "$ref": "curator-common.schema.json#/$defs/SignatureEntry" }
+      }
+    },
+    "LogReinstatement": {
+      "description": "SealLink-isomorphic denial-key reinstatement at strictly higher state_seq (no null members).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "log_id", "denial_key", "state_seq", "issued_at_unix", "signature"],
+      "properties": {
+        "type": { "const": "seallink-log-reinstatement/1" },
+        "log_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "denial_key": { "type": "string", "pattern": "^(act|rel|target):[0-9a-f]{64}$" },
+        "state_seq": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+        "issued_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "signature": { "$ref": "curator-common.schema.json#/$defs/SignatureEntry" }
+      }
+    },
+    "TrustTicket": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "anchor_mode", "target_sha256", "checkpoint", "release", "notarizations", "denial_proofs"],
+      "properties": {
+        "type": { "const": "curator-trust-ticket/2" },
+        "anchor_mode": { "type": "string", "enum": ["https-witness", "offline-bundle"] },
+        "target_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "checkpoint": { "$ref": "#/$defs/RegistryCheckpoint" },
+        "consistency_proof": { "$ref": "#/$defs/ConsistencyProof" },
+        "inclusion_proof": { "$ref": "#/$defs/MerkleProof" },
+        "release": { "$ref": "#/$defs/ReleaseRecord" },
+        "notarizations": {
+          "type": "array",
+          "maxItems": 32,
+          "items": { "$ref": "#/$defs/ArtifactNotarization" }
+        },
+        "denial_proofs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/Smt256Proof" }
+        }
+      }
+    },
+    "OfflineBundle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "bundle_id", "log_id", "created_at_unix", "checkpoints", "tickets", "bundle_signatures"],
+      "properties": {
+        "type": { "const": "curator-offline-bundle/2" },
+        "bundle_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "log_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "created_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "checkpoints": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/RegistryCheckpoint" }
+        },
+        "consistency_proofs": {
+          "type": "array",
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/ConsistencyProof" }
+        },
+        "tickets": {
+          "type": "array",
+          "maxItems": 256,
+          "items": { "$ref": "#/$defs/TrustTicket" }
+        },
+        "bundle_signatures": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": { "$ref": "curator-common.schema.json#/$defs/SignatureEntry" }
+        }
+      }
+    },
+    "SealLinkTicketRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "seallink_spec_version", "verification_tier", "target_sha256", "log_id", "anchor_height", "checkpoint_root", "ticket_digest"],
+      "properties": {
+        "type": { "const": "seallink-ticket/1" },
+        "seallink_spec_version": { "type": "string", "pattern": "^1\\.0\\.0(-[0-9A-Za-z.-]+)?$" },
+        "verification_tier": { "type": "string", "enum": ["tier1_chainview", "tier2_spv"] },
+        "target_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "log_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "anchor_height": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+        "checkpoint_root": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "ticket_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" }
+      }
+    }
+  }
+}

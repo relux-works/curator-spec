@@ -1,0 +1,4009 @@
+{
+  "cases": [
+    {
+      "case_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "description": "Standard posture defaults tools.builtin_catalog=enabled and admits catalog-pinned tool (closes G12-C35)",
+      "expected": {
+        "outputs": {
+          "builtin_catalog": "enabled",
+          "tool_admitted": true
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "op": "tool_provision",
+        "posture": "standard",
+        "uses_builtin_catalog": true
+      },
+      "legacy_p1": "G12-C35",
+      "module": "tool-provisioning-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-TOOL-002"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "tool-builtin-catalog-disabled-in-hardened-g12-c35",
+      "description": "Hardened posture defaults tools.builtin_catalog=disabled and refuses ARTIFACT_POLICY_DENIED without System pin (closes G12-C35)",
+      "expected": {
+        "refusal_code": "ARTIFACT_POLICY_DENIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "op": "tool_provision",
+        "posture": "hardened",
+        "uses_builtin_catalog": true
+      },
+      "legacy_p1": "G12-C35",
+      "module": "tool-provisioning-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "rule_ids": [
+        "PR-TOOL-002"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "tool-digest-mismatch-refuses-crypto-digest-mismatch",
+      "description": "Core verifying downloaded tool archive against lock pin refuses CRYPTO_DIGEST_MISMATCH on tamper",
+      "expected": {
+        "refusal_code": "CRYPTO_DIGEST_MISMATCH",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "expected_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "observed_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "op": "tool_provision"
+      },
+      "module": "tool-provisioning-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "rule_ids": [
+        "PR-TOOL-003"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "script-worker-admit-isolated-flags",
+      "description": "python3-v1 with -E -s -B -X pycache_prefix=<dir> and containment admitted (CSK-1 Layer 2)",
+      "expected": {
+        "outputs": {
+          "isolated_flags": true,
+          "script_admitted": true
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "containment_available": true,
+        "containment_required": true,
+        "op": "script_worker",
+        "python_flags": [
+          "-E",
+          "-s",
+          "-B",
+          "pycache_prefix=/tmp/empty"
+        ]
+      },
+      "module": "script-worker-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-SCRP-002",
+        "PR-SCRP-004"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "script-worker-refuse-missing-isolation-flags",
+      "description": "python3-v1 omitting -B or pycache_prefix refuses PROVIDER_PROTOCOL_ERROR",
+      "expected": {
+        "refusal_code": "PROVIDER_PROTOCOL_ERROR",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "op": "script_worker",
+        "python_flags": [
+          "-E",
+          "-s"
+        ]
+      },
+      "module": "script-worker-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "script-worker-admit-isolated-flags",
+      "rule_ids": [
+        "PR-SCRP-002"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "script-worker-refuse-containment-unavailable-in-hardened",
+      "description": "Mandatory OS containment unavailable for script worker refuses CONTAINMENT_UNAVAILABLE",
+      "expected": {
+        "refusal_code": "CONTAINMENT_UNAVAILABLE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "containment_available": false,
+        "containment_required": true,
+        "op": "script_worker",
+        "python_flags": [
+          "-E",
+          "-s",
+          "-B",
+          "pycache_prefix=/tmp/empty"
+        ]
+      },
+      "module": "script-worker-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "script-worker-admit-isolated-flags",
+      "rule_ids": [
+        "PR-SCRP-004"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "build-go-admit-audited-vendor-xsys-asm-g12-c01",
+      "description": "Unified Go vendored policy admits audited vendor/golang.org/x/sys assembly under standard policy (closes G12-C01)",
+      "expected": {
+        "outputs": {
+          "build_admitted": true
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "allow_audited_vendor_asm": true,
+        "op": "build_go",
+        "scan_files": [
+          "go.mod",
+          "main.go",
+          "vendor/golang.org/x/sys/unix/asm_darwin_arm64.s"
+        ]
+      },
+      "legacy_p1": "G12-C01",
+      "module": "build-go-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-BLDG-003"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "build-go-refuse-unapproved-asm-g12-c01",
+      "description": "Arbitrary non-audited assembly file in Go build refuses ARTIFACT_POLICY_DENIED (closes G12-C01)",
+      "expected": {
+        "refusal_code": "ARTIFACT_POLICY_DENIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "allow_audited_vendor_asm": true,
+        "op": "build_go",
+        "scan_files": [
+          "go.mod",
+          "main.go",
+          "evil/shellcode.s"
+        ]
+      },
+      "legacy_p1": "G12-C01",
+      "module": "build-go-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "build-go-admit-audited-vendor-xsys-asm-g12-c01",
+      "rule_ids": [
+        "PR-BLDG-003"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "build-go-scan-surface-admit-closed-dir-g12-c17",
+      "description": "Closed declared-directory Go scan surface computes deterministic scan_surface_digest (closes G12-C17)",
+      "expected": {
+        "outputs": {
+          "build_admitted": true
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "go_mod_replaces": [
+          "./internal/sub"
+        ],
+        "op": "build_go",
+        "scan_files": [
+          "go.mod",
+          "go.sum",
+          "cmd/tool/main.go"
+        ]
+      },
+      "legacy_p1": "G12-C17",
+      "module": "build-go-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-BLDG-002"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "build-go-scan-surface-refuse-escaping-replace-g12-c17",
+      "description": "go.mod replace escaping declared source_dir refuses SCOPE_SOURCE_INVALID (closes G12-C17)",
+      "expected": {
+        "refusal_code": "SCOPE_SOURCE_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "go_mod_replaces": [
+          "../outside"
+        ],
+        "op": "build_go",
+        "scan_files": [
+          "go.mod",
+          "main.go"
+        ]
+      },
+      "legacy_p1": "G12-C17",
+      "module": "build-go-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "build-go-scan-surface-admit-closed-dir-g12-c17",
+      "rule_ids": [
+        "PR-BLDG-002"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "build-swiftpm-admit-darwin-contained",
+      "description": "SwiftPM build on darwin inside OS containment admitted",
+      "expected": {
+        "outputs": {
+          "build_admitted": true
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "containment_available": true,
+        "op": "build_swiftpm",
+        "platform": "darwin"
+      },
+      "module": "build-swiftpm-v1",
+      "platforms": [
+        "darwin"
+      ],
+      "rule_ids": [
+        "PR-BLDS-001",
+        "PR-BLDS-002"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "build-swiftpm-refuse-non-darwin-platform",
+      "description": "SwiftPM build on linux refuses PLATFORM_UNSUPPORTED",
+      "expected": {
+        "refusal_code": "PLATFORM_UNSUPPORTED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "op": "build_swiftpm",
+        "platform": "linux"
+      },
+      "module": "build-swiftpm-v1",
+      "platforms": [
+        "linux"
+      ],
+      "positive_control_id": "build-swiftpm-admit-darwin-contained",
+      "rule_ids": [
+        "PR-BLDS-001"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "build-swiftpm-refuse-unconfined-package-swift",
+      "description": "SwiftPM build without OS containment refuses CONTAINMENT_UNAVAILABLE",
+      "expected": {
+        "refusal_code": "CONTAINMENT_UNAVAILABLE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "containment_available": false,
+        "op": "build_swiftpm",
+        "platform": "darwin"
+      },
+      "module": "build-swiftpm-v1",
+      "platforms": [
+        "darwin"
+      ],
+      "positive_control_id": "build-swiftpm-admit-darwin-contained",
+      "rule_ids": [
+        "PR-BLDS-002"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "build-rust-admit-locked-offline-contained",
+      "description": "Offline Cargo build with Cargo.lock and OS containment admitted",
+      "expected": {
+        "outputs": {
+          "build_admitted": true
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "containment_available": true,
+        "has_cargo_lock": true,
+        "op": "build_rust"
+      },
+      "module": "build-rust-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-BLDR-002",
+        "PR-BLDR-003"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "build-rust-refuse-missing-cargo-lock",
+      "description": "Cargo build missing Cargo.lock refuses MANIFEST_INVALID",
+      "expected": {
+        "refusal_code": "MANIFEST_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "has_cargo_lock": false,
+        "op": "build_rust"
+      },
+      "module": "build-rust-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "build-rust-admit-locked-offline-contained",
+      "rule_ids": [
+        "PR-BLDR-002"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "build-rust-refuse-containment-unavailable",
+      "description": "Cargo build without OS containment for build.rs/proc-macros refuses CONTAINMENT_UNAVAILABLE",
+      "expected": {
+        "refusal_code": "CONTAINMENT_UNAVAILABLE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "containment_available": false,
+        "has_cargo_lock": true,
+        "op": "build_rust"
+      },
+      "module": "build-rust-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "build-rust-admit-locked-offline-contained",
+      "rule_ids": [
+        "PR-BLDR-003"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "mcp-canonical-project-id-and-carrier-valid-g07-c13",
+      "description": "curator-mcp-lock/2 with canonical project_id and explicit .curator/mcp-lock.json carrier passes schema (closes G07-C13)",
+      "expected": {
+        "outputs": {
+          "type": "curator-mcp-lock/2"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "carrier_rel_path": ".curator/mcp-lock.json",
+          "cumulative_approval_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "entries": [
+            {
+              "approved_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "auth_mode": "broker_ref",
+              "credential_ref_id": "cred-mcp-01",
+              "definition_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "endpoint_url": "https://mcp.example/v1",
+              "exposure_class": "read_only",
+              "name": "docs-mcp",
+              "server_kind": "endpoint"
+            }
+          ],
+          "owned_projections": [
+            {
+              "entry_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "entry_key": "mcpServers.docs-mcp",
+              "runtime_id": "claude-code",
+              "state": "active",
+              "target_file": ".mcp.json"
+            }
+          ],
+          "project_id": "proj-99319ce75c2dbdb6adb9b0f93caccb7c59a2f834113d199401b94ce398c18f12",
+          "scope": "project",
+          "spec_version": "2.0.0",
+          "type": "curator-mcp-lock/2"
+        },
+        "enabled_modules": [
+          "core",
+          "mcp-v1"
+        ]
+      },
+      "legacy_p1": "G07-C13",
+      "module": "mcp-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-MCPV-002"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "mcp-refuse-inline-project-server-g07-c13",
+      "description": "Inline arbitrary command MCP server in project Skillfile refuses MCP_OWNERSHIP_DRIFT (closes G07-C13)",
+      "expected": {
+        "refusal_code": "MCP_OWNERSHIP_DRIFT",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "verify_owned_entry",
+        "inline_project_server": true,
+        "op": "mcp_gate"
+      },
+      "legacy_p1": "G07-C13",
+      "module": "mcp-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "mcp-owned-entry-clean-removal-admits-g07-c05",
+      "rule_ids": [
+        "PR-MCPV-003"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "mcp-owned-entry-drift-refuses-g07-c05",
+      "description": "Out-of-band edit to Curator-owned MCP entry refuses MCP_OWNERSHIP_DRIFT without clobbering user edits (closes G07-C05)",
+      "expected": {
+        "outputs": {
+          "entry_state": "drifted"
+        },
+        "refusal_code": "MCP_OWNERSHIP_DRIFT",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "verify_owned_entry",
+        "observed_entry_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "op": "mcp_gate",
+        "recorded_entry_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "legacy_p1": "G07-C05",
+      "module": "mcp-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "mcp-owned-entry-clean-removal-admits-g07-c05",
+      "rule_ids": [
+        "PR-MCPV-005"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "mcp-owned-entry-clean-removal-admits-g07-c05",
+      "description": "Cleanly removing unmodified Curator-owned MCP entry transitions state to removed (closes G07-C05)",
+      "expected": {
+        "outputs": {
+          "entry_state": "removed"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "action": "remove_owned_entry",
+        "observed_entry_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "op": "mcp_gate",
+        "recorded_entry_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "legacy_p1": "G07-C05",
+      "module": "mcp-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-MCPV-005"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "mcp-owned-entry-explicit-restore-admits-g07-c05",
+      "description": "Explicit confirmed restore re-projects drifted Curator-owned MCP entry cleanly (closes G07-C05)",
+      "expected": {
+        "outputs": {
+          "entry_state": "active",
+          "restored": true
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "action": "restore_owned_entry",
+        "explicit_force_confirmed": true,
+        "op": "mcp_gate"
+      },
+      "legacy_p1": "G07-C05",
+      "module": "mcp-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-MCPV-005"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "project-context-valid-strict-additive",
+      "description": "curator-project-context/2 in strict_additive mode with approved_copy passes schema",
+      "expected": {
+        "outputs": {
+          "type": "curator-project-context/2"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "approved_copy": {
+            "approved_at_unix": 1765000000,
+            "copy_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "modules": [
+              {
+                "content_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "rel_path": ".curator/context/rules.md"
+              }
+            ]
+          },
+          "checkout_file_id": {
+            "file_id": "881234",
+            "platform": "linux",
+            "volume_id": "2049"
+          },
+          "checkout_root": "/srv/work/seallink-spec",
+          "composition_mode": "strict_additive",
+          "isolation_claim": "approved_copy_additive",
+          "project_id": "proj-99319ce75c2dbdb6adb9b0f93caccb7c59a2f834113d199401b94ce398c18f12",
+          "registered_at_unix": 1765000000,
+          "type": "curator-project-context/2"
+        },
+        "enabled_modules": [
+          "core",
+          "project-context-v1"
+        ]
+      },
+      "module": "project-context-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-PCTX-002"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "project-context-refuse-dishonest-native-isolation-claim",
+      "description": "composition_mode=native_unisolated claiming approved_copy_additive refuses WIRE_MEMBER",
+      "expected": {
+        "refusal_code": "WIRE_MEMBER",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "doc": {
+          "approved_copy": {
+            "approved_at_unix": 1765000000,
+            "copy_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "modules": [
+              {
+                "content_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "rel_path": ".curator/context/rules.md"
+              }
+            ]
+          },
+          "checkout_file_id": {
+            "file_id": "881234",
+            "platform": "linux",
+            "volume_id": "2049"
+          },
+          "checkout_root": "/srv/work/seallink-spec",
+          "composition_mode": "native_unisolated",
+          "isolation_claim": "approved_copy_additive",
+          "project_id": "proj-99319ce75c2dbdb6adb9b0f93caccb7c59a2f834113d199401b94ce398c18f12",
+          "registered_at_unix": 1765000000,
+          "type": "curator-project-context/2"
+        },
+        "enabled_modules": [
+          "core",
+          "project-context-v1"
+        ]
+      },
+      "module": "project-context-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "project-context-valid-strict-additive",
+      "rule_ids": [
+        "PR-PCTX-004"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "project-context-refuse-unapproved-candidate-copy",
+      "description": "Changed repo candidate_copy_digest without explicit approval refuses INTERACTION_REQUIRED",
+      "expected": {
+        "refusal_code": "INTERACTION_REQUIRED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "approved_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "candidate_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "explicit_approve": false,
+        "op": "project_context_gate"
+      },
+      "module": "project-context-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "project-context-valid-strict-additive",
+      "rule_ids": [
+        "PR-PCTX-003"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "osc-7501-refuse-over-4096-bytes",
+      "description": "OSC 7501 frame exceeding 4096 bytes refuses OSC_FRAME_INVALID",
+      "expected": {
+        "refusal_code": "OSC_FRAME_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "frame": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "op": "osc_frame",
+        "osc_kind": "7501",
+        "payload_b64": "eyJzdGF0dXMiOiJyZWFkeSJ9"
+      },
+      "module": "session-host-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "osc-7577-admit-valid-mac",
+      "rule_ids": [
+        "PR-SESS-005"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "osc-7501-refuse-invalid-base64",
+      "description": "OSC 7501 payload with whitespace/non-canonical Base64 refuses OSC_FRAME_INVALID",
+      "expected": {
+        "refusal_code": "OSC_FRAME_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "frame": "osc7501",
+        "op": "osc_frame",
+        "osc_kind": "7501",
+        "payload_b64": "not valid b64!"
+      },
+      "module": "session-host-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "osc-7577-admit-valid-mac",
+      "rule_ids": [
+        "PR-SESS-005"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "osc-7577-refuse-bad-mac",
+      "description": "OSC 7577 authenticated resume with wrong HMAC-SHA256 refuses OSC_FRAME_INVALID",
+      "expected": {
+        "refusal_code": "OSC_FRAME_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "frame": "osc7577",
+        "incarnation_nonce": "nonce-01",
+        "mac_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+        "mac_key_hex": "1111111111111111111111111111111111111111111111111111111111111111",
+        "op": "osc_frame",
+        "osc_kind": "7577",
+        "payload_b64": "eyJzdGF0dXMiOiJyZWFkeSJ9",
+        "session_id": "ses-0123456789abcdef"
+      },
+      "module": "session-host-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "osc-7577-admit-valid-mac",
+      "rule_ids": [
+        "PR-SESS-005"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "osc-7577-admit-valid-mac",
+      "description": "OSC 7577 authenticated resume with valid constant-time HMAC-SHA256 admitted",
+      "expected": {
+        "outputs": {
+          "decoded_bytes": 18,
+          "osc_kind": "7577"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "frame": "osc7577",
+        "incarnation_nonce": "nonce-01",
+        "mac_hex": "4978aceb8786fec436dc9ab5728273391924cb84364f338b5fce68412c640b89",
+        "mac_key_hex": "1111111111111111111111111111111111111111111111111111111111111111",
+        "op": "osc_frame",
+        "osc_kind": "7577",
+        "payload_b64": "eyJzdGF0dXMiOiJyZWFkeSJ9",
+        "session_id": "ses-0123456789abcdef"
+      },
+      "module": "session-host-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-SESS-005"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "gui-host-admit-isolated-signed-bundle",
+      "description": "Signed GUI app bundle with isolated user-data-dir and verified check_project admitted",
+      "expected": {
+        "outputs": {
+          "gui_admitted": true
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "check_project_ok": true,
+        "codesign_valid": true,
+        "isolated_instance_ok": true,
+        "op": "gui_host"
+      },
+      "module": "gui-host-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-GUIH-002",
+        "PR-GUIH-003",
+        "PR-GUIH-004"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "gui-host-refuse-failed-codesign",
+      "description": "Tampered or unsigned GUI application bundle refuses GUI_HOST_UNQUALIFIED",
+      "expected": {
+        "refusal_code": "GUI_HOST_UNQUALIFIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "codesign_valid": false,
+        "op": "gui_host"
+      },
+      "module": "gui-host-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "gui-host-admit-isolated-signed-bundle",
+      "rule_ids": [
+        "PR-GUIH-002"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "gui-host-refuse-check-project-mismatch",
+      "description": "GUI surface failing check_project workspace guard refuses GUI_HOST_UNQUALIFIED",
+      "expected": {
+        "refusal_code": "GUI_HOST_UNQUALIFIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "check_project_ok": false,
+        "codesign_valid": true,
+        "isolated_instance_ok": true,
+        "op": "gui_host"
+      },
+      "module": "gui-host-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "gui-host-admit-isolated-signed-bundle",
+      "rule_ids": [
+        "PR-GUIH-004"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "qual-admit-qualified-patch-bump",
+      "description": "D-RESUME admits same major.minor patch upgrade with identical resume_format_version",
+      "expected": {
+        "outputs": {
+          "qualified": true
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "current_resume_format": "jsonl-v2",
+        "current_semver": "2.1.9",
+        "op": "harness_qual",
+        "qualification_record_present": true,
+        "recorded_resume_format": "jsonl-v2",
+        "recorded_semver": "2.1.4"
+      },
+      "module": "harness-qualification-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-QUAL-002",
+        "PR-QUAL-004"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "qual-refuse-unqualified-binary-digest",
+      "description": "Missing exact-build qualification record refuses HARNESS_UNQUALIFIED",
+      "expected": {
+        "refusal_code": "HARNESS_UNQUALIFIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "op": "harness_qual",
+        "qualification_record_present": false
+      },
+      "module": "harness-qualification-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "qual-admit-qualified-patch-bump",
+      "rule_ids": [
+        "PR-QUAL-001",
+        "PR-QUAL-002"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "qual-refuse-capability-drift-probe-mismatch",
+      "description": "Throwaway-HOME live capability_drift_probe mismatch refuses CAPABILITY_DRIFT_DETECTED",
+      "expected": {
+        "refusal_code": "CAPABILITY_DRIFT_DETECTED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "live_probe_mismatch": true,
+        "op": "harness_qual",
+        "qualification_record_present": true
+      },
+      "module": "harness-qualification-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "qual-admit-qualified-patch-bump",
+      "rule_ids": [
+        "PR-QUAL-003"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "qual-d-resume-refuse-incompatible-format-bump",
+      "description": "D-RESUME minor/format upgrade (jsonl -> sqlite) without certified compat refuses SESSION_GENERATION_MISMATCH",
+      "expected": {
+        "refusal_code": "SESSION_GENERATION_MISMATCH",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "backward_compat_certified": false,
+        "current_resume_format": "sqlite-v1",
+        "current_semver": "0.173.0",
+        "op": "harness_qual",
+        "qualification_record_present": true,
+        "recorded_resume_format": "jsonl-v1",
+        "recorded_semver": "0.172.0"
+      },
+      "module": "harness-qualification-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "qual-admit-qualified-patch-bump",
+      "rule_ids": [
+        "PR-QUAL-004"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "attended-ssh-admit-qualified-interactive-tty",
+      "description": "Policy-enabled attended FIDO SSH on interactive TTY with built-in FIDO provider admitted",
+      "expected": {
+        "outputs": {
+          "attended_ssh_admitted": true
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "builtin_fido_provider": true,
+        "headless": false,
+        "op": "attended_ssh",
+        "policy_enabled": true,
+        "posture": "hardened",
+        "tty_available": true,
+        "variant_qualified": true
+      },
+      "module": "attended-ssh-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-ASSH-002",
+        "PR-ASSH-003"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "attended-ssh-refuse-headless-invocation",
+      "description": "Attended FIDO SSH in headless/CI session refuses INTERACTION_REQUIRED without blocking on TTY",
+      "expected": {
+        "refusal_code": "INTERACTION_REQUIRED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "headless": true,
+        "op": "attended_ssh",
+        "policy_enabled": true
+      },
+      "module": "attended-ssh-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "attended-ssh-admit-qualified-interactive-tty",
+      "rule_ids": [
+        "PR-ASSH-002"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "attended-ssh-refuse-missing-fido-provider",
+      "description": "OpenSSH binary lacking built-in FIDO provider refuses ATTENDED_SSH_UNQUALIFIED",
+      "expected": {
+        "refusal_code": "ATTENDED_SSH_UNQUALIFIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "builtin_fido_provider": false,
+        "headless": false,
+        "op": "attended_ssh",
+        "policy_enabled": true
+      },
+      "module": "attended-ssh-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "attended-ssh-admit-qualified-interactive-tty",
+      "rule_ids": [
+        "PR-ASSH-003"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "attended-ssh-refuse-unqualified-variant-in-hardened",
+      "description": "Unqualified attended SSH variant in hardened posture refuses ATTENDED_SSH_UNQUALIFIED",
+      "expected": {
+        "refusal_code": "ATTENDED_SSH_UNQUALIFIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "builtin_fido_provider": true,
+        "headless": false,
+        "op": "attended_ssh",
+        "policy_enabled": true,
+        "posture": "hardened",
+        "variant_qualified": false
+      },
+      "module": "attended-ssh-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "attended-ssh-admit-qualified-interactive-tty",
+      "rule_ids": [
+        "PR-ASSH-003"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "registry-checkpoint-valid-schema",
+      "description": "PQC-signed curator-registry-checkpoint/2 passes exact #/$defs/RegistryCheckpoint schema",
+      "expected": {
+        "outputs": {
+          "type": "curator-registry-checkpoint/2"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "batch_root": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "checkpoint_seq": 10,
+          "checkpoints_root": "f98740f083ebaf6a30a40ce7985748a929bff978679b0b2ce944a242b065d431",
+          "denials_root": "a612955264bc411a40b4873a8950b530d4f40fa1f585701c54ce42b50f812569",
+          "issued_at_unix": 1765000000,
+          "log_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revocation_state_seq": 4,
+          "tree_size": 2,
+          "type": "curator-registry-checkpoint/2",
+          "witness_signatures": [
+            {
+              "alg": "ml-dsa-87",
+              "key_id": "witness-1",
+              "sig_hex": "abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab"
+            }
+          ]
+        },
+        "enabled_modules": [
+          "core",
+          "registry-service-v1"
+        ]
+      },
+      "module": "registry-service-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-REGS-002"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "seallink-ticket-ref-valid-schema",
+      "description": "SealLink seallink-ticket/1 (Tier-2 SPV) passes exact #/$defs/SealLinkTicketRef schema",
+      "expected": {
+        "outputs": {
+          "type": "seallink-ticket/1"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "anchor_height": 900100,
+          "checkpoint_root": "f98740f083ebaf6a30a40ce7985748a929bff978679b0b2ce944a242b065d431",
+          "log_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "seallink_spec_version": "1.0.0-draft.22",
+          "target_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "ticket_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "type": "seallink-ticket/1",
+          "verification_tier": "tier2_spv"
+        },
+        "enabled_modules": [
+          "core",
+          "seallink-trust-v1"
+        ]
+      },
+      "module": "seallink-trust-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-SLNK-004"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "seallink-release-refuse-null-optional-member",
+      "description": "Signed seallink-release/1 encoding null instead of absent optional member refuses WIRE_MEMBER (SL-WIRE-004..006)",
+      "expected": {
+        "refusal_code": "WIRE_MEMBER",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "doc": {
+          "artifact": {
+            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "scheme": "sha256"
+          },
+          "issued_at_unix": 1765000000,
+          "log_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "publisher_key_id": "pub-1",
+          "release_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "signature": {
+            "alg": "ml-dsa-87",
+            "key_id": "pub-1",
+            "sig_hex": "abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab"
+          },
+          "type": "seallink-release/1",
+          "version": null
+        },
+        "enabled_modules": [
+          "core",
+          "seallink-trust-v1"
+        ]
+      },
+      "module": "seallink-trust-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "seallink-ticket-ref-valid-schema",
+      "rule_ids": [
+        "PR-SLNK-003"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "registry-merkle-inclusion-admit",
+      "description": "RFC 9162 domain-separated Merkle inclusion proof matches expected checkpoint root",
+      "expected": {
+        "outputs": {
+          "verified_root": "f98740f083ebaf6a30a40ce7985748a929bff978679b0b2ce944a242b065d431"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "audit_path": [
+          "2103577178f59b7ac9e44280bcaa1a8db4d55614e49d3740af4db92f84dc57b5"
+        ],
+        "expected_root": "f98740f083ebaf6a30a40ce7985748a929bff978679b0b2ce944a242b065d431",
+        "leaf_index": 0,
+        "leaf_payload_hex": "63757261746f722d72656c656173652d6c6561662d30",
+        "op": "merkle_inclusion",
+        "tree_size": 2
+      },
+      "module": "registry-service-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-REGS-002"
+      ],
+      "runner": "trust_proof_gate"
+    },
+    {
+      "case_id": "registry-smt256-proof-invalid-refuses",
+      "description": "Tampered SMT256 denial proof failing root match refuses TICKET_PROOF_INVALID",
+      "expected": {
+        "refusal_code": "TICKET_PROOF_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "expected_denials_root": "0000000000000000000000000000000000000000000000000000000000000000",
+        "key_hash": "8000000000000000000000000000000000000000000000000000000000000000",
+        "op": "smt256_verify",
+        "siblings": [
+          "6b26dc4fb4e9c68e1003ac32049cb6272da6e3d9f9196a114862fc6cf6ad6ca2",
+          "6b26dc4fb4e9c68e1003ac32049cb6272da6e3d9f9196a114862fc6cf6ad6ca2",
+          "6b26dc4fb4e9c68e1003ac32049cb6272da6e3d9f9196a114862fc6cf6ad6ca2",
+          "6b26dc4fb4e9c68e1003ac32049cb6272da6e3d9f9196a114862fc6cf6ad6ca2"
+        ],
+        "state": "absent"
+      },
+      "module": "registry-service-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "registry-smt256-absent-admits",
+      "rule_ids": [
+        "PR-REGS-002",
+        "PR-REGS-003"
+      ],
+      "runner": "trust_proof_gate"
+    },
+    {
+      "case_id": "registry-smt256-absent-admits",
+      "description": "Valid SMT256 non-inclusion proof confirms artifact denial key is absent",
+      "expected": {
+        "outputs": {
+          "denials_root_verified": true,
+          "state": "absent"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "expected_denials_root": "a612955264bc411a40b4873a8950b530d4f40fa1f585701c54ce42b50f812569",
+        "key_hash": "8000000000000000000000000000000000000000000000000000000000000000",
+        "op": "smt256_verify",
+        "siblings": [
+          "6b26dc4fb4e9c68e1003ac32049cb6272da6e3d9f9196a114862fc6cf6ad6ca2",
+          "6b26dc4fb4e9c68e1003ac32049cb6272da6e3d9f9196a114862fc6cf6ad6ca2",
+          "6b26dc4fb4e9c68e1003ac32049cb6272da6e3d9f9196a114862fc6cf6ad6ca2",
+          "6b26dc4fb4e9c68e1003ac32049cb6272da6e3d9f9196a114862fc6cf6ad6ca2"
+        ],
+        "state": "absent"
+      },
+      "module": "registry-service-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-REGS-002"
+      ],
+      "runner": "trust_proof_gate"
+    },
+    {
+      "case_id": "registry-smt256-revoked-key-closes",
+      "description": "Verified SMT256 inclusion proof for revoked key emits closing TRUST_REVOKED_PERMANENT",
+      "expected": {
+        "refusal_code": "TRUST_REVOKED_PERMANENT",
+        "verdict": "close"
+      },
+      "inputs": {
+        "expected_denials_root": "e280e29b9ef8e222352c9fd2d85ee77d6d7e3b5d6e11b8452ff1614166b77952",
+        "key_hash": "8000000000000000000000000000000000000000000000000000000000000000",
+        "op": "smt256_verify",
+        "read_only": false,
+        "siblings": [
+          "6b26dc4fb4e9c68e1003ac32049cb6272da6e3d9f9196a114862fc6cf6ad6ca2",
+          "6b26dc4fb4e9c68e1003ac32049cb6272da6e3d9f9196a114862fc6cf6ad6ca2",
+          "6b26dc4fb4e9c68e1003ac32049cb6272da6e3d9f9196a114862fc6cf6ad6ca2",
+          "6b26dc4fb4e9c68e1003ac32049cb6272da6e3d9f9196a114862fc6cf6ad6ca2"
+        ],
+        "state": "revoked"
+      },
+      "module": "registry-service-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "registry-smt256-absent-admits",
+      "rule_ids": [
+        "PR-REGS-006"
+      ],
+      "runner": "trust_proof_gate"
+    },
+    {
+      "case_id": "registry-fail-verdict-veto-refuses",
+      "description": "Single trusted notary 'fail' claim vetoes admission with ARTIFACT_POLICY_DENIED even when quorum passes",
+      "expected": {
+        "refusal_code": "ARTIFACT_POLICY_DENIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "notary_verdicts": [
+          "pass",
+          "pass",
+          "fail"
+        ],
+        "op": "gatekeeper_eval",
+        "quorum": 2
+      },
+      "module": "registry-service-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "registry-gatekeeper-quorum-admits",
+      "rule_ids": [
+        "PR-REGS-006"
+      ],
+      "runner": "trust_proof_gate"
+    },
+    {
+      "case_id": "registry-offline-bundle-unpinned-key-refuses",
+      "description": "Air-gapped offline bundle signed by unpinned key refuses TICKET_PROOF_INVALID",
+      "expected": {
+        "refusal_code": "TICKET_PROOF_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "bundle_key_pinned": false,
+        "notary_verdicts": [
+          "pass"
+        ],
+        "offline_bundle": true,
+        "op": "gatekeeper_eval",
+        "quorum": 1
+      },
+      "module": "registry-service-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "registry-gatekeeper-quorum-admits",
+      "rule_ids": [
+        "PR-REGS-006"
+      ],
+      "runner": "trust_proof_gate"
+    },
+    {
+      "case_id": "seallink-tier2-spv-required-refuses-tier1",
+      "description": "Policy requiring Tier-2 SPV refuses Tier-1 ChainView ticket with ARTIFACT_POLICY_DENIED",
+      "expected": {
+        "refusal_code": "ARTIFACT_POLICY_DENIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "min_verification_tier": "tier2_spv",
+        "notary_verdicts": [
+          "pass"
+        ],
+        "observed_verification_tier": "tier1_chainview",
+        "op": "gatekeeper_eval",
+        "quorum": 1
+      },
+      "module": "seallink-trust-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "registry-gatekeeper-quorum-admits",
+      "rule_ids": [
+        "PR-SLNK-004"
+      ],
+      "runner": "trust_proof_gate"
+    },
+    {
+      "case_id": "trust-verifier-unreachable-refuses-unavailable",
+      "description": "Unreachable trust-verifier/1 refuses TRUST_VERIFICATION_UNAVAILABLE (never degrades to admit)",
+      "expected": {
+        "refusal_code": "TRUST_VERIFICATION_UNAVAILABLE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "op": "gatekeeper_eval",
+        "verifier_unreachable": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "registry-gatekeeper-quorum-admits",
+      "rule_ids": [
+        "CR-ARCH-002",
+        "CR-PLCY-006"
+      ],
+      "runner": "trust_proof_gate"
+    },
+    {
+      "case_id": "registry-gatekeeper-quorum-admits",
+      "description": "Pinned offline/Tier-2 SPV ticket meeting quorum with zero fail vetoes admits cleanly",
+      "expected": {
+        "outputs": {
+          "gatekeeper_admitted": true,
+          "passes": 2
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "bundle_key_pinned": true,
+        "min_verification_tier": "tier2_spv",
+        "notary_verdicts": [
+          "pass",
+          "pass"
+        ],
+        "observed_verification_tier": "tier2_spv",
+        "offline_bundle": true,
+        "op": "gatekeeper_eval",
+        "quorum": 2
+      },
+      "module": "registry-service-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-REGS-006",
+        "PR-SLNK-004"
+      ],
+      "runner": "trust_proof_gate"
+    },
+    {
+      "case_id": "crypto-refuse-invalid-public-key",
+      "description": "Malformed or unpinned public key refuses CRYPTO_KEY_INVALID",
+      "expected": {
+        "refusal_code": "CRYPTO_KEY_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "alg": "ml-dsa-87",
+        "key_invalid": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "registry-gatekeeper-quorum-admits",
+      "rule_ids": [
+        "CR-WIRE-007"
+      ],
+      "runner": "crypto_policy"
+    },
+    {
+      "case_id": "host-prerequisite-missing-reports-all-commands",
+      "description": "Missing host OS commands declared in dependencies.system_commands[] refuse HOST_PREREQUISITE_MISSING",
+      "expected": {
+        "outputs": {
+          "missing_commands": [
+            "curl",
+            "jq"
+          ]
+        },
+        "refusal_code": "HOST_PREREQUISITE_MISSING",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "missing_system_commands": [
+          "jq",
+          "curl"
+        ],
+        "url": "https://git.example/org/skills.git"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "rule_ids": [
+        "CR-MNFT-003"
+      ],
+      "runner": "git_resolve_and_delta"
+    },
+    {
+      "case_id": "transport-timeout-stall-refuses",
+      "description": "Transfer stalled past timeouts.stall_ms refuses TRANSPORT_TIMEOUT_STALL",
+      "expected": {
+        "refusal_code": "TRANSPORT_TIMEOUT_STALL",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "timeout_kind": "stall",
+        "url": "https://git.example/org/skills.git"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "rule_ids": [
+        "CR-MNFT-010"
+      ],
+      "runner": "git_resolve_and_delta"
+    },
+    {
+      "case_id": "transport-timeout-overall-refuses",
+      "description": "Transfer exceeding timeouts.overall_ms refuses TRANSPORT_TIMEOUT_OVERALL",
+      "expected": {
+        "refusal_code": "TRANSPORT_TIMEOUT_OVERALL",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "timeout_kind": "overall",
+        "url": "https://git.example/org/skills.git"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "rule_ids": [
+        "CR-MNFT-010"
+      ],
+      "runner": "git_resolve_and_delta"
+    },
+    {
+      "case_id": "transport-remote-unreachable-refuses",
+      "description": "Unreachable remote endpoint refuses TRANSPORT_UNAVAILABLE",
+      "expected": {
+        "refusal_code": "TRANSPORT_UNAVAILABLE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "remote_unreachable": true,
+        "url": "https://git.example/org/skills.git"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "rule_ids": [
+        "CR-ARCH-002",
+        "CR-MNFT-009"
+      ],
+      "runner": "git_resolve_and_delta"
+    },
+    {
+      "case_id": "lock-wait-expired-refuses-lock-timeout",
+      "description": "Bounded scope/home lock wait expiring refuses LOCK_TIMEOUT",
+      "expected": {
+        "refusal_code": "LOCK_TIMEOUT",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "lock_wait_expired": true,
+        "op": "currentness"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "rule_ids": [
+        "CR-LOCK-012"
+      ],
+      "runner": "ownership_and_commands"
+    },
+    {
+      "case_id": "provider-unregistered-role-refuses",
+      "description": "Unregistered provider role or ID refuses PROVIDER_UNREGISTERED",
+      "expected": {
+        "refusal_code": "PROVIDER_UNREGISTERED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "op": "register_provider",
+        "provider_id": "unknown-drv",
+        "provider_unregistered": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "rule_ids": [
+        "CR-PROV-001"
+      ],
+      "runner": "provider_gate"
+    },
+    {
+      "case_id": "hook-setup-invalid-metadata-refuses",
+      "description": "Third-party hook failing exact owner/mode/nlink metadata admission refuses HOOK_SETUP_FAILED",
+      "expected": {
+        "refusal_code": "HOOK_SETUP_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "hook_setup_invalid": true,
+        "network_route": "direct",
+        "op": "gateway_and_passthrough"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "rule_ids": [
+        "CR-HOME-003"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "gateway-unreachable-never-falls-back-direct",
+      "description": "Unreachable configured gateway refuses NETWORK_ROUTE_UNAVAILABLE and never falls back to direct egress",
+      "expected": {
+        "refusal_code": "NETWORK_ROUTE_UNAVAILABLE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "network_route": "gateway",
+        "network_route_unavailable": true,
+        "op": "gateway_and_passthrough"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "rule_ids": [
+        "CR-HOME-006"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "session-host-operation-expired-refuses",
+      "description": "Replaying expired/tombstoned operation_id refuses SESSION_OPERATION_EXPIRED",
+      "expected": {
+        "refusal_code": "SESSION_OPERATION_EXPIRED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "executed_argv": [
+          "a"
+        ],
+        "op": "session_host_op",
+        "operation_tombstoned_or_expired": true,
+        "payload_bytes": 128,
+        "recorded_argv": [
+          "a"
+        ]
+      },
+      "module": "session-host-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "osc-7577-admit-valid-mac",
+      "rule_ids": [
+        "CR-PROV-008",
+        "PR-SESS-002"
+      ],
+      "runner": "provider_gate"
+    },
+    {
+      "case_id": "session-identity-held-refuses",
+      "description": "Launching duplicate session identity or station-owned session refuses SESSION_IDENTITY_HELD",
+      "expected": {
+        "refusal_code": "SESSION_IDENTITY_HELD",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "op": "lease_and_exec",
+        "session_key_held": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "rule_ids": [
+        "CR-HOME-008"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "session-not-found-refuses-session-unavailable",
+      "description": "Missing session or unreachable host daemon refuses SESSION_UNAVAILABLE",
+      "expected": {
+        "refusal_code": "SESSION_UNAVAILABLE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "resolve_resume",
+        "matching_sessions": [],
+        "op": "project_and_resume_parse"
+      },
+      "module": "session-host-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "osc-7577-admit-valid-mac",
+      "rule_ids": [
+        "PR-SESS-001"
+      ],
+      "runner": "cli_contract_gate"
+    },
+    {
+      "case_id": "post-stop-unobservable-refuses-outcome-unknown",
+      "description": "Unobservable remote/stop mutation emits OUTCOME_UNKNOWN (exit 6), never demoted to generic error",
+      "expected": {
+        "refusal_code": "OUTCOME_UNKNOWN",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "resolve_resume",
+        "op": "project_and_resume_parse",
+        "outcome_unknown": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "rule_ids": [
+        "CR-CLI-005"
+      ],
+      "runner": "cli_contract_gate"
+    },
+    {
+      "case_id": "wire-admit-min-spec-version-exact-200",
+      "description": "min_spec_version equal to current spec version 2.0.0 is admitted at exact boundary",
+      "expected": {
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "min_spec_version": "2.0.0",
+          "name": "s",
+          "type": "curator-skill/2",
+          "version": "1.0.0"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-MNFT-003"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "wire-refuse-invalid-utf8-bytes",
+      "description": "Non-UTF-8 byte sequence refuses WIRE_JSON",
+      "expected": {
+        "refusal_code": "WIRE_JSON",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "raw_hex": "fffe"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "wire-admit-min-spec-version-exact-200",
+      "rule_ids": [
+        "CR-WIRE-002"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "wire-refuse-malformed-json-syntax",
+      "description": "Malformed JSON syntax refuses WIRE_JSON",
+      "expected": {
+        "refusal_code": "WIRE_JSON",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "raw_text": "{not-json"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "wire-admit-min-spec-version-exact-200",
+      "rule_ids": [
+        "CR-WIRE-002"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "wire-refuse-non-object-json-root",
+      "description": "JSON array root (non-object) refuses WIRE_JSON",
+      "expected": {
+        "refusal_code": "WIRE_JSON",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "raw_text": "[1,2,3]"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "wire-admit-min-spec-version-exact-200",
+      "rule_ids": [
+        "CR-WIRE-002"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "wire-refuse-v1-non-machine-state-type",
+      "description": "schema_version object outside machine state refuses WIRE_TYPE",
+      "expected": {
+        "refusal_code": "WIRE_TYPE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "is_machine_state": false,
+        "raw_text": "{\"schema_version\":1}"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "wire-admit-min-spec-version-exact-200",
+      "rule_ids": [
+        "CR-WIRE-009"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "wire-refuse-unexpected-expected-type",
+      "description": "Valid curator-skill/2 presented where curator-lock/2 expected refuses WIRE_TYPE",
+      "expected": {
+        "refusal_code": "WIRE_TYPE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "doc": {
+          "name": "s",
+          "type": "curator-skill/2",
+          "version": "1.0.0"
+        },
+        "expected_type": "curator-lock/2"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "wire-admit-min-spec-version-exact-200",
+      "rule_ids": [
+        "CR-WIRE-009"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "wire-refuse-disabled-document-module",
+      "description": "curator-mcp-lock/2 with mcp-v1 disabled refuses MODULE_UNSUPPORTED",
+      "expected": {
+        "refusal_code": "MODULE_UNSUPPORTED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "doc": {
+          "carrier_rel_path": ".curator/mcp-lock.json",
+          "cumulative_approval_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "entries": [
+            {
+              "approved_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "auth_mode": "broker_ref",
+              "credential_ref_id": "cred-mcp-01",
+              "definition_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "endpoint_url": "https://mcp.example/v1",
+              "exposure_class": "read_only",
+              "name": "docs-mcp",
+              "server_kind": "endpoint"
+            }
+          ],
+          "owned_projections": [
+            {
+              "entry_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "entry_key": "mcpServers.docs-mcp",
+              "runtime_id": "claude-code",
+              "state": "active",
+              "target_file": ".mcp.json"
+            }
+          ],
+          "project_id": "proj-99319ce75c2dbdb6adb9b0f93caccb7c59a2f834113d199401b94ce398c18f12",
+          "scope": "project",
+          "spec_version": "2.0.0",
+          "type": "curator-mcp-lock/2"
+        },
+        "enabled_modules": [
+          "core"
+        ]
+      },
+      "module": "mcp-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "wire-admit-min-spec-version-exact-200",
+      "rule_ids": [
+        "CR-WIRE-009"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "wire-refuse-skill-disabled-tools-slot",
+      "description": "curator-skill/2 dependencies.tools with tool-provisioning-v1 disabled refuses MODULE_UNSUPPORTED",
+      "expected": {
+        "refusal_code": "MODULE_UNSUPPORTED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "doc": {
+          "dependencies": {
+            "tools": [
+              {
+                "name": "rg",
+                "version": "1.0.0"
+              }
+            ]
+          },
+          "name": "s",
+          "type": "curator-skill/2",
+          "version": "1.0.0"
+        },
+        "enabled_modules": [
+          "core"
+        ]
+      },
+      "module": "tool-provisioning-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "wire-admit-min-spec-version-exact-200",
+      "rule_ids": [
+        "CR-MNFT-003"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "wire-refuse-skill-disabled-scripts-slot",
+      "description": "curator-skill/2 dependencies.scripts with script-worker-v1 disabled refuses MODULE_UNSUPPORTED",
+      "expected": {
+        "refusal_code": "MODULE_UNSUPPORTED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "doc": {
+          "dependencies": {
+            "scripts": [
+              {
+                "path": "scripts/a.py",
+                "runtime": "python3-v1"
+              }
+            ]
+          },
+          "name": "s",
+          "type": "curator-skill/2",
+          "version": "1.0.0"
+        },
+        "enabled_modules": [
+          "core"
+        ]
+      },
+      "module": "script-worker-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "wire-admit-min-spec-version-exact-200",
+      "rule_ids": [
+        "CR-MNFT-003"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "wire-refuse-skill-disabled-mcp-slot",
+      "description": "curator-skill/2 dependencies.mcp with mcp-v1 disabled refuses MODULE_UNSUPPORTED",
+      "expected": {
+        "refusal_code": "MODULE_UNSUPPORTED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "doc": {
+          "dependencies": {
+            "mcp": [
+              {
+                "auth": {
+                  "kind": "none"
+                },
+                "name": "m",
+                "server": {
+                  "endpoint": "https://m.example/v1",
+                  "kind": "endpoint"
+                }
+              }
+            ]
+          },
+          "name": "s",
+          "type": "curator-skill/2",
+          "version": "1.0.0"
+        },
+        "enabled_modules": [
+          "core"
+        ]
+      },
+      "module": "mcp-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "wire-admit-min-spec-version-exact-200",
+      "rule_ids": [
+        "CR-MNFT-003"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "wire-refuse-skill-disabled-build-go-slot",
+      "description": "curator-skill/2 dependencies.builds(go-v1) with build-go-v1 disabled refuses MODULE_UNSUPPORTED",
+      "expected": {
+        "refusal_code": "MODULE_UNSUPPORTED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "doc": {
+          "dependencies": {
+            "builds": [
+              {
+                "driver": "go-v1",
+                "name": "t",
+                "source_dir": "src"
+              }
+            ]
+          },
+          "name": "s",
+          "type": "curator-skill/2",
+          "version": "1.0.0"
+        },
+        "enabled_modules": [
+          "core"
+        ]
+      },
+      "module": "build-go-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "wire-admit-min-spec-version-exact-200",
+      "rule_ids": [
+        "CR-MNFT-003"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "artifact-target-id-refuse-bad-digest",
+      "description": "ArtifactIdentity with malformed digest refuses WIRE_MEMBER",
+      "expected": {
+        "refusal_code": "WIRE_MEMBER",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "artifact_identity": {
+          "digest": "not-hex",
+          "scheme": "sha256"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "wire-admit-min-spec-version-exact-200",
+      "rule_ids": [
+        "CR-WIRE-005"
+      ],
+      "runner": "artifact_target_id"
+    },
+    {
+      "case_id": "tree-admit-exact-file-and-byte-limits",
+      "description": "Tree matching exact max_tree_files=2, max_tree_file_bytes=5, max_tree_total_bytes=8 admits at boundary",
+      "expected": {
+        "outputs": {
+          "file_count": 2
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "alg": "sha256",
+        "entries": [
+          {
+            "content": "12345",
+            "path": "a.txt"
+          },
+          {
+            "content": "123",
+            "path": "b.txt"
+          }
+        ],
+        "max_tree_file_bytes": 5,
+        "max_tree_files": 2,
+        "max_tree_total_bytes": 8
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-LOCK-005"
+      ],
+      "runner": "dir_tree_digest"
+    },
+    {
+      "case_id": "tree-refuse-single-file-bytes-exceeded",
+      "description": "Single file exceeding max_tree_file_bytes refuses RESOURCE_LIMIT_EXCEEDED",
+      "expected": {
+        "refusal_code": "RESOURCE_LIMIT_EXCEEDED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "alg": "sha256",
+        "entries": [
+          {
+            "content": "12345",
+            "path": "a.txt"
+          }
+        ],
+        "max_tree_file_bytes": 4
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tree-admit-exact-file-and-byte-limits",
+      "rule_ids": [
+        "CR-LOCK-005"
+      ],
+      "runner": "dir_tree_digest"
+    },
+    {
+      "case_id": "tree-refuse-total-bytes-exceeded",
+      "description": "Combined tree bytes exceeding max_tree_total_bytes refuses RESOURCE_LIMIT_EXCEEDED",
+      "expected": {
+        "refusal_code": "RESOURCE_LIMIT_EXCEEDED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "alg": "sha256",
+        "entries": [
+          {
+            "content": "1234",
+            "path": "a.txt"
+          },
+          {
+            "content": "1234",
+            "path": "b.txt"
+          }
+        ],
+        "max_tree_file_bytes": 5,
+        "max_tree_total_bytes": 7
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tree-admit-exact-file-and-byte-limits",
+      "rule_ids": [
+        "CR-LOCK-005"
+      ],
+      "runner": "dir_tree_digest"
+    },
+    {
+      "case_id": "tree-refuse-unsupported-hash-alg",
+      "description": "Unsupported dir-tree digest algorithm md5 refuses CRYPTO_ALG_UNSUPPORTED",
+      "expected": {
+        "refusal_code": "CRYPTO_ALG_UNSUPPORTED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "alg": "md5",
+        "entries": [
+          {
+            "content": "x",
+            "path": "a.txt"
+          }
+        ]
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tree-admit-exact-file-and-byte-limits",
+      "rule_ids": [
+        "CR-WIRE-005"
+      ],
+      "runner": "dir_tree_digest"
+    },
+    {
+      "case_id": "tree-refuse-hardlink-nlink-2",
+      "description": "Hardlink (nlink=2) inside managed tree refuses TREE_UNSAFE",
+      "expected": {
+        "refusal_code": "TREE_UNSAFE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "alg": "sha256",
+        "entries": [
+          {
+            "content": "x",
+            "nlink": 2,
+            "path": "a.txt"
+          }
+        ]
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tree-admit-exact-file-and-byte-limits",
+      "rule_ids": [
+        "CR-LOCK-005"
+      ],
+      "runner": "dir_tree_digest"
+    },
+    {
+      "case_id": "tree-refuse-ignorable-os-name-as-dir",
+      "description": "Directory named .DS_Store refuses TREE_UNSAFE",
+      "expected": {
+        "refusal_code": "TREE_UNSAFE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "alg": "sha256",
+        "entries": [
+          {
+            "kind": "dir",
+            "path": ".DS_Store"
+          }
+        ]
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tree-admit-exact-file-and-byte-limits",
+      "rule_ids": [
+        "CR-LOCK-005"
+      ],
+      "runner": "dir_tree_digest"
+    },
+    {
+      "case_id": "tree-refuse-dir-then-same-name-file",
+      "description": "File colliding with pre-registered directory path refuses TREE_UNSAFE",
+      "expected": {
+        "refusal_code": "TREE_UNSAFE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "alg": "sha256",
+        "entries": [
+          {
+            "content": "1",
+            "path": "sub/x.txt"
+          },
+          {
+            "content": "2",
+            "path": "SUB"
+          }
+        ]
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tree-admit-exact-file-and-byte-limits",
+      "rule_ids": [
+        "CR-LOCK-005"
+      ],
+      "runner": "dir_tree_digest"
+    },
+    {
+      "case_id": "tree-refuse-file-then-same-name-dir",
+      "description": "Directory colliding with existing file path refuses TREE_UNSAFE",
+      "expected": {
+        "refusal_code": "TREE_UNSAFE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "alg": "sha256",
+        "entries": [
+          {
+            "content": "1",
+            "path": "sub"
+          },
+          {
+            "kind": "dir",
+            "path": "SUB"
+          }
+        ]
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tree-admit-exact-file-and-byte-limits",
+      "rule_ids": [
+        "CR-LOCK-005"
+      ],
+      "runner": "dir_tree_digest"
+    },
+    {
+      "case_id": "tree-refuse-prefix-dir-vs-explicit-casefold-dir",
+      "description": "Explicit dir colliding case-insensitively with ancestor prefix refuses TREE_UNSAFE",
+      "expected": {
+        "refusal_code": "TREE_UNSAFE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "alg": "sha256",
+        "entries": [
+          {
+            "content": "1",
+            "path": "Dir/a.txt"
+          },
+          {
+            "kind": "dir",
+            "path": "dir"
+          }
+        ]
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tree-admit-exact-file-and-byte-limits",
+      "rule_ids": [
+        "CR-LOCK-005"
+      ],
+      "runner": "dir_tree_digest"
+    },
+    {
+      "case_id": "tree-refuse-prefix-nfc-nfd-dir-collision",
+      "description": "Ancestor prefix NFC vs NFD directory collision refuses TREE_UNSAFE",
+      "expected": {
+        "refusal_code": "TREE_UNSAFE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "alg": "sha256",
+        "entries": [
+          {
+            "content": "1",
+            "path": "café/a.txt"
+          },
+          {
+            "content": "2",
+            "path": "café/b.txt"
+          }
+        ]
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tree-admit-exact-file-and-byte-limits",
+      "rule_ids": [
+        "CR-LOCK-005"
+      ],
+      "runner": "dir_tree_digest"
+    },
+    {
+      "case_id": "crypto-policy-refuse-digest-mismatch",
+      "description": "Artifact failing digest pin check in crypto_policy refuses CRYPTO_DIGEST_MISMATCH",
+      "expected": {
+        "refusal_code": "CRYPTO_DIGEST_MISMATCH",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "alg": "ml-dsa-87",
+        "digest_mismatch": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "registry-gatekeeper-quorum-admits",
+      "rule_ids": [
+        "CR-WIRE-005"
+      ],
+      "runner": "crypto_policy"
+    },
+    {
+      "case_id": "http-redirect-admit-exact-9-hops-boundary",
+      "description": "Exact max_http_redirects (9) same-origin hops admits cleanly at boundary",
+      "expected": {
+        "outputs": {
+          "final_credentials_sent": true
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "hops": [
+          {
+            "location": "https://reg.example/1",
+            "status": 302
+          },
+          {
+            "location": "https://reg.example/2",
+            "status": 302
+          },
+          {
+            "location": "https://reg.example/3",
+            "status": 302
+          },
+          {
+            "location": "https://reg.example/4",
+            "status": 302
+          },
+          {
+            "location": "https://reg.example/5",
+            "status": 302
+          },
+          {
+            "location": "https://reg.example/6",
+            "status": 302
+          },
+          {
+            "location": "https://reg.example/7",
+            "status": 302
+          },
+          {
+            "location": "https://reg.example/8",
+            "status": 302
+          },
+          {
+            "location": "https://reg.example/9",
+            "status": 302
+          }
+        ],
+        "initial_url": "https://reg.example/0"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-MNFT-010"
+      ],
+      "runner": "http_redirects"
+    },
+    {
+      "case_id": "git-refuse-host-not-in-allowlist",
+      "description": "Git host absent from allowed_hosts refuses TRANSPORT_ENDPOINT_DENIED",
+      "expected": {
+        "refusal_code": "TRANSPORT_ENDPOINT_DENIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "allowed_hosts": [
+          "git.example"
+        ],
+        "constraint": {
+          "revision": "1111111111111111111111111111111111111111"
+        },
+        "url": "https://evil.example/a/b.git"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "rule_ids": [
+        "CR-MNFT-009"
+      ],
+      "runner": "git_resolve_and_delta"
+    },
+    {
+      "case_id": "git-refuse-invalid-manifest-json-lstat",
+      "description": "Corrupt agent-skill.json refuses MANIFEST_INVALID rather than falling back to manifestless",
+      "expected": {
+        "refusal_code": "MANIFEST_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "constraint": {
+          "revision": "1111111111111111111111111111111111111111"
+        },
+        "manifest_lstat": "invalid_json",
+        "url": "https://git.example/a/b.git"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "rule_ids": [
+        "CR-MNFT-003"
+      ],
+      "runner": "git_resolve_and_delta"
+    },
+    {
+      "case_id": "git-refuse-missing-skill-md",
+      "description": "Skill directory missing SKILL.md refuses MANIFEST_INVALID",
+      "expected": {
+        "refusal_code": "MANIFEST_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "constraint": {
+          "revision": "1111111111111111111111111111111111111111"
+        },
+        "skill_md_present": false,
+        "url": "https://git.example/a/b.git"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "rule_ids": [
+        "CR-MNFT-003"
+      ],
+      "runner": "git_resolve_and_delta"
+    },
+    {
+      "case_id": "git-refuse-missing-exact-tag",
+      "description": "Requested exact tag missing from remote refuses SCOPE_RESOLUTION_CONFLICT",
+      "expected": {
+        "refusal_code": "SCOPE_RESOLUTION_CONFLICT",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "constraint": {
+          "tag": "v9.9.9"
+        },
+        "repo_tags": {
+          "v1.0.0": "1111111111111111111111111111111111111111"
+        },
+        "skill_md_present": true,
+        "url": "https://git.example/a/b.git"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "rule_ids": [
+        "CR-MNFT-008"
+      ],
+      "runner": "git_resolve_and_delta"
+    },
+    {
+      "case_id": "marker-refuse-symlink-ds-store",
+      "description": "Symlink named .DS_Store in marker_check refuses TREE_UNSAFE",
+      "expected": {
+        "refusal_code": "TREE_UNSAFE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "actual_entries": [
+          {
+            "kind": "symlink",
+            "path": ".DS_Store"
+          }
+        ],
+        "op": "marker_check",
+        "owned_paths": [
+          "a"
+        ]
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "rule_ids": [
+        "CR-LOCK-005"
+      ],
+      "runner": "ownership_and_commands"
+    },
+    {
+      "case_id": "crash-prepared-preimage-diverged-retains",
+      "description": "prepared phase with diverged preimage refuses LOCK_INTEGRITY_FAILED and retains journal",
+      "expected": {
+        "outputs": {
+          "journal_retained": true
+        },
+        "refusal_code": "LOCK_INTEGRITY_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "file_id_matches": true,
+        "phase": "prepared",
+        "preimage_matches": false,
+        "target_present": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "rule_ids": [
+        "CR-LOCK-013"
+      ],
+      "runner": "crash_recover"
+    },
+    {
+      "case_id": "crash-staging-preimage-diverged-retains",
+      "description": "staging_written phase with diverged preimage refuses LOCK_INTEGRITY_FAILED and retains journal",
+      "expected": {
+        "outputs": {
+          "journal_retained": true
+        },
+        "refusal_code": "LOCK_INTEGRITY_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "file_id_matches": true,
+        "phase": "staging_written",
+        "preimage_matches": false,
+        "target_present": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "rule_ids": [
+        "CR-LOCK-013"
+      ],
+      "runner": "crash_recover"
+    },
+    {
+      "case_id": "crash-preimage-verified-diverged-retains",
+      "description": "preimage_verified phase matching neither preimage nor staging refuses LOCK_INTEGRITY_FAILED",
+      "expected": {
+        "outputs": {
+          "journal_retained": true
+        },
+        "refusal_code": "LOCK_INTEGRITY_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "file_id_matches": true,
+        "phase": "preimage_verified",
+        "preimage_matches": false,
+        "target_equals_staging": false,
+        "target_present": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "rule_ids": [
+        "CR-LOCK-013"
+      ],
+      "runner": "crash_recover"
+    },
+    {
+      "case_id": "policy-refuse-optimistic-network-in-hardened",
+      "description": "Hardened posture with network.policy=optimistic refuses NETWORK_ROUTE_CONFLICT",
+      "expected": {
+        "refusal_code": "NETWORK_ROUTE_CONFLICT",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "network_policy": "optimistic",
+        "op": "system_policy_layer",
+        "system_posture": "hardened"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "rule_ids": [
+        "CR-PLCY-005"
+      ],
+      "runner": "policy_eval"
+    },
+    {
+      "case_id": "consent-refuse-mismatched-granted-digest",
+      "description": "Consent with granted_digest != target_digest refuses INTERACTION_REQUIRED",
+      "expected": {
+        "refusal_code": "INTERACTION_REQUIRED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "granted_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "headless": false,
+        "op": "consent_check",
+        "requires_consent": true,
+        "target_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "rule_ids": [
+        "CR-PLCY-009"
+      ],
+      "runner": "policy_eval"
+    },
+    {
+      "case_id": "session-import-refuse-unknown-knob-value",
+      "description": "Unknown session_import.cross_vendor token refuses CONFIG_KNOB_UNKNOWN",
+      "expected": {
+        "refusal_code": "CONFIG_KNOB_UNKNOWN",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "cli_cross_vendor": "always-force",
+        "op": "session_import_policy"
+      },
+      "module": "session-import-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "rule_ids": [
+        "CR-PLCY-001"
+      ],
+      "runner": "policy_eval"
+    },
+    {
+      "case_id": "session-import-refuse-cli-widening-locked-deny",
+      "description": "CLI attempting to widen System-locked session_import.cross_vendor=deny refuses POLICY_WIDENING_FORBIDDEN",
+      "expected": {
+        "refusal_code": "POLICY_WIDENING_FORBIDDEN",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "cli_cross_vendor": "allow",
+        "op": "session_import_policy",
+        "system_cross_vendor": "deny",
+        "system_locked": true
+      },
+      "module": "session-import-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "rule_ids": [
+        "CR-PLCY-003",
+        "PR-SIMP-002"
+      ],
+      "runner": "policy_eval"
+    },
+    {
+      "case_id": "worktree-trust-refuse-untrusted-parent",
+      "description": "Worktree whose parent project is untrusted refuses TRUST_BIND_REQUIRED",
+      "expected": {
+        "refusal_code": "TRUST_BIND_REQUIRED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "op": "worktree_trust",
+        "parent_project_trusted": false
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "rule_ids": [
+        "CR-PLCY-008"
+      ],
+      "runner": "policy_eval"
+    },
+    {
+      "case_id": "session-host-admit-exact-65536-byte-payload",
+      "description": "session-host/1 payload at exact 65536-byte boundary admits cleanly",
+      "expected": {
+        "outputs": {
+          "argv_exact": true
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "executed_argv": [
+          "a"
+        ],
+        "op": "session_host_op",
+        "payload_bytes": 65536,
+        "recorded_argv": [
+          "a"
+        ]
+      },
+      "module": "session-host-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-PROV-008"
+      ],
+      "runner": "provider_gate"
+    },
+    {
+      "case_id": "broker-refuse-unreadable-backing-store",
+      "description": "Unreadable backing secret store refuses CREDENTIAL_CHANNEL_UNAVAILABLE",
+      "expected": {
+        "refusal_code": "CREDENTIAL_CHANNEL_UNAVAILABLE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "backing_store_unreadable": true,
+        "op": "broker_tombstone",
+        "revocation_tombstone_active": false
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "session-host-admit-exact-65536-byte-payload",
+      "rule_ids": [
+        "CR-PROV-009"
+      ],
+      "runner": "provider_gate"
+    },
+    {
+      "case_id": "converter-refuse-official-import-unsupported",
+      "description": "Requesting official_harness_import on runtime lacking official_import refuses SESSION_CAPABILITY_MISSING",
+      "expected": {
+        "refusal_code": "SESSION_CAPABILITY_MISSING",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "official_import_supported": false,
+        "op": "session_converter_gate",
+        "publication_mode": "official_harness_import"
+      },
+      "module": "session-import-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "session-host-admit-exact-65536-byte-payload",
+      "rule_ids": [
+        "PR-SIMP-004"
+      ],
+      "runner": "provider_gate"
+    },
+    {
+      "case_id": "home-refuse-legacy-v1-marker",
+      "description": "Legacy v1 home marker refuses LEGACY_STATE_MIGRATION_REQUIRED",
+      "expected": {
+        "refusal_code": "LEGACY_STATE_MIGRATION_REQUIRED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "legacy_v1_marker": true,
+        "op": "home_origin_check"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "rule_ids": [
+        "CR-HOME-001"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "home-refuse-exported-command-missing",
+      "description": "Missing exported command in protected_tool_dir refuses HOME_STALE_REPAIR_REQUIRED",
+      "expected": {
+        "refusal_code": "HOME_STALE_REPAIR_REQUIRED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "exported_command_missing": true,
+        "op": "home_origin_check",
+        "provisioning_origin": {
+          "credential_domain": "none",
+          "initial_lock_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "rule_ids": [
+        "CR-HOME-001",
+        "PR-TOOL-005"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "home-cred-refuse-unattended-unconfigured",
+      "description": "Unattended launch with no configured credential domain refuses CREDENTIAL_CHANNEL_UNAVAILABLE",
+      "expected": {
+        "refusal_code": "CREDENTIAL_CHANNEL_UNAVAILABLE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "configured_domain": null,
+        "op": "credential_domain_check",
+        "unattended": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "rule_ids": [
+        "CR-HOME-005"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "home-cred-refuse-detached-binding",
+      "description": "Detached credential_binding refuses HOME_STALE_REPAIR_REQUIRED",
+      "expected": {
+        "refusal_code": "HOME_STALE_REPAIR_REQUIRED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "binding_state": "detached",
+        "configured_domain": "credential_broker_ipc",
+        "op": "credential_domain_check"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "rule_ids": [
+        "CR-HOME-005"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "lease-refuse-existing-start-receipt",
+      "description": "Duplicate start_receipt on launch plan refuses LAUNCH_DIGEST_MISMATCH",
+      "expected": {
+        "refusal_code": "LAUNCH_DIGEST_MISMATCH",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "existing_start_receipt": true,
+        "op": "lease_and_exec"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "rule_ids": [
+        "CR-HOME-009"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "lease-refuse-workspace-identity-changed",
+      "description": "Changed workspace KernelFileID refuses WORKSPACE_IDENTITY_CHANGED",
+      "expected": {
+        "refusal_code": "WORKSPACE_IDENTITY_CHANGED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "op": "lease_and_exec",
+        "workspace_identity_changed": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "rule_ids": [
+        "CR-HOME-004"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "lease-refuse-pinned-generation-missing",
+      "description": "Missing pinned generation refuses SESSION_GENERATION_MISMATCH",
+      "expected": {
+        "refusal_code": "SESSION_GENERATION_MISMATCH",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "op": "lease_and_exec",
+        "pinned_generation_missing": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "rule_ids": [
+        "CR-HOME-009"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "lease-refuse-pinned-policy-reference-drift",
+      "description": "resume_policy=pinned refuses even reference-only skill change without --rebind-generation",
+      "expected": {
+        "refusal_code": "SESSION_GENERATION_MISMATCH",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "op": "lease_and_exec",
+        "resume_policy": "pinned",
+        "resume_reference_only_changed": true,
+        "worktree_mode": "worktree"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "rule_ids": [
+        "CR-HOME-009"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "cli-enum-complete-nonzero-findings-refuses",
+      "description": "Complete enumeration with findings_count > 0 refuses ARTIFACT_POLICY_DENIED",
+      "expected": {
+        "refusal_code": "ARTIFACT_POLICY_DENIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "complete": true,
+        "findings_count": 2,
+        "op": "enumeration_gate"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "rule_ids": [
+        "CR-CLI-002"
+      ],
+      "runner": "cli_contract_gate"
+    },
+    {
+      "case_id": "cli-resume-explicit-session-id-admits",
+      "description": "Explicit --session matching catalog selects exact session",
+      "expected": {
+        "outputs": {
+          "selected_session": "ses-1111111111111111"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "action": "resolve_resume",
+        "explicit_session_id": "ses-1111111111111111",
+        "matching_sessions": [
+          "ses-1111111111111111",
+          "ses-2222222222222222"
+        ],
+        "op": "project_and_resume_parse"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-CLI-001"
+      ],
+      "runner": "cli_contract_gate"
+    },
+    {
+      "case_id": "cli-resume-explicit-session-id-missing-refuses",
+      "description": "Explicit --session absent from catalog refuses SESSION_UNAVAILABLE",
+      "expected": {
+        "refusal_code": "SESSION_UNAVAILABLE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "resolve_resume",
+        "explicit_session_id": "ses-9999999999999999",
+        "matching_sessions": [
+          "ses-1111111111111111"
+        ],
+        "op": "project_and_resume_parse"
+      },
+      "module": "session-host-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "cli-resume-explicit-session-id-admits",
+      "rule_ids": [
+        "CR-CLI-001",
+        "PR-SESS-001"
+      ],
+      "runner": "cli_contract_gate"
+    },
+    {
+      "case_id": "module-disabled-tool-provisioning-refuses",
+      "description": "Disabled tool-provisioning-v1 fails closed with MODULE_UNSUPPORTED",
+      "expected": {
+        "refusal_code": "MODULE_UNSUPPORTED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "enabled_modules": [
+          "core"
+        ],
+        "op": "tool_provision"
+      },
+      "module": "tool-provisioning-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "rule_ids": [
+        "PR-TOOL-001"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "module-disabled-script-worker-refuses",
+      "description": "Disabled script-worker-v1 fails closed with MODULE_UNSUPPORTED",
+      "expected": {
+        "refusal_code": "MODULE_UNSUPPORTED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "enabled_modules": [
+          "core"
+        ],
+        "op": "script_worker"
+      },
+      "module": "script-worker-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "script-worker-admit-isolated-flags",
+      "rule_ids": [
+        "PR-SCRP-001"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "module-disabled-build-go-refuses",
+      "description": "Disabled build-go-v1 fails closed with MODULE_UNSUPPORTED",
+      "expected": {
+        "refusal_code": "MODULE_UNSUPPORTED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "enabled_modules": [
+          "core"
+        ],
+        "op": "build_go"
+      },
+      "module": "build-go-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "build-go-admit-audited-vendor-xsys-asm-g12-c01",
+      "rule_ids": [
+        "PR-BLDG-001"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "module-disabled-build-swiftpm-refuses",
+      "description": "Disabled build-swiftpm-v1 fails closed with MODULE_UNSUPPORTED",
+      "expected": {
+        "refusal_code": "MODULE_UNSUPPORTED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "enabled_modules": [
+          "core"
+        ],
+        "op": "build_swiftpm"
+      },
+      "module": "build-swiftpm-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "build-swiftpm-admit-darwin-contained",
+      "rule_ids": [
+        "PR-BLDS-001"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "module-disabled-build-rust-refuses",
+      "description": "Disabled build-rust-v1 fails closed with MODULE_UNSUPPORTED",
+      "expected": {
+        "refusal_code": "MODULE_UNSUPPORTED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "enabled_modules": [
+          "core"
+        ],
+        "op": "build_rust"
+      },
+      "module": "build-rust-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "build-rust-admit-locked-offline-contained",
+      "rule_ids": [
+        "PR-BLDR-001"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "module-disabled-mcp-refuses",
+      "description": "Disabled mcp-v1 fails closed with MODULE_UNSUPPORTED",
+      "expected": {
+        "refusal_code": "MODULE_UNSUPPORTED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "verify_owned_entry",
+        "enabled_modules": [
+          "core"
+        ],
+        "op": "mcp_gate"
+      },
+      "module": "mcp-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "mcp-owned-entry-clean-removal-admits-g07-c05",
+      "rule_ids": [
+        "PR-MCPV-001"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "module-disabled-project-context-refuses",
+      "description": "Disabled project-context-v1 fails closed with MODULE_UNSUPPORTED",
+      "expected": {
+        "refusal_code": "MODULE_UNSUPPORTED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "enabled_modules": [
+          "core"
+        ],
+        "op": "project_context_gate"
+      },
+      "module": "project-context-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "project-context-valid-strict-additive",
+      "rule_ids": [
+        "PR-PCTX-001"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "module-disabled-session-host-osc-refuses",
+      "description": "Disabled session-host-v1 fails closed on OSC frames with MODULE_UNSUPPORTED",
+      "expected": {
+        "refusal_code": "MODULE_UNSUPPORTED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "enabled_modules": [
+          "core"
+        ],
+        "frame": "a",
+        "op": "osc_frame",
+        "payload_b64": "eyJzdGF0dXMiOiJyZWFkeSJ9"
+      },
+      "module": "session-host-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "osc-7577-admit-valid-mac",
+      "rule_ids": [
+        "PR-SESS-001"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "module-disabled-gui-host-refuses",
+      "description": "Disabled gui-host-v1 fails closed with MODULE_UNSUPPORTED",
+      "expected": {
+        "refusal_code": "MODULE_UNSUPPORTED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "enabled_modules": [
+          "core"
+        ],
+        "op": "gui_host"
+      },
+      "module": "gui-host-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "gui-host-admit-isolated-signed-bundle",
+      "rule_ids": [
+        "PR-GUIH-001"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "module-disabled-harness-qual-refuses",
+      "description": "Disabled harness-qualification-v1 fails closed with MODULE_UNSUPPORTED",
+      "expected": {
+        "refusal_code": "MODULE_UNSUPPORTED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "enabled_modules": [
+          "core"
+        ],
+        "op": "harness_qual"
+      },
+      "module": "harness-qualification-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "qual-admit-qualified-patch-bump",
+      "rule_ids": [
+        "PR-QUAL-001"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "module-disabled-attended-ssh-refuses",
+      "description": "Disabled attended-ssh-v1 fails closed with MODULE_UNSUPPORTED",
+      "expected": {
+        "refusal_code": "MODULE_UNSUPPORTED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "enabled_modules": [
+          "core"
+        ],
+        "op": "attended_ssh"
+      },
+      "module": "attended-ssh-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "attended-ssh-admit-qualified-interactive-tty",
+      "rule_ids": [
+        "PR-ASSH-001"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "build-go-refuse-missing-go-mod",
+      "description": "Go build missing go.mod refuses MANIFEST_INVALID",
+      "expected": {
+        "refusal_code": "MANIFEST_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "op": "build_go",
+        "scan_files": [
+          "main.go"
+        ]
+      },
+      "module": "build-go-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "build-go-scan-surface-admit-closed-dir-g12-c17",
+      "rule_ids": [
+        "PR-BLDG-002"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "build-go-refuse-cgo-file",
+      "description": "Go build containing C source file refuses MANIFEST_INVALID",
+      "expected": {
+        "refusal_code": "MANIFEST_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "op": "build_go",
+        "scan_files": [
+          "go.mod",
+          "main.go",
+          "bridge.c"
+        ]
+      },
+      "module": "build-go-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "build-go-scan-surface-admit-closed-dir-g12-c17",
+      "rule_ids": [
+        "PR-BLDG-003"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "build-go-refuse-containment-unavailable",
+      "description": "Go build requiring OS containment when unavailable refuses CONTAINMENT_UNAVAILABLE",
+      "expected": {
+        "refusal_code": "CONTAINMENT_UNAVAILABLE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "containment_available": false,
+        "containment_required": true,
+        "op": "build_go",
+        "scan_files": [
+          "go.mod",
+          "main.go"
+        ]
+      },
+      "module": "build-go-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "build-go-scan-surface-admit-closed-dir-g12-c17",
+      "rule_ids": [
+        "PR-BLDG-005"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "build-swiftpm-refuse-plugin",
+      "description": "SwiftPM build requesting command/build plugin refuses ARTIFACT_POLICY_DENIED",
+      "expected": {
+        "refusal_code": "ARTIFACT_POLICY_DENIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "op": "build_swiftpm",
+        "platform": "darwin",
+        "uses_swiftpm_plugin": true
+      },
+      "module": "build-swiftpm-v1",
+      "platforms": [
+        "darwin"
+      ],
+      "positive_control_id": "build-swiftpm-admit-darwin-contained",
+      "rule_ids": [
+        "PR-BLDS-003"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "build-rust-refuse-unsigned-in-hardened",
+      "description": "Rust Cargo build with unsigned source in hardened posture refuses ARTIFACT_POLICY_DENIED",
+      "expected": {
+        "refusal_code": "ARTIFACT_POLICY_DENIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "has_cargo_lock": true,
+        "op": "build_rust",
+        "posture": "hardened",
+        "source_signed": false
+      },
+      "module": "build-rust-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "build-rust-admit-locked-offline-contained",
+      "rule_ids": [
+        "PR-BLDR-003"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "mcp-remove-drifted-entry-refuses",
+      "description": "Removing a drifted Curator-owned MCP entry refuses MCP_OWNERSHIP_DRIFT",
+      "expected": {
+        "refusal_code": "MCP_OWNERSHIP_DRIFT",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "remove_owned_entry",
+        "observed_entry_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "op": "mcp_gate",
+        "recorded_entry_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "module": "mcp-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "mcp-owned-entry-clean-removal-admits-g07-c05",
+      "rule_ids": [
+        "PR-MCPV-005"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "mcp-restore-unconfirmed-refuses",
+      "description": "Restoring drifted MCP entry without explicit confirmation refuses INTERACTION_REQUIRED",
+      "expected": {
+        "refusal_code": "INTERACTION_REQUIRED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "restore_owned_entry",
+        "explicit_force_confirmed": false,
+        "op": "mcp_gate"
+      },
+      "module": "mcp-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "mcp-owned-entry-explicit-restore-admits-g07-c05",
+      "rule_ids": [
+        "PR-MCPV-005"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "project-context-refuse-untrusted-workspace",
+      "description": "Unregistered/untrusted workspace project context refuses TRUST_BIND_REQUIRED",
+      "expected": {
+        "refusal_code": "TRUST_BIND_REQUIRED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "op": "project_context_gate",
+        "workspace_trusted": false
+      },
+      "module": "project-context-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "project-context-valid-strict-additive",
+      "rule_ids": [
+        "PR-PCTX-003"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "osc-7501-admit-exact-4096-byte-boundary",
+      "description": "OSC 7501 frame at exact 4096-byte boundary admits cleanly",
+      "expected": {
+        "outputs": {
+          "osc_kind": "7501"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "frame": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "op": "osc_frame",
+        "osc_kind": "7501",
+        "payload_b64": "eyJzdGF0dXMiOiJyZWFkeSJ9"
+      },
+      "module": "session-host-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-SESS-005"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "osc-7501-refuse-control-char-in-payload",
+      "description": "OSC 7501 Base64 decoding to JSON containing control byte refuses OSC_FRAME_INVALID",
+      "expected": {
+        "refusal_code": "OSC_FRAME_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "frame": "ok",
+        "op": "osc_frame",
+        "osc_kind": "7501",
+        "payload_b64": "eyJhIjoiASJ9"
+      },
+      "module": "session-host-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "osc-7501-admit-exact-4096-byte-boundary",
+      "rule_ids": [
+        "PR-SESS-005"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "gui-host-refuse-isolated-instance-failed",
+      "description": "GUI host failing isolated_instance_precondition refuses GUI_HOST_UNQUALIFIED",
+      "expected": {
+        "refusal_code": "GUI_HOST_UNQUALIFIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "codesign_valid": true,
+        "isolated_instance_ok": false,
+        "op": "gui_host"
+      },
+      "module": "gui-host-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "gui-host-admit-isolated-signed-bundle",
+      "rule_ids": [
+        "PR-GUIH-003"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "qual-refuse-unverified-bypass-mapping",
+      "description": "Qualified harness lacking bypass_verified refuses PERMISSION_MAPPING_UNVERIFIED",
+      "expected": {
+        "refusal_code": "PERMISSION_MAPPING_UNVERIFIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "bypass_verified": false,
+        "op": "harness_qual",
+        "qualification_record_present": true,
+        "requested_bypass": true
+      },
+      "module": "harness-qualification-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "qual-admit-qualified-patch-bump",
+      "rule_ids": [
+        "PR-QUAL-002"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "attended-ssh-refuse-policy-disabled",
+      "description": "Attended SSH requested when protected policy disabled refuses POLICY_WIDENING_FORBIDDEN",
+      "expected": {
+        "refusal_code": "POLICY_WIDENING_FORBIDDEN",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "op": "attended_ssh",
+        "policy_enabled": false
+      },
+      "module": "attended-ssh-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "attended-ssh-admit-qualified-interactive-tty",
+      "rule_ids": [
+        "PR-ASSH-001",
+        "PR-ASSH-002"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "registry-merkle-refuse-index-out-of-range",
+      "description": "RFC 9162 Merkle proof with leaf_index >= tree_size refuses TICKET_PROOF_INVALID",
+      "expected": {
+        "refusal_code": "TICKET_PROOF_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "audit_path": [
+          "2103577178f59b7ac9e44280bcaa1a8db4d55614e49d3740af4db92f84dc57b5"
+        ],
+        "expected_root": "f98740f083ebaf6a30a40ce7985748a929bff978679b0b2ce944a242b065d431",
+        "leaf_index": 2,
+        "leaf_payload_hex": "63757261746f722d72656c656173652d6c6561662d30",
+        "op": "merkle_inclusion",
+        "tree_size": 2
+      },
+      "module": "registry-service-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "registry-merkle-inclusion-admit",
+      "rule_ids": [
+        "PR-REGS-003"
+      ],
+      "runner": "trust_proof_gate"
+    },
+    {
+      "case_id": "registry-merkle-refuse-wrong-root",
+      "description": "RFC 9162 Merkle proof mismatching expected checkpoint root refuses TICKET_PROOF_INVALID",
+      "expected": {
+        "refusal_code": "TICKET_PROOF_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "audit_path": [
+          "2103577178f59b7ac9e44280bcaa1a8db4d55614e49d3740af4db92f84dc57b5"
+        ],
+        "expected_root": "0000000000000000000000000000000000000000000000000000000000000000",
+        "leaf_index": 0,
+        "leaf_payload_hex": "63757261746f722d72656c656173652d6c6561662d30",
+        "op": "merkle_inclusion",
+        "tree_size": 2
+      },
+      "module": "registry-service-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "registry-merkle-inclusion-admit",
+      "rule_ids": [
+        "PR-REGS-003"
+      ],
+      "runner": "trust_proof_gate"
+    },
+    {
+      "case_id": "registry-gatekeeper-refuse-unmet-quorum",
+      "description": "Gatekeeper with fewer passing notarizations than quorum refuses ARTIFACT_POLICY_DENIED",
+      "expected": {
+        "refusal_code": "ARTIFACT_POLICY_DENIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "notary_verdicts": [
+          "pass",
+          "inconclusive"
+        ],
+        "op": "gatekeeper_eval",
+        "quorum": 2
+      },
+      "module": "registry-service-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "registry-gatekeeper-quorum-admits",
+      "rule_ids": [
+        "PR-REGS-006"
+      ],
+      "runner": "trust_proof_gate"
+    }
+  ],
+  "protocol": "Curator",
+  "suite": "security-conformance",
+  "version": "2.0.0-draft.1"
+}

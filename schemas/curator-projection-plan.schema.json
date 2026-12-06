@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://curator.example/spec/v2/schemas/curator-projection-plan.schema.json",
+  "title": "Curator v2 Declarative Runtime Projection Plan (curator-projection-plan/2, SPEC-05)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "provider_id",
+    "runtime_id",
+    "lock_digest",
+    "effective_context_digest",
+    "writes",
+    "native_surface_interactions",
+    "third_party_hook_paths",
+    "harness_owned_paths"
+  ],
+  "properties": {
+    "type": { "const": "curator-projection-plan/2" },
+    "provider_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+    "runtime_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+    "lock_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+    "effective_context_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+    "writes": {
+      "type": "array",
+      "maxItems": 256,
+      "items": { "$ref": "#/$defs/ProjectionWrite" }
+    },
+    "native_surface_interactions": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["surface", "interaction"],
+        "properties": {
+          "surface": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
+          "interaction": { "type": "string", "enum": ["none", "shadows", "merges"] }
+        }
+      }
+    },
+    "third_party_hook_paths": {
+      "type": "array",
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" }
+    },
+    "harness_owned_paths": {
+      "type": "array",
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" }
+    }
+  },
+  "$defs": {
+    "ProjectionWrite": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rel_path", "write_class", "format", "content_digest"],
+      "properties": {
+        "rel_path": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
+        "write_class": { "type": "string", "enum": ["whole_file", "entry_owned", "seed_once"] },
+        "format": { "type": "string", "enum": ["raw", "json", "toml", "gitignore"] },
+        "entry_key": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "content_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["write_class"], "properties": { "write_class": { "const": "entry_owned" } } },
+          "then": { "required": ["entry_key"] }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,655 @@
+{
+  "counts": {
+    "crypto_algorithms": 18,
+    "modules": 16,
+    "mti_pqc_signatures": 4,
+    "object_types": 35,
+    "provider_roles": 7,
+    "refusal_codes": 95,
+    "refusal_coverage_pct": 100.0,
+    "registries": 16,
+    "rules": 152,
+    "schemas": 26,
+    "vector_cases": 504,
+    "vector_suites": 9
+  },
+  "legacy_p1_obligations": {
+    "planned": 0,
+    "rule-authored": 0,
+    "vectored": 19
+  },
+  "maturity": "vectors",
+  "modules": [
+    "attended-ssh-v1",
+    "build-go-v1",
+    "build-rust-v1",
+    "build-swiftpm-v1",
+    "core",
+    "gui-host-v1",
+    "harness-qualification-v1",
+    "legacy-ecc-v1",
+    "mcp-v1",
+    "project-context-v1",
+    "registry-service-v1",
+    "script-worker-v1",
+    "seallink-trust-v1",
+    "session-host-v1",
+    "session-import-v1",
+    "tool-provisioning-v1"
+  ],
+  "normative_tree_sha256": "009113dd55bf28594fcea4f59fc68787908936baf21f5bd3055e39b8c87acf66",
+  "protocol": "Curator",
+  "rules": {
+    "CR-ARCH-001": {
+      "doc": "spec/SPEC-00-architecture.md",
+      "state": "decided"
+    },
+    "CR-ARCH-002": {
+      "doc": "spec/SPEC-00-architecture.md",
+      "state": "decided"
+    },
+    "CR-ARCH-003": {
+      "doc": "spec/SPEC-00-architecture.md",
+      "state": "decided"
+    },
+    "CR-ARCH-004": {
+      "doc": "spec/SPEC-00-architecture.md",
+      "state": "decided"
+    },
+    "CR-ARCH-005": {
+      "doc": "spec/SPEC-00-architecture.md",
+      "state": "decided"
+    },
+    "CR-ARCH-006": {
+      "doc": "spec/SPEC-00-architecture.md",
+      "state": "decided"
+    },
+    "CR-ARCH-007": {
+      "doc": "spec/SPEC-00-architecture.md",
+      "state": "decided"
+    },
+    "CR-ARCH-008": {
+      "doc": "spec/SPEC-00-architecture.md",
+      "state": "decided"
+    },
+    "CR-ARCH-009": {
+      "doc": "spec/SPEC-00-architecture.md",
+      "state": "decided"
+    },
+    "CR-ARCH-010": {
+      "doc": "spec/SPEC-00-architecture.md",
+      "state": "decided"
+    },
+    "CR-ARCH-011": {
+      "doc": "spec/SPEC-00-architecture.md",
+      "state": "decided"
+    },
+    "CR-ARCH-012": {
+      "doc": "spec/SPEC-00-architecture.md",
+      "state": "decided"
+    },
+    "CR-ARCH-013": {
+      "doc": "spec/SPEC-00-architecture.md",
+      "state": "decided"
+    },
+    "CR-CLI-001": {
+      "doc": "spec/SPEC-07-cli-contract.md",
+      "state": "decided"
+    },
+    "CR-CLI-002": {
+      "doc": "spec/SPEC-07-cli-contract.md",
+      "state": "decided"
+    },
+    "CR-CLI-003": {
+      "doc": "spec/SPEC-07-cli-contract.md",
+      "state": "decided"
+    },
+    "CR-CLI-004": {
+      "doc": "spec/SPEC-07-cli-contract.md",
+      "state": "decided"
+    },
+    "CR-CLI-005": {
+      "doc": "spec/SPEC-07-cli-contract.md",
+      "state": "decided"
+    },
+    "CR-CLI-006": {
+      "doc": "spec/SPEC-07-cli-contract.md",
+      "state": "decided"
+    },
+    "CR-HOME-001": {
+      "doc": "spec/SPEC-06-homes-generations-and-run.md",
+      "state": "decided"
+    },
+    "CR-HOME-002": {
+      "doc": "spec/SPEC-06-homes-generations-and-run.md",
+      "state": "decided"
+    },
+    "CR-HOME-003": {
+      "doc": "spec/SPEC-06-homes-generations-and-run.md",
+      "state": "decided"
+    },
+    "CR-HOME-004": {
+      "doc": "spec/SPEC-06-homes-generations-and-run.md",
+      "state": "decided"
+    },
+    "CR-HOME-005": {
+      "doc": "spec/SPEC-06-homes-generations-and-run.md",
+      "state": "decided"
+    },
+    "CR-HOME-006": {
+      "doc": "spec/SPEC-06-homes-generations-and-run.md",
+      "state": "decided"
+    },
+    "CR-HOME-007": {
+      "doc": "spec/SPEC-06-homes-generations-and-run.md",
+      "state": "decided"
+    },
+    "CR-HOME-008": {
+      "doc": "spec/SPEC-06-homes-generations-and-run.md",
+      "state": "decided"
+    },
+    "CR-HOME-009": {
+      "doc": "spec/SPEC-06-homes-generations-and-run.md",
+      "state": "decided"
+    },
+    "CR-HOME-010": {
+      "doc": "spec/SPEC-06-homes-generations-and-run.md",
+      "state": "decided"
+    },
+    "CR-HOME-011": {
+      "doc": "spec/SPEC-06-homes-generations-and-run.md",
+      "state": "decided"
+    },
+    "CR-LOCK-001": {
+      "doc": "spec/SPEC-03-state-locks-and-store.md",
+      "state": "decided"
+    },
+    "CR-LOCK-002": {
+      "doc": "spec/SPEC-03-state-locks-and-store.md",
+      "state": "decided"
+    },
+    "CR-LOCK-003": {
+      "doc": "spec/SPEC-03-state-locks-and-store.md",
+      "state": "decided"
+    },
+    "CR-LOCK-004": {
+      "doc": "spec/SPEC-03-state-locks-and-store.md",
+      "state": "decided"
+    },
+    "CR-LOCK-005": {
+      "doc": "spec/SPEC-03-state-locks-and-store.md",
+      "state": "decided"
+    },
+    "CR-LOCK-006": {
+      "doc": "spec/SPEC-03-state-locks-and-store.md",
+      "state": "decided"
+    },
+    "CR-LOCK-007": {
+      "doc": "spec/SPEC-03-state-locks-and-store.md",
+      "state": "decided"
+    },
+    "CR-LOCK-008": {
+      "doc": "spec/SPEC-03-state-locks-and-store.md",
+      "state": "decided"
+    },
+    "CR-LOCK-009": {
+      "doc": "spec/SPEC-03-state-locks-and-store.md",
+      "state": "decided"
+    },
+    "CR-LOCK-010": {
+      "doc": "spec/SPEC-03-state-locks-and-store.md",
+      "state": "decided"
+    },
+    "CR-LOCK-011": {
+      "doc": "spec/SPEC-03-state-locks-and-store.md",
+      "state": "decided"
+    },
+    "CR-LOCK-012": {
+      "doc": "spec/SPEC-03-state-locks-and-store.md",
+      "state": "decided"
+    },
+    "CR-LOCK-013": {
+      "doc": "spec/SPEC-03-state-locks-and-store.md",
+      "state": "decided"
+    },
+    "CR-LOCK-014": {
+      "doc": "spec/SPEC-03-state-locks-and-store.md",
+      "state": "decided"
+    },
+    "CR-MNFT-001": {
+      "doc": "spec/SPEC-02-manifests-and-scopes.md",
+      "state": "decided"
+    },
+    "CR-MNFT-002": {
+      "doc": "spec/SPEC-02-manifests-and-scopes.md",
+      "state": "decided"
+    },
+    "CR-MNFT-003": {
+      "doc": "spec/SPEC-02-manifests-and-scopes.md",
+      "state": "decided"
+    },
+    "CR-MNFT-004": {
+      "doc": "spec/SPEC-02-manifests-and-scopes.md",
+      "state": "decided"
+    },
+    "CR-MNFT-005": {
+      "doc": "spec/SPEC-02-manifests-and-scopes.md",
+      "state": "decided"
+    },
+    "CR-MNFT-006": {
+      "doc": "spec/SPEC-02-manifests-and-scopes.md",
+      "state": "decided"
+    },
+    "CR-MNFT-007": {
+      "doc": "spec/SPEC-02-manifests-and-scopes.md",
+      "state": "decided"
+    },
+    "CR-MNFT-008": {
+      "doc": "spec/SPEC-02-manifests-and-scopes.md",
+      "state": "decided"
+    },
+    "CR-MNFT-009": {
+      "doc": "spec/SPEC-02-manifests-and-scopes.md",
+      "state": "decided"
+    },
+    "CR-MNFT-010": {
+      "doc": "spec/SPEC-02-manifests-and-scopes.md",
+      "state": "decided"
+    },
+    "CR-MNFT-011": {
+      "doc": "spec/SPEC-02-manifests-and-scopes.md",
+      "state": "decided"
+    },
+    "CR-MNFT-012": {
+      "doc": "spec/SPEC-02-manifests-and-scopes.md",
+      "state": "decided"
+    },
+    "CR-PLCY-001": {
+      "doc": "spec/SPEC-04-config-policy-and-trust.md",
+      "state": "decided"
+    },
+    "CR-PLCY-002": {
+      "doc": "spec/SPEC-04-config-policy-and-trust.md",
+      "state": "decided"
+    },
+    "CR-PLCY-003": {
+      "doc": "spec/SPEC-04-config-policy-and-trust.md",
+      "state": "decided"
+    },
+    "CR-PLCY-004": {
+      "doc": "spec/SPEC-04-config-policy-and-trust.md",
+      "state": "decided"
+    },
+    "CR-PLCY-005": {
+      "doc": "spec/SPEC-04-config-policy-and-trust.md",
+      "state": "decided"
+    },
+    "CR-PLCY-006": {
+      "doc": "spec/SPEC-04-config-policy-and-trust.md",
+      "state": "decided"
+    },
+    "CR-PLCY-007": {
+      "doc": "spec/SPEC-04-config-policy-and-trust.md",
+      "state": "decided"
+    },
+    "CR-PLCY-008": {
+      "doc": "spec/SPEC-04-config-policy-and-trust.md",
+      "state": "decided"
+    },
+    "CR-PLCY-009": {
+      "doc": "spec/SPEC-04-config-policy-and-trust.md",
+      "state": "decided"
+    },
+    "CR-PLCY-010": {
+      "doc": "spec/SPEC-04-config-policy-and-trust.md",
+      "state": "decided"
+    },
+    "CR-PROV-001": {
+      "doc": "spec/SPEC-05-providers-and-drivers.md",
+      "state": "decided"
+    },
+    "CR-PROV-002": {
+      "doc": "spec/SPEC-05-providers-and-drivers.md",
+      "state": "decided"
+    },
+    "CR-PROV-003": {
+      "doc": "spec/SPEC-05-providers-and-drivers.md",
+      "state": "decided"
+    },
+    "CR-PROV-004": {
+      "doc": "spec/SPEC-05-providers-and-drivers.md",
+      "state": "decided"
+    },
+    "CR-PROV-005": {
+      "doc": "spec/SPEC-05-providers-and-drivers.md",
+      "state": "decided"
+    },
+    "CR-PROV-006": {
+      "doc": "spec/SPEC-05-providers-and-drivers.md",
+      "state": "decided"
+    },
+    "CR-PROV-007": {
+      "doc": "spec/SPEC-05-providers-and-drivers.md",
+      "state": "decided"
+    },
+    "CR-PROV-008": {
+      "doc": "spec/SPEC-05-providers-and-drivers.md",
+      "state": "decided"
+    },
+    "CR-PROV-009": {
+      "doc": "spec/SPEC-05-providers-and-drivers.md",
+      "state": "decided"
+    },
+    "CR-PROV-010": {
+      "doc": "spec/SPEC-05-providers-and-drivers.md",
+      "state": "decided"
+    },
+    "CR-WIRE-001": {
+      "doc": "spec/SPEC-01-wire-and-crypto.md",
+      "state": "open"
+    },
+    "CR-WIRE-002": {
+      "doc": "spec/SPEC-01-wire-and-crypto.md",
+      "state": "decided"
+    },
+    "CR-WIRE-003": {
+      "doc": "spec/SPEC-01-wire-and-crypto.md",
+      "state": "decided"
+    },
+    "CR-WIRE-004": {
+      "doc": "spec/SPEC-01-wire-and-crypto.md",
+      "state": "decided"
+    },
+    "CR-WIRE-005": {
+      "doc": "spec/SPEC-01-wire-and-crypto.md",
+      "state": "decided"
+    },
+    "CR-WIRE-006": {
+      "doc": "spec/SPEC-01-wire-and-crypto.md",
+      "state": "decided"
+    },
+    "CR-WIRE-007": {
+      "doc": "spec/SPEC-01-wire-and-crypto.md",
+      "state": "decided"
+    },
+    "CR-WIRE-008": {
+      "doc": "spec/SPEC-01-wire-and-crypto.md",
+      "state": "decided"
+    },
+    "CR-WIRE-009": {
+      "doc": "spec/SPEC-01-wire-and-crypto.md",
+      "state": "decided"
+    },
+    "PR-ASSH-001": {
+      "doc": "profiles/PROFILE-attended-ssh-v1.md",
+      "state": "decided"
+    },
+    "PR-ASSH-002": {
+      "doc": "profiles/PROFILE-attended-ssh-v1.md",
+      "state": "decided"
+    },
+    "PR-ASSH-003": {
+      "doc": "profiles/PROFILE-attended-ssh-v1.md",
+      "state": "decided"
+    },
+    "PR-ASSH-004": {
+      "doc": "profiles/PROFILE-attended-ssh-v1.md",
+      "state": "decided"
+    },
+    "PR-ASSH-005": {
+      "doc": "profiles/PROFILE-attended-ssh-v1.md",
+      "state": "decided"
+    },
+    "PR-BLDG-001": {
+      "doc": "profiles/PROFILE-build-go-v1.md",
+      "state": "decided"
+    },
+    "PR-BLDG-002": {
+      "doc": "profiles/PROFILE-build-go-v1.md",
+      "state": "decided"
+    },
+    "PR-BLDG-003": {
+      "doc": "profiles/PROFILE-build-go-v1.md",
+      "state": "decided"
+    },
+    "PR-BLDG-004": {
+      "doc": "profiles/PROFILE-build-go-v1.md",
+      "state": "decided"
+    },
+    "PR-BLDG-005": {
+      "doc": "profiles/PROFILE-build-go-v1.md",
+      "state": "decided"
+    },
+    "PR-BLDR-001": {
+      "doc": "profiles/PROFILE-build-rust-v1.md",
+      "state": "decided"
+    },
+    "PR-BLDR-002": {
+      "doc": "profiles/PROFILE-build-rust-v1.md",
+      "state": "decided"
+    },
+    "PR-BLDR-003": {
+      "doc": "profiles/PROFILE-build-rust-v1.md",
+      "state": "decided"
+    },
+    "PR-BLDS-001": {
+      "doc": "profiles/PROFILE-build-swiftpm-v1.md",
+      "state": "decided"
+    },
+    "PR-BLDS-002": {
+      "doc": "profiles/PROFILE-build-swiftpm-v1.md",
+      "state": "decided"
+    },
+    "PR-BLDS-003": {
+      "doc": "profiles/PROFILE-build-swiftpm-v1.md",
+      "state": "decided"
+    },
+    "PR-GUIH-001": {
+      "doc": "profiles/PROFILE-gui-host-v1.md",
+      "state": "decided"
+    },
+    "PR-GUIH-002": {
+      "doc": "profiles/PROFILE-gui-host-v1.md",
+      "state": "decided"
+    },
+    "PR-GUIH-003": {
+      "doc": "profiles/PROFILE-gui-host-v1.md",
+      "state": "decided"
+    },
+    "PR-GUIH-004": {
+      "doc": "profiles/PROFILE-gui-host-v1.md",
+      "state": "decided"
+    },
+    "PR-LECC-001": {
+      "doc": "profiles/PROFILE-legacy-ecc-v1.md",
+      "state": "decided"
+    },
+    "PR-LECC-002": {
+      "doc": "profiles/PROFILE-legacy-ecc-v1.md",
+      "state": "decided"
+    },
+    "PR-LECC-003": {
+      "doc": "profiles/PROFILE-legacy-ecc-v1.md",
+      "state": "decided"
+    },
+    "PR-MCPV-001": {
+      "doc": "profiles/PROFILE-mcp-v1.md",
+      "state": "decided"
+    },
+    "PR-MCPV-002": {
+      "doc": "profiles/PROFILE-mcp-v1.md",
+      "state": "decided"
+    },
+    "PR-MCPV-003": {
+      "doc": "profiles/PROFILE-mcp-v1.md",
+      "state": "decided"
+    },
+    "PR-MCPV-004": {
+      "doc": "profiles/PROFILE-mcp-v1.md",
+      "state": "decided"
+    },
+    "PR-MCPV-005": {
+      "doc": "profiles/PROFILE-mcp-v1.md",
+      "state": "decided"
+    },
+    "PR-PCTX-001": {
+      "doc": "profiles/PROFILE-project-context-v1.md",
+      "state": "decided"
+    },
+    "PR-PCTX-002": {
+      "doc": "profiles/PROFILE-project-context-v1.md",
+      "state": "decided"
+    },
+    "PR-PCTX-003": {
+      "doc": "profiles/PROFILE-project-context-v1.md",
+      "state": "decided"
+    },
+    "PR-PCTX-004": {
+      "doc": "profiles/PROFILE-project-context-v1.md",
+      "state": "decided"
+    },
+    "PR-QUAL-001": {
+      "doc": "profiles/PROFILE-harness-qualification-v1.md",
+      "state": "decided"
+    },
+    "PR-QUAL-002": {
+      "doc": "profiles/PROFILE-harness-qualification-v1.md",
+      "state": "decided"
+    },
+    "PR-QUAL-003": {
+      "doc": "profiles/PROFILE-harness-qualification-v1.md",
+      "state": "decided"
+    },
+    "PR-QUAL-004": {
+      "doc": "profiles/PROFILE-harness-qualification-v1.md",
+      "state": "decided"
+    },
+    "PR-QUAL-005": {
+      "doc": "profiles/PROFILE-harness-qualification-v1.md",
+      "state": "decided"
+    },
+    "PR-REGS-001": {
+      "doc": "profiles/PROFILE-registry-service-v1.md",
+      "state": "decided"
+    },
+    "PR-REGS-002": {
+      "doc": "profiles/PROFILE-registry-service-v1.md",
+      "state": "decided"
+    },
+    "PR-REGS-003": {
+      "doc": "profiles/PROFILE-registry-service-v1.md",
+      "state": "decided"
+    },
+    "PR-REGS-004": {
+      "doc": "profiles/PROFILE-registry-service-v1.md",
+      "state": "decided"
+    },
+    "PR-REGS-005": {
+      "doc": "profiles/PROFILE-registry-service-v1.md",
+      "state": "decided"
+    },
+    "PR-REGS-006": {
+      "doc": "profiles/PROFILE-registry-service-v1.md",
+      "state": "decided"
+    },
+    "PR-SCRP-001": {
+      "doc": "profiles/PROFILE-script-worker-v1.md",
+      "state": "decided"
+    },
+    "PR-SCRP-002": {
+      "doc": "profiles/PROFILE-script-worker-v1.md",
+      "state": "decided"
+    },
+    "PR-SCRP-003": {
+      "doc": "profiles/PROFILE-script-worker-v1.md",
+      "state": "decided"
+    },
+    "PR-SCRP-004": {
+      "doc": "profiles/PROFILE-script-worker-v1.md",
+      "state": "decided"
+    },
+    "PR-SESS-001": {
+      "doc": "profiles/PROFILE-session-host-v1.md",
+      "state": "decided"
+    },
+    "PR-SESS-002": {
+      "doc": "profiles/PROFILE-session-host-v1.md",
+      "state": "decided"
+    },
+    "PR-SESS-003": {
+      "doc": "profiles/PROFILE-session-host-v1.md",
+      "state": "decided"
+    },
+    "PR-SESS-004": {
+      "doc": "profiles/PROFILE-session-host-v1.md",
+      "state": "decided"
+    },
+    "PR-SESS-005": {
+      "doc": "profiles/PROFILE-session-host-v1.md",
+      "state": "decided"
+    },
+    "PR-SESS-006": {
+      "doc": "profiles/PROFILE-session-host-v1.md",
+      "state": "decided"
+    },
+    "PR-SIMP-001": {
+      "doc": "profiles/PROFILE-session-import-v1.md",
+      "state": "decided"
+    },
+    "PR-SIMP-002": {
+      "doc": "profiles/PROFILE-session-import-v1.md",
+      "state": "decided"
+    },
+    "PR-SIMP-003": {
+      "doc": "profiles/PROFILE-session-import-v1.md",
+      "state": "decided"
+    },
+    "PR-SIMP-004": {
+      "doc": "profiles/PROFILE-session-import-v1.md",
+      "state": "decided"
+    },
+    "PR-SIMP-005": {
+      "doc": "profiles/PROFILE-session-import-v1.md",
+      "state": "decided"
+    },
+    "PR-SLNK-001": {
+      "doc": "profiles/PROFILE-seallink-trust-v1.md",
+      "state": "decided"
+    },
+    "PR-SLNK-002": {
+      "doc": "profiles/PROFILE-seallink-trust-v1.md",
+      "state": "decided"
+    },
+    "PR-SLNK-003": {
+      "doc": "profiles/PROFILE-seallink-trust-v1.md",
+      "state": "decided"
+    },
+    "PR-SLNK-004": {
+      "doc": "profiles/PROFILE-seallink-trust-v1.md",
+      "state": "decided"
+    },
+    "PR-TOOL-001": {
+      "doc": "profiles/PROFILE-tool-provisioning-v1.md",
+      "state": "decided"
+    },
+    "PR-TOOL-002": {
+      "doc": "profiles/PROFILE-tool-provisioning-v1.md",
+      "state": "decided"
+    },
+    "PR-TOOL-003": {
+      "doc": "profiles/PROFILE-tool-provisioning-v1.md",
+      "state": "decided"
+    },
+    "PR-TOOL-004": {
+      "doc": "profiles/PROFILE-tool-provisioning-v1.md",
+      "state": "decided"
+    },
+    "PR-TOOL-005": {
+      "doc": "profiles/PROFILE-tool-provisioning-v1.md",
+      "state": "decided"
+    }
+  },
+  "seallink_pin": "1.0.0-draft.22",
+  "spec_base_url": "https://curator.example/spec/v2",
+  "version": "2.0.0-draft.1"
+}

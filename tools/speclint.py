@@ -1,0 +1,720 @@
+#!/usr/bin/env python3
+"""Curator Specification v2 Linter, Schema Auditor & Traceability Graph Builder.
+
+Zero external hard dependencies (Python 3.12 stdlib); runs Draft 2020-12
+meta-schema validation automatically whenever `jsonschema` is installed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parent.parent
+
+RULE_DECL_RE = re.compile(
+    r"`((?:CR|PR)-[A-Z0-9]{2,6}-[0-9]{3})`[^\n`]*?`(decided|open)`"
+)
+REASON_TOKEN_RE = re.compile(r"^[a-z0-9_]+$")
+OBJ_TYPE_RE = re.compile(r"`(curator-[a-z0-9-]+/2)`")
+MD_LINK_RE = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
+LOCAL_PATH_RE = re.compile(r"(/Users/[A-Za-z0-9._-]+|/home/[A-Za-z0-9._-]+|C:\\Users\\[A-Za-z0-9._-]+)")
+NON_RE2_RE = re.compile(r"\(\?[=!<]|\\[1-9]")
+FORBIDDEN_AMENDMENT_GLOBS = ("*-amendments.md", "*-proposal.md", "rc*-carriers.md")
+
+EXPECTED_REGISTRIES = (
+    "artifact-schemes.json",
+    "capabilities.json",
+    "credential-channels.json",
+    "crypto-algorithms.json",
+    "env-allowlist.json",
+    "ignorable-os-files.json",
+    "knobs.json",
+    "limits.json",
+    "modules.json",
+    "object-types.json",
+    "provider-roles.json",
+    "refusal-codes.json",
+    "resource-kinds.json",
+    "scopes.json",
+    "toolchain-floors.json",
+    "trust-tiers.json",
+)
+
+
+def load_json(path: Path) -> Any:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def compute_normative_tree_sha256(cfg: dict[str, Any]) -> str:
+    excluded = {p.rstrip("/") for p in cfg.get("excluded_non_normative", [])}
+    files: list[Path] = []
+    for entry in cfg.get("normative_trees", []):
+        target = ROOT / entry
+        if not target.exists():
+            continue
+        if target.is_file():
+            files.append(target)
+        elif target.is_dir():
+            for child in sorted(target.rglob("*")):
+                if not child.is_file():
+                    continue
+                rel = child.relative_to(ROOT).as_posix()
+                if any(rel == ex or rel.startswith(ex + "/") for ex in excluded):
+                    continue
+                files.append(child)
+    h = hashlib.sha256()
+    for f in sorted(set(files), key=lambda p: p.relative_to(ROOT).as_posix()):
+        rel = f.relative_to(ROOT).as_posix()
+        h.update(rel.encode("utf-8"))
+        h.update(b"\x00")
+        h.update(sha256_bytes(f.read_bytes()).encode("ascii"))
+        h.update(b"\n")
+    return h.hexdigest()
+
+
+def set_base_url(new_url: str) -> int:
+    clean = new_url.rstrip("/")
+    if not (clean.startswith("https://") or clean.startswith("http://")):
+        print(f"ERROR: base URL must start with https:// (got {new_url!r})", file=sys.stderr)
+        return 2
+    cfg_path = ROOT / "spec-config.json"
+    cfg = load_json(cfg_path)
+    old_url = cfg["spec_base_url"].rstrip("/")
+    cfg["spec_base_url"] = clean
+    cfg["domain_status"] = (
+        "placeholder-pending-oq-001" if "example" in clean else "finalized"
+    )
+    cfg_path.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+
+    updated = 0
+    schemas_dir = ROOT / "schemas"
+    if schemas_dir.is_dir():
+        for sp in sorted(schemas_dir.glob("*.schema.json")):
+            data = load_json(sp)
+            expected_id = f"{clean}/schemas/{sp.name}"
+            if data.get("$id") != expected_id:
+                data["$id"] = expected_id
+                sp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+                updated += 1
+    print(f"Updated spec_base_url: {old_url} -> {clean} ({updated} schema files updated)")
+    return 0
+
+
+def check_schema_rules(node: Any, path_str: str, errors: list[str]) -> None:
+    """Enforce closed objects, ASCII property keys, and RE2-safe regex patterns."""
+    if isinstance(node, dict):
+        if node.get("type") == "object":
+            ap = node.get("additionalProperties", True)
+            if ap is not False:
+                if not (isinstance(ap, dict) and isinstance(node.get("maxProperties"), int)):
+                    errors.append(
+                        f"{path_str}: object schema MUST set additionalProperties: false "
+                        "(or bounded typed map with maxProperties)"
+                    )
+            else:
+                # Guard against Draft 2020-12 additionalProperties:false + oneOf/anyOf properties trap!
+                parent_props = set(node.get("properties", {}).keys()) if isinstance(node.get("properties"), dict) else set()
+                for comb in ("oneOf", "anyOf"):
+                    if isinstance(node.get(comb), list):
+                        for idx, branch in enumerate(node[comb]):
+                            if isinstance(branch, dict):
+                                bprops = set(branch.get("properties", {}).keys()) if isinstance(branch.get("properties"), dict) else set()
+                                breqs = set(branch.get("required", [])) if isinstance(branch.get("required"), list) else set()
+                                missing = (bprops | breqs) - parent_props
+                                if missing:
+                                    errors.append(
+                                        f"{path_str}.{comb}[{idx}]: properties/required {sorted(missing)!r} missing from parent properties "
+                                        "(Draft 2020-12 additionalProperties:false rejects keys declared only inside oneOf/anyOf)"
+                                    )
+        if "pattern" in node and isinstance(node["pattern"], str):
+            pat = node["pattern"]
+            if NON_RE2_RE.search(pat):
+                errors.append(
+                    f"{path_str}.pattern: non-RE2 regex construct (lookaround/backref) forbidden: {pat!r}"
+                )
+        if "patternProperties" in node and isinstance(node["patternProperties"], dict):
+            for pat in node["patternProperties"]:
+                if NON_RE2_RE.search(pat):
+                    errors.append(
+                        f"{path_str}.patternProperties: non-RE2 regex forbidden: {pat!r}"
+                    )
+        if "properties" in node and isinstance(node["properties"], dict):
+            for prop in node["properties"]:
+                if not prop.isascii():
+                    errors.append(
+                        f"{path_str}.properties.{prop!r}: member key MUST be pure ASCII for JCS portability"
+                    )
+        for k, v in node.items():
+            check_schema_rules(v, f"{path_str}.{k}", errors)
+    elif isinstance(node, list):
+        for i, item in enumerate(node):
+            check_schema_rules(item, f"{path_str}[{i}]", errors)
+
+
+def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
+    errors: list[str] = []
+    warnings: list[str] = []
+
+    cfg_path = ROOT / "spec-config.json"
+    if not cfg_path.is_file():
+        print("ERROR: missing spec-config.json", file=sys.stderr)
+        return 1
+    cfg = load_json(cfg_path)
+    version = cfg["version"]
+    base_url = cfg["spec_base_url"].rstrip("/")
+    schema_draft = cfg["schema_draft"]
+    seallink_pin = cfg.get("seallink_pin", {})
+    if not seallink_pin.get("version"):
+        errors.append("spec-config.json: missing seallink_pin.version")
+
+    # 1. Load & validate all 16 registries
+    reg_dir = ROOT / "registry"
+    registries: dict[str, Any] = {}
+    actual_regs = sorted(p.name for p in reg_dir.glob("*.json")) if reg_dir.is_dir() else []
+    for name in EXPECTED_REGISTRIES:
+        if name not in actual_regs:
+            errors.append(f"registry/{name}: missing required SSOT registry")
+    for name in actual_regs:
+        try:
+            data = load_json(reg_dir / name)
+        except Exception as exc:
+            errors.append(f"registry/{name}: invalid JSON: {exc}")
+            continue
+        registries[name] = data
+        if data.get("protocol") != cfg["protocol"]:
+            errors.append(f"registry/{name}: protocol mismatch ({data.get('protocol')!r})")
+        if data.get("version") != version:
+            errors.append(
+                f"registry/{name}: version {data.get('version')!r} != spec-config {version!r}"
+            )
+
+    modules: dict[str, dict[str, Any]] = {}
+    if "modules.json" in registries:
+        for m in registries["modules.json"].get("modules", []):
+            mid = m["id"]
+            if mid in modules:
+                errors.append(f"registry/modules.json: duplicate module {mid!r}")
+            modules[mid] = m
+
+    refusal_codes: dict[str, dict[str, Any]] = {}
+    if "refusal-codes.json" in registries:
+        for c in registries["refusal-codes.json"].get("codes", []):
+            code = c["code"]
+            if code in refusal_codes:
+                errors.append(f"registry/refusal-codes.json: duplicate code {code!r}")
+            if c.get("module") not in modules:
+                errors.append(
+                    f"registry/refusal-codes.json: code {code!r} references unknown module {c.get('module')!r}"
+                )
+            if c.get("verdict") not in ("refuse", "close"):
+                errors.append(
+                    f"registry/refusal-codes.json: code {code!r} invalid verdict {c.get('verdict')!r}"
+                )
+            reasons = c.get("reasons")
+            if not isinstance(reasons, list) or not reasons:
+                errors.append(
+                    f"registry/refusal-codes.json: code {code!r} MUST declare non-empty closed reasons[]"
+                )
+            else:
+                seen_r: set[str] = set()
+                for r in reasons:
+                    if not isinstance(r, str) or not REASON_TOKEN_RE.match(r):
+                        errors.append(
+                            f"registry/refusal-codes.json: code {code!r} invalid reason token {r!r}"
+                        )
+                    elif r in seen_r:
+                        errors.append(
+                            f"registry/refusal-codes.json: code {code!r} duplicate reason {r!r}"
+                        )
+                    seen_r.add(r)
+            refusal_codes[code] = c
+
+    if "modules.json" in registries:
+        drc = registries["modules.json"].get("disabled_refusal_code")
+        if drc not in refusal_codes:
+            errors.append(
+                f"registry/modules.json: disabled_refusal_code {drc!r} not in refusal-codes.json"
+            )
+
+    crypto_algs: dict[str, dict[str, Any]] = {}
+    pqc_sig_count = 0
+    if "crypto-algorithms.json" in registries:
+        valid_tiers = set(registries["crypto-algorithms.json"].get("suite_tier_order", []))
+        for a in registries["crypto-algorithms.json"].get("algorithms", []):
+            aid = a["id"]
+            if aid in crypto_algs:
+                errors.append(f"registry/crypto-algorithms.json: duplicate algorithm {aid!r}")
+            if a.get("module") not in modules:
+                errors.append(
+                    f"registry/crypto-algorithms.json: alg {aid!r} unknown module {a.get('module')!r}"
+                )
+            if a.get("suite_tier") not in valid_tiers:
+                errors.append(
+                    f"registry/crypto-algorithms.json: alg {aid!r} invalid suite_tier {a.get('suite_tier')!r}"
+                )
+            if (
+                a.get("family") == "signature"
+                and a.get("status") == "mti_v2"
+                and a.get("quantum_safe")
+            ):
+                pqc_sig_count += 1
+            crypto_algs[aid] = a
+
+    if "artifact-schemes.json" in registries:
+        seen_schemes: set[str] = set()
+        for s in registries["artifact-schemes.json"].get("schemes", []):
+            sc = s["scheme"]
+            if sc in seen_schemes:
+                errors.append(f"registry/artifact-schemes.json: duplicate scheme {sc!r}")
+            seen_schemes.add(sc)
+            if s.get("hash_alg") not in crypto_algs:
+                errors.append(
+                    f"registry/artifact-schemes.json: scheme {sc!r} unknown hash_alg {s.get('hash_alg')!r}"
+                )
+
+    object_types: dict[str, dict[str, Any]] = {}
+    internal_domains: set[str] = set()
+    if "object-types.json" in registries:
+        internal_domains = set(registries["object-types.json"].get("reserved_internal_domains", []))
+        for t in registries["object-types.json"].get("types", []):
+            tid = t["type"]
+            if tid in object_types:
+                errors.append(f"registry/object-types.json: duplicate type {tid!r}")
+            if t.get("module") not in modules:
+                errors.append(
+                    f"registry/object-types.json: type {tid!r} unknown module {t.get('module')!r}"
+                )
+            object_types[tid] = t
+
+    provider_roles: dict[str, dict[str, Any]] = {}
+    if "provider-roles.json" in registries:
+        env_type = registries["provider-roles.json"].get("envelope_type")
+        if env_type not in object_types:
+            errors.append(
+                f"registry/provider-roles.json: envelope_type {env_type!r} not in object-types.json"
+            )
+        for r in registries["provider-roles.json"].get("roles", []):
+            rid = r["id"]
+            if rid in provider_roles:
+                errors.append(f"registry/provider-roles.json: duplicate role {rid!r}")
+            if r.get("module") not in modules:
+                errors.append(
+                    f"registry/provider-roles.json: role {rid!r} unknown module {r.get('module')!r}"
+                )
+            provider_roles[rid] = r
+
+    for reg_name, list_key, id_fn in (
+        ("knobs.json", "knobs", lambda x: ".".join(x["address"])),
+        ("capabilities.json", "capabilities", lambda x: x["id"]),
+        ("trust-tiers.json", "tiers", lambda x: x["id"]),
+        ("credential-channels.json", "channels", lambda x: x["id"]),
+        ("ignorable-os-files.json", "files", lambda x: x["name"]),
+        ("resource-kinds.json", "kinds", lambda x: x["id"]),
+        ("toolchain-floors.json", "floors", lambda x: x["tool"]),
+    ):
+        if reg_name in registries:
+            seen: set[str] = set()
+            for item in registries[reg_name].get(list_key, []):
+                key = id_fn(item)
+                if key in seen:
+                    errors.append(f"registry/{reg_name}: duplicate entry {key!r}")
+                seen.add(key)
+                if item.get("module") not in modules:
+                    errors.append(
+                        f"registry/{reg_name}: entry {key!r} unknown module {item.get('module')!r}"
+                    )
+
+    if "resource-kinds.json" in registries:
+        valid_rc = set(registries["resource-kinds.json"].get("resume_classes", []))
+        if valid_rc != {"reference", "capability", "system"}:
+            errors.append(
+                f"registry/resource-kinds.json: resume_classes must equal reference/capability/system (got {sorted(valid_rc)!r})"
+            )
+        for item in registries["resource-kinds.json"].get("kinds", []):
+            rc = item.get("resume_class")
+            if rc not in valid_rc:
+                errors.append(
+                    f"registry/resource-kinds.json: kind {item.get('id')!r} missing/invalid resume_class {rc!r}"
+                )
+
+    if "knobs.json" in registries:
+        for k in registries["knobs.json"].get("knobs", []):
+            if k["address"][0] == "timeouts":
+                if not isinstance(k.get("min"), int) or k["min"] <= 0:
+                    errors.append(
+                        f"registry/knobs.json: duration knob {k['address']} MUST have min > 0 (zero never infinite)"
+                    )
+            if k.get("type") == "string_set":
+                if k.get("empty_list_meaning") not in ("admits_nothing", "denies_nothing", "no_restriction"):
+                    errors.append(
+                        f"registry/knobs.json: list knob {k['address']} MUST declare empty_list_meaning (M20)"
+                    )
+            if k["address"] == ["crypto", "min_suite"] and "crypto-algorithms.json" in registries:
+                ca_order = registries["crypto-algorithms.json"].get("suite_tier_order")
+                if k.get("values") != ca_order:
+                    errors.append(
+                        f"registry/knobs.json crypto.min_suite values {k.get('values')!r} != crypto-algorithms.json suite_tier_order {ca_order!r}"
+                    )
+
+    if "limits.json" in registries:
+        lim_vals = registries["limits.json"].get("limits", {})
+        lim_meta = registries["limits.json"].get("metadata", {})
+        for lk, lv in lim_vals.items():
+            if not isinstance(lv, int) or lv <= 0:
+                errors.append(f"registry/limits.json: limit {lk!r} must be positive integer")
+            meta_entry = lim_meta.get(lk)
+            if not isinstance(meta_entry, dict) or not meta_entry.get("unit") or not meta_entry.get("scope"):
+                errors.append(f"registry/limits.json: limit {lk!r} missing metadata unit/scope (X12)")
+            elif meta_entry.get("refusal_code") not in refusal_codes:
+                errors.append(
+                    f"registry/limits.json: limit {lk!r} unregistered refusal_code {meta_entry.get('refusal_code')!r}"
+                )
+        for mk in lim_meta:
+            if mk not in lim_vals:
+                errors.append(f"registry/limits.json: orphan metadata key {mk!r}")
+
+    # 1b. Validate normative data/ baselines
+    pc_path = ROOT / "data" / "protected-commands.json"
+    if not pc_path.is_file():
+        errors.append("data/protected-commands.json: missing normative protected-command baseline")
+    else:
+        try:
+            pc_doc = load_json(pc_path)
+            if pc_doc.get("protocol") != cfg["protocol"] or pc_doc.get("version") != version:
+                errors.append("data/protected-commands.json: protocol/version mismatch with spec-config.json")
+            cmds = pc_doc.get("commands", [])
+            if not isinstance(cmds, list) or len(cmds) < 50:
+                errors.append("data/protected-commands.json: commands[] must contain baseline protected commands")
+            elif cmds != sorted(set(cmds)) or any(not isinstance(c, str) or not c.isascii() or not c for c in cmds):
+                errors.append("data/protected-commands.json: commands[] must be sorted, unique, non-empty ASCII")
+        except Exception as exc:
+            errors.append(f"data/protected-commands.json: invalid JSON: {exc}")
+
+    # 2. Enforce conformance/floor.json
+    floor_path = ROOT / "conformance" / "floor.json"
+    if not floor_path.is_file():
+        errors.append("conformance/floor.json: missing")
+    else:
+        floor_doc = load_json(floor_path)
+        if floor_doc.get("version") != version:
+            errors.append(
+                f"conformance/floor.json: version {floor_doc.get('version')!r} != {version!r}"
+            )
+        fl = floor_doc.get("floors", {})
+        core_codes = sum(1 for c in refusal_codes.values() if c.get("module") == "core")
+        checks = [
+            ("min_registries", len(registries)),
+            ("min_crypto_pqc_algorithms", pqc_sig_count),
+            ("min_provider_roles", len(provider_roles)),
+            ("min_core_refusal_codes", core_codes),
+        ]
+        for fk, actual in checks:
+            req = fl.get(fk, 0)
+            if actual < req:
+                errors.append(f"conformance/floor.json: {fk}={actual} below floor {req}")
+
+    # 3. Forbid stacked amendment files in spec/ and profiles/
+    for folder in (ROOT / "spec", ROOT / "profiles"):
+        if folder.is_dir():
+            for pat in FORBIDDEN_AMENDMENT_GLOBS:
+                for bad in folder.glob(pat):
+                    errors.append(
+                        f"{bad.relative_to(ROOT).as_posix()}: forbidden amendment file (violates One Fact, One Home)"
+                    )
+
+    # 4. Validate closed Draft 2020-12 JSON Schemas (RE2-safe + ASCII keys)
+    schemas_dir = ROOT / "schemas"
+    schema_files = sorted(schemas_dir.glob("*.schema.json")) if schemas_dir.is_dir() else []
+    try:
+        import jsonschema  # type: ignore
+
+        has_jsonschema = True
+    except ImportError:
+        has_jsonschema = False
+        warnings.append("jsonschema not installed; skipping Draft202012Validator meta-check")
+
+    schema_docs: dict[str, dict[str, Any]] = {}
+    for sp in schema_files:
+        rel = sp.relative_to(ROOT).as_posix()
+        try:
+            sdoc = load_json(sp)
+        except Exception as exc:
+            errors.append(f"{rel}: invalid JSON: {exc}")
+            continue
+        schema_docs[rel] = sdoc
+        if sdoc.get("$schema") != schema_draft:
+            errors.append(f"{rel}: $schema must equal {schema_draft!r}")
+        expected_id = f"{base_url}/schemas/{sp.name}"
+        if sdoc.get("$id") != expected_id:
+            errors.append(f"{rel}: $id {sdoc.get('$id')!r} != {expected_id!r}")
+        check_schema_rules(sdoc, rel, errors)
+        if has_jsonschema:
+            try:
+                jsonschema.Draft202012Validator.check_schema(sdoc)
+            except Exception as exc:
+                errors.append(f"{rel}: Draft 2020-12 meta-schema error: {exc}")
+
+    # Verify 100% of object-types.json schema files & fragment targets exist
+    for tid, tmeta in object_types.items():
+        sref = tmeta.get("schema", "")
+        spath, frag = sref.split("#", 1) if "#" in sref else (sref, "")
+        if spath not in schema_docs:
+            errors.append(
+                f"registry/object-types.json: type {tid!r} references missing schema file {spath!r}"
+            )
+        elif frag.startswith("/$defs/"):
+            def_name = frag[len("/$defs/"):]
+            if def_name not in schema_docs[spath].get("$defs", {}):
+                errors.append(
+                    f"registry/object-types.json: type {tid!r} references missing $defs/{def_name} in {spath}"
+                )
+
+    # 5. Scan normative Markdown docs for Rule IDs & unregistered object types
+    open_q_text = (
+        (ROOT / "OPEN-QUESTIONS.md").read_text(encoding="utf-8")
+        if (ROOT / "OPEN-QUESTIONS.md").is_file()
+        else ""
+    )
+    rules: dict[str, dict[str, str]] = {}
+
+    normative_mds: list[Path] = []
+    if (ROOT / "spec").is_dir():
+        normative_mds.extend(sorted((ROOT / "spec").glob("SPEC-*.md")))
+    if (ROOT / "profiles").is_dir():
+        normative_mds.extend(sorted((ROOT / "profiles").glob("PROFILE-*.md")))
+
+    for md in normative_mds:
+        rel = md.relative_to(ROOT).as_posix()
+        text = md.read_text(encoding="utf-8")
+        for m in RULE_DECL_RE.finditer(text):
+            rid, state = m.group(1), m.group(2)
+            if rid in rules:
+                errors.append(
+                    f"{rel}: duplicate Rule ID {rid} (already defined in {rules[rid]['doc']})"
+                )
+            else:
+                rules[rid] = {"doc": rel, "state": state}
+            if state == "open" and rid not in open_q_text:
+                errors.append(f"{rel}: open rule {rid} is missing from OPEN-QUESTIONS.md")
+        for m in OBJ_TYPE_RE.finditer(text):
+            ot = m.group(1)
+            if ot not in object_types and ot not in internal_domains:
+                errors.append(f"{rel}: references unregistered object type/domain {ot!r}")
+
+    # 6. Scan vectors/*.json suites (pairing positive controls, modules, refusal codes, floor)
+    vec_dir = ROOT / "vectors"
+    vector_files = sorted(vec_dir.glob("*.json")) if vec_dir.is_dir() else []
+    all_vector_ids: dict[str, dict[str, Any]] = {}
+    for vp in vector_files:
+        vrel = vp.relative_to(ROOT).as_posix()
+        try:
+            vdoc = load_json(vp)
+        except Exception as exc:
+            errors.append(f"{vrel}: invalid JSON: {exc}")
+            continue
+        suite_cases = vdoc.get("cases", [])
+        suite_ids: dict[str, str] = {}
+        for case in suite_cases:
+            cid = case.get("case_id", "<unknown>")
+            if cid in all_vector_ids:
+                errors.append(f"{vrel}: duplicate case_id {cid!r}")
+            all_vector_ids[cid] = case
+            suite_ids[cid] = case.get("expected", {}).get("verdict", "")
+            if case.get("module") not in modules:
+                errors.append(f"{vrel}: {cid} unknown module {case.get('module')!r}")
+            rc = case.get("expected", {}).get("refusal_code")
+            if rc is not None and rc not in refusal_codes:
+                errors.append(f"{vrel}: {cid} unregistered refusal_code {rc!r}")
+            for rid in case.get("rule_ids", []):
+                if rid not in rules:
+                    errors.append(f"{vrel}: {cid} references unknown rule {rid!r}")
+        for case in suite_cases:
+            cid = case.get("case_id", "<unknown>")
+            verdict = case.get("expected", {}).get("verdict")
+            if verdict in ("refuse", "close", "pending_close"):
+                pcid = case.get("positive_control_id")
+                if not pcid:
+                    errors.append(f"{vrel}: refusal case {cid!r} missing paired positive_control_id (H23)")
+                elif pcid not in suite_ids or suite_ids[pcid] != "admit":
+                    errors.append(
+                        f"{vrel}: refusal case {cid!r} positive_control_id {pcid!r} must reference an admit case in same suite"
+                    )
+
+    rcm_covered_codes: set[str] = set()
+    rcm_path = vec_dir / "refusal-coverage-matrix.json"
+    if rcm_path.is_file():
+        try:
+            for c in load_json(rcm_path).get("cases", []):
+                rc = c.get("expected", {}).get("refusal_code")
+                if rc in refusal_codes:
+                    rcm_covered_codes.add(rc)
+        except Exception:
+            pass
+    refusal_coverage_pct = round(
+        (100.0 * len(rcm_covered_codes) / len(refusal_codes)) if refusal_codes else 0.0,
+        2,
+    )
+
+    if floor_path.is_file():
+        fl_vec = load_json(floor_path).get("floors", {})
+        min_vecs = fl_vec.get("min_vector_cases", 0)
+        if len(all_vector_ids) < min_vecs:
+            errors.append(f"conformance/floor.json: vector_cases={len(all_vector_ids)} below floor {min_vecs}")
+        min_rcm = fl_vec.get("min_refusal_coverage_pct", 0.0)
+        if refusal_coverage_pct < min_rcm:
+            errors.append(
+                f"conformance/floor.json: refusal_coverage_pct={refusal_coverage_pct} below floor {min_rcm}"
+            )
+
+    # 7. Validate legacy-p1-tracker.json (19 P1 obligations)
+    p1_path = ROOT / "conformance" / "legacy-p1-tracker.json"
+    p1_summary: dict[str, int] = {"planned": 0, "rule-authored": 0, "vectored": 0}
+    if not p1_path.is_file():
+        errors.append("conformance/legacy-p1-tracker.json: missing")
+    else:
+        p1_doc = load_json(p1_path)
+        obls = p1_doc.get("obligations", [])
+        if len(obls) != 19:
+            errors.append(
+                f"conformance/legacy-p1-tracker.json: expected 19 P1 obligations, found {len(obls)}"
+            )
+        seen_clusters: set[str] = set()
+        for ob in obls:
+            cid = ob["cluster"]
+            if cid in seen_clusters:
+                errors.append(f"conformance/legacy-p1-tracker.json: duplicate cluster {cid!r}")
+            seen_clusters.add(cid)
+            st = ob.get("status")
+            if st not in p1_summary:
+                errors.append(f"conformance/legacy-p1-tracker.json: invalid status {st!r} on {cid}")
+            else:
+                p1_summary[st] += 1
+            if st in ("rule-authored", "vectored"):
+                if not ob.get("rule_ids"):
+                    errors.append(f"conformance/legacy-p1-tracker.json: {cid} status={st} requires rule_ids")
+                for rid in ob.get("rule_ids", []):
+                    if rid not in rules:
+                        errors.append(
+                            f"conformance/legacy-p1-tracker.json: {cid} references unknown rule {rid!r}"
+                        )
+            if st == "vectored":
+                if not ob.get("vector_ids"):
+                    errors.append(f"conformance/legacy-p1-tracker.json: {cid} status=vectored requires vector_ids")
+                for vid in ob.get("vector_ids", []):
+                    if vid not in all_vector_ids:
+                        errors.append(
+                            f"conformance/legacy-p1-tracker.json: {cid} references unknown vector {vid!r}"
+                        )
+
+    # 8. Check relative Markdown links & forbid local absolute paths across tracked files
+    all_text_files = [
+        p
+        for p in sorted(ROOT.rglob("*"))
+        if p.is_file()
+        and p.suffix in {".md", ".json", ".yml", ".yaml"}
+        and not any(part in {".git", ".venv", ".temp", "dist", "site"} for part in p.parts)
+    ]
+    for fp in all_text_files:
+        rel = fp.relative_to(ROOT).as_posix()
+        text = fp.read_text(encoding="utf-8")
+        if LOCAL_PATH_RE.search(text):
+            errors.append(f"{rel}: contains forbidden local absolute path")
+        if fp.suffix == ".md":
+            stripped = re.sub(r"```.*?```", "", text, flags=re.S)
+            for m in MD_LINK_RE.finditer(stripped):
+                target = m.group(1).strip()
+                if not target or target.startswith(("http://", "https://", "mailto:", "#")):
+                    continue
+                target_path = target.split("#", 1)[0]
+                if not target_path:
+                    continue
+                resolved = (fp.parent / target_path).resolve()
+                if not resolved.exists():
+                    errors.append(f"{rel}: broken relative link -> {target!r}")
+
+    # 9. Build deterministic conformance/spec-graph.json
+    graph = {
+        "protocol": cfg["protocol"],
+        "version": version,
+        "maturity": cfg["maturity"],
+        "spec_base_url": base_url,
+        "seallink_pin": seallink_pin.get("version"),
+        "normative_tree_sha256": compute_normative_tree_sha256(cfg),
+        "counts": {
+            "registries": len(registries),
+            "modules": len(modules),
+            "crypto_algorithms": len(crypto_algs),
+            "mti_pqc_signatures": pqc_sig_count,
+            "object_types": len(object_types),
+            "refusal_codes": len(refusal_codes),
+            "provider_roles": len(provider_roles),
+            "schemas": len(schema_files),
+            "rules": len(rules),
+            "vector_suites": len(vector_files),
+            "vector_cases": len(all_vector_ids),
+            "refusal_coverage_pct": refusal_coverage_pct,
+        },
+        "legacy_p1_obligations": p1_summary,
+        "modules": sorted(modules.keys()),
+        "rules": {k: rules[k] for k in sorted(rules.keys())},
+    }
+    graph_bytes = (json.dumps(graph, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    graph_path = ROOT / "conformance" / "spec-graph.json"
+
+    if emit_graph:
+        graph_path.parent.mkdir(parents=True, exist_ok=True)
+        graph_path.write_bytes(graph_bytes)
+    elif check_graph:
+        if not graph_path.is_file() or graph_path.read_bytes() != graph_bytes:
+            errors.append(
+                "conformance/spec-graph.json is out of date; run `make graph` to regenerate"
+            )
+
+    for w in warnings:
+        print(f"WARN: {w}", file=sys.stderr)
+    if errors:
+        for e in errors:
+            print(f"ERROR: {e}", file=sys.stderr)
+        print(f"speclint FAILED ({len(errors)} error(s))", file=sys.stderr)
+        return 1
+
+    print(
+        f"speclint OK: version={version}, registries={len(registries)}, "
+        f"modules={len(modules)}, mti_pqc_sigs={pqc_sig_count}, "
+        f"refusal_codes={len(refusal_codes)}, object_types={len(object_types)}, "
+        f"schemas={len(schema_files)}, rules={len(rules)}, "
+        f"legacy_p1={p1_summary}, normative_tree_sha256={graph['normative_tree_sha256'][:16]}..."
+    )
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Curator Specification v2 Linter")
+    parser.add_argument("--emit-graph", action="store_true", help="Write conformance/spec-graph.json")
+    parser.add_argument(
+        "--check-graph", action="store_true", help="Verify conformance/spec-graph.json is up to date"
+    )
+    parser.add_argument(
+        "--set-base-url",
+        metavar="URL",
+        help="Atomically update spec_base_url and all schema $id URIs",
+    )
+    args = parser.parse_args()
+
+    if args.set_base_url:
+        return set_base_url(args.set_base_url)
+    return lint(emit_graph=args.emit_graph, check_graph=args.check_graph)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,936 @@
+{
+  "cases": [
+    {
+      "case_id": "config-system-valid-schema",
+      "description": "Valid curator-config-system/2 passes closed Draft 2020-12 schema",
+      "expected": {
+        "outputs": {
+          "type": "curator-config-system/2"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "allowed_endpoints": [
+            "git.example"
+          ],
+          "integration_env_patterns": [
+            "A2A_*"
+          ],
+          "knobs": {
+            "crypto": {
+              "denied_algorithms": [],
+              "min_suite": "pqc-or-hybrid"
+            },
+            "network": {
+              "policy": "strict",
+              "route": "gateway",
+              "sensitive_egress": true
+            },
+            "permissions": {
+              "level": "prompt",
+              "mapping": "qualified"
+            },
+            "security": {
+              "posture": "hardened"
+            }
+          },
+          "locks": [
+            [
+              "permissions",
+              "level"
+            ],
+            [
+              "network",
+              "route"
+            ]
+          ],
+          "type": "curator-config-system/2"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-PLCY-002"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "config-machine-zero-config-minimal",
+      "description": "Minimal curator-config-machine/2 (type only) passes schema for zero-config first run (CF-2)",
+      "expected": {
+        "outputs": {
+          "type": "curator-config-machine/2"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "type": "curator-config-machine/2"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-PLCY-002"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "config-machine-project-binding-valid",
+      "description": "curator-config-machine/2 with project defaults and worktree_cow passes schema",
+      "expected": {
+        "outputs": {
+          "type": "curator-config-machine/2"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "defaults": {
+            "harness": "claude-code",
+            "profile": "relux",
+            "workspace": "in-place",
+            "worktree_cow": "auto"
+          },
+          "projects": {
+            "seallink-spec": {
+              "default_harness": "claude-code",
+              "default_profile": "relux",
+              "default_workspace": "worktree",
+              "root_path": "/srv/work/seallink-spec"
+            }
+          },
+          "type": "curator-config-machine/2"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-PLCY-002"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "workspace-trust-policy-derived-valid",
+      "description": "curator-workspace-trust/2 policy_derived binding with policy_entry_digest passes schema (D-40)",
+      "expected": {
+        "outputs": {
+          "type": "curator-workspace-trust/2"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "bindings": [
+            {
+              "binding_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "event_type": "policy_derived",
+              "exact_path": "/srv/work/seallink-spec",
+              "granted_at_unix": 1765000000,
+              "policy_entry_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "repo_identity": {
+                "kind": "git",
+                "primary_remote": "https://git.example/org/seallink-spec.git",
+                "root_commit": "1111111111111111111111111111111111111111"
+              },
+              "root_file_id": {
+                "file_id": "881234",
+                "platform": "linux",
+                "volume_id": "2049"
+              }
+            }
+          ],
+          "consents": [
+            {
+              "consent_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "granted_at_unix": 1765000000,
+              "scope_kind": "mcp_delta",
+              "target_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          ],
+          "type": "curator-workspace-trust/2"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-PLCY-008"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "workspace-trust-policy-derived-missing-digest-refused",
+      "description": "policy_derived trust binding without policy_entry_digest refuses WIRE_MEMBER (D-40)",
+      "expected": {
+        "refusal_code": "WIRE_MEMBER",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "doc": {
+          "bindings": [
+            {
+              "binding_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "event_type": "policy_derived",
+              "exact_path": "/srv/work/repo",
+              "granted_at_unix": 1765000000,
+              "repo_identity": {
+                "kind": "directory"
+              },
+              "root_file_id": {
+                "file_id": "2",
+                "platform": "linux",
+                "volume_id": "1"
+              }
+            }
+          ],
+          "consents": [],
+          "type": "curator-workspace-trust/2"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "workspace-trust-policy-derived-valid",
+      "rule_ids": [
+        "CR-PLCY-008"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "policy-bool-strict-admit-on-and-empty",
+      "description": "Strict boolean grammar admits 'On' as true (ENV-6)",
+      "expected": {
+        "outputs": {
+          "value": true
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "op": "parse_bool",
+        "raw": "On"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-PLCY-001"
+      ],
+      "runner": "policy_eval"
+    },
+    {
+      "case_id": "policy-bool-refuse-invalid-spelling",
+      "description": "Strict boolean grammar refuses 'enable' with CONFIG_KNOB_UNKNOWN (ENV-6)",
+      "expected": {
+        "refusal_code": "CONFIG_KNOB_UNKNOWN",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "op": "parse_bool",
+        "raw": "enable"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "policy-bool-strict-admit-on-and-empty",
+      "rule_ids": [
+        "CR-PLCY-001"
+      ],
+      "runner": "policy_eval"
+    },
+    {
+      "case_id": "policy-refuse-untrusted-system-config-owner",
+      "description": "System Policy file failing privileged owner/ACL check refuses CONFIG_SYSTEM_UNTRUSTED",
+      "expected": {
+        "refusal_code": "CONFIG_SYSTEM_UNTRUSTED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "op": "system_policy_layer",
+        "system_owner_untrusted": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "policy-two-axis-permissions-default-prompt-g01-c51",
+      "rule_ids": [
+        "CR-PLCY-002"
+      ],
+      "runner": "policy_eval"
+    },
+    {
+      "case_id": "policy-refuse-forbid-overlays-with-machine-base",
+      "description": "forbid_overlays=true combined with configured machine_base_context refuses CONFIG_KNOB_UNKNOWN (D-38)",
+      "expected": {
+        "refusal_code": "CONFIG_KNOB_UNKNOWN",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "forbid_overlays": true,
+        "machine_base_context": "corp-base",
+        "op": "system_policy_layer"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "policy-two-axis-permissions-default-prompt-g01-c51",
+      "rule_ids": [
+        "CR-PLCY-003"
+      ],
+      "runner": "policy_eval"
+    },
+    {
+      "case_id": "policy-refuse-empty-allowlist-in-hardened",
+      "description": "Empty allowed_endpoints list in hardened posture admits nothing and refuses ARTIFACT_POLICY_DENIED (M20)",
+      "expected": {
+        "refusal_code": "ARTIFACT_POLICY_DENIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "allowed_endpoints": [],
+        "op": "system_policy_layer",
+        "system_posture": "hardened"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "policy-two-axis-permissions-default-prompt-g01-c51",
+      "rule_ids": [
+        "CR-PLCY-001",
+        "CR-PLCY-003"
+      ],
+      "runner": "policy_eval"
+    },
+    {
+      "case_id": "policy-locked-knob-cli-widening-refused",
+      "description": "CLI --permissions bypass under System-locked prompt refuses POLICY_WIDENING_FORBIDDEN (D-33)",
+      "expected": {
+        "refusal_code": "POLICY_WIDENING_FORBIDDEN",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "cli_permissions_level": "bypass",
+        "op": "system_policy_layer",
+        "permissions_locked": true,
+        "system_permissions_level": "prompt"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "policy-two-axis-permissions-default-prompt-g01-c51",
+      "rule_ids": [
+        "CR-ARCH-007",
+        "CR-PLCY-003"
+      ],
+      "runner": "policy_eval"
+    },
+    {
+      "case_id": "policy-locked-knob-machine-widening-overridden-with-report",
+      "description": "Stored machine bypass under System-locked prompt overrides to prompt and reports overridden layer (D-33)",
+      "expected": {
+        "outputs": {
+          "effective_permissions_level": "prompt",
+          "origin": "system-locked",
+          "overridden_layers": [
+            "machine"
+          ]
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "machine_permissions_level": "bypass",
+        "op": "system_policy_layer",
+        "permissions_locked": true,
+        "system_permissions_level": "prompt"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-ARCH-007",
+        "CR-PLCY-003"
+      ],
+      "runner": "policy_eval"
+    },
+    {
+      "case_id": "policy-two-axis-permissions-default-prompt-g01-c51",
+      "description": "Default permissions.level resolves unambiguously to prompt in headless and interactive classes (closes G01-C51)",
+      "expected": {
+        "outputs": {
+          "effective_permissions_level": "prompt",
+          "origin": "builtin"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "launch_class": "headless",
+        "op": "system_policy_layer",
+        "permissions_mapping": "qualified"
+      },
+      "legacy_p1": "G01-C51",
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-PLCY-004"
+      ],
+      "runner": "policy_eval"
+    },
+    {
+      "case_id": "policy-refuse-unqualified-bypass-g01-c51",
+      "description": "Requesting bypass without exact build qualification refuses PERMISSION_MAPPING_UNVERIFIED (closes G01-C51, D-34)",
+      "expected": {
+        "refusal_code": "PERMISSION_MAPPING_UNVERIFIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "bypass_qualified": false,
+        "cli_permissions_level": "bypass",
+        "op": "system_policy_layer",
+        "permissions_mapping": "qualified"
+      },
+      "legacy_p1": "G01-C51",
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "policy-two-axis-permissions-default-prompt-g01-c51",
+      "rule_ids": [
+        "CR-PLCY-004"
+      ],
+      "runner": "policy_eval"
+    },
+    {
+      "case_id": "policy-refuse-unknown-permission-surface-value",
+      "description": "Unknown permissions.level token 'yolo' even in lower layer refuses CONFIG_KNOB_UNKNOWN (D-31)",
+      "expected": {
+        "refusal_code": "CONFIG_KNOB_UNKNOWN",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "machine_permissions_level": "yolo",
+        "op": "system_policy_layer",
+        "system_permissions_level": "prompt"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "policy-two-axis-permissions-default-prompt-g01-c51",
+      "rule_ids": [
+        "CR-PLCY-004"
+      ],
+      "runner": "policy_eval"
+    },
+    {
+      "case_id": "policy-refuse-sensitive-egress-with-direct-route",
+      "description": "network.sensitive_egress=true with network.route=direct refuses NETWORK_ROUTE_CONFLICT",
+      "expected": {
+        "refusal_code": "NETWORK_ROUTE_CONFLICT",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "network_route": "direct",
+        "network_sensitive_egress": true,
+        "op": "system_policy_layer"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "policy-two-axis-permissions-default-prompt-g01-c51",
+      "rule_ids": [
+        "CR-PLCY-005"
+      ],
+      "runner": "policy_eval"
+    },
+    {
+      "case_id": "policy-refuse-boundary-version-below-floor",
+      "description": "Profile instruction set older than profile.min_instruction_version refuses BOUNDARY_VERSION_BELOW_FLOOR",
+      "expected": {
+        "refusal_code": "BOUNDARY_VERSION_BELOW_FLOOR",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "min_instruction_version": "2.1.0",
+        "observed_instruction_version": "2.0.9",
+        "op": "system_policy_layer"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "policy-two-axis-permissions-default-prompt-g01-c51",
+      "rule_ids": [
+        "CR-PLCY-009"
+      ],
+      "runner": "policy_eval"
+    },
+    {
+      "case_id": "trust-implicit-bind-shallow-degrade-warn-g11-c28",
+      "description": "Shallow local repo under trust.implicit_bind=degrade-warn admits with structured warning (closes G11-C28)",
+      "expected": {
+        "outputs": {
+          "repo_identity_kind": "directory",
+          "warnings": [
+            "IMPLICIT_BIND_DEGRADED_SHALLOW"
+          ]
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "implicit_bind_policy": "degrade-warn",
+        "op": "implicit_bind",
+        "repo_edge_case": "shallow"
+      },
+      "legacy_p1": "G11-C28",
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-PLCY-008"
+      ],
+      "runner": "policy_eval"
+    },
+    {
+      "case_id": "trust-implicit-bind-shallow-strict-refuse-g11-c28",
+      "description": "Shallow local repo under trust.implicit_bind=strict-refuse refuses TRUST_BIND_REQUIRED (closes G11-C28)",
+      "expected": {
+        "refusal_code": "TRUST_BIND_REQUIRED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "implicit_bind_policy": "strict-refuse",
+        "op": "implicit_bind",
+        "repo_edge_case": "shallow"
+      },
+      "legacy_p1": "G11-C28",
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "trust-implicit-bind-shallow-degrade-warn-g11-c28",
+      "rule_ids": [
+        "CR-PLCY-008"
+      ],
+      "runner": "policy_eval"
+    },
+    {
+      "case_id": "consent-refuse-headless-missing-confirmation",
+      "description": "MCP/system delta in headless mode without matching digest flag refuses INTERACTION_REQUIRED (D-13)",
+      "expected": {
+        "refusal_code": "INTERACTION_REQUIRED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "explicit_digest_flag_matches": false,
+        "headless": true,
+        "op": "consent_check",
+        "requires_consent": true,
+        "target_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "consent-admit-exact-digest-match",
+      "rule_ids": [
+        "CR-PLCY-009"
+      ],
+      "runner": "policy_eval"
+    },
+    {
+      "case_id": "consent-refuse-config-pregrant",
+      "description": "Config attempting to pre-grant system/MCP delta consent refuses POLICY_WIDENING_FORBIDDEN (D-13)",
+      "expected": {
+        "refusal_code": "POLICY_WIDENING_FORBIDDEN",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "config_preconfirm_attempted": true,
+        "op": "consent_check"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "consent-admit-exact-digest-match",
+      "rule_ids": [
+        "CR-PLCY-009"
+      ],
+      "runner": "policy_eval"
+    },
+    {
+      "case_id": "consent-admit-exact-digest-match",
+      "description": "Exact target_digest match admits consent check (R10)",
+      "expected": {
+        "outputs": {
+          "consent_verified": true
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "explicit_digest_flag_matches": true,
+        "granted_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "headless": true,
+        "op": "consent_check",
+        "requires_consent": true,
+        "target_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-PLCY-009"
+      ],
+      "runner": "policy_eval"
+    },
+    {
+      "case_id": "trust-rollback-refuses-lower-state-seq",
+      "description": "Lower revocation_state_seq refuses REVOCATION_STATE_ROLLBACK even after key rotation (D-03)",
+      "expected": {
+        "refusal_code": "REVOCATION_STATE_ROLLBACK",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "observed_root": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "observed_seq": 41,
+        "op": "revocation_rollback",
+        "persisted_root": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "persisted_seq": 42
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "trust-rollback-admits-monotone-advance",
+      "rule_ids": [
+        "CR-PLCY-007"
+      ],
+      "runner": "policy_eval"
+    },
+    {
+      "case_id": "trust-rollback-same-seq-different-root-closes",
+      "description": "Equal state_seq with different checkpoint root triggers closing TRUST_LOG_COMPROMISED (D-03)",
+      "expected": {
+        "refusal_code": "TRUST_LOG_COMPROMISED",
+        "verdict": "close"
+      },
+      "inputs": {
+        "observed_root": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "observed_seq": 42,
+        "op": "revocation_rollback",
+        "persisted_root": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "persisted_seq": 42,
+        "read_only": false
+      },
+      "module": "registry-service-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "trust-rollback-admits-monotone-advance",
+      "rule_ids": [
+        "CR-PLCY-006",
+        "CR-PLCY-007"
+      ],
+      "runner": "policy_eval"
+    },
+    {
+      "case_id": "trust-rollback-admits-monotone-advance",
+      "description": "Higher revocation_state_seq advances high-water mark cleanly",
+      "expected": {
+        "outputs": {
+          "new_hwm_seq": 43
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "observed_root": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "observed_seq": 43,
+        "op": "revocation_rollback",
+        "persisted_root": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "persisted_seq": 42
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-PLCY-007"
+      ],
+      "runner": "policy_eval"
+    },
+    {
+      "case_id": "session-import-standard-allows-cross-vendor",
+      "description": "Standard posture defaults session_import.cross_vendor=allow so operator conversion succeeds",
+      "expected": {
+        "outputs": {
+          "cross_vendor_admitted": true,
+          "effective_policy": "allow"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "cross_vendor": true,
+        "op": "session_import_policy",
+        "posture": "standard"
+      },
+      "module": "session-import-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-PLCY-001",
+        "CR-PLCY-003"
+      ],
+      "runner": "policy_eval"
+    },
+    {
+      "case_id": "session-import-hardened-requires-confirm-not-hardcoded-deny",
+      "description": "Hardened posture defaults session_import.cross_vendor=confirm (operator confirmation, not hardcoded deny)",
+      "expected": {
+        "refusal_code": "INTERACTION_REQUIRED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "cross_vendor": true,
+        "op": "session_import_policy",
+        "operator_confirmed": false,
+        "posture": "hardened"
+      },
+      "module": "session-import-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "session-import-hardened-admits-when-confirmed",
+      "rule_ids": [
+        "CR-PLCY-001",
+        "CR-PLCY-003"
+      ],
+      "runner": "policy_eval"
+    },
+    {
+      "case_id": "session-import-hardened-admits-when-confirmed",
+      "description": "Hardened posture admits cross-vendor import once operator explicitly confirms",
+      "expected": {
+        "outputs": {
+          "cross_vendor_admitted": true,
+          "effective_policy": "confirm"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "cross_vendor": true,
+        "op": "session_import_policy",
+        "operator_confirmed": true,
+        "posture": "hardened"
+      },
+      "module": "session-import-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-PLCY-001",
+        "CR-PLCY-003"
+      ],
+      "runner": "policy_eval"
+    },
+    {
+      "case_id": "session-import-system-locked-deny-refuses-egress",
+      "description": "System-locked session_import.cross_vendor=deny refuses SESSION_IMPORT_EGRESS_DENIED",
+      "expected": {
+        "refusal_code": "SESSION_IMPORT_EGRESS_DENIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "cross_vendor": true,
+        "op": "session_import_policy",
+        "operator_confirmed": true,
+        "posture": "hardened",
+        "system_cross_vendor": "deny",
+        "system_locked": true
+      },
+      "module": "session-import-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "session-import-standard-allows-cross-vendor",
+      "rule_ids": [
+        "CR-PLCY-003"
+      ],
+      "runner": "policy_eval"
+    },
+    {
+      "case_id": "worktree-derived-trust-location-only-admits",
+      "description": "Worktree with valid two-way Git link & matching common_git_dir_file_id derives location-only trust",
+      "expected": {
+        "outputs": {
+          "trust_scope": "location_only",
+          "worktree_derived": true
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "common_git_dir_file_id_matches": true,
+        "op": "worktree_trust",
+        "parent_project_trusted": true,
+        "two_way_git_link_valid": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-PLCY-008"
+      ],
+      "runner": "policy_eval"
+    },
+    {
+      "case_id": "worktree-derived-trust-never-auto-approves-mcp-delta",
+      "description": "worktree_derived trust NEVER auto-approves unapproved MCP/script/project-context delta",
+      "expected": {
+        "refusal_code": "INTERACTION_REQUIRED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "common_git_dir_file_id_matches": true,
+        "mcp_or_scripts_delta_unapproved": true,
+        "op": "worktree_trust",
+        "parent_project_trusted": true,
+        "two_way_git_link_valid": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "worktree-derived-trust-location-only-admits",
+      "rule_ids": [
+        "CR-PLCY-008",
+        "CR-PLCY-009"
+      ],
+      "runner": "policy_eval"
+    },
+    {
+      "case_id": "worktree-derived-trust-broken-git-link-refuses-identity-changed",
+      "description": "Worktree with broken two-way Git link refuses WORKSPACE_IDENTITY_CHANGED",
+      "expected": {
+        "refusal_code": "WORKSPACE_IDENTITY_CHANGED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "common_git_dir_file_id_matches": true,
+        "op": "worktree_trust",
+        "parent_project_trusted": true,
+        "two_way_git_link_valid": false
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "worktree-derived-trust-location-only-admits",
+      "rule_ids": [
+        "CR-PLCY-008"
+      ],
+      "runner": "policy_eval"
+    }
+  ],
+  "protocol": "Curator",
+  "suite": "config-policy-and-trust",
+  "version": "2.0.0-draft.1"
+}

@@ -1,3 +1,0 @@
-# Claude
-
-Claude-only guidance.

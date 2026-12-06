@@ -1,108 +1,24 @@
-name: Specification CI
+name: Curator Spec v2 CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "v2/**"]
   pull_request:
-  workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: specification-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  validate:
-    name: Specification (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+  lint-and-verify:
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-        with:
-          fetch-depth: 0
-
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
-        with:
-          go-version-file: go.mod
-          cache: false
-
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-          cache: pip
-          cache-dependency-path: requirements-dev.txt
-
-      - name: Install validation dependencies
+      - name: Install dev dependencies
         run: python -m pip install -r requirements-dev.txt
-
-      - name: Validate schemas, cases, manifest, and local links
-        run: python tools/fixture_environment.py python tools/validate.py
-
-      - name: Check Skillfile-source independence from rc.10
-        run: python tools/fixture_environment.py python tools/verify_skillfile_sources_independence.py
-
-      - name: Check command-root corpus regeneration
-        run: python tools/fixture_environment.py python tools/generate_profile_command_roots.py --check
-
-      - name: Test stable release gate
-        run: python -B -m unittest discover -s tools -p 'test_*.py'
-
-      - name: Verify generator and cryptographic vectors
-        run: python tools/fixture_environment.py go test ./tools/...
-
-      - name: Regenerate authoritative vectors
-        run: python tools/fixture_environment.py go run ./tools/generate-vectors -root .
-
-      - name: Prove deterministic regeneration
-        run: python tools/fixture_environment.py git diff --exit-code -- conformance/v1 conformance/candidate.json conformance/go-native-controls-v2 conformance/skillfile-sources-v1/manifest.json conformance/draft-sources-v2/manifest.json release/1.0.0-rc.14.json
-
-  formatting:
-    name: Formatting
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-      - name: Check Go formatting
-        run: |
-          files="$(gofmt -l tools)"
-          test -z "$files" || { echo "$files"; exit 1; }
-      - name: Check whitespace
-        run: git diff --check
-
-  links:
-    name: Links
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-      - uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
-        with:
-          args: >-
-            --no-progress
-            --max-retries 3
-            --retry-wait-time 2
-            --accept 200,206,429,502,503,504
-            '**/*.md'
-          fail: true
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-  release-provenance:
-    name: Release target provenance
-    if: github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    env:
-      PYTHONDONTWRITEBYTECODE: "1"
-    steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-        with:
-          fetch-depth: 0
-      - name: Verify protected-main source commit provenance
-        env:
-          GITHUB_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          git fetch --no-tags origin "$GITHUB_DEFAULT_BRANCH:refs/remotes/origin/$GITHUB_DEFAULT_BRANCH"
-          python -B tools/verify_release_commit.py --commit "$GITHUB_SHA"
+      - name: Run speclint, vectors, verifier, 4-mode mutation audit, RC1 & differential self-tests
+        run: make check
+      - name: Verify hash-seed determinism (PYTHONHASHSEED=1 vs 42)
+        run: make determinism-check

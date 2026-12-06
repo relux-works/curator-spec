@@ -1,22 +1,41 @@
-.PHONY: validate regenerate regenerate-check release-check store-verification-v2-check
+PYTHON ?= python3
 
-store-verification-v2-check:
-	go test -p=1 -parallel=1 ./tools/check-store-verification-v2
-	go run -p=1 ./tools/check-store-verification-v2 -root .
+.PHONY: lint graph vectors verify audit check determinism-check
 
-validate:
-	python3 tools/fixture_environment.py python3 tools/validate.py
-	python3 -B -m unittest discover -s tools -p 'test_*.py'
-	python3 tools/fixture_environment.py go test ./tools/...
+lint:
+	$(PYTHON) tools/speclint.py
 
-regenerate:
-	python3 tools/fixture_environment.py go run ./tools/generate-vectors -root .
+graph:
+	$(PYTHON) tools/speclint.py --emit-graph
 
-regenerate-check:
-	python3 tools/fixture_environment.py python3 tools/validate.py --release-history-only
-	python3 tools/fixture_environment.py go run ./tools/generate-vectors -root .
-	python3 tools/fixture_environment.py git diff --exit-code -- conformance/v1 conformance/candidate.json conformance/go-native-controls-v2 conformance/skillfile-sources-v1/manifest.json conformance/draft-sources-v2/manifest.json release/1.0.0-rc.14.json
+vectors:
+	$(PYTHON) tools/generate_vectors.py
 
-release-check: validate regenerate-check
-	test -n "$(VERSION)"
-	python3 tools/fixture_environment.py python3 tools/release_gate.py --version "$(VERSION)" --commit HEAD
+verify:
+	$(PYTHON) tools/generate_vectors.py --check
+	$(PYTHON) tools/curator_verifier.py
+
+audit:
+	$(PYTHON) tools/mutation_audit.py
+	$(PYTHON) tools/verify_rc1_gate.py --self-test
+	$(PYTHON) tools/differential_gate.py --self-test
+
+check:
+	$(PYTHON) tools/speclint.py --check-graph
+	$(PYTHON) tools/generate_vectors.py --check
+	$(PYTHON) tools/curator_verifier.py
+	$(PYTHON) tools/mutation_audit.py
+	$(PYTHON) tools/verify_rc1_gate.py --self-test
+	$(PYTHON) tools/differential_gate.py --self-test
+
+determinism-check:
+	PYTHONHASHSEED=1 $(PYTHON) tools/generate_vectors.py
+	PYTHONHASHSEED=1 $(PYTHON) tools/speclint.py --emit-graph
+	PYTHONHASHSEED=1 $(PYTHON) tools/curator_verifier.py --emit-ndjson > .temp-ndjson-1.txt
+	cp conformance/spec-graph.json .temp-graph-1.json
+	PYTHONHASHSEED=42 $(PYTHON) tools/generate_vectors.py
+	PYTHONHASHSEED=42 $(PYTHON) tools/speclint.py --emit-graph
+	PYTHONHASHSEED=42 $(PYTHON) tools/curator_verifier.py --emit-ndjson > .temp-ndjson-42.txt
+	diff -u .temp-graph-1.json conformance/spec-graph.json
+	diff -u .temp-ndjson-1.txt .temp-ndjson-42.txt
+	rm -f .temp-graph-1.json .temp-ndjson-1.txt .temp-ndjson-42.txt

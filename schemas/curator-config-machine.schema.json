@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://curator.example/spec/v2/schemas/curator-config-machine.schema.json",
+  "title": "Curator v2 User Machine Configuration (curator-config-machine/2, SPEC-04)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type"],
+  "properties": {
+    "type": { "const": "curator-config-machine/2" },
+    "knobs": { "$ref": "curator-config-system.schema.json#/$defs/SystemKnobs" },
+    "defaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profile": {
+          "oneOf": [
+            { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+            { "type": "null" }
+          ]
+        },
+        "harness": {
+          "oneOf": [
+            { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+            { "type": "null" }
+          ]
+        },
+        "workspace": { "type": "string", "enum": ["in-place", "worktree"] },
+        "worktree_cow": { "type": "string", "enum": ["auto", "never"] }
+      }
+    },
+    "projects": {
+      "type": "object",
+      "maxProperties": 256,
+      "additionalProperties": { "$ref": "#/$defs/ProjectBinding" }
+    },
+    "overlays": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "process": { "$ref": "#/$defs/OverlayRef" },
+        "operator": { "$ref": "#/$defs/OverlayRef" }
+      }
+    },
+    "runtimes": {
+      "type": "object",
+      "maxProperties": 32,
+      "additionalProperties": { "$ref": "#/$defs/RuntimeBinaryOverride" }
+    },
+    "providers": {
+      "type": "array",
+      "maxItems": 64,
+      "items": { "$ref": "curator-config-system.schema.json#/$defs/PinnedProvider" }
+    },
+    "known_hosts_file": { "type": "string", "minLength": 1, "maxLength": 1024 },
+    "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+  },
+  "$defs": {
+    "ProjectBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["root_path"],
+      "properties": {
+        "root_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "root_file_id": { "$ref": "curator-common.schema.json#/$defs/KernelFileID" },
+        "default_profile": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "default_harness": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "default_host": { "type": "string", "enum": ["native", "tmux", "herdr", "rex", "gui"] },
+        "default_workspace": { "type": "string", "enum": ["in-place", "worktree"] }
+      }
+    },
+    "OverlayRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_endpoint"],
+      "properties": {
+        "source_endpoint": { "type": "string", "minLength": 1, "maxLength": 2048 },
+        "dir": { "type": "string", "maxLength": 512, "pattern": "^(|[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*)$" },
+        "tag_prefix": { "type": "string", "minLength": 1, "maxLength": 64 }
+      }
+    },
+    "RuntimeBinaryOverride": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["binary_path"],
+      "properties": {
+        "binary_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "binary_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" }
+      }
+    }
+  }
+}

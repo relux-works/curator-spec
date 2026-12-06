@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://curator.example/spec/v2/schemas/curator-launch-spec.schema.json",
+  "title": "Curator v2 Digest-Bound Secret-Free Launch Specification (curator-launch-spec/2, SPEC-05 / SPEC-06)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "plan_digest",
+    "launch_id",
+    "scope",
+    "lock_digest",
+    "effective_context_digest",
+    "generation_digest",
+    "home_id",
+    "workspace_path",
+    "worktree_mode",
+    "runtime_id",
+    "binary_path",
+    "binary_sha256",
+    "binary_origin",
+    "argv",
+    "d_path",
+    "env",
+    "stdin_mode",
+    "effective_policy",
+    "credential_ref",
+    "dependency_pins"
+  ],
+  "properties": {
+    "type": { "const": "curator-launch-spec/2" },
+    "plan_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+    "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+    "scope": { "$ref": "curator-common.schema.json#/$defs/Scope" },
+    "profile_name": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+    "project_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+    "lock_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+    "effective_context_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+    "generation_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+    "home_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+    "workspace_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
+    "worktree_mode": { "type": "string", "enum": ["in-place", "worktree"] },
+    "runtime_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+    "binary_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
+    "binary_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+    "binary_origin": { "type": "string", "enum": ["config", "fixed_root", "path_fallback"] },
+    "argv": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1024,
+      "items": { "type": "string", "maxLength": 4096 }
+    },
+    "d_path": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": { "type": "string", "minLength": 1, "maxLength": 1024 }
+    },
+    "env": {
+      "type": "object",
+      "maxProperties": 128,
+      "additionalProperties": { "type": "string", "maxLength": 4096 }
+    },
+    "stdin_mode": { "type": "string", "enum": ["unattached", "attached_empty", "attached_bytes"] },
+    "turn_input_channel": { "type": "string", "enum": ["none", "stdin", "fd"] },
+    "exclusive_claims": {
+      "type": "array",
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9:._-]{0,127}$" }
+    },
+    "resume_handle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "native_session_id"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["argv", "app_server_rpc"] },
+        "native_session_id": { "type": "string", "minLength": 1, "maxLength": 128 }
+      }
+    },
+    "selector_sources": {
+      "type": "object",
+      "maxProperties": 16,
+      "additionalProperties": { "type": "string", "enum": ["flag", "project_default", "machine_default", "core_default", "session_record"] }
+    },
+    "effective_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["posture", "permissions_level", "permissions_mapping", "network_route", "network_policy", "network_sensitive_egress", "sources"],
+      "properties": {
+        "posture": { "type": "string", "enum": ["standard", "hardened"] },
+        "permissions_level": { "type": "string", "enum": ["bypass", "prompt"] },
+        "permissions_mapping": { "type": "string", "enum": ["native", "qualified"] },
+        "network_route": { "type": "string", "enum": ["direct", "proxy", "gateway"] },
+        "network_policy": { "type": "string", "enum": ["optimistic", "strict"] },
+        "network_sensitive_egress": { "type": "boolean" },
+        "sources": {
+          "type": "object",
+          "maxProperties": 32,
+          "additionalProperties": { "type": "string", "enum": ["builtin", "system", "system-locked", "machine", "profile", "cli"] }
+        }
+      }
+    },
+    "credential_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["channel", "ref_id"],
+      "properties": {
+        "channel": { "type": "string", "enum": ["none", "native_per_home", "inherited_fd", "file_0600", "credential_broker_ipc"] },
+        "ref_id": { "type": "string", "minLength": 1, "maxLength": 128 }
+      }
+    },
+    "dependency_pins": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "id", "digest"],
+        "properties": {
+          "kind": { "type": "string", "enum": ["approval", "qualification", "network_qualification"] },
+          "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" }
+        }
+      }
+    }
+  }
+}

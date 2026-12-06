@@ -1,3 +1,0 @@
-# Base
-
-Shared engineering context.

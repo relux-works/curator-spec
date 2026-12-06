@@ -1,7 +1,0 @@
-{
-  "environment": "opencode",
-  "credential_store": {
-    "selection": "native"
-  },
-  "env": {}
-}

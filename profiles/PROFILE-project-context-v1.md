@@ -1,0 +1,58 @@
+# PROFILE-project-context-v1: Additive Project Context Composition & Werkstatt Leases
+
+- **Status:** `decided`
+- **Module ID:** `project-context-v1` (registered in [`registry/modules.json`](../registry/modules.json))
+- **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-02`](../spec/SPEC-02-manifests-and-scopes.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md), [`SPEC-06`](../spec/SPEC-06-homes-generations-and-run.md)
+
+---
+
+## 1. Scope, Module Tag & Explicit Non-Goals
+
+This profile specifies permanently additive project-context composition (`curator-project-context/2`), separating unapproved repository `candidate` instructions from operator-approved immutable `approved_copy` snapshots, explicit checkout registration, and `Werkstatt` protected-dispatcher leases.
+
+- `PR-PCTX-001` (`decided`) **Fail-Closed Module & Safe Absence:** If `project-context-v1` is disabled, project-context composition requests MUST refuse `MODULE_UNSUPPORTED` and Core MUST NOT auto-merge unapproved repo context into the immutable root context (`CONFORMANCE.md §1.1`).
+- **Explicit Non-Goals:** Project context NEVER overrides, strips, or rewrites System Policy, Machine Base Context, or Profile Root Context (`SPEC-02` `CR-MNFT-006`).
+
+---
+
+## 2. Honest Threat Model
+
+- **Prompt Injection via Checked-Out Repo Instructions:** A freshly cloned repository's `CLAUDE.md` / `AGENTS.md` / `.curator/context/` is untrusted input. Loading it directly without explicit operator approval or claiming isolation when the native harness reads repo files directly is dishonest.
+- **Honest Mode Declaration:** When a harness cannot suppress native repo instruction discovery, `composition_mode` MUST be `"native_unisolated"` and `isolation_claim` MUST be `"project_sources_not_isolated"` (`schemas/curator-project-context.schema.json`).
+
+---
+
+## 3. Canonical Data Model & Schema References
+
+- **Composition Record:** `curator-project-context/2` in [`schemas/curator-project-context.schema.json`](../schemas/curator-project-context.schema.json), recording `project_id`, `checkout_root`, `checkout_file_id`, `composition_mode` (`strict_additive | native_unisolated`), `isolation_claim`, `approved_copy`, optional `candidate_copy_digest`, and optional `werkstatt_lease`.
+
+---
+
+## 4. Deterministic Composition & Approval Rules
+
+- `PR-PCTX-002` (`decided`) **Permanently Additive Order:** In `strict_additive` mode, Core renders project context strictly AFTER the 4-layer base/profile/overlay root context (`SPEC-02` `CR-MNFT-006`, `SPEC-06` `CR-HOME-002`), reading ONLY from the immutable Core-managed `approved_copy` (never directly from the mutable repo checkout).
+- `PR-PCTX-003` (`decided`) **Candidate vs. Approved Separation:**
+  1. Checkout registration requires an active exact-path binding in `curator-workspace-trust/2` (`TRUST_BIND_REQUIRED` otherwise).
+  2. When live repo context files change relative to `approved_copy.copy_digest`, Core records the new digest strictly as `candidate_copy_digest` and refuses to promote it automatically (`INTERACTION_REQUIRED` until explicit `curator project context approve --digest <sha256:...>`).
+  3. Worktree-derived trust (`worktree_derived`) NEVER auto-approves a changed `candidate_copy_digest` (`SPEC-04` `CR-PLCY-008`).
+- `PR-PCTX-004` (`decided`) **Honest Native Claim & Werkstatt Leases:**
+  1. If `composition_mode == "native_unisolated"`, `isolation_claim` MUST equal `"project_sources_not_isolated"` (schema-enforced; claiming `"approved_copy_additive"` refuses `WIRE_MEMBER`).
+  2. Protected dispatcher `werkstatt_lease` records carry monotonic `fencing_token` and `dispatcher_digest`; stale or mismatched leases refuse `LEASE_CONFLICT`.
+
+---
+
+## 5. Exact Refusal Precedence Order
+
+1. `MODULE_UNSUPPORTED` — `project-context-v1` disabled.
+2. `WIRE_MEMBER` — schema violation (including dishonest `isolation_claim` under `native_unisolated`).
+3. `TRUST_BIND_REQUIRED` / `PROJECT_IDENTITY_CHANGED` — unregistered checkout or changed `checkout_file_id`.
+4. `POLICY_WIDENING_FORBIDDEN` — project context attempting to override base/profile layers.
+5. `INTERACTION_REQUIRED` — unapproved `candidate_copy_digest` pending operator consent.
+6. `LEASE_CONFLICT` — expired or conflicting `werkstatt_lease`.
+
+---
+
+## 6. Conformance & Vector Mapping
+
+- **Required For:** Optional (`project-context-v1` module).
+- **Vectors:** `project-context-valid-strict-additive`, `project-context-refuse-dishonest-native-isolation-claim`, and `project-context-refuse-unapproved-candidate-copy` in `vectors/security-conformance.json`.

@@ -1,0 +1,1275 @@
+{
+  "cases": [
+    {
+      "case_id": "wire-valid-skill-canonical",
+      "description": "Valid canonical curator-skill/2 passes 8-step wire pipeline",
+      "expected": {
+        "outputs": {
+          "type": "curator-skill/2"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "raw_text": "{\"description\":\"Portable demo skill\",\"name\":\"demo-skill\",\"type\":\"curator-skill/2\",\"version\":\"1.2.3\"}",
+        "require_canonical": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-WIRE-002",
+        "CR-WIRE-009"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "wire-refuse-bom",
+      "description": "UTF-8 BOM prefix refuses WIRE_JSON",
+      "expected": {
+        "refusal_code": "WIRE_JSON",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "raw_hex": "efbbbf7b226465736372697074696f6e223a22506f727461626c652064656d6f20736b696c6c222c226e616d65223a2264656d6f2d736b696c6c222c2274797065223a2263757261746f722d736b696c6c2f32222c2276657273696f6e223a22312e322e33227d"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "wire-valid-skill-canonical",
+      "rule_ids": [
+        "CR-WIRE-002",
+        "CR-WIRE-009"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "wire-refuse-duplicate-key",
+      "description": "Duplicate JSON object key refuses WIRE_DUPLICATE",
+      "expected": {
+        "refusal_code": "WIRE_DUPLICATE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "raw_text": "{\"name\":\"a\",\"name\":\"b\",\"type\":\"curator-skill/2\",\"version\":\"1.0.0\"}"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "wire-valid-skill-canonical",
+      "rule_ids": [
+        "CR-WIRE-002",
+        "CR-WIRE-009"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "wire-refuse-float-number",
+      "description": "Floating-point number in protocol JSON refuses WIRE_NUMBER",
+      "expected": {
+        "refusal_code": "WIRE_NUMBER",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "raw_text": "{\"name\":\"a\",\"type\":\"curator-skill/2\",\"version\":\"1.0.0\",\"n\":1.5}"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "wire-valid-skill-canonical",
+      "rule_ids": [
+        "CR-WIRE-002",
+        "CR-WIRE-009"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "wire-refuse-noncharacter-string",
+      "description": "Unicode noncharacter U+FDD0 in string refuses WIRE_STRING",
+      "expected": {
+        "refusal_code": "WIRE_STRING",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "raw_text": "{\"description\":\"bad﷐char\",\"name\":\"a\",\"type\":\"curator-skill/2\",\"version\":\"1.0.0\"}"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "wire-valid-skill-canonical",
+      "rule_ids": [
+        "CR-WIRE-002",
+        "CR-WIRE-009"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "wire-refuse-nesting-depth",
+      "description": "JSON nesting depth > 64 refuses WIRE_SIZE (WR-1)",
+      "expected": {
+        "refusal_code": "WIRE_SIZE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "raw_text": "{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":{\"n\":1}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "wire-valid-skill-canonical",
+      "rule_ids": [
+        "CR-WIRE-002",
+        "CR-WIRE-009"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "wire-refuse-non-regular-fifo",
+      "description": "Non-regular file input (FIFO) refuses WIRE_SIZE without blocking (WR-1)",
+      "expected": {
+        "refusal_code": "WIRE_SIZE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "doc": {
+          "description": "Portable demo skill",
+          "name": "demo-skill",
+          "type": "curator-skill/2",
+          "version": "1.2.3"
+        },
+        "non_regular_input": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "wire-valid-skill-canonical",
+      "rule_ids": [
+        "CR-WIRE-002",
+        "CR-WIRE-009"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "wire-admit-kernel-file-id-over-int64-string",
+      "description": "KernelFileID volume_id > 2^63 encoded as canonical unsigned decimal string is admitted (FS-3)",
+      "expected": {
+        "outputs": {
+          "type": "curator-journal/2"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "created_at_unix": 1765000000,
+          "expected_preimage_digest": null,
+          "operation": "scope_commit",
+          "phase": "prepared",
+          "staging_path": ".agents/.curator-lock.tmp",
+          "target_file_id": {
+            "file_id": "1125899906842624",
+            "platform": "windows",
+            "volume_id": "9270676599019090664"
+          },
+          "target_path": ".agents/curator-lock.json",
+          "tx_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "type": "curator-journal/2"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-WIRE-002",
+        "CR-WIRE-004"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "wire-refuse-kernel-file-id-overflow-uint128",
+      "description": "KernelFileID volume_id equal to 2^128 refuses WIRE_MEMBER (FS-3)",
+      "expected": {
+        "refusal_code": "WIRE_MEMBER",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "doc": {
+          "created_at_unix": 1765000000,
+          "expected_preimage_digest": null,
+          "operation": "scope_commit",
+          "phase": "prepared",
+          "staging_path": ".agents/.curator-lock.tmp",
+          "target_file_id": {
+            "file_id": "1",
+            "platform": "windows",
+            "volume_id": "340282366920938463463374607431768211456"
+          },
+          "target_path": ".agents/curator-lock.json",
+          "tx_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "type": "curator-journal/2"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "wire-admit-kernel-file-id-over-int64-string",
+      "rule_ids": [
+        "CR-WIRE-002",
+        "CR-WIRE-004"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "wire-refuse-non-canonical-jcs",
+      "description": "Pretty-printed JSON fails canonical JCS check with WIRE_NOT_CANONICAL",
+      "expected": {
+        "refusal_code": "WIRE_NOT_CANONICAL",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "raw_text": "{\n  \"type\": \"curator-skill/2\",\n  \"name\": \"demo-skill\",\n  \"version\": \"1.2.3\",\n  \"description\": \"Portable demo skill\"\n}",
+        "require_canonical": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "wire-valid-skill-canonical",
+      "rule_ids": [
+        "CR-WIRE-002",
+        "CR-WIRE-009"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "wire-refuse-unregistered-type",
+      "description": "Unregistered object type string refuses WIRE_TYPE",
+      "expected": {
+        "refusal_code": "WIRE_TYPE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "raw_text": "{\"type\":\"curator-unknown/2\"}"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "wire-valid-skill-canonical",
+      "rule_ids": [
+        "CR-WIRE-009"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "wire-refuse-unknown-member",
+      "description": "Unknown property on closed curator-skill/2 refuses WIRE_MEMBER",
+      "expected": {
+        "refusal_code": "WIRE_MEMBER",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "doc": {
+          "description": "Portable demo skill",
+          "name": "demo-skill",
+          "type": "curator-skill/2",
+          "unexpected_extra": true,
+          "version": "1.2.3"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "wire-valid-skill-canonical",
+      "rule_ids": [
+        "CR-WIRE-002",
+        "CR-WIRE-009"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "wire-refuse-legacy-assurance-g08-c17",
+      "description": "Removed legacy AssuranceVerified block on curator-skill/2 refuses WIRE_MEMBER (closes G08-C17)",
+      "expected": {
+        "refusal_code": "WIRE_MEMBER",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "doc": {
+          "assurance": {
+            "mode": "verified"
+          },
+          "description": "Portable demo skill",
+          "name": "demo-skill",
+          "type": "curator-skill/2",
+          "version": "1.2.3"
+        }
+      },
+      "legacy_p1": "G08-C17",
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "wire-valid-skill-canonical",
+      "rule_ids": [
+        "CR-ARCH-001",
+        "CR-ARCH-011"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "jcs-golden-ascii-sorting",
+      "description": "Restricted RFC 8785 JCS deterministic ASCII key sorting golden",
+      "expected": {
+        "outputs": {
+          "jcs": "{\"a\":[0,9007199254740991],\"m\":\"ok\",\"z\":1}",
+          "sha256": "90e3bdb4b0b7780e3d456d46e3c6d1deebce597b34125de667f1662c0d83b028"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "a": [
+            0,
+            9007199254740991
+          ],
+          "m": "ok",
+          "z": 1
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-WIRE-002"
+      ],
+      "runner": "jcs_canonical"
+    },
+    {
+      "case_id": "seallink-artifact-target-id-golden",
+      "description": "Exact byte-for-byte parity with SealLink v1.0.0-draft.22 SL-ARTF-002 target-id-sha256 golden",
+      "expected": {
+        "outputs": {
+          "target_sha256": "1a255fc5a9dbf5da84efd9611bd6feb5ae602748caa5b11c7d483b42b6c7fb42"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "artifact_identity": {
+          "digest": "2da324bd4d7848464b2564a90ad54643b1c7c2206b591dc78e2f692a21be9cfa",
+          "scheme": "sha256"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-WIRE-005"
+      ],
+      "runner": "artifact_target_id"
+    },
+    {
+      "case_id": "curator-dir-tree-target-id-excludes-params",
+      "description": "Curator dir-tree ArtifactIdentity computes target_sha256 strictly excluding params",
+      "expected": {
+        "outputs": {
+          "target_sha256": "3b94482f20c10578d806133b1824239dc4bc604da81bb1728db25132e22d3105"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "artifact_identity": {
+          "digest": "82b44c753ec04b7b5b190fe60e094e6ae2bdb8d2696c79e34f050d93d183aa4d",
+          "params": {
+            "skill_name": "demo-skill"
+          },
+          "scheme": "works.relux.curator/dir-tree-sha256"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-WIRE-005"
+      ],
+      "runner": "artifact_target_id"
+    },
+    {
+      "case_id": "repo-cache-key-sha256-golden",
+      "description": "Repository cache key hashes canonical endpoint with curator-repo-cache-key/2 domain",
+      "expected": {
+        "outputs": {
+          "cache_key": "0a681cfdcbd42124af774411404bb02ebc300a50fe688590e1ead106e396fe57"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "endpoint": "https://git.example/org/skills.git"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-WIRE-006"
+      ],
+      "runner": "repo_cache_key"
+    },
+    {
+      "case_id": "tree-digest-sha256-ignores-ds-store",
+      "description": "Canonical curator-dir-tree-sha256/2 ignores regular .DS_Store and hashes sorted entries",
+      "expected": {
+        "outputs": {
+          "file_count": 2,
+          "tree_digest": "sha256:82b44c753ec04b7b5b190fe60e094e6ae2bdb8d2696c79e34f050d93d183aa4d"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "alg": "sha256",
+        "entries": [
+          {
+            "content": "# Demo\n",
+            "path": "SKILL.md"
+          },
+          {
+            "content": "Details\n",
+            "path": "references/guide.md"
+          },
+          {
+            "content": "finder-junk",
+            "path": ".DS_Store"
+          }
+        ]
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-WIRE-005",
+        "CR-LOCK-005"
+      ],
+      "runner": "dir_tree_digest"
+    },
+    {
+      "case_id": "tree-digest-sha512-cnsa2",
+      "description": "Canonical curator-dir-tree-sha512/2 CNSA 2.0 hash-agile tree digest",
+      "expected": {
+        "outputs": {
+          "dir_count": 0,
+          "file_count": 2,
+          "tree_digest": "sha512:4a204e62c00a3c63364c66c390519721119148daee0f1a85b024e0b29bfcb77a0d19f62c1025f992f39486317a5a5d862c0b73a56c2cc249b9d30f1a7fbe7c22"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "alg": "sha512",
+        "entries": [
+          {
+            "content": "# Demo\n",
+            "path": "SKILL.md"
+          },
+          {
+            "content": "Details\n",
+            "path": "references/guide.md"
+          },
+          {
+            "content": "finder-junk",
+            "path": ".DS_Store"
+          }
+        ]
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-WIRE-005"
+      ],
+      "runner": "dir_tree_digest"
+    },
+    {
+      "case_id": "tree-digest-empty-dir-and-appledouble-ignored",
+      "description": "Explicit empty directory hashed with D marker while regular AppleDouble ._* is ignored (X1/FS-7)",
+      "expected": {
+        "outputs": {
+          "dir_count": 1,
+          "file_count": 1,
+          "tree_digest": "sha256:94ccdcf7da5f1399d3d2c796dfc0722e59b583bc6a8c14063c6466bef1d7a6be"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "alg": "sha256",
+        "entries": [
+          {
+            "content": "# Demo\n",
+            "path": "SKILL.md"
+          },
+          {
+            "kind": "dir",
+            "path": "assets/empty"
+          },
+          {
+            "content": "appledouble",
+            "path": "._SKILL.md"
+          }
+        ]
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-WIRE-005",
+        "CR-LOCK-005"
+      ],
+      "runner": "dir_tree_digest"
+    },
+    {
+      "case_id": "tree-refuse-symlink-ds-store",
+      "description": "Symlink named .DS_Store inside managed tree MUST refuse TREE_UNSAFE",
+      "expected": {
+        "refusal_code": "TREE_UNSAFE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "alg": "sha256",
+        "entries": [
+          {
+            "content": "# ok",
+            "path": "SKILL.md"
+          },
+          {
+            "kind": "symlink",
+            "path": ".DS_Store"
+          }
+        ]
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tree-digest-sha256-ignores-ds-store",
+      "rule_ids": [
+        "CR-WIRE-004",
+        "CR-LOCK-005"
+      ],
+      "runner": "dir_tree_digest"
+    },
+    {
+      "case_id": "tree-refuse-casefold-collision",
+      "description": "Case-fold collision SKILL.md vs skill.md refuses TREE_UNSAFE on all platforms",
+      "expected": {
+        "refusal_code": "TREE_UNSAFE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "alg": "sha256",
+        "entries": [
+          {
+            "content": "a",
+            "path": "SKILL.md"
+          },
+          {
+            "content": "b",
+            "path": "skill.md"
+          }
+        ]
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tree-digest-sha256-ignores-ds-store",
+      "rule_ids": [
+        "CR-WIRE-005",
+        "CR-LOCK-005"
+      ],
+      "runner": "dir_tree_digest"
+    },
+    {
+      "case_id": "tree-refuse-prefix-casefold-collision",
+      "description": "Ancestor directory prefix case-fold collision Dir/a.md vs dir/b.md refuses TREE_UNSAFE (X3/M02)",
+      "expected": {
+        "refusal_code": "TREE_UNSAFE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "alg": "sha256",
+        "entries": [
+          {
+            "content": "a",
+            "path": "Dir/a.md"
+          },
+          {
+            "content": "b",
+            "path": "dir/b.md"
+          }
+        ]
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tree-digest-sha256-ignores-ds-store",
+      "rule_ids": [
+        "CR-WIRE-005",
+        "CR-LOCK-005"
+      ],
+      "runner": "dir_tree_digest"
+    },
+    {
+      "case_id": "tree-refuse-file-vs-dir-prefix-collision",
+      "description": "File name colliding case-insensitively with directory prefix (a vs A/b.md) refuses TREE_UNSAFE (X3/M02)",
+      "expected": {
+        "refusal_code": "TREE_UNSAFE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "alg": "sha256",
+        "entries": [
+          {
+            "content": "x",
+            "path": "a"
+          },
+          {
+            "content": "y",
+            "path": "A/b.md"
+          }
+        ]
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tree-digest-sha256-ignores-ds-store",
+      "rule_ids": [
+        "CR-WIRE-005",
+        "CR-LOCK-005"
+      ],
+      "runner": "dir_tree_digest"
+    },
+    {
+      "case_id": "tree-refuse-unicode-nfc-nfd-collision",
+      "description": "Unicode NFC vs NFD collision refuses TREE_UNSAFE",
+      "expected": {
+        "refusal_code": "TREE_UNSAFE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "alg": "sha256",
+        "entries": [
+          {
+            "content": "a",
+            "path": "references/café.md"
+          },
+          {
+            "content": "b",
+            "path": "references/café.md"
+          }
+        ]
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tree-digest-sha256-ignores-ds-store",
+      "rule_ids": [
+        "CR-WIRE-005",
+        "CR-LOCK-005"
+      ],
+      "runner": "dir_tree_digest"
+    },
+    {
+      "case_id": "tree-refuse-windows-reserved-device",
+      "description": "Windows reserved device name NUL.txt refuses TREE_UNSAFE on all platforms",
+      "expected": {
+        "refusal_code": "TREE_UNSAFE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "alg": "sha256",
+        "entries": [
+          {
+            "content": "x",
+            "path": "references/NUL.txt"
+          }
+        ]
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tree-digest-sha256-ignores-ds-store",
+      "rule_ids": [
+        "CR-WIRE-005",
+        "CR-LOCK-005"
+      ],
+      "runner": "dir_tree_digest"
+    },
+    {
+      "case_id": "tree-refuse-windows-device-stem-space-and-com0",
+      "description": "Windows reserved device forms nul .txt, COM0, LPT¹ and illegal ? refuse TREE_UNSAFE (FS-4)",
+      "expected": {
+        "refusal_code": "TREE_UNSAFE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "alg": "sha256",
+        "entries": [
+          {
+            "content": "x",
+            "path": "references/nul .txt"
+          }
+        ]
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tree-digest-sha256-ignores-ds-store",
+      "rule_ids": [
+        "CR-WIRE-005",
+        "CR-LOCK-005"
+      ],
+      "runner": "dir_tree_digest"
+    },
+    {
+      "case_id": "tree-refuse-windows-superscript-lpt1",
+      "description": "Windows superscript device name LPT¹ refuses TREE_UNSAFE (FS-4)",
+      "expected": {
+        "refusal_code": "TREE_UNSAFE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "alg": "sha256",
+        "entries": [
+          {
+            "content": "x",
+            "path": "references/LPT¹"
+          }
+        ]
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tree-digest-sha256-ignores-ds-store",
+      "rule_ids": [
+        "CR-WIRE-005",
+        "CR-LOCK-005"
+      ],
+      "runner": "dir_tree_digest"
+    },
+    {
+      "case_id": "tree-refuse-illegal-portable-char-question",
+      "description": "Illegal portable filename character ? refuses TREE_UNSAFE (FS-4)",
+      "expected": {
+        "refusal_code": "TREE_UNSAFE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "alg": "sha256",
+        "entries": [
+          {
+            "content": "x",
+            "path": "references/a?b.md"
+          }
+        ]
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tree-digest-sha256-ignores-ds-store",
+      "rule_ids": [
+        "CR-WIRE-005",
+        "CR-LOCK-005"
+      ],
+      "runner": "dir_tree_digest"
+    },
+    {
+      "case_id": "tree-refuse-dotgit-component",
+      "description": "Embedded .git path component refuses TREE_UNSAFE",
+      "expected": {
+        "refusal_code": "TREE_UNSAFE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "alg": "sha256",
+        "entries": [
+          {
+            "content": "#!/bin/sh",
+            "path": ".git/hooks/post-checkout"
+          }
+        ]
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tree-digest-sha256-ignores-ds-store",
+      "rule_ids": [
+        "CR-LOCK-005"
+      ],
+      "runner": "dir_tree_digest"
+    },
+    {
+      "case_id": "tree-refuse-file-limit-exceeded",
+      "description": "Tree exceeding max_tree_files refuses RESOURCE_LIMIT_EXCEEDED",
+      "expected": {
+        "refusal_code": "RESOURCE_LIMIT_EXCEEDED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "alg": "sha256",
+        "entries": [
+          {
+            "content": "a",
+            "path": "SKILL.md"
+          },
+          {
+            "content": "b",
+            "path": "references/a.md"
+          }
+        ],
+        "max_tree_files": 1
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tree-digest-sha256-ignores-ds-store",
+      "rule_ids": [
+        "CR-LOCK-005"
+      ],
+      "runner": "dir_tree_digest"
+    },
+    {
+      "case_id": "crypto-admit-mldsa87-pqc-only",
+      "description": "FIPS 204 ml-dsa-87 admitted under strict pqc-only policy with zero warnings",
+      "expected": {
+        "outputs": {
+          "suite_tier": "pqc-only",
+          "warnings": []
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "alg": "ml-dsa-87",
+        "min_suite": "pqc-only"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-WIRE-007"
+      ],
+      "runner": "crypto_policy"
+    },
+    {
+      "case_id": "crypto-admit-ssh-mldsa44-openssh106",
+      "description": "OpenSSH 10.6+ ssh-mldsa44-ed25519 admitted under pqc-or-hybrid",
+      "expected": {
+        "outputs": {
+          "suite_tier": "pqc-or-hybrid",
+          "warnings": []
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "alg": "ssh-mldsa44-ed25519",
+        "client_version": "10.6p2",
+        "min_suite": "pqc-or-hybrid"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-WIRE-007"
+      ],
+      "runner": "crypto_policy"
+    },
+    {
+      "case_id": "crypto-refuse-ssh-mldsa44-macos105",
+      "description": "macOS system OpenSSH 10.5p1 experimental encoding refused for ssh-mldsa44-ed25519",
+      "expected": {
+        "refusal_code": "CRYPTO_SIGNATURE_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "alg": "ssh-mldsa44-ed25519",
+        "client_version": "10.5p1",
+        "min_suite": "pqc-or-hybrid"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "crypto-admit-ssh-mldsa44-openssh106",
+      "rule_ids": [
+        "CR-WIRE-007"
+      ],
+      "runner": "crypto_policy"
+    },
+    {
+      "case_id": "crypto-refuse-reserved-fido-pqc",
+      "description": "Reserved future PQ FIDO sk-ssh-mldsa44-ed25519 refuses CRYPTO_ALG_UNSUPPORTED until promoted",
+      "expected": {
+        "refusal_code": "CRYPTO_ALG_UNSUPPORTED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "alg": "sk-ssh-mldsa44-ed25519",
+        "min_suite": "pqc-or-hybrid"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "crypto-admit-ssh-mldsa44-openssh106",
+      "rule_ids": [
+        "CR-WIRE-007"
+      ],
+      "runner": "crypto_policy"
+    },
+    {
+      "case_id": "crypto-refuse-emergency-denied-rollover",
+      "description": "Algorithm in System Policy crypto.denied_algorithms refuses CRYPTO_ALG_DENIED immediately",
+      "expected": {
+        "refusal_code": "CRYPTO_ALG_DENIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "alg": "ml-dsa-65",
+        "denied_algorithms": [
+          "ml-dsa-65"
+        ],
+        "min_suite": "pqc-or-hybrid"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "crypto-admit-mldsa87-pqc-only",
+      "rule_ids": [
+        "CR-WIRE-007"
+      ],
+      "runner": "crypto_policy"
+    },
+    {
+      "case_id": "crypto-refuse-legacy-ecc-disabled-module",
+      "description": "ssh-ed25519 refuses MODULE_UNSUPPORTED when legacy-ecc-v1 module is disabled",
+      "expected": {
+        "refusal_code": "MODULE_UNSUPPORTED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "alg": "ssh-ed25519",
+        "enabled_modules": [
+          "core"
+        ],
+        "min_suite": "transitional"
+      },
+      "module": "legacy-ecc-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "crypto-admit-legacy-ecc-transitional-warns",
+      "rule_ids": [
+        "CR-WIRE-007"
+      ],
+      "runner": "crypto_policy"
+    },
+    {
+      "case_id": "crypto-refuse-legacy-ecc-under-pqc-or-hybrid",
+      "description": "ssh-ed25519 refuses CRYPTO_SUITE_POLICY_DENIED under pqc-or-hybrid even when legacy-ecc-v1 enabled",
+      "expected": {
+        "refusal_code": "CRYPTO_SUITE_POLICY_DENIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "alg": "ssh-ed25519",
+        "enabled_modules": [
+          "core",
+          "legacy-ecc-v1"
+        ],
+        "min_suite": "pqc-or-hybrid"
+      },
+      "module": "legacy-ecc-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "crypto-admit-legacy-ecc-transitional-warns",
+      "rule_ids": [
+        "CR-WIRE-007"
+      ],
+      "runner": "crypto_policy"
+    },
+    {
+      "case_id": "crypto-admit-legacy-ecc-transitional-warns",
+      "description": "ssh-ed25519 admitted strictly under transitional + legacy-ecc-v1 with structured doctor warning",
+      "expected": {
+        "outputs": {
+          "warnings": [
+            "CRYPTO_CLASSICAL_LEGACY_WARNING"
+          ]
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "alg": "ssh-ed25519",
+        "enabled_modules": [
+          "core",
+          "legacy-ecc-v1"
+        ],
+        "min_suite": "transitional"
+      },
+      "module": "legacy-ecc-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-WIRE-007"
+      ],
+      "runner": "crypto_policy"
+    },
+    {
+      "case_id": "verdict-close-readonly-pending-close",
+      "description": "Closing refusal in read-only verb returns pending_close without mutating disk",
+      "expected": {
+        "refusal_code": "TRUST_LOG_COMPROMISED",
+        "verdict": "pending_close"
+      },
+      "inputs": {
+        "alg": "ml-dsa-87",
+        "read_only": true,
+        "simulated_log_compromised": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "crypto-admit-mldsa87-pqc-only",
+      "rule_ids": [
+        "CR-WIRE-008"
+      ],
+      "runner": "crypto_policy"
+    },
+    {
+      "case_id": "verdict-compose-close-survives-unavailable-mutating",
+      "description": "Mandatory durable_close obligation is NOT masked by concurrent TRANSPORT_UNAVAILABLE in mutating verb (Review #2)",
+      "expected": {
+        "outputs": {
+          "obligation_status": "committed",
+          "obligations_count": 1,
+          "secondary_refusal_code": "TRANSPORT_UNAVAILABLE"
+        },
+        "refusal_code": "TRUST_REVOKED_PERMANENT",
+        "verdict": "close"
+      },
+      "inputs": {
+        "checks": [
+          {
+            "refusal_code": "TRANSPORT_UNAVAILABLE",
+            "verdict": "refuse"
+          },
+          {
+            "refusal_code": "TRUST_REVOKED_PERMANENT",
+            "scope": "artifact:demo",
+            "verdict": "close"
+          }
+        ],
+        "read_only": false
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "verdict-compose-all-admit",
+      "rule_ids": [
+        "CR-ARCH-002",
+        "CR-WIRE-008"
+      ],
+      "runner": "verdict_compose"
+    },
+    {
+      "case_id": "verdict-compose-close-commit-failure-never-claims-committed",
+      "description": "If durable_close disk persistence fails, obligation_status reports commit_failed and never admits (Review #2)",
+      "expected": {
+        "outputs": {
+          "obligation_status": "commit_failed",
+          "obligations_count": 1
+        },
+        "refusal_code": "TRUST_REVOKED_PERMANENT",
+        "verdict": "close"
+      },
+      "inputs": {
+        "checks": [
+          {
+            "refusal_code": "TRUST_REVOKED_PERMANENT",
+            "scope": "artifact:demo",
+            "verdict": "close"
+          }
+        ],
+        "read_only": false,
+        "simulate_close_commit_failure": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "verdict-compose-all-admit",
+      "rule_ids": [
+        "CR-ARCH-002",
+        "CR-WIRE-008"
+      ],
+      "runner": "verdict_compose"
+    },
+    {
+      "case_id": "verdict-compose-all-admit",
+      "description": "All checks admitting produces admit with zero obligations",
+      "expected": {
+        "outputs": {
+          "obligations_count": 0
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "checks": [
+          {
+            "refusal_code": null,
+            "verdict": "admit"
+          }
+        ],
+        "read_only": false
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-ARCH-002",
+        "CR-WIRE-008"
+      ],
+      "runner": "verdict_compose"
+    }
+  ],
+  "protocol": "Curator",
+  "suite": "wire-jcs-and-hashes",
+  "version": "2.0.0-draft.1"
+}

@@ -1,8 +1,0 @@
-{
-  "substitutions": {
-    "golden-skill": {
-      "git": "https://example/x",
-      "path": "x"
-    }
-  }
-}

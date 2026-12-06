@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://curator.example/spec/v2/schemas/curator-home-lease.schema.json",
+  "title": "Curator v2 Two-Phase Durable Managed-Home & Session Lease (curator-home-lease/2, SPEC-06)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "lease_id",
+    "launch_id",
+    "fencing_token",
+    "home_id",
+    "mode",
+    "phase",
+    "pinned_generation_digest",
+    "plan_digest",
+    "created_at_unix"
+  ],
+  "properties": {
+    "type": { "const": "curator-home-lease/2" },
+    "lease_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+    "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+    "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+    "home_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+    "mode": { "type": "string", "enum": ["shared", "exclusive"] },
+    "phase": { "type": "string", "enum": ["prepared", "start_requested", "bound", "releasing", "released"] },
+    "pinned_generation_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+    "plan_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+    "session_key": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["runtime_id", "session_id"],
+      "properties": {
+        "runtime_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "session_id": { "type": "string", "minLength": 1, "maxLength": 128 }
+      }
+    },
+    "holder": { "$ref": "curator-common.schema.json#/$defs/KernelProcessIdentity" },
+    "host_operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+    "created_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+    "updated_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" }
+  },
+  "allOf": [
+    {
+      "if": { "required": ["phase"], "properties": { "phase": { "const": "bound" } } },
+      "then": { "required": ["holder"] }
+    }
+  ]
+}

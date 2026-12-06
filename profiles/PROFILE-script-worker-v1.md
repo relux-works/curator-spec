@@ -1,0 +1,60 @@
+# PROFILE-script-worker-v1: White-Box Skill Script Execution (`python3-v1`)
+
+- **Status:** `decided`
+- **Module ID:** `script-worker-v1` (registered in [`registry/modules.json`](../registry/modules.json))
+- **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-02`](../spec/SPEC-02-manifests-and-scopes.md), [`SPEC-03`](../spec/SPEC-03-state-locks-and-store.md), [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md)
+
+---
+
+## 1. Scope, Module Tag & Explicit Non-Goals
+
+This profile specifies deterministic, read-only execution of white-box skill helper scripts (`python3-v1`) declared under `dependencies.scripts[]` in `curator-skill/2`.
+
+- `PR-SCRP-001` (`decided`) **Fail-Closed Module & Resume Classification:** If `script-worker-v1` is disabled, any skill declaring `dependencies.scripts[]` MUST refuse `MODULE_UNSUPPORTED`. Any skill carrying `scripts/` automatically upgrades its `resume_class` from `reference` to `capability` (`registry/resource-kinds.json`), so changes to script digests invalidate `rebind_reference` resume until explicit `--rebind-generation`.
+- **Explicit Non-Goals:** This profile does NOT execute opaque native binaries, does NOT grant implicit network or secret-store access, and does NOT substitute an OS sandbox for interpreter flag hygiene.
+
+---
+
+## 2. Honest Threat Model
+
+- **Interpreter Poisoning & Bytecode Drift:** Unisolated Python invocations inherit `PYTHONPATH`, `PYTHONSTARTUP`, `PYTHONUSERBASE`, current working directory `sys.path[0]`, and write `__pycache__/*.pyc` back into read-only materialized skill directories (breaking strict L3 store/marker verification).
+- **Containment Honesty:** On hosts without OS-level filesystem/network containment, `python -E -s -B -X pycache_prefix=<empty-dir>` prevents ambient Python injection and bytecode pollution, NOT arbitrary syscalls from malicious script code. Consequently, in `hardened` posture, executing a script without OS containment MUST refuse `CONTAINMENT_UNAVAILABLE` unless explicitly qualified and approved by System Policy.
+
+---
+
+## 3. Canonical Data Model & Schema References
+
+- **Manifest Slot:** `dependencies.scripts[]` in [`schemas/curator-skill.schema.json`](../schemas/curator-skill.schema.json) (`curator-skill/2`), declaring script relative POSIX path (`scripts/...`), interpreter runtime `python3-v1`, declared capabilities, and bounded timeout.
+- **Store Immutability:** All script files are hashed inside the parent skill's `curator-dir-tree-sha256/2` / `sha512` digest and materialized read-only (`0444`/`0555`, `CR-LOCK-006`).
+
+---
+
+## 4. Deterministic Execution Algorithm
+
+- `PR-SCRP-002` (`decided`) **Mandatory Interpreter Isolation Flags (CSK-1 Layer 2):** Core MUST resolve the pinned Python 3 interpreter from qualified fixed roots (NEVER ambient `PATH`, `SPEC-02` `CR-MNFT-004`) and invoke it strictly with:
+  ```text
+  <qualified-python3> -E -s -B -X pycache_prefix=<fresh-empty-0700-dir> -- <verified-script-path> [args...]
+  ```
+  Additionally, Core MUST set `PYTHONDONTWRITEBYTECODE=1` and `PYTHONPYCACHEPREFIX=<fresh-empty-0700-dir>`, apply `env_clear()` + `registry/env-allowlist.json` (stripping `PYTHONPATH`, `PYTHONHOME`, `PYTHONSTARTUP`, `PYTHONUSERBASE`, `LD_*`, `DYLD_*`), strip inherited `PATH` to the immutable generation `protected_tool_dir` + minimal OS fixed dirs, and close all non-standard inherited FDs (`FD_CLOEXEC`).
+- `PR-SCRP-003` (`decided`) **Read-Only Skill Tree & Bytecode Verification Integrity:** The materialized skill tree containing the script MUST remain read-only during execution. If a stray `__pycache__` file is observed inside a materialized tree, strict `verify` MUST NEVER silently ignore it (`SPEC-03` `CR-LOCK-006`); transparent recovery is permitted ONLY via full store re-materialization when 100% of observed drift consists of pure `.pyc`/`__pycache__` files.
+- `PR-SCRP-004` (`decided`) **Bounded Capabilities & Containment Gate:**
+  1. Every script execution MUST enforce explicit wall-clock deadline (`timeouts.script_ms` > 0) and bounded stderr/stdout caps (`max_child_stderr_bytes`).
+  2. When System Policy or `hardened` posture requires OS containment for foreign scripts and the host containment mechanism is unavailable or fails post-start verification, Core MUST refuse `CONTAINMENT_UNAVAILABLE` with zero fallback to unconfined execution.
+
+---
+
+## 5. Exact Refusal Precedence Order
+
+1. `MODULE_UNSUPPORTED` — `script-worker-v1` disabled.
+2. `TREE_UNSAFE` / `MANIFEST_INVALID` — script path escapes `scripts/`, is a symlink, or fails `RelPosixPath`.
+3. `ENV_RESERVED_NAME` / `SECRET_CARRIER_FORBIDDEN` — forbidden env variable or secret passed to script.
+4. `CONTAINMENT_UNAVAILABLE` — mandatory OS containment unavailable or failed post-start.
+5. `STORE_INTEGRITY_FAILED` — materialized script digest disagrees with locked `curator-lock/2`.
+6. `RESOURCE_LIMIT_EXCEEDED` / `TRANSPORT_TIMEOUT_OVERALL` — output cap or wall-clock deadline exceeded.
+
+---
+
+## 6. Conformance & Vector Mapping
+
+- **Required For:** `standard-manager`; optional for `core-manager`.
+- **Vectors:** `script-worker-admit-isolated-flags`, `script-worker-refuse-missing-isolation-flags`, and `script-worker-refuse-containment-unavailable-in-hardened` in `vectors/security-conformance.json`.

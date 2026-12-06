@@ -1,0 +1,19 @@
+{
+  "$comment": "Curator v2 Authoritative Ignorable OS Metadata File Registry (SPEC-03, FS-7). Entries MUST be regular files only, MUST NOT collide with any declared package member, and are ignored by tree hashing, ownership verification, and store GC. Never valid as member, skill, or command names.",
+  "protocol": "Curator",
+  "version": "2.0.0-draft.1",
+  "rules": {
+    "regular_files_only": true,
+    "never_collides_with_member": true,
+    "symlinks_refused_as_tree_unsafe": true
+  },
+  "files": [
+    {"name": ".DS_Store", "os": "macos", "module": "core", "description": "macOS Finder directory view metadata file."},
+    {"name": "Icon\r", "os": "macos", "module": "core", "description": "macOS Finder custom folder icon metadata file."},
+    {"name": "Thumbs.db", "os": "windows", "module": "core", "description": "Windows Explorer thumbnail cache metadata file."},
+    {"name": "desktop.ini", "os": "windows", "module": "core", "description": "Windows folder customization metadata file."}
+  ],
+  "prefixes": [
+    {"prefix": "._", "os": "macos", "module": "core", "description": "AppleDouble resource fork metadata files on exFAT, FAT, and SMB volumes (regular files only)."}
+  ]
+}

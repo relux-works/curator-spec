@@ -1,7 +1,0 @@
-{
-  "environment": "muse",
-  "credential_store": {
-    "selection": "native"
-  },
-  "env": {}
-}

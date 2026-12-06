@@ -1,0 +1,41 @@
+{
+  "$comment": "Curator v2 Unified 3-Scope Registry (SPEC-02). Canonical 5-part ResourceID = (scope, kind, source_id, dir, name) everywhere. Profiles use immutable lock-digest generations under <manager-home>/generations/<lock_digest>/ and explicit --profile / CURATOR_PROFILE selection (no global mutable active-profile race).",
+  "protocol": "Curator",
+  "version": "2.0.0-draft.1",
+  "resource_id_tuple": ["scope", "kind", "source_id", "dir", "name"],
+  "scopes": [
+    {
+      "id": "project",
+      "manifest_file": "Skillfile.json",
+      "dev_override_file": "Skillfile.dev.json",
+      "lock_file": ".agents/curator-lock.json",
+      "marker_file": ".agents/.curator-install.json",
+      "materialization_root": ".agents",
+      "portable": true,
+      "named": false,
+      "description": "Repository-scoped declarative installation committed alongside source code."
+    },
+    {
+      "id": "global",
+      "manifest_file": "<manager-home>/scopes/global/Skillfile.json",
+      "dev_override_file": null,
+      "lock_file": "<manager-home>/scopes/global/curator-lock.json",
+      "marker_file": "<manager-home>/scopes/global/.curator-install.json",
+      "materialization_root": "<manager-home>/generations/<lock_digest>",
+      "portable": false,
+      "named": false,
+      "description": "Machine-default operator scope sharing the exact same resource, tool, generation, and build pipeline as project and profile scopes."
+    },
+    {
+      "id": "profile",
+      "manifest_file": "<manager-home>/scopes/profiles/<name>/Skillfile.json",
+      "dev_override_file": null,
+      "lock_file": "<manager-home>/scopes/profiles/<name>/curator-lock.json",
+      "marker_file": "<manager-home>/scopes/profiles/<name>/.curator-install.json",
+      "materialization_root": "<manager-home>/generations/<lock_digest>",
+      "portable": false,
+      "named": true,
+      "description": "Named machine scope supporting machine-declared overlays, immutable lock-digest generations pinned by live sessions, managed-home projection, and explicit --profile / CURATOR_PROFILE selection."
+    }
+  ]
+}

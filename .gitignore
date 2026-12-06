@@ -1,12 +1,15 @@
-# local workspace
+# Local environment & scratch
+.venv/
 .temp/
-
-# OS noise
+.axiloom.json
 .DS_Store
 
-# Python bytecode from tools/
+# Python artifacts
 __pycache__/
 *.py[cod]
+*.egg-info/
+.pytest_cache/
 
-# Compiled tool binaries built at the repository root
-/generate-vectors
+# Generated bundles and static site
+dist/
+site/

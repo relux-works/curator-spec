@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://curator.example/spec/v2/schemas/curator-cli-envelope.schema.json",
+  "title": "Curator v2 Canonical CLI JSON Output Envelope (curator-cli-envelope/2, SPEC-07)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "spec_version",
+    "verb",
+    "verdict",
+    "exit_code",
+    "refusal_code",
+    "evidence_class",
+    "complete",
+    "obligations",
+    "warnings",
+    "data"
+  ],
+  "properties": {
+    "type": { "const": "curator-cli-envelope/2" },
+    "spec_version": { "$ref": "curator-common.schema.json#/$defs/Semver" },
+    "verb": { "type": "string", "pattern": "^[a-z][a-z0-9 -]{0,63}$" },
+    "verdict": { "$ref": "curator-common.schema.json#/$defs/Verdict" },
+    "exit_code": { "type": "integer", "minimum": 0, "maximum": 255 },
+    "refusal_code": {
+      "oneOf": [
+        { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{2,63}$" },
+        { "type": "null" }
+      ]
+    },
+    "reason": {
+      "oneOf": [
+        { "type": "string", "pattern": "^[a-z0-9_]{1,64}$" },
+        { "type": "null" }
+      ]
+    },
+    "evidence_class": { "type": "string", "enum": ["observed", "declared"] },
+    "complete": { "type": "boolean" },
+    "truncation_bound": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "test_mode": { "type": "boolean" },
+    "obligations": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "scope", "refusal_code", "status"],
+        "properties": {
+          "kind": { "const": "durable_close" },
+          "scope": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "refusal_code": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{2,63}$" },
+          "status": { "type": "string", "enum": ["committed", "pending_readonly", "commit_failed"] }
+        }
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "message"],
+        "properties": {
+          "code": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{2,63}$" },
+          "message": { "type": "string", "maxLength": 1024 }
+        }
+      }
+    },
+    "remedy": { "type": "string", "minLength": 1, "maxLength": 1024 },
+    "data": {
+      "type": "object",
+      "maxProperties": 64,
+      "additionalProperties": {}
+    }
+  }
+}

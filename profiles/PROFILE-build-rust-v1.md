@@ -1,0 +1,54 @@
+# PROFILE-build-rust-v1: Offline Contained Cargo Source Builds (`rust-v1`)
+
+- **Status:** `decided`
+- **Module ID:** `build-rust-v1` (registered in [`registry/modules.json`](../registry/modules.json))
+- **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-02`](../spec/SPEC-02-manifests-and-scopes.md), [`SPEC-03`](../spec/SPEC-03-state-locks-and-store.md), [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md)
+
+---
+
+## 1. Scope, Module Tag & Explicit Non-Goals
+
+This profile specifies reproducible, offline Rust (`cargo`) CLI tool builds over `build-driver/1`.
+
+- `PR-BLDR-001` (`decided`) **Fail-Closed Module Gate:** If `build-rust-v1` is disabled, manifests declaring `driver: "rust-v1"` MUST refuse `MODULE_UNSUPPORTED`.
+- **Explicit Non-Goals:** Never permits online `crates.io` fetches during `cargo build`; never claims static scanning neutralizes `build.rs` or procedural macros.
+
+---
+
+## 2. Honest Threat Model
+
+- **`build.rs` & Proc-Macro Arbitrary Code Execution:** Cargo `build.rs` scripts and procedural macros compile and execute arbitrary native host code during `cargo build`. Static source scanning CANNOT safely neutralize them; therefore **OS-level containment** (zero network, read-only source & vendor mounts, ephemeral `0700` `CARGO_TARGET_DIR`, clean `env_clear()`) is the mandatory security boundary.
+
+---
+
+## 3. Canonical Data Model & Schema References
+
+- **Manifest Slot:** `dependencies.builds[]` in [`schemas/curator-skill.schema.json`](../schemas/curator-skill.schema.json) (`driver: "rust-v1"`).
+- **Toolchain Floor:** Minimum `rustc`/`cargo` floor pinned in [`registry/toolchain-floors.json`](../registry/toolchain-floors.json).
+
+---
+
+## 4. Deterministic Offline Cargo Pipeline
+
+- `PR-BLDR-002` (`decided`) **Strict Locked Offline Invocation:** `build-driver/1` MUST require both `Cargo.toml` and `Cargo.lock` inside the verified source tree, pin `CARGO_HOME` to a Core-owned offline vendor config (never reading host `~/.cargo/config.toml`), and invoke `cargo build --release --locked --offline` with qualified fixed-root `rustc`/`cargo` binaries (never ambient `PATH`).
+- `PR-BLDR-003` (`decided`) **Mandatory OS Containment & Signed-Source Gate:**
+  1. Every Cargo build (especially when `build.rs` or proc-macro crates are present) MUST execute inside OS containment with network disabled and read-only source mount; unavailability refuses `CONTAINMENT_UNAVAILABLE`.
+  2. In `hardened` posture, the source tree MUST satisfy `trust-verifier/1` before invoking `cargo` (`ARTIFACT_POLICY_DENIED` otherwise).
+
+---
+
+## 5. Exact Refusal Precedence Order
+
+1. `MODULE_UNSUPPORTED` — `build-rust-v1` disabled.
+2. `TREE_UNSAFE` / `MANIFEST_INVALID` — missing `Cargo.lock`, symlink, or escaping path dependency.
+3. `ARTIFACT_POLICY_DENIED` — unapproved source in `hardened` or disallowed ambient cargo config.
+4. `BOUNDARY_VERSION_BELOW_FLOOR` — `rustc`/`cargo` below floor.
+5. `CONTAINMENT_UNAVAILABLE` — OS containment unavailable for Cargo / `build.rs`.
+6. `PROVIDER_PROTOCOL_ERROR` / `PROTECTED_CMD_COLLISION` — build failure or command collision.
+
+---
+
+## 6. Conformance & Vector Mapping
+
+- **Required For:** Optional (`build-rust-v1` module).
+- **Vectors:** `build-rust-refuse-missing-cargo-lock` and `build-rust-refuse-containment-unavailable` in `vectors/security-conformance.json`.

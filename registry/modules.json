@@ -1,0 +1,104 @@
+{
+  "$comment": "Curator v2 Authoritative Conformance Module Registry (CONFORMANCE.md §1.1). Every optional profile maps 1-to-1 to a module ID here. Disabled modules MUST fail closed with MODULE_UNSUPPORTED and preserve safe absence.",
+  "protocol": "Curator",
+  "version": "2.0.0-draft.1",
+  "disabled_refusal_code": "MODULE_UNSUPPORTED",
+  "modules": [
+    {
+      "id": "core",
+      "kind": "core",
+      "owning_doc": "spec/SPEC-00-architecture.md",
+      "description": "Mandatory Curator v2 Core (SPEC-00..07): Restricted JCS, algorithm-agile PQC-first crypto, 3 scopes, byte-compatible locks/markers/journals/store GC, entry-level ownership, immutable generations + leased-live + Core env materialize, typed monotone config, 6 provider contracts, plan/exec/run, and CLI contract."
+    },
+    {
+      "id": "tool-provisioning-v1",
+      "kind": "optional",
+      "owning_doc": "profiles/PROFILE-tool-provisioning-v1.md",
+      "description": "Declarative prebuilt CLI tool dependencies (name@version), availability-only Aqua & curated PyPI (uv) providers, Core digest + trust-verifier/1 verification, tools.builtin_catalog hardened switch."
+    },
+    {
+      "id": "script-worker-v1",
+      "kind": "optional",
+      "owning_doc": "profiles/PROFILE-script-worker-v1.md",
+      "description": "White-box skill scripts (python3-v1): python -E -s -B -X pycache_prefix=<empty-dir>, read-only skill trees, stripped inherited PATH, bounded capabilities."
+    },
+    {
+      "id": "build-go-v1",
+      "kind": "optional",
+      "owning_doc": "profiles/PROFILE-build-go-v1.md",
+      "description": "Go source builds (go-v1 / go-repository-v1) over build-driver/1 with toolchain-floors.json pinning, unified vendored assembly/x-sys policy, and explicit OS containment."
+    },
+    {
+      "id": "build-swiftpm-v1",
+      "kind": "optional",
+      "owning_doc": "profiles/PROFILE-build-swiftpm-v1.md",
+      "description": "Native macOS SwiftPM source builds over build-driver/1 with explicit opt-in Package.swift execution containment and signed-source policy."
+    },
+    {
+      "id": "build-rust-v1",
+      "kind": "optional",
+      "owning_doc": "profiles/PROFILE-build-rust-v1.md",
+      "description": "Offline Cargo builds (--locked --offline) over build-driver/1 with explicit OS containment for build.rs and proc macros."
+    },
+    {
+      "id": "session-host-v1",
+      "kind": "optional",
+      "owning_doc": "profiles/PROFILE-session-host-v1.md",
+      "description": "Persistent PTY session hosting over herdr-core / Rex, OSC 7501 Program Status, OSC 7577 MAC resume, and closed Class A prompt allowlist watchdog primitives."
+    },
+    {
+      "id": "gui-host-v1",
+      "kind": "optional",
+      "owning_doc": "profiles/PROFILE-gui-host-v1.md",
+      "description": "GUI-host managed sessions (isolated user-data-dir, codesign check, exclusive lease, CAP_ORDER delivery) and session surface projection."
+    },
+    {
+      "id": "harness-qualification-v1",
+      "kind": "optional",
+      "owning_doc": "profiles/PROFILE-harness-qualification-v1.md",
+      "description": "Automated harness qualification registry, sealed binary custody, argv/settings allowlists, throwaway-HOME capabilitydrift probing, and D-RESUME semver policy."
+    },
+    {
+      "id": "mcp-v1",
+      "kind": "optional",
+      "owning_doc": "profiles/PROFILE-mcp-v1.md",
+      "description": "Unified profile requires.mcp and project Skillfile.json MCP: package/endpoint declarations, digest-bound consent, cumulative exposure, entry-level ownership, canonical project_id."
+    },
+    {
+      "id": "project-context-v1",
+      "kind": "optional",
+      "owning_doc": "profiles/PROFILE-project-context-v1.md",
+      "description": "Permanently additive project-context composition, candidate vs approved protected copies, explicit checkout registration/approval, protected dispatcher, and Werkstatt leases."
+    },
+    {
+      "id": "registry-service-v1",
+      "kind": "optional",
+      "owning_doc": "profiles/PROFILE-registry-service-v1.md",
+      "description": "Centralized/federated PQC-native HTTPS transparency & revocation registry using SealLink canonical data types and https-witness checkpoints."
+    },
+    {
+      "id": "seallink-trust-v1",
+      "kind": "optional",
+      "owning_doc": "profiles/PROFILE-seallink-trust-v1.md",
+      "description": "Decentralized SealLink PROFILE-artifact-v1 verification (seallink-ledger anchor, Tier-1 ChainView & Tier-2 SPV) behind trust-verifier/1."
+    },
+    {
+      "id": "attended-ssh-v1",
+      "kind": "optional",
+      "owning_doc": "profiles/PROFILE-attended-ssh-v1.md",
+      "description": "Interactive attended hardware-key (FIDO2/CTAP2) and passphrase Git-over-SSH: off by default, protected-policy gated, controlling TTY required, qualified OpenSSH >= 10.6, terminal-mode save/restore, per-variant qualification records. Included in standard-manager."
+    },
+    {
+      "id": "session-import-v1",
+      "kind": "optional",
+      "owning_doc": "profiles/PROFILE-session-import-v1.md",
+      "description": "Cross-harness session conversion and explicit native session adoption via staging-only session-converter/1, Core-written curator-import-receipt/2, official qualified target import, and monotone session_import.cross_vendor policy."
+    },
+    {
+      "id": "legacy-ecc-v1",
+      "kind": "optional",
+      "owning_doc": "profiles/PROFILE-legacy-ecc-v1.md",
+      "description": "Transitional verification of classical algorithms (p384, rsa-pss-3072, ssh-ed25519, ed25519, bip340, p256) strictly under crypto.min_suite='transitional'."
+    }
+  ]
+}

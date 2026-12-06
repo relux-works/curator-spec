@@ -1,2 +1,0 @@
-curator
-curator-run

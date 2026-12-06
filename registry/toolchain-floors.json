@@ -1,0 +1,28 @@
+{
+  "$comment": "Curator v2 Authoritative Minimum Toolchain & Qualified Binary Floor Registry (SPEC-01, SPEC-02, Profiles). Critical binaries MUST resolve from explicit config or qualified fixed locations, never ambient PATH.",
+  "protocol": "Curator",
+  "version": "2.0.0-draft.1",
+  "floors": [
+    {
+      "tool": "openssh",
+      "min_version": "10.6",
+      "module": "core",
+      "rationale": "OpenSSH 10.6 enables finalized ssh-mldsa44-ed25519 encoding by default; earlier 10.4/10.5 experimental encodings (including macOS system ssh 10.5p1) fail signature cross-verification."
+    },
+    {
+      "tool": "go",
+      "min_versions_by_series": {
+        "1.26": "1.26.11",
+        "1.27": "1.27.4"
+      },
+      "module": "build-go-v1",
+      "rationale": "2026-11-10 Go toolchain security release floor."
+    },
+    {
+      "tool": "python",
+      "min_version": "3.12.0",
+      "module": "script-worker-v1",
+      "rationale": "Minimum supported Python runtime for script-worker-v1 (invoked with -I and PYTHONDONTWRITEBYTECODE=1) and spec conformance tooling."
+    }
+  ]
+}

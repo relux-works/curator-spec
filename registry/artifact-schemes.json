@@ -1,0 +1,96 @@
+{
+  "$comment": "Curator v2 Canonical Artifact Identity Scheme Registry (SPEC-01, PROFILE-registry-service-v1, PROFILE-seallink-trust-v1). 100% compatible with SealLink SL-ARTF-002 (target_sha256 = H_tag('seallink-artifact-id/1', JCS({'digest', 'scheme'})) excluding params) plus PQC-grade SHA-384/SHA-512 schemes.",
+  "protocol": "Curator",
+  "version": "2.0.0-draft.1",
+  "target_id_domain": "seallink-artifact-id/1",
+  "target_id_inputs": ["digest", "scheme"],
+  "custom_scheme_regex": "^[a-z0-9-]+(\\.[a-z0-9-]+)+/[a-z0-9][a-z0-9._-]{0,63}$",
+  "schemes": [
+    {
+      "scheme": "sha256",
+      "digest_pattern": "^[0-9a-f]{64}$",
+      "hash_alg": "sha256",
+      "seallink_v1_compatible": true,
+      "status": "decided",
+      "optional_params": ["media_type", "filename"],
+      "description": "Raw lowercase hex SHA-256 digest of an immutable byte stream (prebuilt tool binary, archive, blob)."
+    },
+    {
+      "scheme": "sha384",
+      "digest_pattern": "^[0-9a-f]{96}$",
+      "hash_alg": "sha384",
+      "seallink_v1_compatible": false,
+      "status": "decided",
+      "optional_params": ["media_type", "filename"],
+      "description": "Raw lowercase hex SHA-384 digest (CNSA 2.0 minimum hash) of an immutable byte stream."
+    },
+    {
+      "scheme": "sha512",
+      "digest_pattern": "^[0-9a-f]{128}$",
+      "hash_alg": "sha512",
+      "seallink_v1_compatible": false,
+      "status": "decided",
+      "optional_params": ["media_type", "filename"],
+      "description": "Raw lowercase hex SHA-512 digest (CNSA 2.0 quantum collision-resistant hash) of an immutable byte stream."
+    },
+    {
+      "scheme": "works.relux.curator/dir-tree-sha256",
+      "digest_pattern": "^[0-9a-f]{64}$",
+      "hash_alg": "sha256",
+      "seallink_v1_compatible": true,
+      "status": "decided",
+      "optional_params": ["skill_name", "dir"],
+      "description": "Curator canonical deterministic directory tree SHA-256 hash (SPEC-01 curator-dir-tree/2) for skill and context packages; directly admissible in SealLink v1 ArtifactIdentity."
+    },
+    {
+      "scheme": "works.relux.curator/dir-tree-sha512",
+      "digest_pattern": "^[0-9a-f]{128}$",
+      "hash_alg": "sha512",
+      "seallink_v1_compatible": false,
+      "status": "decided",
+      "optional_params": ["skill_name", "dir"],
+      "description": "Curator canonical deterministic directory tree SHA-512 hash (CNSA 2.0 strength) for skill and context packages."
+    },
+    {
+      "scheme": "fsverity-sha256",
+      "digest_pattern": "^[0-9a-f]{64}$",
+      "hash_alg": "sha256",
+      "seallink_v1_compatible": true,
+      "status": "decided",
+      "fixed_params": {
+        "version": 1,
+        "hash_alg": "sha256",
+        "block_size": 4096,
+        "salt_hex": ""
+      },
+      "description": "Linux kernel FS_IOC_MEASURE_VERITY digest (exact SealLink SL-ARTF-002 specification)."
+    },
+    {
+      "scheme": "oci-digest-sha256",
+      "digest_pattern": "^[0-9a-f]{64}$",
+      "hash_alg": "sha256",
+      "seallink_v1_compatible": true,
+      "status": "decided",
+      "optional_params": ["repo_uri", "platform"],
+      "description": "OCI image manifest or index SHA-256 digest (64 lowercase hex without prefix)."
+    },
+    {
+      "scheme": "git-tree-sha256",
+      "digest_pattern": "^[0-9a-f]{64}$",
+      "hash_alg": "sha256",
+      "seallink_v1_compatible": true,
+      "status": "decided",
+      "optional_params": ["repo_uri", "ref"],
+      "description": "Git SHA-256 tree object digest (64 lowercase hex)."
+    },
+    {
+      "scheme": "apple-cdhash-sha256",
+      "digest_pattern": "^[0-9a-f]{64}$",
+      "hash_alg": "sha256",
+      "seallink_v1_compatible": true,
+      "status": "decided",
+      "optional_params": ["apple_team_id", "bundle_id"],
+      "description": "Apple Mach-O / bundle SHA-256 Code Directory Hash (used for macOS GUI hosts and SwiftPM outputs)."
+    }
+  ]
+}

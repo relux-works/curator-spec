@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://curator.example/spec/v2/schemas/curator-workspace-trust.schema.json",
+  "title": "Curator v2 Private Exact-Path Workspace Trust & Consent Ledger (curator-workspace-trust/2, SPEC-04)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "bindings", "consents"],
+  "properties": {
+    "type": { "const": "curator-workspace-trust/2" },
+    "bindings": {
+      "type": "array",
+      "maxItems": 512,
+      "items": { "$ref": "#/$defs/TrustBinding" }
+    },
+    "consents": {
+      "type": "array",
+      "maxItems": 512,
+      "items": { "$ref": "#/$defs/DigestConsent" }
+    }
+  },
+  "$defs": {
+    "TrustBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["binding_id", "event_type", "exact_path", "root_file_id", "repo_identity", "granted_at_unix"],
+      "properties": {
+        "binding_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "event_type": { "type": "string", "enum": ["operator_direct", "policy_derived", "worktree_derived"] },
+        "policy_entry_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "parent_binding_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "common_git_dir_file_id": { "$ref": "curator-common.schema.json#/$defs/KernelFileID" },
+        "worktree_admin_name": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "exact_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "root_file_id": { "$ref": "curator-common.schema.json#/$defs/KernelFileID" },
+        "repo_identity": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": { "type": "string", "enum": ["git", "directory"] },
+            "root_commit": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
+            "primary_remote": { "type": "string", "minLength": 1, "maxLength": 2048 }
+          }
+        },
+        "granted_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "revoked_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "revocation_reason": { "type": "string", "pattern": "^[a-z0-9_]{1,64}$" }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["event_type"], "properties": { "event_type": { "const": "policy_derived" } } },
+          "then": { "required": ["policy_entry_digest"] }
+        },
+        {
+          "if": { "required": ["event_type"], "properties": { "event_type": { "const": "worktree_derived" } } },
+          "then": { "required": ["parent_binding_id"] }
+        }
+      ]
+    },
+    "DigestConsent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["consent_id", "scope_kind", "target_digest", "granted_at_unix"],
+      "properties": {
+        "consent_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "scope_kind": { "type": "string", "enum": ["system_context", "machine_base", "mcp_delta", "source_build", "dir_move"] },
+        "target_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "granted_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "revoked_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" }
+      }
+    }
+  }
+}

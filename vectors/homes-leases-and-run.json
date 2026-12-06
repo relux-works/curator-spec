@@ -1,0 +1,1040 @@
+{
+  "cases": [
+    {
+      "case_id": "home-generation-manifest-valid",
+      "description": "Valid curator-generation-manifest/2 passes closed Draft 2020-12 schema",
+      "expected": {
+        "outputs": {
+          "type": "curator-generation-manifest/2"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "created_at_unix": 1765000000,
+          "effective_context_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "exported_commands": [
+            {
+              "binary_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "command": "colab",
+              "owner": "colab-g4"
+            }
+          ],
+          "files": [
+            {
+              "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "mode": "0444",
+              "path": "CLAUDE.md"
+            }
+          ],
+          "generation_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "lock_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "materialization_mode": "generation",
+          "protected_tool_dir": "/srv/curator/generations/aaa/bin",
+          "store_refs": [
+            "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          "type": "curator-generation-manifest/2"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-HOME-002"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "home-marker-single-writer-v2-valid-g03-c67",
+      "description": "Unified curator-home-marker/2 with provisioning_origin passes schema (closes G03-C67)",
+      "expected": {
+        "outputs": {
+          "type": "curator-home-marker/2"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "credential_binding": {
+            "binding_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "domain": "credential_broker_ipc",
+            "state": "active"
+          },
+          "curator_owned_paths": [
+            "CLAUDE.md",
+            "settings.json"
+          ],
+          "current_generation_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "harness_owned_paths": [
+            "projects",
+            "todos"
+          ],
+          "home_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "provisioning_origin": {
+            "created_at_unix": 1765000000,
+            "credential_domain": "credential_broker_ipc",
+            "initial_lock_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "profile_name": "relux"
+          },
+          "runtime_id": "claude-code",
+          "third_party_hook_paths": [
+            "hooks/a2a.json"
+          ],
+          "type": "curator-home-marker/2"
+        }
+      },
+      "legacy_p1": "G03-C67",
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-HOME-001"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "home-lease-start-requested-schema-valid",
+      "description": "curator-home-lease/2 in start_requested phase with fencing_token passes schema",
+      "expected": {
+        "outputs": {
+          "type": "curator-home-lease/2"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "created_at_unix": 1765000000,
+          "fencing_token": 7,
+          "home_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "launch_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "lease_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "mode": "shared",
+          "phase": "start_requested",
+          "pinned_generation_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "plan_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "session_key": {
+            "runtime_id": "claude-code",
+            "session_id": "sess-01"
+          },
+          "type": "curator-home-lease/2"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-HOME-008"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "session-liveness-with-turn-observation-valid",
+      "description": "curator-session-liveness/2 with kernel_identity and turn-observation/1 capability passes schema",
+      "expected": {
+        "outputs": {
+          "type": "curator-session-liveness/2"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "frozen_capabilities": [
+            "status/1",
+            "process-observation/1",
+            "turn-observation/1"
+          ],
+          "kernel_identity": {
+            "boot_id": "boot-01",
+            "pid": 4242,
+            "start_time": 1765000001,
+            "uid": "501"
+          },
+          "launch_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "liveness": "alive",
+          "observed_at_unix": 1765000010,
+          "type": "curator-session-liveness/2"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-HOME-008"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "network-qualified-gateway-contract-a-valid",
+      "description": "curator-network-qualified/2 Gateway Contract A record passes schema",
+      "expected": {
+        "outputs": {
+          "type": "curator-network-qualified/2"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "allowlisted_native_tail": [
+            "--model"
+          ],
+          "binary_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "forbidden_args": [
+            "--no-proxy"
+          ],
+          "forbidden_env_vars": [
+            "NO_PROXY"
+          ],
+          "platform": "darwin",
+          "required_env_pairs": [
+            "HTTPS_PROXY",
+            "ANTHROPIC_BASE_URL"
+          ],
+          "route": "gateway",
+          "runtime_id": "claude-code",
+          "type": "curator-network-qualified/2",
+          "witness_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-HOME-006"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "home-origin-missing-refuses-repair-g09-c01",
+      "description": "Marker-bearing home lacking provisioning_origin refuses HOME_STALE_REPAIR_REQUIRED (closes G09-C01)",
+      "expected": {
+        "refusal_code": "HOME_STALE_REPAIR_REQUIRED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "op": "home_origin_check",
+        "provisioning_origin": null
+      },
+      "legacy_p1": "G09-C01",
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "home-origin-verified-admit",
+      "rule_ids": [
+        "CR-HOME-001"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "home-origin-domain-mismatch-refuses-g09-c02",
+      "description": "Observed credential domain contradicting provisioning_origin refuses HOME_STALE_REPAIR_REQUIRED (closes G09-C02)",
+      "expected": {
+        "refusal_code": "HOME_STALE_REPAIR_REQUIRED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "observed_credential_domain": "native_per_home",
+        "op": "home_origin_check",
+        "provisioning_origin": {
+          "credential_domain": "credential_broker_ipc",
+          "initial_lock_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "profile_name": "relux"
+        }
+      },
+      "legacy_p1": "G09-C02",
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "home-origin-verified-admit",
+      "rule_ids": [
+        "CR-HOME-001"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "home-origin-verified-admit",
+      "description": "Home with intact provisioning_origin and present exported commands admitted",
+      "expected": {
+        "outputs": {
+          "origin_verified": true
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "exported_command_missing": false,
+        "observed_credential_domain": "credential_broker_ipc",
+        "op": "home_origin_check",
+        "provisioning_origin": {
+          "credential_domain": "credential_broker_ipc",
+          "initial_lock_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "profile_name": "relux"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-HOME-001"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "home-cred-revoked-binding-refused-g03-c03",
+      "description": "Revoked credential_binding refuses CREDENTIAL_CHANNEL_UNAVAILABLE (closes G03-C03)",
+      "expected": {
+        "refusal_code": "CREDENTIAL_CHANNEL_UNAVAILABLE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "binding_state": "revoked",
+        "configured_domain": "credential_broker_ipc",
+        "op": "credential_domain_check"
+      },
+      "legacy_p1": "G03-C03",
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "home-cred-single-domain-admitted",
+      "rule_ids": [
+        "CR-HOME-005"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "home-cred-dual-domains-refused-g03-c03",
+      "description": "Presence of both native_per_home and credential_broker_ipc refuses CREDENTIAL_CHANNEL_UNAVAILABLE (closes G03-C03, D-61)",
+      "expected": {
+        "refusal_code": "CREDENTIAL_CHANNEL_UNAVAILABLE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "op": "credential_domain_check",
+        "present_domains": [
+          "native_per_home",
+          "credential_broker_ipc"
+        ]
+      },
+      "legacy_p1": "G03-C03",
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "home-cred-single-domain-admitted",
+      "rule_ids": [
+        "CR-HOME-005"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "home-cred-single-domain-admitted",
+      "description": "Single active configured credential domain admitted",
+      "expected": {
+        "outputs": {
+          "domain": "credential_broker_ipc"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "binding_state": "active",
+        "configured_domain": "credential_broker_ipc",
+        "op": "credential_domain_check",
+        "present_domains": [
+          "credential_broker_ipc"
+        ]
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-HOME-005"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "gateway-refuse-missing-witness-qualification",
+      "description": "Gateway route without runtime witness refuses NETWORK_ROUTE_UNQUALIFIED",
+      "expected": {
+        "refusal_code": "NETWORK_ROUTE_UNQUALIFIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "network_route": "gateway",
+        "op": "gateway_and_passthrough",
+        "route_qualified": true,
+        "witness_present": false
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "gateway-admit-qualified-and-clean-args",
+      "rule_ids": [
+        "CR-HOME-006"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "gateway-refuse-overridden-required-env-pair",
+      "description": "Caller overriding required Gateway Contract A HTTPS_PROXY refuses NETWORK_ROUTE_ENV_OVERRIDDEN",
+      "expected": {
+        "refusal_code": "NETWORK_ROUTE_ENV_OVERRIDDEN",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "caller_override_env": [
+          "HTTPS_PROXY"
+        ],
+        "network_route": "gateway",
+        "op": "gateway_and_passthrough",
+        "required_env_pairs": [
+          "HTTPS_PROXY",
+          "ANTHROPIC_BASE_URL"
+        ],
+        "route_qualified": true,
+        "witness_present": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "gateway-admit-qualified-and-clean-args",
+      "rule_ids": [
+        "CR-HOME-006"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "passthrough-refuse-contradicting-permission-flag",
+      "description": "Native passthrough --dangerously-skip-permissions refuses PERMISSION_ARG_FORBIDDEN (D-35)",
+      "expected": {
+        "refusal_code": "PERMISSION_ARG_FORBIDDEN",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "denied_permission_selectors": [
+          "--dangerously-skip-permissions"
+        ],
+        "network_route": "direct",
+        "op": "gateway_and_passthrough",
+        "passthrough_args": [
+          "--model",
+          "opus",
+          "--dangerously-skip-permissions"
+        ]
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "gateway-admit-qualified-and-clean-args",
+      "rule_ids": [
+        "CR-HOME-007"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "root-context-refuse-unqualified-canary",
+      "description": "Exclusive root context without passed canary refuses ROOT_CONTEXT_EXCLUSION_UNQUALIFIED (M25)",
+      "expected": {
+        "refusal_code": "ROOT_CONTEXT_EXCLUSION_UNQUALIFIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "exclusive_root_context_requested": true,
+        "network_route": "direct",
+        "op": "gateway_and_passthrough",
+        "root_context_canary_passed": false
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "gateway-admit-qualified-and-clean-args",
+      "rule_ids": [
+        "CR-HOME-006"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "gateway-admit-qualified-and-clean-args",
+      "description": "Qualified gateway with runtime witness, canary passed, and benign passthrough args admitted",
+      "expected": {
+        "outputs": {
+          "route_and_args_admitted": true
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "denied_permission_selectors": [
+          "--dangerously-skip-permissions"
+        ],
+        "exclusive_root_context_requested": true,
+        "network_route": "gateway",
+        "op": "gateway_and_passthrough",
+        "passthrough_args": [
+          "--model",
+          "opus"
+        ],
+        "required_env_pairs": [
+          "HTTPS_PROXY",
+          "ANTHROPIC_BASE_URL"
+        ],
+        "root_context_canary_passed": true,
+        "route_qualified": true,
+        "witness_present": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-HOME-006",
+        "CR-HOME-007"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "lease-durable-start-requested-reconcile-g01-c22",
+      "description": "Unreconciled durable start_requested lease blocks new start with LEASE_RECONCILE_REQUIRED (closes G01-C22)",
+      "expected": {
+        "refusal_code": "LEASE_RECONCILE_REQUIRED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "existing_lease_phase": "start_requested",
+        "op": "lease_and_exec"
+      },
+      "legacy_p1": "G01-C22",
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "lease-admit-start-requested-transition-g01-c22",
+      "rule_ids": [
+        "CR-HOME-008"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "lease-admit-start-requested-transition-g01-c22",
+      "description": "Clean home advances cleanly into durable start_requested with monotonic fencing_token (closes G01-C22)",
+      "expected": {
+        "outputs": {
+          "fencing_token": 1,
+          "transition": "start_requested"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "existing_lease_phase": null,
+        "fencing_token": 1,
+        "op": "lease_and_exec"
+      },
+      "legacy_p1": "G01-C22",
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-HOME-008"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "lease-live-home-pinned-generation-update-g04-c01",
+      "description": "Profile update publishes new immutable generation without mutating leased-live running session (closes G04-C01)",
+      "expected": {
+        "outputs": {
+          "live_session_generation": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "live_session_mutated": false,
+          "new_generation_published": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "live_session_generation": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "new_generation": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "op": "lease_and_exec",
+        "update_creates_new_generation_under_live_lease": true
+      },
+      "legacy_p1": "G04-C01",
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-HOME-008"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "lease-unknown-liveness-retains-lease",
+      "description": "Unknown process liveness refuses SESSION_LIVENESS_UNKNOWN and retains lease (D-55)",
+      "expected": {
+        "outputs": {
+          "lease_retained": true
+        },
+        "refusal_code": "SESSION_LIVENESS_UNKNOWN",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "liveness": "unknown",
+        "op": "lease_and_exec"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "lease-admit-start-requested-transition-g01-c22",
+      "rule_ids": [
+        "CR-HOME-008"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "exec-refuse-dependency-pin-revoked-between-plan-and-exec",
+      "description": "Approval or qualification revoked between plan and exec refuses LAUNCH_DIGEST_MISMATCH under lease fence (G08-C22)",
+      "expected": {
+        "refusal_code": "LAUNCH_DIGEST_MISMATCH",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "dependency_pin_changed": true,
+        "op": "lease_and_exec"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "lease-admit-start-requested-transition-g01-c22",
+      "rule_ids": [
+        "CR-HOME-009"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "resume-refuse-system-content-lock-changed",
+      "description": "Resume under changed system-class lock digest refuses SESSION_GENERATION_MISMATCH (D-52)",
+      "expected": {
+        "refusal_code": "SESSION_GENERATION_MISMATCH",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "op": "lease_and_exec",
+        "resume_system_lock_changed": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "lease-admit-start-requested-transition-g01-c22",
+      "rule_ids": [
+        "CR-HOME-009"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "root-context-refuse-crlf-module",
+      "description": "Root context module with CRLF line endings refuses MANIFEST_INVALID rather than normalizing (D-43)",
+      "expected": {
+        "refusal_code": "MANIFEST_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "modules": [
+          "# Base\r\n"
+        ],
+        "op": "render_root_context"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "root-context-admit-deterministic-lf",
+      "rule_ids": [
+        "CR-HOME-002"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "root-context-admit-deterministic-lf",
+      "description": "UTF-8 LF root context modules render byte-identically across all platforms (D-43)",
+      "expected": {
+        "outputs": {
+          "rendered_sha256": "6caebb16b528adbd372e177ace19513d25856aef7fd3a32c08104fe0aa2e14b7"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "modules": [
+          "# Base\n",
+          "# Profile\n"
+        ],
+        "op": "render_root_context"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-HOME-002"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "session-record-v2-schema-valid",
+      "description": "Canonical curator-session-record/2 with resume_policy=rebind_reference and exclusive_claims passes schema",
+      "expected": {
+        "outputs": {
+          "type": "curator-session-record/2"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "capability_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "created_at_unix": 1765000000,
+          "exclusive_claims": [
+            "workspace:16777220:998877"
+          ],
+          "harness_build_digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "integration_env": {
+            "A2A_AGENT": "dev8"
+          },
+          "last_active_at_unix": 1765000100,
+          "lock_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "native_session_ids": [
+            "550e8400-e29b-41d4-a716-446655440000"
+          ],
+          "owner": "operator",
+          "pinned_generation_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "profile_name": "relux",
+          "project_id": "seallink-spec",
+          "resume_policy": "rebind_reference",
+          "runtime_id": "claude-code",
+          "session_id": "ses-0123456789abcdef",
+          "status": "detached",
+          "system_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "type": "curator-session-record/2",
+          "workspace_file_id": {
+            "file_id": "998877",
+            "platform": "darwin",
+            "volume_id": "16777220"
+          },
+          "workspace_path": "/srv/worktrees/aa/bb/wt",
+          "worktree_branch": "feat/auth",
+          "worktree_mode": "worktree"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-HOME-008",
+        "CR-HOME-009"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "resume-rebind-reference-admits-reference-only-drift",
+      "description": "Default resume_policy=rebind_reference auto-rebinds reference-only skill text changes cleanly",
+      "expected": {
+        "outputs": {
+          "rebound_reference": true,
+          "resume_policy": "rebind_reference"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "op": "lease_and_exec",
+        "resume_policy": "rebind_reference",
+        "resume_reference_only_changed": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-HOME-009"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "resume-rebind-reference-refuses-capability-drift",
+      "description": "Default resume_policy=rebind_reference refuses SESSION_GENERATION_MISMATCH on capability-class skill/tool/MCP drift",
+      "expected": {
+        "refusal_code": "SESSION_GENERATION_MISMATCH",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "op": "lease_and_exec",
+        "resume_capability_changed": true,
+        "resume_policy": "rebind_reference"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "resume-rebind-reference-admits-reference-only-drift",
+      "rule_ids": [
+        "CR-HOME-009"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "resume-pinned-in-place-without-private-projection-refuses",
+      "description": "resume_policy=pinned in shared in-place home without session-private projection refuses SESSION_GENERATION_MISMATCH",
+      "expected": {
+        "refusal_code": "SESSION_GENERATION_MISMATCH",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "op": "lease_and_exec",
+        "resume_policy": "pinned",
+        "session_private_projection": false,
+        "worktree_mode": "in-place"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "resume-rebind-reference-admits-reference-only-drift",
+      "rule_ids": [
+        "CR-HOME-009"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "resume-revoked-pinned-generation-closes",
+      "description": "Resume targeting a revoked pinned generation triggers closing TRUST_REVOKED_PERMANENT",
+      "expected": {
+        "refusal_code": "TRUST_REVOKED_PERMANENT",
+        "verdict": "close"
+      },
+      "inputs": {
+        "op": "lease_and_exec",
+        "pinned_generation_revoked": true,
+        "resume_policy": "pinned"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "resume-rebind-reference-admits-reference-only-drift",
+      "rule_ids": [
+        "CR-HOME-009"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "workspace-claim-held-refuses-workspace-held",
+      "description": "Second session targeting live workspace_claim refuses WORKSPACE_HELD",
+      "expected": {
+        "refusal_code": "WORKSPACE_HELD",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "op": "lease_and_exec",
+        "workspace_claim_held": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "lease-admit-start-requested-transition-g01-c22",
+      "rule_ids": [
+        "CR-HOME-004",
+        "CR-HOME-008"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "workspace-branch-checked-out-elsewhere-refuses",
+      "description": "Worktree branch already checked out in another worktree refuses WORKSPACE_BRANCH_IN_USE",
+      "expected": {
+        "refusal_code": "WORKSPACE_BRANCH_IN_USE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "op": "lease_and_exec",
+        "workspace_branch_in_use": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "lease-admit-start-requested-transition-g01-c22",
+      "rule_ids": [
+        "CR-HOME-004"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "workspace-key-casefold-collision-refuses",
+      "description": "Two worktrees colliding under Unicode case-fold refuse WORKSPACE_KEY_COLLISION",
+      "expected": {
+        "refusal_code": "WORKSPACE_KEY_COLLISION",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "op": "lease_and_exec",
+        "workspace_key_collision": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "lease-admit-start-requested-transition-g01-c22",
+      "rule_ids": [
+        "CR-HOME-004"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "exclusive-claims-cross-runtime-conflict-refuses-lease-conflict",
+      "description": "Two runtimes contending on identical opaque exclusive_claims[] token refuse LEASE_CONFLICT",
+      "expected": {
+        "refusal_code": "LEASE_CONFLICT",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "exclusive_claim_conflict": true,
+        "op": "lease_and_exec"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "lease-admit-start-requested-transition-g01-c22",
+      "rule_ids": [
+        "CR-HOME-008"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "passthrough-refuse-native-session-selector",
+      "description": "Native passthrough --resume/--continue selecting native session refuses PASSTHROUGH_ARG_DENIED",
+      "expected": {
+        "refusal_code": "PASSTHROUGH_ARG_DENIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "denied_passthrough_selectors": [
+          "--resume",
+          "--continue",
+          "--cd"
+        ],
+        "network_route": "direct",
+        "op": "gateway_and_passthrough",
+        "passthrough_args": [
+          "--resume",
+          "550e8400-e29b-41d4-a716-446655440000"
+        ]
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "gateway-admit-qualified-and-clean-args",
+      "rule_ids": [
+        "CR-HOME-007"
+      ],
+      "runner": "home_launch_gate"
+    }
+  ],
+  "protocol": "Curator",
+  "suite": "homes-leases-and-run",
+  "version": "2.0.0-draft.1"
+}

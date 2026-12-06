@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://curator.example/spec/v2/schemas/curator-project-context.schema.json",
+  "title": "Curator v2 Project-Context Composition & Werkstatt Lease (PROFILE-project-context-v1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "project_id",
+    "checkout_root",
+    "checkout_file_id",
+    "composition_mode",
+    "isolation_claim",
+    "approved_copy",
+    "registered_at_unix"
+  ],
+  "properties": {
+    "type": { "const": "curator-project-context/2" },
+    "project_id": { "type": "string", "pattern": "^proj-[0-9a-f]{32,64}$" },
+    "checkout_root": { "type": "string", "minLength": 1, "maxLength": 1024 },
+    "checkout_file_id": { "$ref": "curator-common.schema.json#/$defs/KernelFileID" },
+    "composition_mode": {
+      "type": "string",
+      "enum": ["strict_additive", "native_unisolated"],
+      "description": "strict_additive layers approved context strictly after immutable base/profile rules; native_unisolated requires honest isolation_claim."
+    },
+    "isolation_claim": {
+      "type": "string",
+      "enum": ["approved_copy_additive", "project_sources_not_isolated"]
+    },
+    "approved_copy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["copy_digest", "approved_at_unix", "modules"],
+      "properties": {
+        "copy_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "approved_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "modules": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["rel_path", "content_digest"],
+            "properties": {
+              "rel_path": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
+              "content_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" }
+            }
+          }
+        }
+      }
+    },
+    "candidate_copy_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+    "werkstatt_lease": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lease_id", "fencing_token", "dispatcher_digest", "expires_at_unix"],
+      "properties": {
+        "lease_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+        "dispatcher_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "expires_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" }
+      }
+    },
+    "registered_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "composition_mode": { "const": "native_unisolated" } } },
+      "then": { "properties": { "isolation_claim": { "const": "project_sources_not_isolated" } } }
+    }
+  ]
+}

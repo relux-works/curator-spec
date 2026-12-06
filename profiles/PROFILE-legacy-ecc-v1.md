@@ -1,0 +1,52 @@
+# PROFILE-legacy-ecc-v1: Transitional Verification of Classical Signature Algorithms
+
+- **Status:** `decided`
+- **Module ID:** `legacy-ecc-v1` (registered in [`registry/modules.json`](../registry/modules.json))
+- **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md)
+
+---
+
+## 1. Scope, Module Tag & Explicit Non-Goals
+
+This profile specifies bounded, opt-in verification of legacy classical signature algorithms (`p384`, `rsa-pss-3072`, `ssh-ed25519`, `ed25519`, `bip340`, `p256` registered with `suite_tier: "transitional"` in [`registry/crypto-algorithms.json`](../registry/crypto-algorithms.json)) solely for transitional migration of historical signed artifacts.
+
+- `PR-LECC-001` (`decided`) **Double Opt-In Gate (Module + `transitional` Suite):** Classical algorithms are NEVER admitted by default. Verifying any `suite_tier: "transitional"` algorithm MUST require BOTH:
+  1. `legacy-ecc-v1` module enabled (`MODULE_UNSUPPORTED` if disabled), AND
+  2. Effective `crypto.min_suite == "transitional"` (`CRYPTO_SUITE_POLICY_DENIED` under default `pqc-or-hybrid` or `pqc-only`).
+- **Explicit Non-Goals:** New Curator v2 registries, release tools, and qualification authorities MUST NOT mint new signatures solely under classical algorithms; classical algorithms NEVER satisfy `hardened` posture (`crypto.min_suite >= "pqc-or-hybrid"`).
+
+---
+
+## 2. Honest Threat Model
+
+- **Harvest-Now / Forge-Later Exposure:** Classical ECC (`p256`, `p384`, `ed25519`, `bip340`) and RSA (`rsa-pss-3072`) provide zero quantum resistance. Quarantine into an explicit optional module ensures clean-sheet v2 Core implementations can compile and ship strictly quantum-safe verifiers while operators migrating legacy repositories retain an auditable, time-bounded escape hatch.
+
+---
+
+## 3. Canonical Data Model & Schema References
+
+- **Algorithm Registry:** Every transitional algorithm ID (`p384`, `rsa-pss-3072`, `ssh-ed25519`, `ed25519`, `bip340`, `p256`) is registered in [`registry/crypto-algorithms.json`](../registry/crypto-algorithms.json) with `"module": "legacy-ecc-v1"`, `"suite_tier": "transitional"`, and `"quantum_safe": false`.
+
+---
+
+## 4. Deterministic Enforcement & Audit Warning Rules
+
+- `PR-LECC-002` (`decided`) **Emergency Deny-List Supremacy:** Even when `legacy-ecc-v1` is enabled and `crypto.min_suite == "transitional"`, any algorithm listed in System Policy `crypto.denied_algorithms` MUST immediately refuse `CRYPTO_ALG_DENIED` BEFORE module or suite checks (`SPEC-01` `CR-WIRE-007`).
+- `PR-LECC-003` (`decided`) **Mandatory Structured Audit Warning:** Every admitted verification using a `transitional` classical algorithm MUST emit the structured warning token `CRYPTO_CLASSICAL_LEGACY_WARNING` in `curator-cli-envelope/2.warnings[]` and in `curator doctor` reports so transitional usage remains continuously visible and auditable.
+
+---
+
+## 5. Exact Refusal Precedence Order
+
+1. `CRYPTO_ALG_DENIED` — algorithm present in `crypto.denied_algorithms`.
+2. `CRYPTO_ALG_UNSUPPORTED` — unregistered or reserved algorithm ID.
+3. `MODULE_UNSUPPORTED` — `legacy-ecc-v1` disabled.
+4. `CRYPTO_SUITE_POLICY_DENIED` — effective `crypto.min_suite` is `pqc-or-hybrid` or `pqc-only`.
+5. `CRYPTO_KEY_INVALID` / `CRYPTO_SIGNATURE_INVALID` — malformed classical key or invalid signature.
+
+---
+
+## 6. Conformance & Vector Mapping
+
+- **Required For:** Optional (`legacy-ecc-v1` module; NOT included in `core-manager` or `standard-manager`).
+- **Vectors:** `crypto-refuse-legacy-ecc-disabled-module`, `crypto-refuse-legacy-ecc-under-pqc-or-hybrid`, and `crypto-admit-legacy-ecc-transitional-warns` in `vectors/wire-jcs-and-hashes.json`.

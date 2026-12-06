@@ -1,0 +1,24 @@
+{
+  "$comment": "Curator v2 Authoritative Resource Kind, Resume Class & Closed Package Root Registry (SPEC-02, SPEC-03, SPEC-06). Every resource kind declares a resume_class (system | capability | reference); unknown kinds default to capability/authority.",
+  "protocol": "Curator",
+  "version": "2.0.0-draft.1",
+  "resume_classes": ["reference", "capability", "system"],
+  "kinds": [
+    {"id": "skill", "module": "core", "resume_class": "reference", "executable_override_class": "capability", "description": "Inert skill package (SKILL.md + closed roots; optional dependencies.skills[].mode in {'full','runtime'}; any skill carrying scripts/tools/builds/commands upgrades its entry resume_class to 'capability')."},
+    {"id": "context", "module": "core", "resume_class": "system", "description": "Reusable instruction/profile context package, machine base context, or machine-declared overlay."},
+    {"id": "tool", "module": "tool-provisioning-v1", "resume_class": "capability", "description": "Declarative prebuilt or source-built CLI executable pinned to immutable generation protected_tool_dir."},
+    {"id": "mcp", "module": "mcp-v1", "resume_class": "capability", "description": "MCP server requirement/declaration (exact HTTPS endpoint or package) governed by digest-bound consent."},
+    {"id": "settings", "module": "core", "resume_class": "system", "description": "Declarative settings/boundary projection entry applied by Core under entry-level ownership."}
+  ],
+  "skill_dependency_modes": ["full", "runtime"],
+  "closed_skill_package_roots": [
+    "SKILL.md",
+    "agents",
+    "references",
+    ".skill_triggers",
+    "assets",
+    "templates",
+    "examples",
+    "data"
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://curator.example/spec/v2/schemas/curator-entry-ownership.schema.json",
+  "title": "Curator v2 Entry-Level Ownership Registry for Co-Owned Files (curator-entry-ownership/2, SPEC-03)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "targets"],
+  "properties": {
+    "type": { "const": "curator-entry-ownership/2" },
+    "targets": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["target_path", "target_file_id", "syntax", "owned_entries"],
+        "properties": {
+          "target_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
+          "target_file_id": { "$ref": "curator-common.schema.json#/$defs/KernelFileID" },
+          "syntax": { "type": "string", "enum": ["json", "jsonc", "toml", "line_block"] },
+          "owned_entries": {
+            "type": "array",
+            "maxItems": 256,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["entry_key", "owner_kind", "last_written_digest"],
+              "properties": {
+                "entry_key": { "type": "string", "minLength": 1, "maxLength": 256 },
+                "owner_kind": { "type": "string", "enum": ["workspace_trust", "mcp", "settings", "hooks", "gitignore"] },
+                "preimage_digest": {
+                  "oneOf": [
+                    { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+                    { "type": "null" }
+                  ]
+                },
+                "last_written_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
