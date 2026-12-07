@@ -33,7 +33,8 @@ PINNED_AMBIENT_ENV = {
 
 NORMATIVE_STATE_SURFACE = (
     ".agents/curator-lock.json",
-    ".agents/ownership.json",
+    "projects/<project_id>/ownership.json",
+    "projects/<project_id>/project-context.json",
     "scopes/profiles/<name>/Skillfile.json",
     "scopes/profiles/<name>/curator-lock.json",
     "scopes/profiles/<name>/ownership.json",
@@ -42,11 +43,16 @@ NORMATIVE_STATE_SURFACE = (
     "homes/<home_id>/active-generation.json",
     "homes/<home_id>/leases/<lease_id>.json",
     "sessions/<session_id>.json",
+    "sessions/imports/<operation_id>.json",
+    "state/claims.json",
     "state/journals/<tx_id>.json",
     "state/consumers.json",
     "state/consumed-launches.json",
+    "state/operations/<admission_key>.json",
+    "state/liveness/<launch_id>.json",
+    "locks/scope-project-<root_sha256_32hex>.lock",
     "trust/trust-state.json",
-    "trust/qualifications/*.json",
+    "trust/qualifications/<subject_kind>-<subject_id>-<platform>-<binary_sha256>.json",
     "generations/<alg>/<hex>/generation-manifest.json",
 )
 

@@ -1,5 +1,6 @@
 # PROFILE-session-import-v1: Cross-Harness Session Conversion & Explicit Native Adoption
 
+- **Version:** `2.0.0-draft.4`
 - **Status:** `decided`
 - **Module ID:** `session-import-v1` (registered in [`registry/modules.json`](../registry/modules.json))
 - **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md), [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md), [`SPEC-06`](../spec/SPEC-06-homes-generations-and-run.md), [`SPEC-07`](../spec/SPEC-07-cli-contract.md)
@@ -27,8 +28,8 @@ This profile specifies safe cross-harness session conversion (`curator session c
 
 ## 3. Canonical Data Model & Schema References
 
-- **Neutral Bundle:** `curator-import-bundle/2` in [`schemas/curator-session-import.schema.json`](../schemas/curator-session-import.schema.json) (`#/$defs/NeutralImportBundle`), restricting `events[].role` strictly to `["user", "assistant", "tool_call", "tool_result"]`, supporting structured tool fields (`call_id`, `tool_name`, `arguments_json`, `is_error`, `content_sha256`), and declaring `fidelity_class` (`text_only | tool_faithful`) and `dropped_state_classes[]`.
-- **Core-Authored Receipt:** `curator-import-receipt/2` (`#/$defs/ImportReceipt`) carrying `origin_kind ∈ {"convert", "adopt"}` (`source_session_id` and `converter_sha256` required iff `origin_kind == "convert"`), `operation_id`, `target_session_id`, `target_build_digest`, `bundle_digest`, `target_home_id`, `target_lock_digest`, `target_native_session_id`, `publication_mode`, and `state` (`pending_import | published | uncertain | aborted`).
+- **Neutral Bundle:** `curator-import-bundle/2` in [`schemas/curator-session-import.schema.json`](../schemas/curator-session-import.schema.json) (`#/$defs/NeutralImportBundle`), restricting `events[].role` strictly to `["user", "assistant", "tool_call", "tool_result"]`, supporting structured tool fields (`call_id`, `tool_name`, `arguments_json`, `is_error`, `content_sha256`), optional `extensions`, and declaring `fidelity_class` (`text_only | tool_faithful`) and `dropped_state_classes[]`. **Exact `events[].content_sha256` Formula:** For EVERY event (including `tool_call` / `tool_result` events without `text`), `content_sha256 = hex(SHA256(JCS(event_without_content_sha256)))` over the compact Restricted RFC 8785 JCS encoding of that event object with only `"content_sha256"` stripped.
+- **Core-Authored Receipt:** `curator-import-receipt/2` (`#/$defs/ImportReceipt`, stored at `<manager-home>/sessions/imports/<operation_id>.json`) carrying `origin_kind ∈ {"convert", "adopt"}` (`source_session_id` and `converter_sha256` required iff `origin_kind == "convert"`), `operation_id`, `target_session_id`, `target_build_digest`, `bundle_digest`, `target_home_id`, `target_lock_digest`, optional `target_generation_digest` (pinned as a GC reachability root per `SPEC-03 §4.7`!), `target_native_session_id`, `publication_mode`, and `state` (`pending_import | published | uncertain | aborted`).
 
 ---
 

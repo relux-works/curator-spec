@@ -1,13 +1,13 @@
 {
   "$comment": "Curator v2 Authoritative Minimum Toolchain & Qualified Binary Floor Registry (SPEC-01, SPEC-02, Build/Script Profiles; reconciled per B-05 & HIGH-06). Critical binaries MUST resolve from explicit config or qualified fixed roots, never ambient PATH.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.3",
+  "version": "2.0.0-draft.4",
   "floors": [
     {"tool": "git", "min_version": "2.32.0", "module": "core", "rationale": "Git >= 2.32 guarantees GIT_CONFIG_GLOBAL, GIT_CONFIG_COUNT, --end-of-options, and SHA-256 repository object compatibility (H-17)."},
     {"tool": "openssh-transport", "min_version": "8.9", "module": "core", "rationale": "Minimum OpenSSH client floor for availability-only Git-over-SSH transport on macOS/Ubuntu LTS (decoupled from PQC signature floor per H6)."},
     {"tool": "openssh", "min_version": "10.6", "module": "core", "rationale": "OpenSSH >= 10.6 signature/FIDO floor enabling finalized ssh-mldsa44-ed25519 encoding (earlier 10.4/10.5 experimental encodings fail cross-verification)."},
     {"tool": "go", "min_versions_by_series": {"1.25": "1.25.14", "1.26": "1.26.11", "1.27": "1.27.4"}, "module": "build-go-v1", "rationale": "Pinned Go toolchain security release floor for build-go-v1 across supported active series (W-10)."},
-    {"tool": "python", "min_version": "3.12.0", "module": "script-worker-v1", "rationale": "Minimum supported Python runtime for script-worker-v1 (invoked strictly with -E -s -B -X pycache_prefix=<fresh-0700-dir> -- <verified-script-path> per PR-SCRP-002 & B10)."},
+    {"tool": "python", "min_version": "3.12.0", "module": "script-worker-v1", "rationale": "Minimum supported Python runtime for script-worker-v1 (invoked strictly with -E -s -B -X utf8 -X pycache_prefix=<fresh-0700-dir> -- <verified-script-path>, adding -S whenever host site-packages is user-writable; sealed generation tools invoke -I -S -B -X utf8 -X pycache_prefix=<fresh-0700-dir> per PR-SCRP-002 & PR-TOOL-003)."},
     {"tool": "rustc", "min_version": "1.88.0", "module": "build-rust-v1", "rationale": "Minimum qualified Rust compiler floor for offline contained build-rust-v1."},
     {"tool": "cargo", "min_version": "1.88.0", "module": "build-rust-v1", "rationale": "Minimum qualified Cargo floor supporting locked offline vendor builds without ambient config."},
     {"tool": "swift", "min_version": "6.1.0", "module": "build-swiftpm-v1", "rationale": "Minimum qualified SwiftPM toolchain floor on darwin for build-swiftpm-v1."}

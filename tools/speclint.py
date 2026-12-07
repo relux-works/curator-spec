@@ -460,10 +460,24 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
             elif cmds != sorted(set(cmds)) or any(not isinstance(c, str) or not c.isascii() or not c for c in cmds):
                 errors.append("data/protected-commands.json: commands[] must be sorted, unique, non-empty ASCII")
             win_sufs = pc_doc.get("windows_executable_suffixes", [])
-            if not isinstance(win_sufs, list) or len(win_sufs) < 13 or ".cpl" not in win_sufs:
-                errors.append("data/protected-commands.json: windows_executable_suffixes[] must declare all 13 canonical suffixes including .cpl")
+            if not isinstance(win_sufs, list) or len(win_sufs) < 15 or not {".cpl", ".msi", ".scr"}.issubset(set(win_sufs)):
+                errors.append("data/protected-commands.json: windows_executable_suffixes[] must declare all 15 canonical suffixes including .cpl/.msi/.scr")
         except Exception as exc:
             errors.append(f"data/protected-commands.json: invalid JSON: {exc}")
+
+    u151_path = ROOT / "data" / "unicode-15.1-fold.json"
+    if not u151_path.is_file():
+        errors.append("data/unicode-15.1-fold.json: missing pinned Unicode 15.1.0 fold/assigned dataset")
+    else:
+        try:
+            u151 = load_json(u151_path)
+            if u151.get("unicode_version") != "15.1.0":
+                errors.append("data/unicode-15.1-fold.json: unicode_version must be '15.1.0'")
+            for req_k in ("assigned_ranges", "default_ignorable_ranges", "full_case_folding", "simple_uppercase"):
+                if not u151.get(req_k):
+                    errors.append(f"data/unicode-15.1-fold.json: missing/empty {req_k!r}")
+        except Exception as exc:
+            errors.append(f"data/unicode-15.1-fold.json: invalid JSON: {exc}")
 
     asm_path = ROOT / "data" / "go-audited-vendor-asm.json"
     if not asm_path.is_file():
@@ -491,6 +505,17 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
                     errors.append(f"data/go-audited-vendor-asm.json: entries[{idx}] uses forbidden placeholder/dummy hash {h}")
                 if not ent.get("module_path") or not ent.get("module_version") or not ent.get("rel_path"):
                     errors.append(f"data/go-audited-vendor-asm.json: entries[{idx}] missing module_path, module_version, or rel_path")
+            packages = asm_doc.get("packages", [])
+            if not isinstance(packages, list) or not packages:
+                errors.append("data/go-audited-vendor-asm.json: packages[] whole-package tree pins must be non-empty")
+            for idx, pkg in enumerate(packages):
+                th = pkg.get("package_tree_sha256", "")
+                if not isinstance(th, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", th):
+                    errors.append(f"data/go-audited-vendor-asm.json: packages[{idx}] invalid package_tree_sha256 {th!r}")
+                elif th.split(":", 1)[1] in dummy_hashes:
+                    errors.append(f"data/go-audited-vendor-asm.json: packages[{idx}] uses forbidden dummy tree hash")
+                if not pkg.get("module_path") or not pkg.get("module_version") or not pkg.get("package_rel_dir"):
+                    errors.append(f"data/go-audited-vendor-asm.json: packages[{idx}] missing module_path/module_version/package_rel_dir")
         except Exception as exc:
             errors.append(f"data/go-audited-vendor-asm.json: invalid JSON: {exc}")
 
@@ -623,10 +648,30 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
         dg_path = ROOT / "tools" / "differential_gate.py"
         if dg_path.is_file():
             dg_text = dg_path.read_text(encoding="utf-8")
-            for k in ("home_marker", "trust_state", "generation_manifest", "consumed_launches", "profile_lock", "project_lock"):
+            for k in ("home_marker", "trust_state", "generation_manifest", "consumed_launches", "profile_lock", "project_lock", "project_ownership", "claims_index"):
                 v = layout.get(k)
-                if isinstance(v, str) and v.removeprefix("<manager-home>/") not in dg_text:
+                if isinstance(v, str) and v.removeprefix("<manager-home>/").removeprefix("<project-root>/") not in dg_text:
                     errors.append(f"SSOT drift: scopes.json canonical_layout.{k}={v!r} missing from tools/differential_gate.py")
+
+    # Verify 45/45 provider-roles.json operations <-> schemas/curator-provider-ops.schema.json parity
+    if "provider-roles.json" in registries and "schemas/curator-provider-ops.schema.json" in schema_docs:
+        ops_defs = schema_docs["schemas/curator-provider-ops.schema.json"].get("$defs", {})
+        for r in registries["provider-roles.json"].get("roles", []):
+            rid = r["id"]
+            op_map = r.get("operation_schemas")
+            if not isinstance(op_map, dict):
+                errors.append(f"SSOT drift: provider-roles.json role {rid!r} missing operation_schemas map")
+                continue
+            declared_ops = set(r.get("operations", []))
+            mapped_ops = set(op_map.keys())
+            if declared_ops != mapped_ops:
+                errors.append(f"SSOT drift: provider-roles.json role {rid!r} operations {sorted(declared_ops)!r} != operation_schemas {sorted(mapped_ops)!r}")
+            for op_name, binding in op_map.items():
+                for side in ("request", "response"):
+                    ref = binding.get(side, "") if isinstance(binding, dict) else ""
+                    def_name = ref[len("#/$defs/"):] if isinstance(ref, str) and ref.startswith("#/$defs/") else ref
+                    if not isinstance(def_name, str) or not def_name or def_name not in ops_defs:
+                        errors.append(f"SSOT drift: provider-roles.json {rid}.{op_name}.{side} invalid $defs ref {ref!r}")
 
     if "schemas/curator-common.schema.json" in schema_docs:
         ta_roles = (
@@ -642,6 +687,7 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
             "release_issuer",
             "notary",
             "registry_witness",
+            "revocation_authority",
             "qualification_signer",
             "bundle_signer",
             "git_maintainer",
@@ -649,6 +695,15 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
         ]
         if ta_roles != expected_roles:
             errors.append(f"SSOT drift: TrustAnchor.roles enum {ta_roles!r} != canonical {expected_roles!r}")
+
+    # Verify SECURITY.md lists all Core mti_pq signature algorithms
+    sec_md = ROOT / "SECURITY.md"
+    if sec_md.is_file() and crypto_algs:
+        sec_text = sec_md.read_text(encoding="utf-8")
+        for aid, ameta in crypto_algs.items():
+            if ameta.get("family") == "signature" and ameta.get("status") == "mti_v2":
+                if f"`{aid}`" not in sec_text:
+                    errors.append(f"SECURITY.md: missing Core MTI signature algorithm `{aid}`")
 
     # 5. Scan normative Markdown docs for Rule IDs & unregistered object types
     open_q_text = (
@@ -683,8 +738,30 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
                 errors.append(f"{rel}: references unregistered object type/domain {ot!r}")
         if "`core-manager`" in text:
             errors.append(f"{rel}: obsolete `core-manager` profile name (use `core-store` / `core-launch`)")
+        for stale_tok in (
+            "trust/trust.lock",
+            ".agents/.curator.lock",
+            "project-scope-<project_id>.lock",
+            "equivocation_detected",
+            "1.0.0-draft.23",
+            "p384+ml-dsa-87",
+            "bip340+ml-dsa-65",
+        ):
+            if stale_tok in text:
+                errors.append(f"{rel}: contains stale/removed draft.3 reference {stale_tok!r}")
 
-    # 6. Scan vectors/*.json suites (pairing positive controls, modules, refusal codes, floor)
+    registered_warnings: set[str] = set()
+    if "refusal-codes.json" in registries:
+        for wobj in registries["refusal-codes.json"].get("warning_codes", []):
+            if isinstance(wobj, dict) and isinstance(wobj.get("code"), str):
+                registered_warnings.add(wobj["code"])
+    valid_conformance_classes = {
+        "core-store",
+        "core-launch",
+        "optional-module",
+    }
+
+    # 6. Scan vectors/*.json suites (pairing positive controls, modules, refusal codes, conformance_class, warnings, floor)
     vec_dir = ROOT / "vectors"
     vector_files = sorted(vec_dir.glob("*.json")) if vec_dir.is_dir() else []
     all_vector_ids: dict[str, dict[str, Any]] = {}
@@ -705,9 +782,22 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
             suite_ids[cid] = case.get("expected", {}).get("verdict", "")
             if case.get("module") not in modules:
                 errors.append(f"{vrel}: {cid} unknown module {case.get('module')!r}")
+            ccls = case.get("conformance_class")
+            if ccls not in valid_conformance_classes:
+                errors.append(f"{vrel}: {cid} missing or invalid conformance_class {ccls!r}")
+            elif case.get("module") == "core" and ccls == "optional-module":
+                errors.append(f"{vrel}: {cid} has module='core' but conformance_class='optional-module'")
+            elif case.get("module") != "core" and ccls != "optional-module":
+                errors.append(f"{vrel}: {cid} has optional module={case.get('module')!r} but conformance_class={ccls!r}")
             rc = case.get("expected", {}).get("refusal_code")
             if rc is not None and rc not in refusal_codes:
                 errors.append(f"{vrel}: {cid} unregistered refusal_code {rc!r}")
+            for wcode in (
+                list(case.get("expected", {}).get("warnings", []))
+                + list(case.get("expected", {}).get("outputs", {}).get("warnings", []))
+            ):
+                if wcode not in registered_warnings:
+                    errors.append(f"{vrel}: {cid} unregistered warning code {wcode!r}")
             for rid in case.get("rule_ids", []):
                 if rid not in rules:
                     errors.append(f"{vrel}: {cid} references unknown rule {rid!r}")

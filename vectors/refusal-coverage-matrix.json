@@ -2,6 +2,7 @@
   "cases": [
     {
       "case_id": "rcm-pos-wire-valid-skill-canonical",
+      "conformance_class": "core-store",
       "description": "Valid canonical curator-skill/2 passes 8-step wire pipeline",
       "expected": {
         "outputs": {
@@ -28,6 +29,7 @@
     },
     {
       "case_id": "rcm-wire-size",
+      "conformance_class": "core-store",
       "description": "JSON nesting depth > 64 refuses WIRE_SIZE (WR-1)",
       "expected": {
         "refusal_code": "WIRE_SIZE",
@@ -51,6 +53,7 @@
     },
     {
       "case_id": "rcm-wire-json",
+      "conformance_class": "core-store",
       "description": "UTF-8 BOM prefix refuses WIRE_JSON",
       "expected": {
         "refusal_code": "WIRE_JSON",
@@ -74,6 +77,7 @@
     },
     {
       "case_id": "rcm-wire-duplicate",
+      "conformance_class": "core-store",
       "description": "Duplicate JSON object key refuses WIRE_DUPLICATE",
       "expected": {
         "refusal_code": "WIRE_DUPLICATE",
@@ -97,6 +101,7 @@
     },
     {
       "case_id": "rcm-wire-number",
+      "conformance_class": "core-store",
       "description": "Floating-point number in protocol JSON refuses WIRE_NUMBER",
       "expected": {
         "refusal_code": "WIRE_NUMBER",
@@ -120,6 +125,7 @@
     },
     {
       "case_id": "rcm-wire-string",
+      "conformance_class": "core-store",
       "description": "Unicode noncharacter U+FDD0 in string refuses WIRE_STRING",
       "expected": {
         "refusal_code": "WIRE_STRING",
@@ -143,6 +149,7 @@
     },
     {
       "case_id": "rcm-wire-not-canonical",
+      "conformance_class": "core-store",
       "description": "Pretty-printed JSON fails canonical JCS check with WIRE_NOT_CANONICAL",
       "expected": {
         "refusal_code": "WIRE_NOT_CANONICAL",
@@ -167,6 +174,7 @@
     },
     {
       "case_id": "rcm-wire-type",
+      "conformance_class": "core-store",
       "description": "Unregistered object type string refuses WIRE_TYPE",
       "expected": {
         "refusal_code": "WIRE_TYPE",
@@ -189,6 +197,7 @@
     },
     {
       "case_id": "rcm-pos-wire-admit-kernel-file-id-over-int64-string",
+      "conformance_class": "core-store",
       "description": "KernelFileID volume_id > 2^63 encoded as canonical unsigned decimal string is admitted (FS-3)",
       "expected": {
         "outputs": {
@@ -200,19 +209,31 @@
       "inputs": {
         "doc": {
           "created_at_unix": 1765000000,
+          "holder": {
+            "boot_id": "win-boot-01",
+            "pid": 4242,
+            "start_time": "1765000001",
+            "uid": "S-1-5-21-1000"
+          },
           "linearization_step_index": 0,
+          "lock_keys": [
+            "scope-profile-default.lock"
+          ],
           "operation": "scope_commit",
           "phase": "prepared",
           "steps": [
             {
               "expected_preimage_digest": null,
+              "op": "replace",
               "parent_dir_file_id": {
+                "boot_id": "win-boot-01",
                 "file_id": "1125899906842620",
                 "platform": "windows",
                 "volume_id": "9270676599019090664"
               },
               "staging_path": ".agents/.curator-lock.tmp",
               "target_file_id": {
+                "boot_id": "win-boot-01",
                 "file_id": "1125899906842624",
                 "platform": "windows",
                 "volume_id": "9270676599019090664"
@@ -238,6 +259,7 @@
     },
     {
       "case_id": "rcm-wire-member",
+      "conformance_class": "core-store",
       "description": "KernelFileID volume_id equal to 2^128 refuses WIRE_MEMBER (FS-3)",
       "expected": {
         "refusal_code": "WIRE_MEMBER",
@@ -246,13 +268,24 @@
       "inputs": {
         "doc": {
           "created_at_unix": 1765000000,
+          "holder": {
+            "boot_id": "win-boot-01",
+            "pid": 4242,
+            "start_time": "1765000001",
+            "uid": "S-1-5-21-1000"
+          },
           "linearization_step_index": 0,
+          "lock_keys": [
+            "scope-profile-default.lock"
+          ],
           "operation": "scope_commit",
           "phase": "prepared",
           "steps": [
             {
               "expected_preimage_digest": null,
+              "op": "create",
               "parent_dir_file_id": {
+                "boot_id": "win-boot-01",
                 "file_id": "1",
                 "platform": "windows",
                 "volume_id": "340282366920938463463374607431768211456"
@@ -281,6 +314,7 @@
     },
     {
       "case_id": "rcm-pos-crypto-admit-legacy-ecc-transitional-warns",
+      "conformance_class": "optional-module",
       "description": "ssh-ed25519 admitted strictly under transitional + legacy-ecc-v1 with structured doctor warning",
       "expected": {
         "outputs": {
@@ -312,6 +346,7 @@
     },
     {
       "case_id": "rcm-module-unsupported",
+      "conformance_class": "optional-module",
       "description": "ssh-ed25519 refuses MODULE_UNSUPPORTED when legacy-ecc-v1 module is disabled",
       "expected": {
         "refusal_code": "MODULE_UNSUPPORTED",
@@ -338,6 +373,7 @@
     },
     {
       "case_id": "rcm-pos-build-swiftpm-admit-darwin-contained",
+      "conformance_class": "optional-module",
       "description": "SwiftPM build on darwin inside OS containment admitted",
       "expected": {
         "outputs": {
@@ -363,6 +399,7 @@
     },
     {
       "case_id": "rcm-platform-unsupported",
+      "conformance_class": "optional-module",
       "description": "SwiftPM build on linux refuses PLATFORM_UNSUPPORTED",
       "expected": {
         "refusal_code": "PLATFORM_UNSUPPORTED",
@@ -384,6 +421,7 @@
     },
     {
       "case_id": "rcm-pos-crypto-admit-ssh-mldsa44-openssh106",
+      "conformance_class": "core-store",
       "description": "OpenSSH 10.6+ ssh-mldsa44-ed25519 admitted under pqc-or-hybrid",
       "expected": {
         "outputs": {
@@ -411,6 +449,7 @@
     },
     {
       "case_id": "rcm-crypto-alg-unsupported",
+      "conformance_class": "core-store",
       "description": "Reserved future PQ FIDO sk-ssh-mldsa44-ed25519 refuses CRYPTO_ALG_UNSUPPORTED until promoted",
       "expected": {
         "refusal_code": "CRYPTO_ALG_UNSUPPORTED",
@@ -434,6 +473,7 @@
     },
     {
       "case_id": "rcm-pos-crypto-admit-mldsa87-pqc-only",
+      "conformance_class": "core-store",
       "description": "FIPS 204 ml-dsa-87 admitted under strict pqc-only policy with zero warnings",
       "expected": {
         "outputs": {
@@ -460,6 +500,7 @@
     },
     {
       "case_id": "rcm-crypto-alg-denied",
+      "conformance_class": "core-store",
       "description": "Algorithm in System Policy crypto.denied_algorithms refuses CRYPTO_ALG_DENIED immediately",
       "expected": {
         "refusal_code": "CRYPTO_ALG_DENIED",
@@ -486,6 +527,7 @@
     },
     {
       "case_id": "rcm-crypto-suite-policy-denied",
+      "conformance_class": "optional-module",
       "description": "ssh-ed25519 refuses CRYPTO_SUITE_POLICY_DENIED under pqc-or-hybrid even when legacy-ecc-v1 enabled",
       "expected": {
         "refusal_code": "CRYPTO_SUITE_POLICY_DENIED",
@@ -513,6 +555,7 @@
     },
     {
       "case_id": "rcm-pos-registry-gatekeeper-quorum-admits",
+      "conformance_class": "optional-module",
       "description": "Pinned offline/Tier-2 SPV ticket meeting quorum with zero fail vetoes admits cleanly",
       "expected": {
         "outputs": {
@@ -548,6 +591,7 @@
     },
     {
       "case_id": "rcm-crypto-key-invalid",
+      "conformance_class": "core-store",
       "description": "Malformed or unpinned public key refuses CRYPTO_KEY_INVALID",
       "expected": {
         "refusal_code": "CRYPTO_KEY_INVALID",
@@ -571,6 +615,7 @@
     },
     {
       "case_id": "rcm-crypto-signature-invalid",
+      "conformance_class": "core-store",
       "description": "macOS system OpenSSH 10.5p1 experimental encoding refused for ssh-mldsa44-ed25519",
       "expected": {
         "refusal_code": "CRYPTO_SIGNATURE_INVALID",
@@ -595,6 +640,7 @@
     },
     {
       "case_id": "rcm-pos-tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "conformance_class": "optional-module",
       "description": "Standard posture defaults tools.builtin_catalog=true and admits catalog-pinned tool (closes G12-C35)",
       "expected": {
         "outputs": {
@@ -622,6 +668,7 @@
     },
     {
       "case_id": "rcm-crypto-digest-mismatch",
+      "conformance_class": "optional-module",
       "description": "Core verifying downloaded tool archive against lock pin refuses CRYPTO_DIGEST_MISMATCH on tamper",
       "expected": {
         "refusal_code": "CRYPTO_DIGEST_MISMATCH",
@@ -646,6 +693,7 @@
     },
     {
       "case_id": "rcm-pos-manifest-valid-skillfile-v2",
+      "conformance_class": "core-store",
       "description": "Valid curator-skillfile/2 with explicit port and dir selector passes",
       "expected": {
         "outputs": {
@@ -687,6 +735,7 @@
     },
     {
       "case_id": "rcm-manifest-invalid",
+      "conformance_class": "core-store",
       "description": "min_spec_version newer than manager refuses MANIFEST_INVALID",
       "expected": {
         "refusal_code": "MANIFEST_INVALID",
@@ -727,6 +776,7 @@
     },
     {
       "case_id": "rcm-pos-manifestless-skill-admitted-g06-c16",
+      "conformance_class": "core-store",
       "description": "Pure-context manifestless skill (SKILL.md only, no agent-skill.json) is first-class in Core (closes G06-C16)",
       "expected": {
         "outputs": {
@@ -759,6 +809,7 @@
     },
     {
       "case_id": "rcm-scope-source-invalid",
+      "conformance_class": "core-store",
       "description": "Escaping dir selector refuses SCOPE_SOURCE_INVALID before checking SKILL.md (closes G02-C03)",
       "expected": {
         "refusal_code": "SCOPE_SOURCE_INVALID",
@@ -786,6 +837,7 @@
     },
     {
       "case_id": "rcm-host-prerequisite-missing",
+      "conformance_class": "core-store",
       "description": "Missing host OS commands declared in dependencies.system_commands[] refuse HOST_PREREQUISITE_MISSING",
       "expected": {
         "outputs": {
@@ -818,6 +870,7 @@
     },
     {
       "case_id": "rcm-pos-resolve-tagless-repo-exact-revision",
+      "conformance_class": "core-store",
       "description": "Exact revision succeeds on a tagless repository (closes G01-C01)",
       "expected": {
         "outputs": {
@@ -849,6 +902,7 @@
     },
     {
       "case_id": "rcm-scope-resolution-conflict",
+      "conformance_class": "core-store",
       "description": "Semver range on tagless repo refuses SCOPE_RESOLUTION_CONFLICT",
       "expected": {
         "refusal_code": "SCOPE_RESOLUTION_CONFLICT",
@@ -878,6 +932,7 @@
     },
     {
       "case_id": "rcm-transport-endpoint-denied",
+      "conformance_class": "core-store",
       "description": "Git remote helper prefix https::https://... refuses TRANSPORT_ENDPOINT_DENIED (M15)",
       "expected": {
         "refusal_code": "TRANSPORT_ENDPOINT_DENIED",
@@ -903,6 +958,7 @@
     },
     {
       "case_id": "rcm-pos-transport-uniform-port-and-alias-g06-c24",
+      "conformance_class": "core-store",
       "description": "Explicit port and alias endpoint admitted uniformly across all Git lanes (closes G06-C24)",
       "expected": {
         "outputs": {
@@ -940,6 +996,7 @@
     },
     {
       "case_id": "rcm-transport-tag-binding-failed",
+      "conformance_class": "core-store",
       "description": "Tag repointed to a different commit OID refuses TRANSPORT_TAG_BINDING_FAILED",
       "expected": {
         "refusal_code": "TRANSPORT_TAG_BINDING_FAILED",
@@ -970,6 +1027,7 @@
     },
     {
       "case_id": "rcm-transport-timeout",
+      "conformance_class": "core-store",
       "description": "Transfer stalled past timeouts.stall_ms refuses TRANSPORT_TIMEOUT",
       "expected": {
         "refusal_code": "TRANSPORT_TIMEOUT",
@@ -993,6 +1051,7 @@
     },
     {
       "case_id": "rcm-transport-unavailable",
+      "conformance_class": "core-store",
       "description": "Unreachable remote endpoint refuses TRANSPORT_UNAVAILABLE",
       "expected": {
         "refusal_code": "TRANSPORT_UNAVAILABLE",
@@ -1017,6 +1076,7 @@
     },
     {
       "case_id": "rcm-pos-tree-digest-sha256-ignores-ds-store",
+      "conformance_class": "core-store",
       "description": "Canonical curator-dir-tree-sha256/2 ignores regular .DS_Store and hashes sorted entries",
       "expected": {
         "outputs": {
@@ -1057,6 +1117,7 @@
     },
     {
       "case_id": "rcm-tree-unsafe",
+      "conformance_class": "core-store",
       "description": "Symlink named .DS_Store inside managed tree MUST refuse TREE_UNSAFE",
       "expected": {
         "refusal_code": "TREE_UNSAFE",
@@ -1090,6 +1151,7 @@
     },
     {
       "case_id": "rcm-resource-limit-exceeded",
+      "conformance_class": "core-store",
       "description": "Tree exceeding max_tree_files refuses RESOURCE_LIMIT_EXCEEDED",
       "expected": {
         "refusal_code": "RESOURCE_LIMIT_EXCEEDED",
@@ -1123,6 +1185,7 @@
     },
     {
       "case_id": "rcm-pos-marker-v2-admits-owned-and-ds-store",
+      "conformance_class": "core-store",
       "description": "Valid curator-ownership/2 admits owned files and ignores regular .DS_Store",
       "expected": {
         "outputs": {
@@ -1161,6 +1224,7 @@
     },
     {
       "case_id": "rcm-legacy-state-migration-required",
+      "conformance_class": "core-store",
       "description": "Legacy v1 on-disk marker (schema_version without v2 type) refuses LEGACY_STATE_MIGRATION_REQUIRED (closes G06-C12)",
       "expected": {
         "refusal_code": "LEGACY_STATE_MIGRATION_REQUIRED",
@@ -1185,6 +1249,7 @@
     },
     {
       "case_id": "rcm-pos-crash-cp8-store-publish-renamed-unsealed-reseals",
+      "conformance_class": "core-store",
       "description": "CP-8 store_publish crash in renamed_unsealed seals permissions BEFORE L3 verify and finishes (X7/L09/CRIT-06)",
       "expected": {
         "outputs": {
@@ -1213,6 +1278,7 @@
     },
     {
       "case_id": "rcm-store-integrity-failed",
+      "conformance_class": "core-store",
       "description": "CP-8 store_publish crash in renamed_unsealed with L3 mismatch refuses STORE_INTEGRITY_FAILED and quarantines (X7/L09)",
       "expected": {
         "outputs": {
@@ -1241,6 +1307,7 @@
     },
     {
       "case_id": "rcm-pos-crash-cp3-staging-written-rollback",
+      "conformance_class": "core-store",
       "description": "CP-3 crash after staging_written with matching preimage rolls back staging cleanly",
       "expected": {
         "outputs": {
@@ -1269,6 +1336,7 @@
     },
     {
       "case_id": "rcm-lock-integrity-failed",
+      "conformance_class": "core-store",
       "description": "CP-7 target missing/unmounted refuses LOCK_INTEGRITY_FAILED and NEVER drops journal",
       "expected": {
         "outputs": {
@@ -1298,6 +1366,7 @@
     },
     {
       "case_id": "rcm-ownership-conflict",
+      "conformance_class": "core-store",
       "description": "Unowned sibling file inside managed root refuses OWNERSHIP_CONFLICT",
       "expected": {
         "refusal_code": "OWNERSHIP_CONFLICT",
@@ -1333,6 +1402,7 @@
     },
     {
       "case_id": "rcm-pos-cli-enumeration-complete-zero-findings-admits",
+      "conformance_class": "core-launch",
       "description": "Complete enumeration with zero findings admits cleanly (XP-8)",
       "expected": {
         "outputs": {
@@ -1360,6 +1430,7 @@
     },
     {
       "case_id": "rcm-state-contention",
+      "conformance_class": "core-launch",
       "description": "Bounded enumeration with complete=false and zero findings refuses rather than admitting (XP-8)",
       "expected": {
         "outputs": {
@@ -1389,6 +1460,7 @@
     },
     {
       "case_id": "rcm-lock-timeout",
+      "conformance_class": "core-store",
       "description": "Bounded scope/home lock wait expiring refuses LOCK_TIMEOUT",
       "expected": {
         "refusal_code": "LOCK_TIMEOUT",
@@ -1412,6 +1484,7 @@
     },
     {
       "case_id": "rcm-pos-command-check-admits-disjoint-safe-commands",
+      "conformance_class": "core-store",
       "description": "Non-colliding commands with distinct package owners admitted",
       "expected": {
         "outputs": {
@@ -1456,6 +1529,7 @@
     },
     {
       "case_id": "rcm-protected-cmd-collision",
+      "conformance_class": "core-store",
       "description": "Export colliding with protected command refuses PROTECTED_CMD_COLLISION",
       "expected": {
         "refusal_code": "PROTECTED_CMD_COLLISION",
@@ -1489,6 +1563,7 @@
     },
     {
       "case_id": "rcm-protected-inventory-unavailable",
+      "conformance_class": "core-store",
       "description": "Unavailable locked protected-command baseline refuses PROTECTED_INVENTORY_UNAVAILABLE (closes G02-C55)",
       "expected": {
         "refusal_code": "PROTECTED_INVENTORY_UNAVAILABLE",
@@ -1523,6 +1598,7 @@
     },
     {
       "case_id": "rcm-pos-policy-two-axis-permissions-default-prompt-g01-c51",
+      "conformance_class": "core-store",
       "description": "Default permissions.level resolves unambiguously to prompt in headless and interactive classes (closes G01-C51)",
       "expected": {
         "outputs": {
@@ -1550,6 +1626,7 @@
     },
     {
       "case_id": "rcm-config-system-untrusted",
+      "conformance_class": "core-store",
       "description": "System Policy file failing privileged owner/ACL check refuses CONFIG_SYSTEM_UNTRUSTED",
       "expected": {
         "refusal_code": "CONFIG_SYSTEM_UNTRUSTED",
@@ -1573,6 +1650,7 @@
     },
     {
       "case_id": "rcm-pos-http-redirect-same-origin-keeps-creds",
+      "conformance_class": "core-store",
       "description": "Same-origin HTTPS redirect retains credentials",
       "expected": {
         "outputs": {
@@ -1607,6 +1685,7 @@
     },
     {
       "case_id": "rcm-config-knob-unknown",
+      "conformance_class": "core-store",
       "description": "Timeout 0 is forbidden (zero never means infinite)",
       "expected": {
         "refusal_code": "CONFIG_KNOB_UNKNOWN",
@@ -1630,6 +1709,7 @@
     },
     {
       "case_id": "rcm-policy-widening-forbidden",
+      "conformance_class": "core-store",
       "description": "CLI --permissions bypass under System-locked prompt refuses POLICY_WIDENING_FORBIDDEN (D-33)",
       "expected": {
         "refusal_code": "POLICY_WIDENING_FORBIDDEN",
@@ -1656,6 +1736,7 @@
     },
     {
       "case_id": "rcm-boundary-version-below-floor",
+      "conformance_class": "core-store",
       "description": "Profile instruction set older than profile.min_instruction_version refuses BOUNDARY_VERSION_BELOW_FLOOR",
       "expected": {
         "refusal_code": "BOUNDARY_VERSION_BELOW_FLOOR",
@@ -1680,12 +1761,13 @@
     },
     {
       "case_id": "rcm-pos-trust-implicit-bind-shallow-degrade-warn-g11-c28",
+      "conformance_class": "core-store",
       "description": "Shallow local repo under trust.implicit_bind=degrade-warn admits with structured warning (closes G11-C28)",
       "expected": {
         "outputs": {
           "repo_identity_kind": "directory",
           "warnings": [
-            "IMPLICIT_BIND_DEGRADED_SHALLOW"
+            "IMPLICIT_BIND_DEGRADED"
           ]
         },
         "refusal_code": null,
@@ -1709,6 +1791,7 @@
     },
     {
       "case_id": "rcm-trust-bind-required",
+      "conformance_class": "core-store",
       "description": "Shallow local repo under trust.implicit_bind=strict-refuse refuses TRUST_BIND_REQUIRED (closes G11-C28)",
       "expected": {
         "refusal_code": "TRUST_BIND_REQUIRED",
@@ -1733,6 +1816,7 @@
     },
     {
       "case_id": "rcm-pos-consent-admit-exact-digest-match",
+      "conformance_class": "core-store",
       "description": "Exact target_digest match admits consent check (R10)",
       "expected": {
         "outputs": {
@@ -1762,6 +1846,7 @@
     },
     {
       "case_id": "rcm-interaction-required",
+      "conformance_class": "core-store",
       "description": "MCP/system delta in headless mode without matching digest flag refuses INTERACTION_REQUIRED (D-13)",
       "expected": {
         "refusal_code": "INTERACTION_REQUIRED",
@@ -1788,6 +1873,7 @@
     },
     {
       "case_id": "rcm-pos-cli-admit-registered-project-alias",
+      "conformance_class": "core-launch",
       "description": "Registered project alias with intact root_file_id resolves unambiguously",
       "expected": {
         "outputs": {
@@ -1818,6 +1904,7 @@
     },
     {
       "case_id": "rcm-cli-usage-error",
+      "conformance_class": "core-launch",
       "description": "Legacy v1 positional `curator run codex` refuses CLI_USAGE_ERROR with v2 migration hint",
       "expected": {
         "refusal_code": "CLI_USAGE_ERROR",
@@ -1846,6 +1933,7 @@
     },
     {
       "case_id": "rcm-pos-verdict-compose-all-admit",
+      "conformance_class": "core-store",
       "description": "All checks admitting produces admit with zero obligations",
       "expected": {
         "outputs": {
@@ -1877,6 +1965,7 @@
     },
     {
       "case_id": "rcm-outcome-unknown",
+      "conformance_class": "core-store",
       "description": "If durable_close disk persistence fails, Core refuses OUTCOME_UNKNOWN (exit 6, obligation_status=commit_failed) and NEVER claims verdict=close (HIGH-07)",
       "expected": {
         "outputs": {
@@ -1913,6 +2002,7 @@
     },
     {
       "case_id": "rcm-trust-verification-unavailable",
+      "conformance_class": "core-store",
       "description": "Unreachable trust-verifier/1 refuses TRUST_VERIFICATION_UNAVAILABLE (never degrades to admit)",
       "expected": {
         "refusal_code": "TRUST_VERIFICATION_UNAVAILABLE",
@@ -1937,6 +2027,7 @@
     },
     {
       "case_id": "rcm-pos-trust-rollback-admits-monotone-advance",
+      "conformance_class": "core-store",
       "description": "Higher revocation_state_seq advances high-water mark cleanly",
       "expected": {
         "outputs": {
@@ -1965,6 +2056,7 @@
     },
     {
       "case_id": "rcm-revocation-state-rollback",
+      "conformance_class": "core-store",
       "description": "Lower revocation_state_seq refuses REVOCATION_STATE_ROLLBACK even after key rotation (D-03)",
       "expected": {
         "refusal_code": "REVOCATION_STATE_ROLLBACK",
@@ -1991,6 +2083,7 @@
     },
     {
       "case_id": "rcm-artifact-policy-denied",
+      "conformance_class": "core-store",
       "description": "Empty allowed_endpoints list in hardened posture admits nothing and refuses ARTIFACT_POLICY_DENIED (M20)",
       "expected": {
         "refusal_code": "ARTIFACT_POLICY_DENIED",
@@ -2016,7 +2109,8 @@
     },
     {
       "case_id": "rcm-pos-registry-smt256-absent-admits",
-      "description": "Valid SealLink v1.0.0-draft.23 Fixed-Depth-256 SMT non-inclusion proof confirms denial key is absent (N-B4, CRIT-01)",
+      "conformance_class": "optional-module",
+      "description": "Valid SealLink v1.0.0-draft.25 Fixed-Depth-256 SMT non-inclusion proof confirms denial key is absent (N-B4, CRIT-01)",
       "expected": {
         "outputs": {
           "denials_root_verified": true,
@@ -2046,7 +2140,8 @@
     },
     {
       "case_id": "rcm-ticket-proof-invalid",
-      "description": "Tampered SealLink v1.0.0-draft.23 256-depth SMT256 denial proof failing root match refuses TICKET_PROOF_INVALID (N-B4, CRIT-01)",
+      "conformance_class": "optional-module",
+      "description": "Tampered SealLink v1.0.0-draft.25 256-depth SMT256 denial proof failing root match refuses TICKET_PROOF_INVALID (N-B4, CRIT-01)",
       "expected": {
         "refusal_code": "TICKET_PROOF_INVALID",
         "verdict": "refuse"
@@ -2074,6 +2169,7 @@
     },
     {
       "case_id": "rcm-trust-log-compromised",
+      "conformance_class": "core-store",
       "description": "Closing refusal in read-only verb returns pending_close without mutating disk",
       "expected": {
         "refusal_code": "TRUST_LOG_COMPROMISED",
@@ -2098,6 +2194,7 @@
     },
     {
       "case_id": "rcm-trust-revoked-permanent",
+      "conformance_class": "core-store",
       "description": "Mandatory durable_close obligation is NOT masked by concurrent TRANSPORT_UNAVAILABLE in mutating verb (Review #2)",
       "expected": {
         "outputs": {
@@ -2137,6 +2234,7 @@
     },
     {
       "case_id": "rcm-provider-unregistered",
+      "conformance_class": "core-launch",
       "description": "Unregistered provider role or ID refuses PROVIDER_UNREGISTERED",
       "expected": {
         "refusal_code": "PROVIDER_UNREGISTERED",
@@ -2161,6 +2259,7 @@
     },
     {
       "case_id": "rcm-pos-provider-admit-pinned-external-binary",
+      "conformance_class": "core-launch",
       "description": "External provider matching executable_sha256 pin with clean ancestry admitted",
       "expected": {
         "outputs": {
@@ -2191,6 +2290,7 @@
     },
     {
       "case_id": "rcm-provider-registry-shadowed",
+      "conformance_class": "core-launch",
       "description": "Lower layer attempting to shadow bundled or System-pinned provider ID refuses PROVIDER_REGISTRY_SHADOWED",
       "expected": {
         "refusal_code": "PROVIDER_REGISTRY_SHADOWED",
@@ -2217,6 +2317,7 @@
     },
     {
       "case_id": "rcm-provider-binary-untrusted",
+      "conformance_class": "core-launch",
       "description": "External provider missing executable_sha256 when require_sha256=true refuses PROVIDER_BINARY_UNTRUSTED",
       "expected": {
         "refusal_code": "PROVIDER_BINARY_UNTRUSTED",
@@ -2243,6 +2344,7 @@
     },
     {
       "case_id": "rcm-pos-session-host-admit-exact-launch",
+      "conformance_class": "optional-module",
       "description": "Exact-argv session-host/1 launch within 64 KiB cap and frozen capabilities admitted",
       "expected": {
         "outputs": {
@@ -2284,6 +2386,7 @@
     },
     {
       "case_id": "rcm-provider-protocol-error",
+      "conformance_class": "optional-module",
       "description": "session-host/1 reordering LaunchSpec argv elements refuses PROVIDER_PROTOCOL_ERROR (D-50)",
       "expected": {
         "refusal_code": "PROVIDER_PROTOCOL_ERROR",
@@ -2317,6 +2420,7 @@
     },
     {
       "case_id": "rcm-pos-gateway-admit-qualified-and-clean-args",
+      "conformance_class": "core-launch",
       "description": "Qualified gateway with runtime witness, canary passed, and allowlisted arity-1 passthrough args admitted",
       "expected": {
         "outputs": {
@@ -2365,6 +2469,7 @@
     },
     {
       "case_id": "rcm-passthrough-arg-denied",
+      "conformance_class": "core-launch",
       "description": "Native passthrough --dangerously-skip-permissions refuses PASSTHROUGH_ARG_DENIED (D-35)",
       "expected": {
         "refusal_code": "PASSTHROUGH_ARG_DENIED",
@@ -2396,7 +2501,8 @@
     },
     {
       "case_id": "rcm-pos-env-admit-non-secret-integration-var",
-      "description": "Non-secret allowlisted A2A_AGENT and OTEL_SERVICE_NAME variables admitted",
+      "conformance_class": "core-launch",
+      "description": "Non-secret passthrough OTEL_SERVICE_NAME and explicit LaunchSpec.integration_env A2A_AGENT admitted",
       "expected": {
         "outputs": {
           "env_admitted": true
@@ -2405,9 +2511,11 @@
         "verdict": "admit"
       },
       "inputs": {
+        "explicit_integration_vars": [
+          "A2A_AGENT"
+        ],
         "op": "env_and_secret_check",
         "proposed_env_vars": [
-          "A2A_AGENT",
           "OTEL_SERVICE_NAME"
         ]
       },
@@ -2424,6 +2532,7 @@
     },
     {
       "case_id": "rcm-env-reserved-name",
+      "conformance_class": "core-launch",
       "description": "Variable declared in provider describe.reserved_credential_vars[] refuses ENV_RESERVED_NAME (X13/L31)",
       "expected": {
         "refusal_code": "ENV_RESERVED_NAME",
@@ -2452,6 +2561,7 @@
     },
     {
       "case_id": "rcm-secret-carrier-forbidden",
+      "conformance_class": "core-launch",
       "description": "Raw secret value in secret-free LaunchSpec carrier refuses SECRET_CARRIER_FORBIDDEN",
       "expected": {
         "refusal_code": "SECRET_CARRIER_FORBIDDEN",
@@ -2476,6 +2586,7 @@
     },
     {
       "case_id": "rcm-hook-setup-failed",
+      "conformance_class": "core-launch",
       "description": "Third-party hook failing exact owner/mode/nlink metadata admission refuses HOOK_SETUP_FAILED",
       "expected": {
         "refusal_code": "HOOK_SETUP_FAILED",
@@ -2500,6 +2611,7 @@
     },
     {
       "case_id": "rcm-pos-script-worker-admit-isolated-flags",
+      "conformance_class": "optional-module",
       "description": "python3-v1 with -E -s -B -X utf8 -X pycache_prefix=<dir> and containment admitted (CSK-1 Layer 2 / B10)",
       "expected": {
         "outputs": {
@@ -2537,6 +2649,7 @@
     },
     {
       "case_id": "rcm-containment-unavailable",
+      "conformance_class": "optional-module",
       "description": "Mandatory OS containment unavailable for script worker refuses CONTAINMENT_UNAVAILABLE",
       "expected": {
         "refusal_code": "CONTAINMENT_UNAVAILABLE",
@@ -2570,6 +2683,7 @@
     },
     {
       "case_id": "rcm-qualification-required",
+      "conformance_class": "core-store",
       "description": "Requesting bypass without exact build qualification refuses QUALIFICATION_REQUIRED (closes G01-C51, D-34)",
       "expected": {
         "refusal_code": "QUALIFICATION_REQUIRED",
@@ -2595,6 +2709,7 @@
     },
     {
       "case_id": "rcm-network-route-conflict",
+      "conformance_class": "core-store",
       "description": "network.sensitive_egress=true with network.route=direct refuses NETWORK_ROUTE_CONFLICT",
       "expected": {
         "refusal_code": "NETWORK_ROUTE_CONFLICT",
@@ -2619,6 +2734,7 @@
     },
     {
       "case_id": "rcm-network-route-unavailable",
+      "conformance_class": "core-launch",
       "description": "Unreachable configured gateway refuses NETWORK_ROUTE_UNAVAILABLE and never falls back to direct egress",
       "expected": {
         "refusal_code": "NETWORK_ROUTE_UNAVAILABLE",
@@ -2643,6 +2759,7 @@
     },
     {
       "case_id": "rcm-pos-home-origin-verified-admit",
+      "conformance_class": "core-launch",
       "description": "Home with intact provisioning_origin and present exported commands admitted",
       "expected": {
         "outputs": {
@@ -2674,6 +2791,7 @@
     },
     {
       "case_id": "rcm-home-repair-required",
+      "conformance_class": "core-launch",
       "description": "Marker-bearing home lacking provisioning_origin refuses HOME_REPAIR_REQUIRED (closes G09-C01)",
       "expected": {
         "refusal_code": "HOME_REPAIR_REQUIRED",
@@ -2697,6 +2815,7 @@
     },
     {
       "case_id": "rcm-pos-lease-admit-start-requested-transition-g01-c22",
+      "conformance_class": "core-launch",
       "description": "Clean home advances cleanly into durable start_requested with monotonic fencing_token (closes G01-C22)",
       "expected": {
         "outputs": {
@@ -2724,6 +2843,7 @@
     },
     {
       "case_id": "rcm-launch-digest-mismatch",
+      "conformance_class": "core-launch",
       "description": "Approval or qualification revoked between plan and exec refuses LAUNCH_DIGEST_MISMATCH under lease fence (G08-C22)",
       "expected": {
         "refusal_code": "LAUNCH_DIGEST_MISMATCH",
@@ -2747,6 +2867,7 @@
     },
     {
       "case_id": "rcm-lease-conflict",
+      "conformance_class": "optional-module",
       "description": "Mutating host deliver/1 with stale fencing_token refuses LEASE_CONFLICT",
       "expected": {
         "refusal_code": "LEASE_CONFLICT",
@@ -2778,6 +2899,7 @@
     },
     {
       "case_id": "rcm-lease-reconcile-required",
+      "conformance_class": "core-launch",
       "description": "Unreconciled durable start_requested lease blocks new start with LEASE_RECONCILE_REQUIRED (closes G01-C22)",
       "expected": {
         "refusal_code": "LEASE_RECONCILE_REQUIRED",
@@ -2801,6 +2923,7 @@
     },
     {
       "case_id": "rcm-project-not-registered",
+      "conformance_class": "core-launch",
       "description": "Bare token without path syntax not in projects registry refuses PROJECT_NOT_REGISTERED (never stat-guessed)",
       "expected": {
         "refusal_code": "PROJECT_NOT_REGISTERED",
@@ -2828,6 +2951,7 @@
     },
     {
       "case_id": "rcm-pos-worktree-derived-trust-location-only-admits",
+      "conformance_class": "core-store",
       "description": "Worktree with valid two-way Git link & matching common_git_dir_file_id derives location-only trust",
       "expected": {
         "outputs": {
@@ -2856,6 +2980,7 @@
     },
     {
       "case_id": "rcm-identity-changed",
+      "conformance_class": "core-store",
       "description": "Worktree with broken two-way Git link refuses IDENTITY_CHANGED",
       "expected": {
         "refusal_code": "IDENTITY_CHANGED",
@@ -2881,6 +3006,7 @@
     },
     {
       "case_id": "rcm-pos-broker-line-channel-admit-4094-bytes",
+      "conformance_class": "core-launch",
       "description": "Line-oriented secret channel admits binary-safe hex line within 4094-byte cap (SEC-3 / CRIT-07)",
       "expected": {
         "outputs": {
@@ -2907,6 +3033,7 @@
     },
     {
       "case_id": "rcm-credential-channel-unavailable",
+      "conformance_class": "core-launch",
       "description": "Line-oriented secret channel refuses newline injection before spawn (SEC-3)",
       "expected": {
         "refusal_code": "CREDENTIAL_CHANNEL_UNAVAILABLE",
@@ -2930,6 +3057,7 @@
     },
     {
       "case_id": "rcm-pos-osc-7577-admit-valid-mac",
+      "conformance_class": "optional-module",
       "description": "OSC 7577 authenticated resume with valid raw grammar, monotonic seq, and curator-osc-7577/2 HMAC admitted",
       "expected": {
         "outputs": {
@@ -2961,6 +3089,7 @@
     },
     {
       "case_id": "rcm-session-unavailable",
+      "conformance_class": "optional-module",
       "description": "Missing session or unreachable host daemon refuses SESSION_UNAVAILABLE",
       "expected": {
         "refusal_code": "SESSION_UNAVAILABLE",
@@ -2985,6 +3114,7 @@
     },
     {
       "case_id": "rcm-pos-session-host-idempotent-replay-same-digest",
+      "conformance_class": "optional-module",
       "description": "Replaying same operation_id with identical JCS digest returns idempotent replay (R11)",
       "expected": {
         "outputs": {
@@ -3018,6 +3148,7 @@
     },
     {
       "case_id": "rcm-session-operation-conflict",
+      "conformance_class": "optional-module",
       "description": "Replaying same operation_id with different JCS digest refuses SESSION_OPERATION_CONFLICT (R11)",
       "expected": {
         "refusal_code": "SESSION_OPERATION_CONFLICT",
@@ -3049,6 +3180,7 @@
     },
     {
       "case_id": "rcm-session-liveness-unknown",
+      "conformance_class": "core-launch",
       "description": "Unknown process liveness refuses SESSION_LIVENESS_UNKNOWN and retains lease (D-55)",
       "expected": {
         "outputs": {
@@ -3075,6 +3207,7 @@
     },
     {
       "case_id": "rcm-session-generation-mismatch",
+      "conformance_class": "core-launch",
       "description": "Resume under changed system-class lock digest refuses SESSION_GENERATION_MISMATCH (D-52)",
       "expected": {
         "refusal_code": "SESSION_GENERATION_MISMATCH",
@@ -3098,6 +3231,7 @@
     },
     {
       "case_id": "rcm-session-capability-missing",
+      "conformance_class": "optional-module",
       "description": "Session operation requiring capability absent from frozen set refuses SESSION_CAPABILITY_MISSING",
       "expected": {
         "refusal_code": "SESSION_CAPABILITY_MISSING",
@@ -3131,6 +3265,7 @@
     },
     {
       "case_id": "rcm-pos-session-converter-admit-official-harness-import",
+      "conformance_class": "optional-module",
       "description": "Offline converter staging followed by Core official_harness_import publication admitted",
       "expected": {
         "outputs": {
@@ -3158,6 +3293,7 @@
     },
     {
       "case_id": "rcm-import-failed",
+      "conformance_class": "optional-module",
       "description": "Core seed publication finding pre-existing target native session ID refuses IMPORT_FAILED",
       "expected": {
         "refusal_code": "IMPORT_FAILED",
@@ -3181,6 +3317,7 @@
     },
     {
       "case_id": "rcm-pos-session-import-standard-allows-cross-vendor",
+      "conformance_class": "optional-module",
       "description": "Standard posture defaults session_import.cross_vendor=allow so operator conversion succeeds",
       "expected": {
         "outputs": {
@@ -3209,6 +3346,7 @@
     },
     {
       "case_id": "rcm-session-import-egress-denied",
+      "conformance_class": "optional-module",
       "description": "System-locked session_import.cross_vendor=deny refuses SESSION_IMPORT_EGRESS_DENIED",
       "expected": {
         "refusal_code": "SESSION_IMPORT_EGRESS_DENIED",
@@ -3236,6 +3374,7 @@
     },
     {
       "case_id": "rcm-osc-frame-invalid",
+      "conformance_class": "optional-module",
       "description": "OSC 7501 frame exceeding 4096 bytes refuses OSC_FRAME_INVALID",
       "expected": {
         "refusal_code": "OSC_FRAME_INVALID",
@@ -3261,5 +3400,5 @@
   ],
   "protocol": "Curator",
   "suite": "refusal-coverage-matrix",
-  "version": "2.0.0-draft.3"
+  "version": "2.0.0-draft.4"
 }

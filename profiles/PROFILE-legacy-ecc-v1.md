@@ -1,5 +1,6 @@
 # PROFILE-legacy-ecc-v1: Transitional Verification of Classical Signature Algorithms
 
+- **Version:** `2.0.0-draft.4`
 - **Status:** `decided`
 - **Module ID:** `legacy-ecc-v1` (registered in [`registry/modules.json`](../registry/modules.json))
 - **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md)
@@ -8,9 +9,9 @@
 
 ## 1. Scope, Module Tag & Explicit Non-Goals
 
-This profile specifies bounded, opt-in verification of legacy classical signature algorithms (`p384`, `rsa-pss-3072`, `p256`, `ssh-ed25519`, `ed25519`, `bip340` registered with `suite_tier: "transitional"` in [`registry/crypto-algorithms.json`](../registry/crypto-algorithms.json)) solely for transitional migration of historical signed artifacts and temporary legacy hardware fallback (`p256` / `fido2-es256` until YubiKey PQC ML-DSA deploys).
+This profile specifies bounded, opt-in verification of legacy classical signature algorithms (`p384`, `rsa-pss-3072`, `p256`, `ssh-ed25519`, `ed25519` registered with `suite_tier: "transitional"` in [`registry/crypto-algorithms.json`](../registry/crypto-algorithms.json)) solely for transitional verification of historical artifacts and temporary legacy hardware fallback (`p256` / `fido2-es256` until YubiKey PQC ML-DSA deploys). **`bip340` is 100% removed from L2 signatures** (even under `legacy-ecc-v1`) per SealLink `v1.0.0-draft.25`.
 
-- `PR-LECC-001` (`decided`) **Double Opt-In Gate (Module + `transitional` Suite):** Classical algorithms are NEVER admitted by default and **`bip340` / `ssh-ed25519` MUST NOT be treated as target deployment standards**. Verifying any `suite_tier: "transitional"` algorithm MUST require BOTH:
+- `PR-LECC-001` (`decided`) **Double Opt-In Gate (Module + `transitional` Suite):** Classical algorithms are NEVER admitted by default, **`ssh-ed25519` MUST NOT be treated as a target deployment standard**, and classical algorithms are strictly forbidden inside SealLink PQ-only `ThresholdPolicy` objects (`WIRE_MEMBER`). Verifying any `suite_tier: "transitional"` algorithm MUST require BOTH:
   1. `legacy-ecc-v1` module enabled (`MODULE_UNSUPPORTED` if disabled), AND
   2. Effective `crypto.min_suite == "transitional"` (`CRYPTO_SUITE_POLICY_DENIED` under default `pqc-or-hybrid` or `pqc-only`).
 - **Explicit Non-Goals:** New Curator v2 registries, release tools, and qualification authorities MUST NOT mint new signatures solely under classical algorithms; classical algorithms NEVER satisfy `hardened` posture (`crypto.min_suite >= "pqc-or-hybrid"`).
@@ -19,13 +20,13 @@ This profile specifies bounded, opt-in verification of legacy classical signatur
 
 ## 2. Honest Threat Model
 
-- **Harvest-Now / Forge-Later Exposure:** Classical ECC (`p256`, `p384`, `ed25519`, `bip340`) and RSA (`rsa-pss-3072`) provide zero quantum resistance. Quarantine into an explicit optional module ensures clean-sheet v2 Core implementations can compile and ship strictly quantum-safe verifiers while operators migrating legacy repositories retain an auditable, time-bounded escape hatch.
+- **Harvest-Now / Forge-Later Exposure:** Classical ECC (`p256`, `p384`, `ed25519`, `ssh-ed25519`) and RSA (`rsa-pss-3072`) provide zero quantum resistance. Quarantine into an explicit optional module ensures clean-sheet v2 Core implementations can compile and ship strictly quantum-safe verifiers while operators migrating legacy repositories retain an auditable, time-bounded escape hatch.
 
 ---
 
 ## 3. Canonical Data Model & Schema References
 
-- **Algorithm Registry:** Every transitional algorithm ID (`p384`, `rsa-pss-3072`, `ssh-ed25519`, `ed25519`, `bip340`, `p256`) is registered in [`registry/crypto-algorithms.json`](../registry/crypto-algorithms.json) with `"module": "legacy-ecc-v1"`, `"suite_tier": "transitional"`, and `"quantum_safe": false`.
+- **Algorithm Registry:** Every transitional algorithm ID (`p384`, `rsa-pss-3072`, `ssh-ed25519`, `ed25519`, `p256`) is registered in [`registry/crypto-algorithms.json`](../registry/crypto-algorithms.json) with `"module": "legacy-ecc-v1"`, `"suite_tier": "transitional"`, `"pq_category": 0`, and `"quantum_safe": false`.
 
 ---
 

@@ -44,9 +44,8 @@
     },
     "recovery_class": { "type": "string", "enum": ["none", "retry_safe", "reconcile_first"] },
     "observation": {
-      "type": "string",
-      "enum": ["observed", "absent", "unavailable"],
-      "description": "Explicit 3-valued observation status for inspection verbs (`status`, `doctor`, `session status`)."
+      "$ref": "curator-common.schema.json#/$defs/ObservationKind",
+      "description": "Explicit unified 3-valued observation status (present | absent | unavailable) for inspection verbs (`status`, `doctor`, `session status`)."
     },
     "pending_recovery": {
       "type": "boolean",
@@ -90,6 +89,7 @@
       "type": "object",
       "maxProperties": 64,
       "additionalProperties": {}
-    }
+    },
+    "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
   }
 }

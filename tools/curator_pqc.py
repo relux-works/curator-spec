@@ -1,0 +1,854 @@
+#!/usr/bin/env python3
+"""Curator v2 / SealLink v1.0.0-draft.25 Pure-Python PQC Verification Engine.
+
+Implements deterministic, zero-dependency stdlib verification for all 7 Core MTI
+post-quantum / hybrid signature algorithms aligned 100% bit-for-bit with SealLink
+v1.0.0-draft.25 §2–§3:
+  - NIST FIPS 204: ml-dsa-44, ml-dsa-65, ml-dsa-87 (ML-DSA.Verify with ctx)
+  - NIST FIPS 205: slh-dsa-sha2-128s, slh-dsa-sha2-192s (SLH-DSA.Verify with ctx)
+  - Hybrid hardware+PQ: p256+ml-dsa-65 (low-S P-256 over SHA256(ctx||digest) AND ML-DSA-65)
+  - Hybrid OpenSSH 10.6: ssh-mldsa44-ed25519 (SSHSIG + COMPSIG-MLDSA44-Ed25519-SHA512)
+Plus transitional classical read-only verification (legacy-ecc-v1):
+  - p256 (SEC 1 compressed 33B, strict low-S raw r||s 64B)
+  - ed25519 / ssh-ed25519 (RFC 8032 strict cofactorless, non-small-order rejection)
+Plus strict unpadded RFC 4648 §5 base64url canonical decoding (zero trailing bits).
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import re
+import struct
+from typing import Any
+
+# ---------------------------------------------------------------------------
+# Strict unpadded RFC 4648 §5 base64url (SealLink draft.25 SL-WIRE-012)
+# ---------------------------------------------------------------------------
+
+B64URL_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+HEX_LOWER_RE = re.compile(r"^[0-9a-f]+$")
+
+
+def b64url_encode(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def b64url_decode_strict(s: str, expected_raw_len: int | None = None) -> bytes | None:
+    """Decode strict unpadded RFC 4648 §5 base64url enforcing zero canonical trailing bits."""
+    if not isinstance(s, str) or not s or not B64URL_RE.match(s):
+        return None
+    if len(s) % 4 == 1:
+        return None
+    pad = "=" * ((4 - (len(s) % 4)) % 4)
+    try:
+        raw = base64.urlsafe_b64decode(s + pad)
+    except Exception:
+        return None
+    if b64url_encode(raw) != s:
+        return None
+    if expected_raw_len is not None and len(raw) != expected_raw_len:
+        return None
+    return raw
+
+
+def hex_decode_strict(s: str, expected_raw_len: int | None = None) -> bytes | None:
+    if not isinstance(s, str) or not s or len(s) % 2 != 0 or not HEX_LOWER_RE.match(s):
+        return None
+    raw = bytes.fromhex(s)
+    if expected_raw_len is not None and len(raw) != expected_raw_len:
+        return None
+    return raw
+
+
+def h_tag(tag: str, payload: bytes) -> bytes:
+    """BIP-340 / SealLink tagged hash: SHA256(SHA256(tag) || SHA256(tag) || payload)."""
+    th = hashlib.sha256(tag.encode("utf-8")).digest()
+    return hashlib.sha256(th + th + payload).digest()
+
+
+# ---------------------------------------------------------------------------
+# NIST P-256 (secp256r1) — SEC 1 compressed point + strict low-S ECDSA Verify
+# ---------------------------------------------------------------------------
+
+P256_P = 0xFFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFF
+P256_A = P256_P - 3
+P256_B = 0x5AC635D8AA3A93E7B3EBBD55769886BC651D06B0CC53B0F63BCE3C3E27D2604B
+P256_N = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
+P256_GX = 0x6B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296
+P256_GY = 0x4FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5
+
+
+def _p256_add(p1: tuple[int, int] | None, p2: tuple[int, int] | None) -> tuple[int, int] | None:
+    if p1 is None:
+        return p2
+    if p2 is None:
+        return p1
+    x1, y1 = p1
+    x2, y2 = p2
+    if x1 == x2:
+        if (y1 + y2) % P256_P == 0:
+            return None
+        lam = ((3 * x1 * x1 + P256_A) * pow((2 * y1) % P256_P, P256_P - 2, P256_P)) % P256_P
+    else:
+        lam = ((y2 - y1) * pow((x2 - x1) % P256_P, P256_P - 2, P256_P)) % P256_P
+    x3 = (lam * lam - x1 - x2) % P256_P
+    y3 = (lam * (x1 - x3) - y1) % P256_P
+    return (x3, y3)
+
+
+def _p256_mul(k: int, pt: tuple[int, int]) -> tuple[int, int] | None:
+    res = None
+    cur: tuple[int, int] | None = pt
+    k %= P256_N
+    while k > 0:
+        if k & 1:
+            res = _p256_add(res, cur)
+        cur = _p256_add(cur, cur)
+        k >>= 1
+    return res
+
+
+def p256_decompress(pk: bytes) -> tuple[int, int] | None:
+    if len(pk) != 33 or pk[0] not in (0x02, 0x03):
+        return None
+    x = int.from_bytes(pk[1:], "big")
+    if x >= P256_P:
+        return None
+    rhs = (pow(x, 3, P256_P) + P256_A * x + P256_B) % P256_P
+    # P256_P % 4 == 3 -> sqrt(rhs) = rhs^((P+1)//4) mod P
+    y = pow(rhs, (P256_P + 1) // 4, P256_P)
+    if (y * y) % P256_P != rhs:
+        return None
+    if (y & 1) != (pk[0] & 1):
+        y = P256_P - y
+    return (x, y)
+
+
+def p256_verify_prehash(pk: bytes, digest_32b: bytes, sig: bytes) -> bool:
+    """Verify strict low-S raw r||s (64B) ECDSA-P256 over a 32-byte digest."""
+    if len(sig) != 64 or len(digest_32b) != 32:
+        return False
+    Q = p256_decompress(pk)
+    if Q is None:
+        return False
+    r = int.from_bytes(sig[:32], "big")
+    s = int.from_bytes(sig[32:], "big")
+    if not (1 <= r < P256_N and 1 <= s <= P256_N // 2):
+        return False
+    z = int.from_bytes(digest_32b, "big")
+    w = pow(s, P256_N - 2, P256_N)
+    u1 = (z * w) % P256_N
+    u2 = (r * w) % P256_N
+    pt = _p256_add(_p256_mul(u1, (P256_GX, P256_GY)), _p256_mul(u2, Q))
+    if pt is None:
+        return False
+    return (pt[0] % P256_N) == r
+
+
+# ---------------------------------------------------------------------------
+# RFC 8032 Ed25519 — Strict cofactorless, canonical encoding, non-small-order
+# ---------------------------------------------------------------------------
+
+ED_P = (1 << 255) - 19
+ED_L = (1 << 252) + 27742317777372353535851937790883648493
+ED_D = (-121665 * pow(121666, ED_P - 2, ED_P)) % ED_P
+ED_I = pow(2, (ED_P - 1) // 4, ED_P)
+ED_GY = (4 * pow(5, ED_P - 2, ED_P)) % ED_P
+
+
+def _ed_recover_x(y: int, sign: int) -> int | None:
+    if y >= ED_P:
+        return None
+    y2 = (y * y) % ED_P
+    u = (y2 - 1) % ED_P
+    v = (ED_D * y2 + 1) % ED_P
+    x2 = (u * pow(v, ED_P - 2, ED_P)) % ED_P
+    x = pow(x2, (ED_P + 3) // 8, ED_P)
+    if (x * x - x2) % ED_P != 0:
+        x = (x * ED_I) % ED_P
+    if (x * x - x2) % ED_P != 0:
+        return None
+    if x == 0 and sign:
+        return None
+    if (x & 1) != sign:
+        x = ED_P - x
+    return x
+
+
+ED_GX = _ed_recover_x(ED_GY, 0)
+assert ED_GX is not None
+
+
+def _ed_point_add(
+    P: tuple[int, int, int, int], Q: tuple[int, int, int, int]
+) -> tuple[int, int, int, int]:
+    X1, Y1, Z1, T1 = P
+    X2, Y2, Z2, T2 = Q
+    A = ((Y1 - X1) * (Y2 - X2)) % ED_P
+    B = ((Y1 + X1) * (Y2 + X2)) % ED_P
+    C = (2 * ED_D * T1 * T2) % ED_P
+    D = (2 * Z1 * Z2) % ED_P
+    E = (B - A) % ED_P
+    F = (D - C) % ED_P
+    G = (D + C) % ED_P
+    H = (B + A) % ED_P
+    return ((E * F) % ED_P, (G * H) % ED_P, (F * G) % ED_P, (E * H) % ED_P)
+
+
+def _ed_scalar_mul(s: int, P: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
+    res = (0, 1, 1, 0)
+    cur = P
+    while s > 0:
+        if s & 1:
+            res = _ed_point_add(res, cur)
+        cur = _ed_point_add(cur, cur)
+        s >>= 1
+    return res
+
+
+def _ed_point_eq(P: tuple[int, int, int, int], Q: tuple[int, int, int, int]) -> bool:
+    return (P[0] * Q[2] - Q[0] * P[2]) % ED_P == 0 and (P[1] * Q[2] - Q[1] * P[2]) % ED_P == 0
+
+
+def _ed_decode_point(b: bytes) -> tuple[int, int, int, int] | None:
+    if len(b) != 32:
+        return None
+    val = int.from_bytes(b, "little")
+    sign = (val >> 255) & 1
+    y = val & ((1 << 255) - 1)
+    x = _ed_recover_x(y, sign)
+    if x is None:
+        return None
+    return (x, y, 1, (x * y) % ED_P)
+
+
+def _ed_is_small_order(P: tuple[int, int, int, int]) -> bool:
+    return _ed_point_eq(_ed_scalar_mul(8, P), (0, 1, 1, 0))
+
+
+def ed25519_pubkey_valid(pk: bytes) -> bool:
+    P = _ed_decode_point(pk)
+    return P is not None and not _ed_is_small_order(P)
+
+
+def ed25519_verify_strict(pk: bytes, msg: bytes, sig: bytes) -> bool:
+    """Strict RFC 8032 Ed25519: canonical A & R, non-small-order A & R, canonical S < L, [S]B == R + [k]A."""
+    if len(pk) != 32 or len(sig) != 64:
+        return False
+    A = _ed_decode_point(pk)
+    if A is None or _ed_is_small_order(A):
+        return False
+    R_bytes, S_bytes = sig[:32], sig[32:]
+    R = _ed_decode_point(R_bytes)
+    if R is None or _ed_is_small_order(R):
+        return False
+    S = int.from_bytes(S_bytes, "little")
+    if S >= ED_L:
+        return False
+    k = int.from_bytes(hashlib.sha512(R_bytes + pk + msg).digest(), "little") % ED_L
+    B = (ED_GX, ED_GY, 1, (ED_GX * ED_GY) % ED_P)
+    lhs = _ed_scalar_mul(S, B)
+    rhs = _ed_point_add(R, _ed_scalar_mul(k, A))
+    return _ed_point_eq(lhs, rhs)
+
+
+# ---------------------------------------------------------------------------
+# NIST FIPS 204 ML-DSA (ml-dsa-44, ml-dsa-65, ml-dsa-87) — Pure-Python Verify
+# ---------------------------------------------------------------------------
+
+MLDSA_Q = 8380417
+MLDSA_D = 13
+MLDSA_N = 256
+MLDSA_ZETA = 1753
+
+MLDSA_PARAMS: dict[str, dict[str, int]] = {
+    "ml-dsa-44": {
+        "k": 4, "l": 4, "tau": 39, "lam": 128,
+        "gamma1": 1 << 17, "gamma2": (MLDSA_Q - 1) // 88,
+        "beta": 78, "omega": 80, "pk_len": 1312, "sig_len": 2420,
+    },
+    "ml-dsa-65": {
+        "k": 6, "l": 5, "tau": 49, "lam": 192,
+        "gamma1": 1 << 19, "gamma2": (MLDSA_Q - 1) // 32,
+        "beta": 196, "omega": 55, "pk_len": 1952, "sig_len": 3309,
+    },
+    "ml-dsa-87": {
+        "k": 8, "l": 7, "tau": 60, "lam": 256,
+        "gamma1": 1 << 19, "gamma2": (MLDSA_Q - 1) // 32,
+        "beta": 120, "omega": 75, "pk_len": 2592, "sig_len": 4627,
+    },
+}
+
+
+def _bitrev8(x: int) -> int:
+    r = 0
+    for _ in range(8):
+        r = (r << 1) | (x & 1)
+        x >>= 1
+    return r
+
+
+MLDSA_ZETAS = [pow(MLDSA_ZETA, _bitrev8(i), MLDSA_Q) for i in range(256)]
+MLDSA_INV256 = pow(256, MLDSA_Q - 2, MLDSA_Q)
+
+
+def _ntt(a: list[int]) -> list[int]:
+    w = list(a)
+    m = 0
+    length = 128
+    while length >= 1:
+        start = 0
+        while start < 256:
+            m += 1
+            zeta = MLDSA_ZETAS[m]
+            for j in range(start, start + length):
+                t = (zeta * w[j + length]) % MLDSA_Q
+                w[j + length] = (w[j] - t) % MLDSA_Q
+                w[j] = (w[j] + t) % MLDSA_Q
+            start += 2 * length
+        length //= 2
+    return w
+
+
+def _inv_ntt(a: list[int]) -> list[int]:
+    w = list(a)
+    m = 256
+    length = 1
+    while length < 256:
+        start = 0
+        while start < 256:
+            m -= 1
+            zeta = -MLDSA_ZETAS[m]
+            for j in range(start, start + length):
+                t = w[j]
+                w[j] = (t + w[j + length]) % MLDSA_Q
+                w[j + length] = (zeta * (t - w[j + length])) % MLDSA_Q
+            start += 2 * length
+        length *= 2
+    return [(x * MLDSA_INV256) % MLDSA_Q for x in w]
+
+
+def _rej_ntt_poly(rho: bytes, s_byte: int, r_byte: int) -> list[int]:
+    # FIPS 204 Algorithm 30 RejNTTPoly using SHAKE128(rho || s || r)
+    out: list[int] = []
+    # 840 bytes is virtually always sufficient for 256 coeffs; extend if ever needed
+    buf_len = 840
+    seed = rho + bytes([s_byte, r_byte])
+    while len(out) < 256:
+        stream = hashlib.shake_128(seed).digest(buf_len)
+        out = []
+        idx = 0
+        while len(out) < 256 and idx + 3 <= len(stream):
+            z = stream[idx] | (stream[idx + 1] << 8) | ((stream[idx + 2] & 0x7F) << 16)
+            idx += 3
+            if z < MLDSA_Q:
+                out.append(z)
+        buf_len *= 2
+    return out
+
+
+def _sample_in_ball(c_tilde: bytes, tau: int) -> list[int]:
+    # FIPS 204 Algorithm 29 SampleInBall using SHAKE256(c_tilde)
+    stream = hashlib.shake_256(c_tilde).digest(272)
+    h = int.from_bytes(stream[:8], "little")
+    c = [0] * 256
+    idx = 8
+    for i in range(256 - tau, 256):
+        while True:
+            if idx >= len(stream):
+                stream = hashlib.shake_256(c_tilde).digest(len(stream) * 2)
+            j = stream[idx]
+            idx += 1
+            if j <= i:
+                break
+        c[i] = c[j]
+        c[j] = 1 - 2 * (h & 1)
+        h >>= 1
+    return [x % MLDSA_Q for x in c]
+
+
+def _unpack_t1(data: bytes, k: int) -> list[list[int]]:
+    # 10 bits per coefficient, 320 bytes per poly
+    polys: list[list[int]] = []
+    for i in range(k):
+        chunk = data[i * 320 : (i + 1) * 320]
+        p = [0] * 256
+        for j in range(64):
+            b0, b1, b2, b3, b4 = chunk[5 * j : 5 * j + 5]
+            p[4 * j + 0] = (b0 | (b1 << 8)) & 0x3FF
+            p[4 * j + 1] = ((b1 >> 2) | (b2 << 6)) & 0x3FF
+            p[4 * j + 2] = ((b2 >> 4) | (b3 << 4)) & 0x3FF
+            p[4 * j + 3] = ((b3 >> 6) | (b4 << 2)) & 0x3FF
+        polys.append(p)
+    return polys
+
+
+def _unpack_z(data: bytes, l: int, gamma1: int) -> list[list[int]]:
+    polys: list[list[int]] = []
+    if gamma1 == (1 << 17):
+        # 18 bits per coeff, 576 bytes per poly
+        for i in range(l):
+            chunk = data[i * 576 : (i + 1) * 576]
+            p = [0] * 256
+            for j in range(64):
+                b = chunk[9 * j : 9 * j + 9]
+                v0 = b[0] | (b[1] << 8) | ((b[2] & 0x03) << 16)
+                v1 = (b[2] >> 2) | (b[3] << 6) | ((b[4] & 0x0F) << 14)
+                v2 = (b[4] >> 4) | (b[5] << 4) | ((b[6] & 0x3F) << 12)
+                v3 = (b[6] >> 6) | (b[7] << 2) | (b[8] << 10)
+                p[4 * j + 0] = gamma1 - v0
+                p[4 * j + 1] = gamma1 - v1
+                p[4 * j + 2] = gamma1 - v2
+                p[4 * j + 3] = gamma1 - v3
+            polys.append(p)
+    else:
+        # gamma1 == 2^19: 20 bits per coeff, 640 bytes per poly
+        for i in range(l):
+            chunk = data[i * 640 : (i + 1) * 640]
+            p = [0] * 256
+            for j in range(128):
+                b = chunk[5 * j : 5 * j + 5]
+                v0 = b[0] | (b[1] << 8) | ((b[2] & 0x0F) << 16)
+                v1 = (b[2] >> 4) | (b[3] << 4) | (b[4] << 12)
+                p[2 * j + 0] = gamma1 - v0
+                p[2 * j + 1] = gamma1 - v1
+            polys.append(p)
+    return polys
+
+
+def _unpack_hint(y: bytes, k: int, omega: int) -> list[list[int]] | None:
+    if len(y) != omega + k:
+        return None
+    h = [[0] * 256 for _ in range(k)]
+    index = 0
+    for i in range(k):
+        limit = y[omega + i]
+        if limit < index or limit > omega:
+            return None
+        first = index
+        while index < limit:
+            if index > first and y[index - 1] >= y[index]:
+                return None
+            h[i][y[index]] = 1
+            index += 1
+    for i in range(index, omega):
+        if y[i] != 0:
+            return None
+    return h
+
+
+def _use_hint(h_bit: int, r: int, gamma2: int) -> int:
+    # FIPS 204 Algorithm 36 Decompose + Algorithm 40 UseHint
+    r_plus = r % MLDSA_Q
+    two_g2 = 2 * gamma2
+    r0 = r_plus % two_g2
+    if r0 > gamma2:
+        r0 -= two_g2
+    if r_plus - r0 == MLDSA_Q - 1:
+        r1 = 0
+        r0 -= 1
+    else:
+        r1 = (r_plus - r0) // two_g2
+    m = (MLDSA_Q - 1) // two_g2
+    if h_bit == 1:
+        if r0 > 0:
+            return (r1 + 1) % m
+        return (r1 - 1) % m
+    return r1
+
+
+def _pack_w1(w1: list[list[int]], gamma2: int) -> bytes:
+    out = bytearray()
+    if gamma2 == (MLDSA_Q - 1) // 88:
+        # 6 bits per coeff (0..43) -> 192 bytes per poly
+        for p in w1:
+            for j in range(64):
+                c0, c1, c2, c3 = p[4 * j : 4 * j + 4]
+                out.append(c0 | ((c1 & 0x03) << 6))
+                out.append((c1 >> 2) | ((c2 & 0x0F) << 4))
+                out.append((c2 >> 4) | (c3 << 2))
+    else:
+        # 4 bits per coeff (0..15) -> 128 bytes per poly
+        for p in w1:
+            for j in range(128):
+                out.append(p[2 * j] | (p[2 * j + 1] << 4))
+    return bytes(out)
+
+
+def mldsa_verify(alg: str, pk: bytes, msg: bytes, sig: bytes, ctx: bytes = b"") -> bool:
+    """NIST FIPS 204 §5.3 ML-DSA.Verify(pk, M, sig, ctx)."""
+    p = MLDSA_PARAMS.get(alg)
+    if p is None or len(ctx) > 255 or len(pk) != p["pk_len"] or len(sig) != p["sig_len"]:
+        return False
+    k, l, tau, lam = p["k"], p["l"], p["tau"], p["lam"]
+    gamma1, gamma2, beta, omega = p["gamma1"], p["gamma2"], p["beta"], p["omega"]
+
+    # Unpack pk = rho (32B) || t1
+    rho = pk[:32]
+    t1 = _unpack_t1(pk[32:], k)
+
+    # Unpack sig = c_tilde (lam//4 B) || z || hint
+    ct_len = lam // 4
+    z_poly_bytes = 576 if gamma1 == (1 << 17) else 640
+    z_end = ct_len + l * z_poly_bytes
+    c_tilde = sig[:ct_len]
+    z = _unpack_z(sig[ct_len:z_end], l, gamma1)
+    h = _unpack_hint(sig[z_end:], k, omega)
+    if h is None:
+        return False
+
+    # Check ||z||_inf < gamma1 - beta
+    bound = gamma1 - beta
+    for poly in z:
+        for coef in poly:
+            if abs(coef) >= bound:
+                return False
+
+    # FIPS 204 §5.3 external domain separation M' = 0x00 || len(ctx) || ctx || M
+    tr = hashlib.shake_256(pk).digest(64)
+    m_prime = b"\x00" + bytes([len(ctx)]) + ctx + msg
+    mu = hashlib.shake_256(tr + m_prime).digest(64)
+
+    # c = SampleInBall(c_tilde), c_hat = NTT(c)
+    c_hat = _ntt(_sample_in_ball(c_tilde, tau))
+    z_hat = [_ntt([coef % MLDSA_Q for coef in poly]) for poly in z]
+
+    # Compute w'_approx = NTT^-1(A_hat * z_hat - c_hat * NTT(t1 * 2^d))
+    w1: list[list[int]] = []
+    for i in range(k):
+        acc = [0] * 256
+        for j in range(l):
+            a_ij = _rej_ntt_poly(rho, j, i)
+            zj = z_hat[j]
+            for idx in range(256):
+                acc[idx] = (acc[idx] + a_ij[idx] * zj[idx]) % MLDSA_Q
+        t1_scaled_hat = _ntt([(coef << MLDSA_D) % MLDSA_Q for coef in t1[i]])
+        for idx in range(256):
+            acc[idx] = (acc[idx] - c_hat[idx] * t1_scaled_hat[idx]) % MLDSA_Q
+        w_approx = _inv_ntt(acc)
+        w1.append([_use_hint(h[i][idx], w_approx[idx], gamma2) for idx in range(256)])
+
+    c_tilde_prime = hashlib.shake_256(mu + _pack_w1(w1, gamma2)).digest(ct_len)
+    return hmac.compare_digest(c_tilde, c_tilde_prime)
+
+
+# ---------------------------------------------------------------------------
+# NIST FIPS 205 SLH-DSA-SHA2 (slh-dsa-sha2-128s, slh-dsa-sha2-192s) — Verify
+# ---------------------------------------------------------------------------
+
+SLHDSA_PARAMS: dict[str, dict[str, int]] = {
+    "slh-dsa-sha2-128s": {
+        "n": 16, "h": 63, "d": 7, "hp": 9, "a": 12, "k": 14, "lg_w": 4, "m": 30,
+        "pk_len": 32, "sig_len": 7856,
+    },
+    "slh-dsa-sha2-192s": {
+        "n": 24, "h": 63, "d": 7, "hp": 9, "a": 14, "k": 17, "lg_w": 4, "m": 39,
+        "pk_len": 48, "sig_len": 16224,
+    },
+}
+
+
+def _mgf1_sha256(seed: bytes, length: int) -> bytes:
+    out = bytearray()
+    ctr = 0
+    while len(out) < length:
+        out.extend(hashlib.sha256(seed + struct.pack(">I", ctr)).digest())
+        ctr += 1
+    return bytes(out[:length])
+
+
+def _mgf1_sha512(seed: bytes, length: int) -> bytes:
+    out = bytearray()
+    ctr = 0
+    while len(out) < length:
+        out.extend(hashlib.sha512(seed + struct.pack(">I", ctr)).digest())
+        ctr += 1
+    return bytes(out[:length])
+
+
+def _adrs_compressed(
+    layer: int, tree: int, typ: int, kp: int = 0, chain: int = 0, h_idx: int = 0
+) -> bytes:
+    # FIPS 205 §11.2.1 22-byte compressed ADRS^c:
+    # layer (1B) || tree (8B BE) || type (1B) || kp (4B BE) || chain/tree_h (4B BE) || hash/tree_idx (4B BE)
+    return struct.pack(">BQBIII", layer, tree, typ, kp, chain, h_idx)
+
+
+def _slh_f(pk_seed: bytes, adrs_c: bytes, m1: bytes, n: int) -> bytes:
+    # FIPS 205 §11.2.1 F = Trunc_n(SHA-256(PK.seed || toByte(0, 64-n) || ADRSc || M1))
+    return hashlib.sha256(pk_seed + b"\x00" * (64 - n) + adrs_c + m1).digest()[:n]
+
+
+def _slh_h_or_tl(pk_seed: bytes, adrs_c: bytes, m_cat: bytes, n: int) -> bytes:
+    # FIPS 205 §11.2.1: Cat-1 (n==16) uses SHA-256 + pad(64-n); Cat-3/5 (n>=24) uses SHA-512 + pad(128-n)
+    if n == 16:
+        return hashlib.sha256(pk_seed + b"\x00" * (64 - n) + adrs_c + m_cat).digest()[:n]
+    return hashlib.sha512(pk_seed + b"\x00" * (128 - n) + adrs_c + m_cat).digest()[:n]
+
+
+def _slh_h_msg(r: bytes, pk_seed: bytes, pk_root: bytes, m_prime: bytes, n: int, m_len: int) -> bytes:
+    # FIPS 205 §11.2.1: Cat-1 uses MGF1-SHA-256(R || PK.seed || SHA-256(R || PK.seed || PK.root || M'), m)
+    # Cat-3/5 uses MGF1-SHA-512(R || PK.seed || SHA-512(R || PK.seed || PK.root || M'), m)
+    if n == 16:
+        inner = hashlib.sha256(r + pk_seed + pk_root + m_prime).digest()
+        return _mgf1_sha256(r + pk_seed + inner, m_len)
+    inner = hashlib.sha512(r + pk_seed + pk_root + m_prime).digest()
+    return _mgf1_sha512(r + pk_seed + inner, m_len)
+
+
+def _base_2b(x: bytes, b: int, out_len: int) -> list[int]:
+    in_idx = 0
+    bits = 0
+    total = 0
+    out: list[int] = []
+    mask = (1 << b) - 1
+    for _ in range(out_len):
+        while bits < b:
+            total = (total << 8) | x[in_idx]
+            in_idx += 1
+            bits += 8
+        bits -= b
+        out.append((total >> bits) & mask)
+    return out
+
+
+def _wots_pk_from_sig(
+    sig_wots: bytes, msg: bytes, pk_seed: bytes, layer: int, tree: int, kp: int, n: int
+) -> bytes:
+    # lg_w = 4 -> w = 16, len1 = 2*n, len2 = 3, len = 2*n + 3
+    len1 = 2 * n
+    len2 = 3
+    w_len = len1 + len2
+    msg_vals = _base_2b(msg, 4, len1)
+    csum = sum(15 - v for v in msg_vals)
+    # csum << (8 - ((len2 * 4) % 8)) == csum << 4, encoded in ceil(12/8)=2 bytes
+    csum_bytes = (csum << 4).to_bytes(2, "big")
+    msg_vals.extend(_base_2b(csum_bytes, 4, len2))
+
+    tmp = bytearray()
+    for i in range(w_len):
+        val = sig_wots[i * n : (i + 1) * n]
+        start = msg_vals[i]
+        for step in range(start, 15):
+            adrs_c = _adrs_compressed(layer, tree, 0, kp=kp, chain=i, h_idx=step)
+            val = _slh_f(pk_seed, adrs_c, val, n)
+        tmp.extend(val)
+    adrs_pk = _adrs_compressed(layer, tree, 1, kp=kp, chain=0, h_idx=0)
+    return _slh_h_or_tl(pk_seed, adrs_pk, bytes(tmp), n)
+
+
+def _fors_pk_from_sig(
+    sig_fors: bytes, md: bytes, pk_seed: bytes, tree: int, kp: int, n: int, k: int, a: int
+) -> bytes:
+    indices = _base_2b(md, a, k)
+    roots = bytearray()
+    off = 0
+    for i in range(k):
+        sk = sig_fors[off : off + n]
+        off += n
+        auth = [sig_fors[off + j * n : off + (j + 1) * n] for j in range(a)]
+        off += a * n
+        idx_leaf = (i << a) + indices[i]
+        adrs_leaf = _adrs_compressed(0, tree, 3, kp=kp, chain=0, h_idx=idx_leaf)
+        node = _slh_f(pk_seed, adrs_leaf, sk, n)
+        tree_idx = idx_leaf
+        for j in range(a):
+            sib = auth[j]
+            is_right = (indices[i] >> j) & 1
+            tree_idx >>= 1
+            adrs_node = _adrs_compressed(0, tree, 3, kp=kp, chain=j + 1, h_idx=tree_idx)
+            if is_right:
+                node = _slh_h_or_tl(pk_seed, adrs_node, sib + node, n)
+            else:
+                node = _slh_h_or_tl(pk_seed, adrs_node, node + sib, n)
+        roots.extend(node)
+    adrs_pk = _adrs_compressed(0, tree, 4, kp=kp, chain=0, h_idx=0)
+    return _slh_h_or_tl(pk_seed, adrs_pk, bytes(roots), n)
+
+
+def slhdsa_verify(alg: str, pk: bytes, msg: bytes, sig: bytes, ctx: bytes = b"") -> bool:
+    """NIST FIPS 205 §10.3 SLH-DSA.Verify(M, sig, ctx, pk) for SHA2-128s / SHA2-192s."""
+    p = SLHDSA_PARAMS.get(alg)
+    if p is None or len(ctx) > 255 or len(pk) != p["pk_len"] or len(sig) != p["sig_len"]:
+        return False
+    n, h, d, hp, a, k, m_len = p["n"], p["h"], p["d"], p["hp"], p["a"], p["k"], p["m"]
+    pk_seed, pk_root = pk[:n], pk[n:]
+    r = sig[:n]
+    fors_bytes = k * (1 + a) * n
+    sig_fors = sig[n : n + fors_bytes]
+    sig_ht = sig[n + fors_bytes :]
+
+    # FIPS 205 §10.3 M' = 0x00 || len(ctx) || ctx || M
+    m_prime = b"\x00" + bytes([len(ctx)]) + ctx + msg
+    digest = _slh_h_msg(r, pk_seed, pk_root, m_prime, n, m_len)
+
+    ka_bytes = (k * a + 7) // 8
+    tree_bits = h - hp
+    tree_bytes = (tree_bits + 7) // 8
+    leaf_bytes = (hp + 7) // 8
+    md = digest[:ka_bytes]
+    idx_tree = int.from_bytes(digest[ka_bytes : ka_bytes + tree_bytes], "big") & ((1 << tree_bits) - 1)
+    idx_leaf = int.from_bytes(digest[ka_bytes + tree_bytes : ka_bytes + tree_bytes + leaf_bytes], "big") & ((1 << hp) - 1)
+
+    node = _fors_pk_from_sig(sig_fors, md, pk_seed, idx_tree, idx_leaf, n, k, a)
+
+    # Hypertree verification across d layers
+    w_len = 2 * n + 3
+    xmss_len = (w_len + hp) * n
+    for layer in range(d):
+        sig_xmss = sig_ht[layer * xmss_len : (layer + 1) * xmss_len]
+        sig_wots = sig_xmss[: w_len * n]
+        auth = [sig_xmss[w_len * n + j * n : w_len * n + (j + 1) * n] for j in range(hp)]
+        cur = _wots_pk_from_sig(sig_wots, node, pk_seed, layer, idx_tree, idx_leaf, n)
+        t_idx = idx_leaf
+        for j in range(hp):
+            sib = auth[j]
+            is_right = (idx_leaf >> j) & 1
+            t_idx >>= 1
+            adrs_node = _adrs_compressed(layer, idx_tree, 2, kp=0, chain=j + 1, h_idx=t_idx)
+            if is_right:
+                cur = _slh_h_or_tl(pk_seed, adrs_node, sib + cur, n)
+            else:
+                cur = _slh_h_or_tl(pk_seed, adrs_node, cur + sib, n)
+        node = cur
+        idx_leaf = idx_tree & ((1 << hp) - 1)
+        idx_tree >>= hp
+
+    return hmac.compare_digest(node, pk_root)
+
+
+# ---------------------------------------------------------------------------
+# Unified SealLink v1.0.0-draft.25 / Curator v2 Signature Verification API
+# ---------------------------------------------------------------------------
+
+def _ssh_str(b: bytes) -> bytes:
+    return struct.pack(">I", len(b)) + b
+
+
+def sshsig_composite_preimage(namespace: str, digest_32b: bytes) -> bytes:
+    """Exact OpenSSH 10.6 PROTOCOL.sshsig + draft-ietf-sshm-composite-sigs M' preimage."""
+    m_sshsig = (
+        b"SSHSIG"
+        + _ssh_str(namespace.encode("utf-8"))
+        + _ssh_str(b"")
+        + _ssh_str(b"sha512")
+        + _ssh_str(hashlib.sha512(digest_32b).digest())
+    )
+    return (
+        b"CompositeAlgorithmSignatures2025"
+        + b"COMPSIG-MLDSA44-Ed25519-SHA512"
+        + b"\x00"
+        + hashlib.sha512(m_sshsig).digest()
+    )
+
+
+def verify_signature_bytes(
+    alg: str,
+    pk_raw: bytes,
+    sig_raw: bytes,
+    digest_32b: bytes,
+    domain_prefix: str = "seallink-v1",
+) -> tuple[bool, str | None]:
+    """Verify a raw public key and signature over 32-byte digest_32b = H_tag(type, JCS(body)).
+
+    Returns (ok, error_code) where error_code is None on success or
+    'CRYPTO_KEY_INVALID' / 'CRYPTO_SIGNATURE_INVALID' / 'CRYPTO_ALG_UNSUPPORTED'.
+    """
+    if len(digest_32b) != 32:
+        return (False, "CRYPTO_SIGNATURE_INVALID")
+
+    if alg in ("ml-dsa-44", "ml-dsa-65", "ml-dsa-87"):
+        if len(pk_raw) != MLDSA_PARAMS[alg]["pk_len"]:
+            return (False, "CRYPTO_KEY_INVALID")
+        if len(sig_raw) != MLDSA_PARAMS[alg]["sig_len"]:
+            return (False, "CRYPTO_SIGNATURE_INVALID")
+        ctx = f"{domain_prefix}:{alg}".encode("ascii")
+        return (True, None) if mldsa_verify(alg, pk_raw, digest_32b, sig_raw, ctx) else (False, "CRYPTO_SIGNATURE_INVALID")
+
+    if alg in ("slh-dsa-sha2-128s", "slh-dsa-sha2-192s"):
+        if len(pk_raw) != SLHDSA_PARAMS[alg]["pk_len"]:
+            return (False, "CRYPTO_KEY_INVALID")
+        if len(sig_raw) != SLHDSA_PARAMS[alg]["sig_len"]:
+            return (False, "CRYPTO_SIGNATURE_INVALID")
+        ctx = f"{domain_prefix}:{alg}".encode("ascii")
+        return (True, None) if slhdsa_verify(alg, pk_raw, digest_32b, sig_raw, ctx) else (False, "CRYPTO_SIGNATURE_INVALID")
+
+    if alg == "p256+ml-dsa-65":
+        if len(pk_raw) != 1985:
+            return (False, "CRYPTO_KEY_INVALID")
+        p256_pk, mldsa_pk = pk_raw[:33], pk_raw[33:]
+        if p256_decompress(p256_pk) is None:
+            return (False, "CRYPTO_KEY_INVALID")
+        if len(sig_raw) != 3373:
+            return (False, "CRYPTO_SIGNATURE_INVALID")
+        p256_sig, mldsa_sig = sig_raw[:64], sig_raw[64:]
+        ctx = f"{domain_prefix}:p256+ml-dsa-65".encode("ascii")
+        # SealLink draft.25 §3: P-256 half signs SHA256(ctx || digest_32B), ML-DSA-65 signs digest_32B with ctx
+        p256_digest = hashlib.sha256(ctx + digest_32b).digest()
+        ok_p256 = p256_verify_prehash(p256_pk, p256_digest, p256_sig)
+        ok_pq = mldsa_verify("ml-dsa-65", mldsa_pk, digest_32b, mldsa_sig, ctx)
+        return (True, None) if (ok_p256 and ok_pq) else (False, "CRYPTO_SIGNATURE_INVALID")
+
+    if alg == "ssh-mldsa44-ed25519":
+        if len(pk_raw) != 1344:
+            return (False, "CRYPTO_KEY_INVALID")
+        mldsa_pk, ed_pk = pk_raw[:1312], pk_raw[1312:]
+        if not ed25519_pubkey_valid(ed_pk):
+            return (False, "CRYPTO_KEY_INVALID")
+        if len(sig_raw) != 2484:
+            return (False, "CRYPTO_SIGNATURE_INVALID")
+        mldsa_sig, ed_sig = sig_raw[:2420], sig_raw[2420:]
+        m_prime = sshsig_composite_preimage(domain_prefix, digest_32b)
+        ok_pq = mldsa_verify("ml-dsa-44", mldsa_pk, m_prime, mldsa_sig, b"COMPSIG-MLDSA44-Ed25519-SHA512")
+        ok_ed = ed25519_verify_strict(ed_pk, m_prime, ed_sig)
+        return (True, None) if (ok_pq and ok_ed) else (False, "CRYPTO_SIGNATURE_INVALID")
+
+    if alg == "p256":
+        if p256_decompress(pk_raw) is None:
+            return (False, "CRYPTO_KEY_INVALID")
+        if len(sig_raw) != 64:
+            return (False, "CRYPTO_SIGNATURE_INVALID")
+        return (True, None) if p256_verify_prehash(pk_raw, digest_32b, sig_raw) else (False, "CRYPTO_SIGNATURE_INVALID")
+
+    if alg == "ed25519":
+        if not ed25519_pubkey_valid(pk_raw):
+            return (False, "CRYPTO_KEY_INVALID")
+        if len(sig_raw) != 64:
+            return (False, "CRYPTO_SIGNATURE_INVALID")
+        return (True, None) if ed25519_verify_strict(pk_raw, digest_32b, sig_raw) else (False, "CRYPTO_SIGNATURE_INVALID")
+
+    if alg == "ssh-ed25519":
+        if not ed25519_pubkey_valid(pk_raw):
+            return (False, "CRYPTO_KEY_INVALID")
+        if len(sig_raw) != 64:
+            return (False, "CRYPTO_SIGNATURE_INVALID")
+        m_sshsig = (
+            b"SSHSIG"
+            + _ssh_str(domain_prefix.encode("utf-8"))
+            + _ssh_str(b"")
+            + _ssh_str(b"sha512")
+            + _ssh_str(hashlib.sha512(digest_32b).digest())
+        )
+        return (True, None) if ed25519_verify_strict(pk_raw, m_sshsig, sig_raw) else (False, "CRYPTO_SIGNATURE_INVALID")
+
+    return (False, "CRYPTO_ALG_UNSUPPORTED")
+
+
+def verify_encoded_signature(
+    alg: str,
+    pk_str: str,
+    sig_str: str,
+    digest_32b: bytes,
+    encoding: str = "base64url",
+    domain_prefix: str = "seallink-v1",
+) -> tuple[bool, str | None]:
+    """Decode strict base64url or lowercase hex key/sig and verify cryptographically."""
+    dec = b64url_decode_strict if encoding == "base64url" else hex_decode_strict
+    pk_raw = dec(pk_str)
+    if pk_raw is None:
+        return (False, "CRYPTO_KEY_INVALID")
+    sig_raw = dec(sig_str)
+    if sig_raw is None:
+        return (False, "CRYPTO_SIGNATURE_INVALID")
+    return verify_signature_bytes(alg, pk_raw, sig_raw, digest_32b, domain_prefix=domain_prefix)

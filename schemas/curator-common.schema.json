@@ -94,20 +94,20 @@
     "KernelFileID": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["platform", "volume_id", "file_id"],
+      "required": ["platform", "boot_id", "volume_id", "file_id"],
       "properties": {
         "platform": { "type": "string", "enum": ["linux", "darwin", "windows"] },
         "boot_id": {
           "type": "string",
           "minLength": 1,
           "maxLength": 128,
-          "description": "Host boot session ID (mandatory on persisted v2 state; enables safe cross-reboot volume_id rebind ONLY when volume_uuid also matches, B-02 / HIGH-02)."
+          "description": "Mandatory host boot session ID (Linux /proc/sys/kernel/random/boot_id; Darwin kern.bootsessionuuid; Windows BootTime - BootTimeBias); enables safe cross-reboot volume_id rebind ONLY when volume_uuid also matches (B-02 / HIGH-02 / D3-10)."
         },
         "volume_uuid": {
           "type": "string",
           "minLength": 1,
           "maxLength": 128,
-          "description": "Persistent filesystem volume UUID (APFS ATTR_VOL_UUID, Linux fs UUID, Windows Volume GUID) guarding cross-reboot st_dev rebind against hostile volume substitution (HIGH-02 / H-03)."
+          "description": "Persistent filesystem/subvolume UUID (APFS ATTR_VOL_UUID, Linux fs UUID or Btrfs <fs_uuid>:<subvol_id> / ZFS <pool_guid>:<objset_id>, Windows Volume GUID) guarding cross-reboot st_dev rebind against hostile volume/subvolume substitution (H-09)."
         },
         "volume_id": { "$ref": "#/$defs/UnsignedDecimal128" },
         "file_id": { "$ref": "#/$defs/UnsignedDecimal128" }
@@ -142,33 +142,94 @@
     "SignatureAlgorithm": {
       "type": "string",
       "pattern": "^[a-z0-9][a-z0-9._+-]{1,63}$",
-      "description": "Registry-backed signature algorithm ID validated against registry/crypto-algorithms.json (H-06)."
+      "description": "Registry-backed signature algorithm ID validated against registry/crypto-algorithms.json (aligned with SealLink v1.0.0-draft.25)."
+    },
+    "PQRoleAlgorithm": {
+      "type": "string",
+      "enum": ["ml-dsa-44", "ml-dsa-65", "ml-dsa-87", "slh-dsa-sha2-128s", "slh-dsa-sha2-192s", "p256+ml-dsa-65"],
+      "description": "SealLink v1.0.0-draft.25 PQ-ONLY ThresholdPolicy algorithm set (pq_category >= 1 by JSON Schema; bip340 and classical algorithms strictly forbidden)."
+    },
+    "Base64Url": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "minLength": 1,
+      "maxLength": 65536,
+      "description": "Strict unpadded RFC 4648 §5 base64url string (canonical zero trailing bits enforced at verification, SealLink draft.25 SL-WIRE-012)."
+    },
+    "EncodedKeyOrSig": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "minLength": 43,
+      "maxLength": 65536,
+      "description": "Canonical unpadded base64url (for all mti_pq algorithms) or lowercase hex (strictly for opt-in legacy-ecc-v1)."
+    },
+    "SealLinkThresholdPolicy": {
+      "description": "SealLink v1.0.0-draft.25 PQ-ONLY ThresholdPolicy (mandatory alg, m-of-n pks[] in strict unpadded base64url, max_n enforced per algorithm; published on Namecoin L1 strictly as {'p': SHA256(JCS(ThresholdPolicy))}).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["alg", "m", "pks"],
+      "properties": {
+        "alg": { "$ref": "#/$defs/PQRoleAlgorithm" },
+        "m": { "type": "integer", "minimum": 1, "maximum": 16 },
+        "pks": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/Base64Url" }
+        }
+      }
+    },
+    "SealLinkIndexedSig": {
+      "description": "SealLink v1.0.0-draft.25 indexed signature entry referencing policy.pks[i] in strictly ascending index order.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["i", "sig"],
+      "properties": {
+        "i": { "type": "integer", "minimum": 0, "maximum": 15 },
+        "sig": { "$ref": "#/$defs/Base64Url" }
+      }
+    },
+    "SealLinkSignatureSet": {
+      "description": "SealLink v1.0.0-draft.25 wrapped-envelope signatures object pairing PQ-ONLY ThresholdPolicy with strictly ascending indexed sigs[].",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["policy", "sigs"],
+      "properties": {
+        "policy": { "$ref": "#/$defs/SealLinkThresholdPolicy" },
+        "sigs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/SealLinkIndexedSig" }
+        }
+      }
     },
     "PublicKey": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["alg", "key_id", "pubkey_hex"],
+      "required": ["alg", "key_id", "pubkey"],
       "properties": {
         "alg": { "$ref": "#/$defs/SignatureAlgorithm" },
         "key_id": { "$ref": "#/$defs/SafeName" },
-        "pubkey_hex": { "type": "string", "pattern": "^([0-9a-f]{2})+$", "minLength": 64, "maxLength": 65536 }
+        "pubkey": { "$ref": "#/$defs/EncodedKeyOrSig" }
       }
     },
     "TrustAnchor": {
-      "description": "Role-scoped, rotatable cryptographic trust anchor replacing untyped flat trust_pins[] (B-06, H-03).",
+      "description": "Role-scoped, rotatable cryptographic trust anchor (SealLink v1.0.0-draft.25 base64url for mti_pq, hex for opt-in legacy-ecc-v1; includes explicit revocation_authority role).",
       "type": "object",
       "additionalProperties": false,
-      "required": ["key_id", "alg", "pubkey_hex", "roles"],
+      "required": ["key_id", "alg", "pubkey", "roles"],
       "properties": {
         "key_id": { "$ref": "#/$defs/SafeName" },
         "alg": { "$ref": "#/$defs/SignatureAlgorithm" },
-        "pubkey_hex": { "type": "string", "pattern": "^([0-9a-f]{2})+$", "minLength": 64, "maxLength": 65536 },
+        "pubkey": { "$ref": "#/$defs/EncodedKeyOrSig" },
         "roles": {
           "type": "array",
           "minItems": 1,
           "maxItems": 8,
           "uniqueItems": true,
-          "items": { "type": "string", "enum": ["release_issuer", "notary", "registry_witness", "qualification_signer", "bundle_signer", "git_maintainer", "git_commit_signer"] }
+          "items": { "type": "string", "enum": ["release_issuer", "notary", "registry_witness", "revocation_authority", "qualification_signer", "bundle_signer", "git_maintainer", "git_commit_signer"] }
         },
         "log_id": { "$ref": "#/$defs/Hex64" },
         "scope_filter": { "type": "string", "minLength": 1, "maxLength": 256 },
@@ -181,15 +242,15 @@
     "SignatureEntry": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["alg", "key_id", "sig_hex"],
+      "required": ["alg", "key_id", "sig"],
       "properties": {
         "alg": { "$ref": "#/$defs/SignatureAlgorithm" },
         "key_id": { "$ref": "#/$defs/SafeName" },
-        "sig_hex": { "type": "string", "pattern": "^([0-9a-f]{2})+$", "minLength": 128, "maxLength": 262144 }
+        "sig": { "$ref": "#/$defs/EncodedKeyOrSig" }
       }
     },
     "ContainmentSpec": {
-      "description": "Typed OS containment seam for scripts, builds, converters, and future microVM/sandbox providers (H-06).",
+      "description": "Typed OS containment seam for scripts, builds, converters, and future microVM/sandbox providers.",
       "type": "object",
       "additionalProperties": false,
       "required": ["required", "profile", "network_isolated"],
@@ -206,7 +267,8 @@
           "type": "array",
           "maxItems": 64,
           "items": { "type": "string", "minLength": 1, "maxLength": 1024 }
-        }
+        },
+        "extensions": { "$ref": "#/$defs/Extensions" }
       }
     },
     "ArtifactIdentity": {
@@ -232,6 +294,25 @@
           }
         }
       }
+    },
+    "EntryValue": {
+      "description": "Structured entry value for co-owned third-party harness JSON/TOML settings projections (permits null and signed safe integers [-2^53+1, 2^53-1] unlike ExtensionValue).",
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string", "maxLength": 4096 },
+        { "type": "boolean" },
+        { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+        {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/EntryValue" }
+        },
+        {
+          "type": "object",
+          "maxProperties": 32,
+          "additionalProperties": { "$ref": "#/$defs/EntryValue" }
+        }
+      ]
     },
     "ExtensionValue": {
       "oneOf": [

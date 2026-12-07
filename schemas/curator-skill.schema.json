@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://curator.example/spec/v2/schemas/curator-skill.schema.json",
-  "title": "Curator v2 Portable Skill Manifest (curator-skill/2, SPEC-02; B-05 & H-04)",
+  "title": "Curator v2 Portable Skill Manifest (curator-skill/2, SPEC-02; supports reserved 'self' monorepo refs & open BuildDep.driver)",
   "type": "object",
   "additionalProperties": false,
   "required": ["type", "name", "version"],
@@ -14,8 +14,9 @@
     "sources": {
       "type": "object",
       "maxProperties": 32,
+      "propertyNames": { "not": { "const": "self" } },
       "additionalProperties": { "$ref": "curator-skillfile.schema.json#/$defs/GitEndpoint" },
-      "description": "Optional canonical endpoint map for portable transitive SkillDep.source resolution (validated by GitEndpoint, matched by canonical endpoint URL against Skillfile.json, and gated by allowed_endpoints; H-04, HIGH-05)."
+      "description": "Optional canonical Git endpoint map for portable transitive SkillDep.source resolution ('self' is reserved for same-commit intra-monorepo refs and forbidden here)."
     },
     "entrypoints": {
       "type": "object",
@@ -51,6 +52,7 @@
   },
   "$defs": {
     "SkillDep": {
+      "description": "Skill dependency supporting either an external source alias/URL with exact oneOf(range|tag|revision) OR reserved source=='self' (same-commit intra-monorepo ref requiring non-empty dir and forbidding range/tag/revision).",
       "type": "object",
       "additionalProperties": false,
       "required": ["name", "source"],
@@ -63,10 +65,22 @@
         "revision": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
         "mode": { "type": "string", "enum": ["full", "runtime"] }
       },
-      "oneOf": [
-        { "required": ["range"] },
-        { "required": ["tag"] },
-        { "required": ["revision"] }
+      "allOf": [
+        {
+          "if": { "required": ["source"], "properties": { "source": { "const": "self" } } },
+          "then": {
+            "required": ["dir"],
+            "properties": { "dir": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" } },
+            "not": { "anyOf": [{ "required": ["range"] }, { "required": ["tag"] }, { "required": ["revision"] }] }
+          },
+          "else": {
+            "oneOf": [
+              { "required": ["range"] },
+              { "required": ["tag"] },
+              { "required": ["revision"] }
+            ]
+          }
+        }
       ]
     },
     "SystemCommandDep": {
@@ -107,17 +121,40 @@
       "additionalProperties": false,
       "required": ["driver", "command", "source_dir"],
       "properties": {
-        "driver": { "type": "string", "enum": ["go-v1", "go-repository-v1", "swiftpm-v1", "rust-v1"] },
+        "driver": {
+          "$ref": "curator-common.schema.json#/$defs/SafeName",
+          "description": "Registry-backed build driver ID (e.g. go-v1, go-repository-v1, swiftpm-v1, rust-v1, or future Optional Module build drivers)."
+        },
         "command": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
         "source_dir": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
         "package_target": {
           "type": "string",
           "minLength": 1,
           "maxLength": 256,
-          "pattern": "^(\\.|(\\./)?[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*)$",
-          "description": "Relative Go package path inside source_dir; forbids leading '-' flags (-toolexec=...), whitespace, and '..' (CRIT-03)."
+          "pattern": "^(\\.|(\\./)?[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)*)$",
+          "description": "Relative package path inside source_dir; RE2-safe grammar forbids leading '-' flags (-toolexec, -v, -race) and leading '.' segments ('..', './..', hidden dirs) on every path segment."
+        },
+        "repo_url": {
+          "$ref": "curator-skillfile.schema.json#/$defs/GitEndpoint",
+          "description": "External Git repository URL required iff driver == 'go-repository-v1'."
+        },
+        "range": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "tag": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "revision": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["driver"], "properties": { "driver": { "const": "go-repository-v1" } } },
+          "then": {
+            "required": ["repo_url"],
+            "oneOf": [
+              { "required": ["range"] },
+              { "required": ["tag"] },
+              { "required": ["revision"] }
+            ]
+          }
         }
-      }
+      ]
     },
     "McpReqRef": {
       "type": "object",

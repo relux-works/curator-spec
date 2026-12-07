@@ -2,6 +2,7 @@
   "cases": [
     {
       "case_id": "provider-envelope-request-valid",
+      "conformance_class": "core-launch",
       "description": "Valid curator-provider-envelope/2 request passes closed Draft 2020-12 schema",
       "expected": {
         "outputs": {
@@ -17,7 +18,48 @@
           "operation": "plan-launch",
           "operation_id": "dddddddddddddddddddddddddddddddd",
           "payload": {
-            "runtime": "claude-code"
+            "effective_context": {
+              "layers": [
+                {
+                  "content_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                  "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "layer": "profile",
+                  "source_id": "relux"
+                }
+              ],
+              "rendered_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "type": "curator-effective-context/2"
+            },
+            "generation_manifest": {
+              "capability_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "created_at_unix": 1765000000,
+              "effective_context_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "exported_commands": [],
+              "files": [
+                {
+                  "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "mode": "0444",
+                  "path": "CLAUDE.md",
+                  "resume_class": "system"
+                }
+              ],
+              "generation_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "lock_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "materialization_mode": "generation",
+              "protected_tool_dir": "bin",
+              "store_refs": [
+                "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              ],
+              "system_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "type": "curator-generation-manifest/2"
+            },
+            "home_dir": "/srv/curator/homes/dddddddddddddddddddddddddddddddd",
+            "passthrough_args": [],
+            "policy": {
+              "permissions_level": "prompt",
+              "posture": "hardened"
+            },
+            "session_mode": "new"
           },
           "provider_id": "claude-code",
           "role": "runtime-provider/1",
@@ -37,6 +79,7 @@
     },
     {
       "case_id": "provider-projection-plan-valid",
+      "conformance_class": "core-launch",
       "description": "Valid curator-projection-plan/2 with whole_file and entry_owned writes passes schema",
       "expected": {
         "outputs": {
@@ -101,6 +144,7 @@
     },
     {
       "case_id": "provider-launch-spec-valid",
+      "conformance_class": "core-launch",
       "description": "Valid digest-bound secret-free curator-launch-spec/2 passes schema",
       "expected": {
         "outputs": {
@@ -111,11 +155,6 @@
       },
       "inputs": {
         "doc": {
-          "argv": [
-            "/opt/homebrew/bin/claude",
-            "--permission-mode",
-            "default"
-          ],
           "binary_origin": "fixed_root",
           "binary_path": "/opt/homebrew/bin/claude",
           "binary_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
@@ -149,23 +188,35 @@
             }
           },
           "env": {
-            "A2A_AGENT": "dev8",
             "PYTHONPYCACHEPREFIX": "/srv/curator/leases/ddd/pycache"
           },
           "generation_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "home_id": "dddddddddddddddddddddddddddddddd",
           "host_id": "native",
+          "integration_env": {
+            "A2A_AGENT": "dev8"
+          },
+          "issued_at_unix": 1765000000,
           "launch_id": "dddddddddddddddddddddddddddddddd",
           "lock_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "owner": "operator",
+          "passthrough_argv": [],
           "plan_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "profile_name": "relux",
           "project_id": "proj-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "provider_argv": [
+            "/opt/homebrew/bin/claude",
+            "--permission-mode",
+            "default"
+          ],
+          "resume_policy": "confirm_all",
           "runtime_id": "claude-code",
           "scope": "profile",
           "session_mode": "new",
           "stdin_mode": "unattached",
           "type": "curator-launch-spec/2",
           "workspace_file_id": {
+            "boot_id": "boot-01",
             "file_id": "881234",
             "platform": "linux",
             "volume_id": "2049"
@@ -187,6 +238,7 @@
     },
     {
       "case_id": "provider-refuse-shadowing-bundled-id",
+      "conformance_class": "core-launch",
       "description": "Lower layer attempting to shadow bundled or System-pinned provider ID refuses PROVIDER_REGISTRY_SHADOWED",
       "expected": {
         "refusal_code": "PROVIDER_REGISTRY_SHADOWED",
@@ -213,6 +265,7 @@
     },
     {
       "case_id": "provider-refuse-unpinned-external-in-hardened",
+      "conformance_class": "core-launch",
       "description": "External provider missing executable_sha256 when require_sha256=true refuses PROVIDER_BINARY_UNTRUSTED",
       "expected": {
         "refusal_code": "PROVIDER_BINARY_UNTRUSTED",
@@ -239,6 +292,7 @@
     },
     {
       "case_id": "provider-admit-pinned-external-binary",
+      "conformance_class": "core-launch",
       "description": "External provider matching executable_sha256 pin with clean ancestry admitted",
       "expected": {
         "outputs": {
@@ -269,6 +323,7 @@
     },
     {
       "case_id": "session-host-refuse-payload-over-64kib",
+      "conformance_class": "optional-module",
       "description": "session-host/1 message exceeding 64 KiB cap refuses WIRE_SIZE (HARVEST-CURATOR-RUN A2)",
       "expected": {
         "refusal_code": "WIRE_SIZE",
@@ -299,6 +354,7 @@
     },
     {
       "case_id": "session-host-refuse-missing-frozen-capability",
+      "conformance_class": "optional-module",
       "description": "Session operation requiring capability absent from frozen set refuses SESSION_CAPABILITY_MISSING",
       "expected": {
         "refusal_code": "SESSION_CAPABILITY_MISSING",
@@ -332,6 +388,7 @@
     },
     {
       "case_id": "session-host-idempotent-replay-same-digest",
+      "conformance_class": "optional-module",
       "description": "Replaying same operation_id with identical JCS digest returns idempotent replay (R11)",
       "expected": {
         "outputs": {
@@ -365,6 +422,7 @@
     },
     {
       "case_id": "session-host-refuse-operation-id-digest-conflict",
+      "conformance_class": "optional-module",
       "description": "Replaying same operation_id with different JCS digest refuses SESSION_OPERATION_CONFLICT (R11)",
       "expected": {
         "refusal_code": "SESSION_OPERATION_CONFLICT",
@@ -396,6 +454,7 @@
     },
     {
       "case_id": "session-host-refuse-reordered-argv",
+      "conformance_class": "optional-module",
       "description": "session-host/1 reordering LaunchSpec argv elements refuses PROVIDER_PROTOCOL_ERROR (D-50)",
       "expected": {
         "refusal_code": "PROVIDER_PROTOCOL_ERROR",
@@ -429,6 +488,7 @@
     },
     {
       "case_id": "session-host-admit-exact-launch",
+      "conformance_class": "optional-module",
       "description": "Exact-argv session-host/1 launch within 64 KiB cap and frozen capabilities admitted",
       "expected": {
         "outputs": {
@@ -470,6 +530,7 @@
     },
     {
       "case_id": "env-refuse-provider-declared-reserved-cred-var",
+      "conformance_class": "core-launch",
       "description": "Variable declared in provider describe.reserved_credential_vars[] refuses ENV_RESERVED_NAME (X13/L31)",
       "expected": {
         "refusal_code": "ENV_RESERVED_NAME",
@@ -498,6 +559,7 @@
     },
     {
       "case_id": "env-refuse-raw-secret-in-launch-spec",
+      "conformance_class": "core-launch",
       "description": "Raw secret value in secret-free LaunchSpec carrier refuses SECRET_CARRIER_FORBIDDEN",
       "expected": {
         "refusal_code": "SECRET_CARRIER_FORBIDDEN",
@@ -522,7 +584,8 @@
     },
     {
       "case_id": "env-admit-non-secret-integration-var",
-      "description": "Non-secret allowlisted A2A_AGENT and OTEL_SERVICE_NAME variables admitted",
+      "conformance_class": "core-launch",
+      "description": "Non-secret passthrough OTEL_SERVICE_NAME and explicit LaunchSpec.integration_env A2A_AGENT admitted",
       "expected": {
         "outputs": {
           "env_admitted": true
@@ -531,9 +594,11 @@
         "verdict": "admit"
       },
       "inputs": {
+        "explicit_integration_vars": [
+          "A2A_AGENT"
+        ],
         "op": "env_and_secret_check",
         "proposed_env_vars": [
-          "A2A_AGENT",
           "OTEL_SERVICE_NAME"
         ]
       },
@@ -550,6 +615,7 @@
     },
     {
       "case_id": "broker-line-channel-refuse-newline-injection",
+      "conformance_class": "core-launch",
       "description": "Line-oriented secret channel refuses newline injection before spawn (SEC-3)",
       "expected": {
         "refusal_code": "CREDENTIAL_CHANNEL_UNAVAILABLE",
@@ -573,6 +639,7 @@
     },
     {
       "case_id": "broker-line-channel-refuse-4095-encoded-bytes",
+      "conformance_class": "core-launch",
       "description": "Line-oriented secret channel refuses 4095-byte encoded line (SEC-3)",
       "expected": {
         "refusal_code": "CREDENTIAL_CHANNEL_UNAVAILABLE",
@@ -596,6 +663,7 @@
     },
     {
       "case_id": "broker-line-channel-admit-4094-bytes",
+      "conformance_class": "core-launch",
       "description": "Line-oriented secret channel admits binary-safe hex line within 4094-byte cap (SEC-3 / CRIT-07)",
       "expected": {
         "outputs": {
@@ -622,6 +690,7 @@
     },
     {
       "case_id": "broker-tombstone-denies-even-when-store-unreadable",
+      "conformance_class": "core-launch",
       "description": "Active revocation tombstone denies start even if backing secret store is unreadable (D-61)",
       "expected": {
         "refusal_code": "CREDENTIAL_CHANNEL_UNAVAILABLE",
@@ -646,6 +715,7 @@
     },
     {
       "case_id": "broker-channel-admitted-clean",
+      "conformance_class": "core-launch",
       "description": "Non-revoked readable broker channel admitted",
       "expected": {
         "outputs": {
@@ -672,6 +742,7 @@
     },
     {
       "case_id": "session-host-refuse-stale-fencing-token",
+      "conformance_class": "optional-module",
       "description": "Mutating host deliver/1 with stale fencing_token refuses LEASE_CONFLICT",
       "expected": {
         "refusal_code": "LEASE_CONFLICT",
@@ -703,6 +774,7 @@
     },
     {
       "case_id": "import-bundle-valid-schema",
+      "conformance_class": "optional-module",
       "description": "Valid closed curator-import-bundle/2 with user/assistant events passes Draft 2020-12 schema",
       "expected": {
         "outputs": {
@@ -739,6 +811,7 @@
         },
         "enabled_modules": [
           "core",
+          "harness-qualification-v1",
           "session-import-v1"
         ]
       },
@@ -755,6 +828,7 @@
     },
     {
       "case_id": "import-bundle-refuse-system-role-injection",
+      "conformance_class": "optional-module",
       "description": "NeutralImportBundle containing role='system' (prompt/system injection) refuses WIRE_MEMBER",
       "expected": {
         "refusal_code": "WIRE_MEMBER",
@@ -779,6 +853,7 @@
         },
         "enabled_modules": [
           "core",
+          "harness-qualification-v1",
           "session-import-v1"
         ]
       },
@@ -796,6 +871,7 @@
     },
     {
       "case_id": "import-receipt-core-authored-valid",
+      "conformance_class": "optional-module",
       "description": "Core-authored curator-import-receipt/2 passes exact $defs/ImportReceipt schema",
       "expected": {
         "outputs": {
@@ -830,6 +906,7 @@
         },
         "enabled_modules": [
           "core",
+          "harness-qualification-v1",
           "session-import-v1"
         ]
       },
@@ -846,6 +923,7 @@
     },
     {
       "case_id": "session-converter-refuse-direct-target-home-write",
+      "conformance_class": "optional-module",
       "description": "session-converter/1 attempting direct write to target harness_owned_paths refuses PROVIDER_PROTOCOL_ERROR",
       "expected": {
         "refusal_code": "PROVIDER_PROTOCOL_ERROR",
@@ -869,6 +947,7 @@
     },
     {
       "case_id": "session-converter-refuse-target-native-id-collision",
+      "conformance_class": "optional-module",
       "description": "Core seed publication finding pre-existing target native session ID refuses IMPORT_FAILED",
       "expected": {
         "refusal_code": "IMPORT_FAILED",
@@ -892,6 +971,7 @@
     },
     {
       "case_id": "session-converter-refuse-invalid-receipt-digest",
+      "conformance_class": "optional-module",
       "description": "Tampered import receipt bundle digest refuses IMPORT_FAILED",
       "expected": {
         "refusal_code": "IMPORT_FAILED",
@@ -915,6 +995,7 @@
     },
     {
       "case_id": "session-converter-admit-official-harness-import",
+      "conformance_class": "optional-module",
       "description": "Offline converter staging followed by Core official_harness_import publication admitted",
       "expected": {
         "outputs": {
@@ -943,5 +1024,5 @@
   ],
   "protocol": "Curator",
   "suite": "providers-and-envelopes",
-  "version": "2.0.0-draft.3"
+  "version": "2.0.0-draft.4"
 }

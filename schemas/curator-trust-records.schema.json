@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://curator.example/spec/v2/schemas/curator-trust-records.schema.json",
-  "title": "Curator v2 PQC Registry & SealLink v1.0.0-draft.23 Byte-Compatible Trust Records (CRIT-01, CRIT-02, N-B4; zero null in signed records)",
+  "title": "Curator v2 PQC Registry & SealLink v1.0.0-draft.25 Byte-Compatible Trust Records (Wrapped {payload, signatures} Envelopes, PQ-ONLY ThresholdPolicy, Typed Batch/Checkpoints Proofs, Zero Null in Signed Records)",
   "oneOf": [
     { "$ref": "#/$defs/RegistryCheckpoint" },
     { "$ref": "#/$defs/RegistryConsistencyResponse" },
@@ -15,33 +15,48 @@
     { "$ref": "#/$defs/SealLinkTicketRef" }
   ],
   "$defs": {
-    "MerkleProof": {
+    "BatchMerkleProof": {
+      "description": "SealLink v1.0.0-draft.25 batch_root RFC 9162 inclusion proof over d_i = H_tag('seallink-log-entry/1', kind_byte || content_addr_32B), L_i = H_tag('seallink-merkle-leaf/1', d_i), M(L, R) = H_tag('seallink-merkle-node/1', L || R).",
       "type": "object",
       "additionalProperties": false,
-      "required": ["tree_size", "leaf_index", "audit_path"],
+      "required": ["tree_domain", "tree_size", "leaf_index", "audit_path"],
       "properties": {
+        "tree_domain": { "const": "batch" },
+        "tree_size": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+        "leaf_index": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "audit_path": { "type": "array", "maxItems": 64, "items": { "$ref": "curator-common.schema.json#/$defs/Hex64" } }
+      }
+    },
+    "CheckpointsInclusionProof": {
+      "description": "SealLink v1.0.0-draft.25 checkpoints_root RFC 9162 inclusion proof over C_i = H_tag('seallink-log-ckpt-leaf/1', uint64_be(i+1) || checkpoint_state_id_32B), M(L, R) = H_tag('seallink-log-ckpt-node/1', L || R).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tree_domain", "tree_size", "leaf_index", "audit_path"],
+      "properties": {
+        "tree_domain": { "const": "checkpoints" },
         "tree_size": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
         "leaf_index": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
         "audit_path": { "type": "array", "maxItems": 64, "items": { "$ref": "curator-common.schema.json#/$defs/Hex64" } }
       }
     },
     "ConsistencyProof": {
+      "description": "RFC 9162 §2.1.4 checkpoints_root consistency proof (unsigned presenter failure ALWAYS refuses non-closing TICKET_PROOF_INVALID with ZERO durable_close, matching SealLink v1.0.0-draft.25 SPEC-05 §6).",
       "type": "object",
       "additionalProperties": false,
       "required": ["first_size", "second_size", "proof_hashes"],
       "properties": {
         "first_size": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
-        "second_size": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+        "second_size": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
         "proof_hashes": { "type": "array", "maxItems": 64, "items": { "$ref": "curator-common.schema.json#/$defs/Hex64" } }
       }
     },
     "DenialKey": {
       "type": "string",
       "pattern": "^(act|rel|cred|target):[0-9a-f]{64}\\|\\*$",
-      "description": "SealLink v1.0.0-draft.23 canonical denial key: act:<hex64>|*, rel:<hex64>|*, cred:<hex64>|*, or target:<hex64>|*."
+      "description": "SealLink v1.0.0-draft.25 canonical 4-key denial universe: act:<object_id>|*, rel:<object_id>|*, cred:<cred_id>|*, or target:<target_sha256>|*."
     },
     "Smt256Proof": {
-      "description": "SealLink v1.0.0-draft.23 Fixed-Depth-256 Sparse Merkle Tree proof (N-B4, CRIT-01): key k = SHA256(UTF8(denial_key)); empty D[0]=H_tag('seallink-smt-empty/1',''); included leaf L(k,v)=H_tag('seallink-smt-leaf/1', k || state_record_content_addr_32B); bitmap_hex (32 B, MSB-first bit d=depth 0..255) paired 1-to-1 with bottom-up siblings[] (non-canonical empty sibling forbidden).",
+      "description": "SealLink v1.0.0-draft.25 Fixed-Depth-256 Sparse Merkle Tree proof: k = SHA256(UTF8(denial_key)); empty D[0]=H_tag('seallink-smt-empty/1',''); included leaf L(k,v)=H_tag('seallink-smt-leaf/1', k || state_record_content_addr_32B); bitmap_hex (32 B, MSB-first bit d=0..255) paired 1-to-1 with bottom-up siblings[] (non-canonical empty sibling forbidden).",
       "type": "object",
       "additionalProperties": false,
       "required": ["denial_key", "state", "bitmap_hex", "siblings"],
@@ -50,7 +65,7 @@
         "state": { "type": "string", "enum": ["absent", "included"] },
         "state_record_content_addr": {
           "$ref": "curator-common.schema.json#/$defs/Hex64",
-          "description": "32-byte content_addr of the signed seallink-log-revocation/1 or seallink-log-reinstatement/1 record stored at leaf k (required iff state == 'included')."
+          "description": "32-byte content_addr (SHA256(JCS(envelope))) of the signed seallink-log-revocation/1 or seallink-log-reinstatement/1 record stored at leaf k (required iff state == 'included')."
         },
         "bitmap_hex": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
         "siblings": { "type": "array", "maxItems": 256, "items": { "$ref": "curator-common.schema.json#/$defs/Hex64" } }
@@ -64,14 +79,16 @@
       ]
     },
     "RegistryCheckpoint": {
+      "description": "PQC-signed https-witness transparency/denial log checkpoint; checkpoint_state_id = SHA256(JCS(checkpoint without witness_signatures)).",
       "type": "object",
       "additionalProperties": false,
-      "required": ["type", "log_id", "checkpoint_seq", "tree_size", "batch_root", "denials_root", "checkpoints_root", "revocation_state_seq", "issued_at_unix", "witness_signatures"],
+      "required": ["type", "log_id", "checkpoint_seq", "tree_size", "batch_size", "batch_root", "denials_root", "checkpoints_root", "revocation_state_seq", "issued_at_unix", "witness_signatures"],
       "properties": {
         "type": { "const": "curator-registry-checkpoint/2" },
         "log_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
         "checkpoint_seq": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
         "tree_size": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "batch_size": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
         "batch_root": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
         "denials_root": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
         "checkpoints_root": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
@@ -81,7 +98,7 @@
       }
     },
     "RegistryConsistencyResponse": {
-      "description": "Typed HTTP response for GET /v2/logs/{log_id}/consistency (D2-B13).",
+      "description": "Typed HTTP response for GET /v2/logs/{log_id}/consistency.",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "log_id", "first_size", "second_size", "proof_hashes"],
@@ -89,12 +106,13 @@
         "type": { "const": "curator-registry-consistency/2" },
         "log_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
         "first_size": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
-        "second_size": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
-        "proof_hashes": { "type": "array", "maxItems": 64, "items": { "$ref": "curator-common.schema.json#/$defs/Hex64" } }
+        "second_size": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "proof_hashes": { "type": "array", "maxItems": 64, "items": { "$ref": "curator-common.schema.json#/$defs/Hex64" } },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     },
     "RegistryEntriesPage": {
-      "description": "Typed cursor-paginated HTTP response for GET /v2/logs/{log_id}/entries (D2-B13).",
+      "description": "Typed cursor-paginated HTTP response for GET /v2/logs/{log_id}/entries.",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "log_id", "checkpoint_seq", "entries", "complete"],
@@ -125,99 +143,164 @@
           }
         },
         "next_cursor": { "type": "string", "minLength": 1, "maxLength": 256 },
-        "complete": { "type": "boolean" }
+        "complete": { "type": "boolean" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     },
     "ReleaseRecord": {
+      "description": "SealLink v1.0.0-draft.25 wrapped envelope {payload, signatures} for seallink-release/1 (zero re-sign parity between https-witness and seallink-trust-v1).",
       "type": "object",
       "additionalProperties": false,
-      "required": ["type", "log_id", "release_id", "publisher_key_id", "artifact", "issued_at_unix", "signature"],
+      "required": ["payload", "signatures"],
       "properties": {
-        "type": { "const": "seallink-release/1" },
-        "log_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
-        "release_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
-        "publisher_key_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
-        "artifact": { "$ref": "curator-common.schema.json#/$defs/ArtifactIdentity" },
-        "version": { "$ref": "curator-common.schema.json#/$defs/Semver" },
-        "issued_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
-        "signature": { "$ref": "curator-common.schema.json#/$defs/SignatureEntry" }
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "log_id", "release_id", "publisher_key_id", "artifact", "issued_at_unix"],
+          "properties": {
+            "type": { "const": "seallink-release/1" },
+            "log_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+            "release_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+            "publisher_key_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+            "artifact": { "$ref": "curator-common.schema.json#/$defs/ArtifactIdentity" },
+            "version": { "$ref": "curator-common.schema.json#/$defs/Semver" },
+            "issued_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" }
+          }
+        },
+        "signatures": { "$ref": "curator-common.schema.json#/$defs/SealLinkSignatureSet" }
       }
     },
     "ArtifactNotarization": {
+      "description": "SealLink v1.0.0-draft.25 wrapped envelope {payload, signatures} for seallink-notary/1.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["type", "log_id", "act_id", "notary_key_id", "target_sha256", "claims", "issued_at_unix", "signature"],
+      "required": ["payload", "signatures"],
       "properties": {
-        "type": { "const": "seallink-notary/1" },
-        "log_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
-        "act_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
-        "notary_key_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
-        "target_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
-        "claims": {
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 32,
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["claim_id", "verdict"],
-            "properties": {
-              "claim_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
-              "verdict": { "type": "string", "enum": ["pass", "fail", "inconclusive"] },
-              "summary": { "type": "string", "maxLength": 512 }
-            }
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "log_id", "act_id", "notary_key_id", "target_sha256", "claims", "issued_at_unix"],
+          "properties": {
+            "type": { "const": "seallink-notary/1" },
+            "log_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+            "act_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+            "notary_key_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+            "target_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+            "claims": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["claim_id", "verdict"],
+                "properties": {
+                  "claim_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+                  "verdict": { "type": "string", "enum": ["pass", "fail", "inconclusive"] },
+                  "summary": { "type": "string", "maxLength": 512 }
+                }
+              }
+            },
+            "issued_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" }
           }
         },
-        "issued_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
-        "signature": { "$ref": "curator-common.schema.json#/$defs/SignatureEntry" }
+        "signatures": { "$ref": "curator-common.schema.json#/$defs/SealLinkSignatureSet" }
       }
     },
     "LogRevocation": {
+      "description": "SealLink v1.0.0-draft.25 wrapped envelope {payload, signatures} for seallink-log-revocation/1 (state_seq >= 1; prev_record_id required iff state_seq >= 2).",
       "type": "object",
       "additionalProperties": false,
-      "required": ["type", "log_id", "denial_key", "state_seq", "reason", "issued_at_unix", "signature"],
+      "required": ["payload", "signatures"],
       "properties": {
-        "type": { "const": "seallink-log-revocation/1" },
-        "log_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
-        "denial_key": { "$ref": "#/$defs/DenialKey" },
-        "state_seq": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
-        "reason": { "type": "string", "enum": ["compromised_key", "malicious_artifact", "policy_violation", "superseded_for_cause"] },
-        "issued_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
-        "signature": { "$ref": "curator-common.schema.json#/$defs/SignatureEntry" }
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "log_id", "denial_key", "state_seq", "reason", "issued_at_unix"],
+          "properties": {
+            "type": { "const": "seallink-log-revocation/1" },
+            "log_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+            "denial_key": { "$ref": "#/$defs/DenialKey" },
+            "state_seq": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+            "prev_record_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+            "reason": { "type": "string", "enum": ["compromised_key", "malicious_artifact", "policy_violation", "superseded_for_cause"] },
+            "issued_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" }
+          },
+          "allOf": [
+            {
+              "if": { "required": ["state_seq"], "properties": { "state_seq": { "const": 1 } } },
+              "then": { "not": { "required": ["prev_record_id"] } },
+              "else": { "required": ["prev_record_id"] }
+            }
+          ]
+        },
+        "signatures": { "$ref": "curator-common.schema.json#/$defs/SealLinkSignatureSet" }
       }
     },
     "LogReinstatement": {
+      "description": "SealLink v1.0.0-draft.25 wrapped envelope {payload, signatures} for seallink-log-reinstatement/1 (state_seq >= 2 and prev_record_id mandatory; authorized strictly by revocation_authority / registry_witness role).",
       "type": "object",
       "additionalProperties": false,
-      "required": ["type", "log_id", "denial_key", "state_seq", "issued_at_unix", "signature"],
+      "required": ["payload", "signatures"],
       "properties": {
-        "type": { "const": "seallink-log-reinstatement/1" },
-        "log_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
-        "denial_key": { "$ref": "#/$defs/DenialKey" },
-        "state_seq": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
-        "issued_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
-        "signature": { "$ref": "curator-common.schema.json#/$defs/SignatureEntry" }
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "log_id", "denial_key", "state_seq", "prev_record_id", "issued_at_unix"],
+          "properties": {
+            "type": { "const": "seallink-log-reinstatement/1" },
+            "log_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+            "denial_key": { "$ref": "#/$defs/DenialKey" },
+            "state_seq": { "type": "integer", "minimum": 2, "maximum": 9007199254740991 },
+            "prev_record_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+            "issued_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" }
+          }
+        },
+        "signatures": { "$ref": "curator-common.schema.json#/$defs/SealLinkSignatureSet" }
       }
+    },
+    "RecordInclusionBinding": {
+      "description": "Complete cryptographic log-inclusion binding for a release or notarization record: batch_proof proves entry inside entry_checkpoint.batch_root; when entry_checkpoint is historical (< head checkpoint_seq), checkpoint_proof proves entry_checkpoint inside head checkpoint.checkpoints_root.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["batch_proof"],
+      "properties": {
+        "batch_proof": { "$ref": "#/$defs/BatchMerkleProof" },
+        "entry_checkpoint": { "$ref": "#/$defs/RegistryCheckpoint" },
+        "checkpoint_proof": { "$ref": "#/$defs/CheckpointsInclusionProof" }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["entry_checkpoint"] },
+          "then": { "required": ["checkpoint_proof"] }
+        }
+      ]
     },
     "TrustTicket": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["type", "anchor_mode", "target_sha256", "checkpoint", "inclusion_proof", "release", "notarizations", "denial_proofs"],
+      "required": ["type", "anchor_mode", "target_sha256", "checkpoint", "release_inclusion_proof", "notarization_inclusion_proofs", "release", "notarizations", "denial_proofs"],
       "properties": {
         "type": { "const": "curator-trust-ticket/2" },
         "anchor_mode": { "type": "string", "enum": ["https-witness", "offline-bundle"] },
         "target_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
         "checkpoint": { "$ref": "#/$defs/RegistryCheckpoint" },
         "consistency_proof": { "$ref": "#/$defs/ConsistencyProof" },
-        "inclusion_proof": { "$ref": "#/$defs/MerkleProof" },
+        "release_inclusion_proof": { "$ref": "#/$defs/RecordInclusionBinding" },
+        "notarization_inclusion_proofs": {
+          "type": "array",
+          "maxItems": 32,
+          "items": { "$ref": "#/$defs/RecordInclusionBinding" },
+          "description": "1-to-1 log inclusion proofs corresponding to notarizations[0..k-1] (prevents off-log unlogged notary acts)."
+        },
         "release": { "$ref": "#/$defs/ReleaseRecord" },
         "notarizations": { "type": "array", "maxItems": 32, "items": { "$ref": "#/$defs/ArtifactNotarization" } },
         "denial_proofs": {
           "type": "array",
-          "minItems": 2,
-          "maxItems": 64,
+          "minItems": 3,
+          "maxItems": 96,
           "items": { "$ref": "#/$defs/Smt256Proof" },
-          "description": "MUST cover target:<target_sha256>|*, rel:<release_id>|*, and every act:<act_id>|* in notarizations[] (CRIT-01, N-B4)."
+          "description": "MUST cover target:<target_sha256>|*, rel:<object_id(release.payload)>|*, every act:<object_id(notary.payload)>|*, AND cred:<cred_id>|* for publisher and every notary policy hash."
         },
         "state_records": {
           "type": "array",
@@ -228,8 +311,9 @@
               { "$ref": "#/$defs/LogReinstatement" }
             ]
           },
-          "description": "Signed seallink-log-revocation/1 or seallink-log-reinstatement/1 records whose content_addr matches state_record_content_addr whenever any denial_proofs[] entry carries state == 'included' (N-B4)."
-        }
+          "description": "Signed seallink-log-revocation/1 or seallink-log-reinstatement/1 envelopes matching state_record_content_addr whenever any denial_proofs[] entry carries state == 'included'."
+        },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     },
     "OfflineBundle": {
@@ -244,7 +328,8 @@
         "checkpoints": { "type": "array", "minItems": 1, "maxItems": 16, "items": { "$ref": "#/$defs/RegistryCheckpoint" } },
         "consistency_proofs": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/ConsistencyProof" } },
         "tickets": { "type": "array", "maxItems": 256, "items": { "$ref": "#/$defs/TrustTicket" } },
-        "bundle_signatures": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "$ref": "curator-common.schema.json#/$defs/SignatureEntry" } }
+        "bundle_signatures": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "$ref": "curator-common.schema.json#/$defs/SignatureEntry" } },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     },
     "SealLinkTicketRef": {
@@ -253,13 +338,15 @@
       "required": ["type", "seallink_spec_version", "verification_tier", "target_sha256", "log_id", "anchor_height", "checkpoint_root", "ticket_digest"],
       "properties": {
         "type": { "const": "seallink-ticket/1" },
-        "seallink_spec_version": { "type": "string", "pattern": "^1\\.0\\.0(-[0-9A-Za-z.-]+)?$" },
+        "seallink_spec_version": { "type": "string", "pattern": "^1\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$" },
         "verification_tier": { "type": "string", "enum": ["tier1_chainview", "tier2_spv"] },
+        "custody_mode": { "type": "string", "enum": ["rolling", "static"] },
         "target_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
         "log_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
         "anchor_height": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
         "checkpoint_root": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
-        "ticket_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" }
+        "ticket_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     }
   }

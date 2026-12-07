@@ -52,7 +52,7 @@
     "VectorCase": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["case_id", "module", "platforms", "runner", "description", "inputs", "expected"],
+      "required": ["case_id", "module", "conformance_class", "platforms", "runner", "description", "inputs", "expected"],
       "properties": {
         "case_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
         "module": { "$ref": "curator-common.schema.json#/$defs/SafeName" },

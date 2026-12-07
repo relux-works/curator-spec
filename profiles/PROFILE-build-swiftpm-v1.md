@@ -1,5 +1,6 @@
 # PROFILE-build-swiftpm-v1: Native macOS SwiftPM Source Builds (`swiftpm-v1`)
 
+- **Version:** `2.0.0-draft.4`
 - **Status:** `decided`
 - **Module ID:** `build-swiftpm-v1` (registered in [`registry/modules.json`](../registry/modules.json))
 - **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-02`](../spec/SPEC-02-manifests-and-scopes.md), [`SPEC-03`](../spec/SPEC-03-state-locks-and-store.md), [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md)
@@ -30,7 +31,7 @@ This profile specifies opt-in native macOS Swift Package Manager (`swiftpm-v1`) 
 
 ## 4. Deterministic Build & Containment Rules
 
-- `PR-BLDS-002` (`decided`) **Zero Unconfined `Package.swift` Evaluation:** Core MUST NEVER invoke `swift package dump-package` or `swift build` outside an OS-contained, network-disabled sandbox (`sandbox-exec`/Seatbelt or isolated build container with read-only source mount and ephemeral `0700` scratch). If containment is unavailable, refuse `CONTAINMENT_UNAVAILABLE`.
+- `PR-BLDS-002` (`decided`) **Zero Unconfined `Package.swift` Evaluation:** Core MUST NEVER invoke `swift package dump-package` or `swift build` outside an OS-contained, network-disabled sandbox (`sandbox-exec`/Seatbelt or isolated build container with read-only source mount and ephemeral `0700` scratch) passing all four live negative containment probes (outbound TCP/UDP, `AF_UNIX`, host-file read canary, write outside `rw_paths[]` per `PROFILE-build-go-v1 PR-BLDG-005`). If containment is unavailable, refuse `CONTAINMENT_UNAVAILABLE`.
 - `PR-BLDS-003` (`decided`) **Offline Pinned Dependencies & Signed Source Policy:**
   1. `Package.resolved` MUST be present and pre-fetched into offline read-only cache; `--disable-automatic-resolution` and `--disable-sandbox` (nested) rules are enforced by the driver so zero network calls occur during build.
   2. SwiftPM command/build-tool plugins (`--allow-writing-to-package-directory`, `--allow-writing-to-directory`, `--allow-network-connections`) are unconditionally forbidden (`ARTIFACT_POLICY_DENIED`).

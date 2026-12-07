@@ -2,6 +2,7 @@
   "cases": [
     {
       "case_id": "manifest-valid-skillfile-v2",
+      "conformance_class": "core-store",
       "description": "Valid curator-skillfile/2 with explicit port and dir selector passes",
       "expected": {
         "outputs": {
@@ -43,6 +44,7 @@
     },
     {
       "case_id": "manifest-valid-skill-system-commands",
+      "conformance_class": "core-store",
       "description": "curator-skill/2 declaring dependencies.system_commands[] passes schema validation (Colab §2)",
       "expected": {
         "outputs": {
@@ -83,6 +85,7 @@
     },
     {
       "case_id": "manifest-admit-unknown-non-critical-ext",
+      "conformance_class": "core-store",
       "description": "Unknown reverse-DNS extensions.non_critical key is safely ignored",
       "expected": {
         "refusal_code": null,
@@ -128,6 +131,7 @@
     },
     {
       "case_id": "manifest-refuse-unknown-critical-ext",
+      "conformance_class": "core-store",
       "description": "Unknown reverse-DNS extensions.critical key refuses WIRE_MEMBER",
       "expected": {
         "refusal_code": "WIRE_MEMBER",
@@ -174,6 +178,7 @@
     },
     {
       "case_id": "manifest-refuse-min-spec-too-high",
+      "conformance_class": "core-store",
       "description": "min_spec_version newer than manager refuses MANIFEST_INVALID",
       "expected": {
         "refusal_code": "MANIFEST_INVALID",
@@ -214,6 +219,7 @@
     },
     {
       "case_id": "manifest-refuse-disabled-tools-module",
+      "conformance_class": "optional-module",
       "description": "Skillfile tools[] when tool-provisioning-v1 is disabled refuses MODULE_UNSUPPORTED",
       "expected": {
         "refusal_code": "MODULE_UNSUPPORTED",
@@ -262,6 +268,7 @@
     },
     {
       "case_id": "manifest-admit-enabled-tools-module",
+      "conformance_class": "optional-module",
       "description": "Skillfile tools[] admitted when tool-provisioning-v1 is enabled",
       "expected": {
         "refusal_code": null,
@@ -310,6 +317,7 @@
     },
     {
       "case_id": "manifest-refuse-disabled-mcp-module",
+      "conformance_class": "optional-module",
       "description": "Skillfile mcp[] when mcp-v1 is disabled refuses MODULE_UNSUPPORTED",
       "expected": {
         "refusal_code": "MODULE_UNSUPPORTED",
@@ -364,6 +372,7 @@
     },
     {
       "case_id": "manifestless-skill-admitted-g06-c16",
+      "conformance_class": "core-store",
       "description": "Pure-context manifestless skill (SKILL.md only, no agent-skill.json) is first-class in Core (closes G06-C16)",
       "expected": {
         "outputs": {
@@ -397,6 +406,7 @@
     },
     {
       "case_id": "dir-change-triggers-moved-delta-g02-c01",
+      "conformance_class": "core-store",
       "description": "Changing dir at identical source and commit yields moved delta and confirmation trigger (closes G02-C01)",
       "expected": {
         "outputs": {
@@ -436,6 +446,7 @@
     },
     {
       "case_id": "transport-uniform-port-and-alias-g06-c24",
+      "conformance_class": "core-store",
       "description": "Explicit port and alias endpoint admitted uniformly across all Git lanes (closes G06-C24)",
       "expected": {
         "outputs": {
@@ -474,6 +485,7 @@
     },
     {
       "case_id": "resolve-tagless-repo-exact-revision",
+      "conformance_class": "core-store",
       "description": "Exact revision succeeds on a tagless repository (closes G01-C01)",
       "expected": {
         "outputs": {
@@ -505,6 +517,7 @@
     },
     {
       "case_id": "resolve-tagless-repo-range-refuses",
+      "conformance_class": "core-store",
       "description": "Semver range on tagless repo refuses SCOPE_RESOLUTION_CONFLICT",
       "expected": {
         "refusal_code": "SCOPE_RESOLUTION_CONFLICT",
@@ -534,6 +547,7 @@
     },
     {
       "case_id": "resolve-manifest-name-mismatch-refuses",
+      "conformance_class": "core-store",
       "description": "Manifest internal name differing from requirer key refuses MANIFEST_INVALID (closes G01-C02)",
       "expected": {
         "refusal_code": "MANIFEST_INVALID",
@@ -562,6 +576,7 @@
     },
     {
       "case_id": "precedence-dir-escape-before-missing-skillmd",
+      "conformance_class": "core-store",
       "description": "Escaping dir selector refuses SCOPE_SOURCE_INVALID before checking SKILL.md (closes G02-C03)",
       "expected": {
         "refusal_code": "SCOPE_SOURCE_INVALID",
@@ -589,6 +604,7 @@
     },
     {
       "case_id": "transport-refuse-url-userinfo",
+      "conformance_class": "core-store",
       "description": "Embedded HTTPS user:pass@ userinfo refuses SCOPE_SOURCE_INVALID",
       "expected": {
         "refusal_code": "SCOPE_SOURCE_INVALID",
@@ -614,6 +630,7 @@
     },
     {
       "case_id": "transport-refuse-http-bare-token-userinfo",
+      "conformance_class": "core-store",
       "description": "Bare HTTPS token userinfo https://TOKEN@host refuses SCOPE_SOURCE_INVALID (X5/L04)",
       "expected": {
         "refusal_code": "SCOPE_SOURCE_INVALID",
@@ -639,6 +656,7 @@
     },
     {
       "case_id": "transport-admit-ssh-username-and-scp",
+      "conformance_class": "core-store",
       "description": "SSH scp-like username git@host:org/repo.git is admitted under closed endpoint grammar (X5)",
       "expected": {
         "outputs": {
@@ -672,6 +690,7 @@
     },
     {
       "case_id": "transport-refuse-ssh-password",
+      "conformance_class": "core-store",
       "description": "SSH endpoint carrying a password ssh://git:pw@host refuses SCOPE_SOURCE_INVALID (X5)",
       "expected": {
         "refusal_code": "SCOPE_SOURCE_INVALID",
@@ -697,6 +716,7 @@
     },
     {
       "case_id": "transport-refuse-single-letter-scp-host",
+      "conformance_class": "core-store",
       "description": "Single-letter scp host c:org/repo.git refuses SCOPE_SOURCE_INVALID on all platforms (M15)",
       "expected": {
         "refusal_code": "SCOPE_SOURCE_INVALID",
@@ -722,6 +742,7 @@
     },
     {
       "case_id": "transport-refuse-remote-helper-prefix",
+      "conformance_class": "core-store",
       "description": "Git remote helper prefix https::https://... refuses TRANSPORT_ENDPOINT_DENIED (M15)",
       "expected": {
         "refusal_code": "TRANSPORT_ENDPOINT_DENIED",
@@ -747,6 +768,7 @@
     },
     {
       "case_id": "transport-refuse-leading-dash-endpoint",
+      "conformance_class": "core-store",
       "description": "Endpoint starting with leading dash refuses SCOPE_SOURCE_INVALID (M15)",
       "expected": {
         "refusal_code": "SCOPE_SOURCE_INVALID",
@@ -772,6 +794,7 @@
     },
     {
       "case_id": "manifestless-refuse-dangling-symlink-manifest",
+      "conformance_class": "core-store",
       "description": "Dangling symlink at agent-skill.json refuses TREE_UNSAFE instead of falling back to manifestless (X10/M04)",
       "expected": {
         "refusal_code": "TREE_UNSAFE",
@@ -800,6 +823,7 @@
     },
     {
       "case_id": "semver-refuse-exclusive-upper-bound-prerelease",
+      "conformance_class": "core-store",
       "description": "SemVer range <3 excludes 3.0.0-rc.1 and refuses SCOPE_RESOLUTION_CONFLICT (D-08)",
       "expected": {
         "refusal_code": "SCOPE_RESOLUTION_CONFLICT",
@@ -831,6 +855,7 @@
     },
     {
       "case_id": "semver-refuse-latest-against-prerelease-only",
+      "conformance_class": "core-store",
       "description": "SemVer range latest selects stable versions only and refuses prerelease-only repo (D-08)",
       "expected": {
         "refusal_code": "SCOPE_RESOLUTION_CONFLICT",
@@ -862,6 +887,7 @@
     },
     {
       "case_id": "semver-refuse-0x-caret-minor-bump",
+      "conformance_class": "core-store",
       "description": "SemVer range ^0.1.5 refuses 0.2.0 and ignores +build metadata tags (D-08)",
       "expected": {
         "refusal_code": "SCOPE_RESOLUTION_CONFLICT",
@@ -894,6 +920,7 @@
     },
     {
       "case_id": "transport-refuse-ext-protocol",
+      "conformance_class": "core-store",
       "description": "Git ext:: protocol unconditionally refuses TRANSPORT_ENDPOINT_DENIED",
       "expected": {
         "refusal_code": "TRANSPORT_ENDPOINT_DENIED",
@@ -919,6 +946,7 @@
     },
     {
       "case_id": "transport-refuse-repointed-tag",
+      "conformance_class": "core-store",
       "description": "Tag repointed to a different commit OID refuses TRANSPORT_TAG_BINDING_FAILED",
       "expected": {
         "refusal_code": "TRANSPORT_TAG_BINDING_FAILED",
@@ -949,6 +977,7 @@
     },
     {
       "case_id": "http-redirect-same-origin-keeps-creds",
+      "conformance_class": "core-store",
       "description": "Same-origin HTTPS redirect retains credentials",
       "expected": {
         "outputs": {
@@ -983,6 +1012,7 @@
     },
     {
       "case_id": "http-redirect-cross-origin-permanent-strip",
+      "conformance_class": "core-store",
       "description": "Cross-origin redirect strips creds permanently even if redirected back to original origin (A -> B -> A)",
       "expected": {
         "outputs": {
@@ -1022,6 +1052,7 @@
     },
     {
       "case_id": "http-redirect-https-to-http-strips-creds",
+      "conformance_class": "core-store",
       "description": "HTTPS to HTTP downgrade on redirect unconditionally refuses TRANSPORT_ENDPOINT_DENIED (HIGH-05)",
       "expected": {
         "refusal_code": "TRANSPORT_ENDPOINT_DENIED",
@@ -1051,6 +1082,7 @@
     },
     {
       "case_id": "http-redirect-307-cross-origin-body-refused",
+      "conformance_class": "core-store",
       "description": "307 cross-origin redirect with credential-bearing body refuses TRANSPORT_ENDPOINT_DENIED",
       "expected": {
         "refusal_code": "TRANSPORT_ENDPOINT_DENIED",
@@ -1080,7 +1112,8 @@
     },
     {
       "case_id": "http-redirect-idna-and-default-port-same-origin",
-      "description": "IDNA A-label equivalence and explicit :443 default port keep credentials (XP-5)",
+      "conformance_class": "core-store",
+      "description": "ASCII Punycode A-label case equivalence and explicit :443 default port keep credentials (XP-5, Decision 2A)",
       "expected": {
         "outputs": {
           "final_credentials_sent": true
@@ -1096,7 +1129,7 @@
           }
         ],
         "initial_has_credentials": true,
-        "initial_url": "https://bücher.example:443/v2/a"
+        "initial_url": "https://XN--BCHER-KVA.example:443/v2/a"
       },
       "module": "core",
       "platforms": [
@@ -1111,6 +1144,7 @@
     },
     {
       "case_id": "http-redirect-trailing-dot-host-strips-creds",
+      "conformance_class": "core-store",
       "description": "Trailing dot host a.example. is a distinct origin from a.example and strips credentials (XP-5)",
       "expected": {
         "outputs": {
@@ -1142,6 +1176,7 @@
     },
     {
       "case_id": "http-redirect-cap-exceeded",
+      "conformance_class": "core-store",
       "description": "More than max_http_redirects (9) hops refuses TRANSPORT_ENDPOINT_DENIED (XP-5)",
       "expected": {
         "refusal_code": "TRANSPORT_ENDPOINT_DENIED",
@@ -1206,6 +1241,7 @@
     },
     {
       "case_id": "http-refuse-zero-timeout",
+      "conformance_class": "core-store",
       "description": "Timeout 0 is forbidden (zero never means infinite)",
       "expected": {
         "refusal_code": "CONFIG_KNOB_UNKNOWN",
@@ -1230,5 +1266,5 @@
   ],
   "protocol": "Curator",
   "suite": "manifests-scopes-and-transport",
-  "version": "2.0.0-draft.3"
+  "version": "2.0.0-draft.4"
 }

@@ -1,6 +1,6 @@
 # Curator v2 Closed JSON Schemas (`schemas/`)
 
-All 25 schemas in this directory follow **JSON Schema Draft 2020-12** with strict `additionalProperties: false`, RE2-safe regex patterns, pure ASCII keys, reverse-DNS recursive `extensions`, and registry-backed open grammar for evolution axes (verified mechanically by [`tools/speclint.py`](../tools/speclint.py)). Every canonical object type in [`registry/object-types.json`](../registry/object-types.json) (36/36 types) maps to an exact closed schema or `#/$defs/<Type>` fragment here.
+All 26 schemas in this directory follow **JSON Schema Draft 2020-12** with strict `additionalProperties: false`, RE2-safe regex patterns, pure ASCII keys, reverse-DNS recursive `extensions`, and registry-backed open grammar for evolution axes (verified mechanically by [`tools/speclint.py`](../tools/speclint.py)). Every canonical object type in [`registry/object-types.json`](../registry/object-types.json) (42/42 types) maps to an exact closed schema or `#/$defs/<Type>` fragment here, and every registered operation in [`registry/provider-roles.json`](../registry/provider-roles.json) (45/45 operations) maps 1-to-1 into [`curator-provider-ops.schema.json`](curator-provider-ops.schema.json).
 
 | Schema | Owning Spec / Profile | Canonical Object Types |
 | --- | --- | --- |

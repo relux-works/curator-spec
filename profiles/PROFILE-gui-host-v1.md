@@ -1,5 +1,6 @@
 # PROFILE-gui-host-v1: Managed GUI Application Sessions & Surface Projection
 
+- **Version:** `2.0.0-draft.4`
 - **Status:** `decided`
 - **Module ID:** `gui-host-v1` (registered in [`registry/modules.json`](../registry/modules.json))
 - **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md), [`SPEC-06`](../spec/SPEC-06-homes-generations-and-run.md), [`SPEC-07`](../spec/SPEC-07-cli-contract.md)

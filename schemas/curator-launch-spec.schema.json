@@ -1,16 +1,20 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://curator.example/spec/v2/schemas/curator-launch-spec.schema.json",
-  "title": "Curator v2 Digest-Bound Secret-Free Launch Specification (curator-launch-spec/2, SPEC-05 / SPEC-06; B-02, HIGH-04, H-06)",
+  "title": "Curator v2 Digest-Bound Secret-Free Launch Specification (curator-launch-spec/2, SPEC-05 / SPEC-06; Split provider_argv + passthrough_argv, fd >= 5, issued_at_unix)",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "type",
     "plan_digest",
     "launch_id",
+    "issued_at_unix",
     "host_id",
+    "owner",
     "session_mode",
     "scope",
+    "profile_name",
+    "resume_policy",
     "lock_digest",
     "effective_context_digest",
     "generation_digest",
@@ -22,7 +26,8 @@
     "binary_path",
     "binary_sha256",
     "binary_origin",
-    "argv",
+    "provider_argv",
+    "passthrough_argv",
     "d_path",
     "env",
     "stdin_mode",
@@ -34,6 +39,11 @@
     "type": { "const": "curator-launch-spec/2" },
     "plan_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
     "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+    "issued_at_unix": {
+      "$ref": "curator-common.schema.json#/$defs/Uint53",
+      "description": "Plan issuance Unix timestamp checked strictly > curator-consumed-launches/2#pruned_before_unix at exec time to prevent post-eviction launch_id replay."
+    },
+    "expires_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
     "host_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
     "host_provider_digest": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
     "owner": { "type": "string", "pattern": "^(operator|[a-z][a-z0-9._-]{0,63}:[a-z0-9][a-z0-9._-]{0,63})$" },
@@ -41,11 +51,12 @@
     "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
     "scope": { "$ref": "curator-common.schema.json#/$defs/Scope" },
     "profile_name": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+    "resume_policy": { "type": "string", "enum": ["rebind_always", "rebind_reference", "confirm_all", "pinned"] },
     "project_id": { "$ref": "curator-common.schema.json#/$defs/ProjectID" },
     "lock_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
     "project_lock_digest": {
       "$ref": "curator-common.schema.json#/$defs/TaggedDigest",
-      "description": "Optional project-scope curator-lock/2 digest when a launch combines both profile and project locks (W-04)."
+      "description": "Optional project-scope curator-lock/2 digest when a launch combines both profile and project locks."
     },
     "effective_context_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
     "generation_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
@@ -56,7 +67,7 @@
         { "$ref": "curator-common.schema.json#/$defs/KernelFileID" },
         { "type": "null" }
       ],
-      "description": "KernelFileID of existing workspace directory; MUST be non-null for in-place and existing worktree resume, and MAY be null at plan time for a not-yet-created worktree (which instead pins worktree.parent_dir_file_id and worktree.leaf_hex)."
+      "description": "KernelFileID of existing workspace directory; MUST be non-null for in-place and ALL session_mode=='resume', and MAY be null ONLY for worktree_mode=='worktree' + session_mode=='new' (with worktree.{branch,base_commit,project_file_id,parent_dir_file_id,leaf_hex} required)."
     },
     "common_git_dir_file_id": { "$ref": "curator-common.schema.json#/$defs/KernelFileID" },
     "worktree_mode": { "type": "string", "enum": ["in-place", "worktree"] },
@@ -65,7 +76,13 @@
       "additionalProperties": false,
       "required": ["branch"],
       "properties": {
-        "branch": { "type": "string", "minLength": 1, "maxLength": 256, "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,255}$" },
+        "branch": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*(/[A-Za-z0-9][A-Za-z0-9_-]*)*$",
+          "description": "Safe Git branch name forbidding leading '-', '..', '.lock', and empty segments (semantic git check-ref-format --branch also enforced)."
+        },
         "base_commit": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
         "cow_mode": { "type": "string", "enum": ["auto", "never"] },
         "project_file_id": { "$ref": "curator-common.schema.json#/$defs/KernelFileID" },
@@ -89,14 +106,26 @@
     "binary_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
     "binary_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
     "binary_origin": { "type": "string", "enum": ["config", "fixed_root", "path_fallback"] },
-    "argv": { "type": "array", "minItems": 1, "maxItems": 1024, "items": { "type": "string", "maxLength": 4096 } },
+    "provider_argv": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 512,
+      "items": { "type": "string", "maxLength": 4096 },
+      "description": "Core/runtime-provider-synthesized argv prefix [binary_path, plan_args..., context_channel_args...], independently re-verified by `exec --plan-fd` against the signed qualification record (C-05)."
+    },
+    "passthrough_argv": {
+      "type": "array",
+      "maxItems": 512,
+      "items": { "type": "string", "maxLength": 4096 },
+      "description": "Caller-supplied native passthrough tail after `--`, unconditionally re-scanned by `exec --plan-fd` under CR-HOME-007 (executed verbatim as provider_argv + passthrough_argv)."
+    },
     "d_path": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "type": "string", "minLength": 1, "maxLength": 1024 } },
     "env": { "type": "object", "maxProperties": 128, "additionalProperties": { "type": "string", "maxLength": 4096 } },
     "integration_env": {
       "type": "object",
       "maxProperties": 32,
       "additionalProperties": { "type": "string", "maxLength": 1024 },
-      "description": "Explicitly separated non-secret integration env vars (never inherited from ambient shell; H-06)."
+      "description": "Explicitly separated non-secret integration env vars (never inherited from ambient shell)."
     },
     "stdin_mode": { "type": "string", "enum": ["unattached", "attached_empty", "attached_bytes"] },
     "turn_input_channel": {
@@ -106,8 +135,14 @@
       "properties": {
         "kind": { "type": "string", "enum": ["none", "stdin_framed", "ipc_socket", "pty_bracketed", "file_fd"] },
         "framing": { "type": "string", "enum": ["ndjson", "uint32_be", "raw"] },
-        "fd": { "type": "integer", "minimum": 3, "maximum": 64 }
-      }
+        "fd": { "type": "integer", "minimum": 5, "maximum": 64 }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["kind"], "properties": { "kind": { "const": "file_fd" } } },
+          "then": { "required": ["fd"] }
+        }
+      ]
     },
     "exclusive_claims": {
       "type": "array",
@@ -153,7 +188,7 @@
       }
     },
     "env_secret_bindings": {
-      "description": "Opaque exec-time env-var secret bindings (zero raw secrets in LaunchSpec!); Core resolves refs in memory at exec strictly for qualified non-denylisted vars scoped to (home_id, runtime_id) (B-08, CRIT-05, MED-05).",
+      "description": "Opaque exec-time env-var secret bindings (zero raw secrets in LaunchSpec!); fd >= 5 avoids colliding with fd 3 (--plan-fd) and fd 4 (refusal channel).",
       "type": "array",
       "maxItems": 16,
       "items": {
@@ -164,7 +199,7 @@
           "env_var": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$" },
           "credential_ref_id": { "type": "string", "minLength": 1, "maxLength": 128 },
           "channel": { "type": "string", "enum": ["exec_env_from_broker", "exec_env_from_fd"] },
-          "fd": { "type": "integer", "minimum": 3, "maximum": 64 }
+          "fd": { "type": "integer", "minimum": 5, "maximum": 64 }
         },
         "allOf": [
           {
@@ -175,7 +210,7 @@
       }
     },
     "native_trust_projection": {
-      "description": "Entry-owned native harness workspace-trust projection written by Core ONLY AFTER Curator workspace trust and content-suppression/consent gates pass, with target_path == workspace_path and removal on session close or parent trust revoke (B-11, C-04, CRIT-06).",
+      "description": "Entry-owned native harness workspace-trust projection written by Core ONLY AFTER Curator workspace trust and ALL THREE content-suppression/consent gates (mcp_suppression_qualified, repo_hook_suppression_qualified, root_context_canary_passed) pass.",
       "type": "object",
       "additionalProperties": false,
       "required": ["enabled", "target_path"],
@@ -185,12 +220,12 @@
         "carrier_rel_path": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
         "syntax": { "type": "string", "enum": ["json", "toml"] },
         "entry_path": { "type": "array", "minItems": 1, "maxItems": 16, "items": { "type": "string", "minLength": 1, "maxLength": 1024 } },
-        "entry_value": { "$ref": "curator-common.schema.json#/$defs/ExtensionValue" }
+        "entry_value": { "$ref": "curator-common.schema.json#/$defs/EntryValue" }
       },
       "allOf": [
         {
           "if": { "required": ["enabled"], "properties": { "enabled": { "const": true } } },
-          "then": { "required": ["carrier_rel_path", "entry_path"] }
+          "then": { "required": ["carrier_rel_path", "syntax", "entry_path", "entry_value"] }
         }
       ]
     },
@@ -214,6 +249,26 @@
     {
       "if": { "required": ["worktree_mode"], "properties": { "worktree_mode": { "const": "in-place" } } },
       "then": { "properties": { "workspace_file_id": { "$ref": "curator-common.schema.json#/$defs/KernelFileID" } } }
+    },
+    {
+      "if": { "required": ["session_mode"], "properties": { "session_mode": { "const": "resume" } } },
+      "then": {
+        "required": ["session_id", "resume_handle"],
+        "properties": { "workspace_file_id": { "$ref": "curator-common.schema.json#/$defs/KernelFileID" } }
+      }
+    },
+    {
+      "if": { "required": ["workspace_file_id"], "properties": { "workspace_file_id": { "type": "null" } } },
+      "then": {
+        "required": ["worktree"],
+        "properties": {
+          "worktree_mode": { "const": "worktree" },
+          "session_mode": { "const": "new" },
+          "worktree": {
+            "required": ["branch", "base_commit", "project_file_id", "parent_dir_file_id", "leaf_hex"]
+          }
+        }
+      }
     }
   ]
 }

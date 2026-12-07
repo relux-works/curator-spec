@@ -2,6 +2,7 @@
   "cases": [
     {
       "case_id": "home-generation-manifest-valid",
+      "conformance_class": "core-launch",
       "description": "Valid curator-generation-manifest/2 passes closed Draft 2020-12 schema",
       "expected": {
         "outputs": {
@@ -54,6 +55,7 @@
     },
     {
       "case_id": "home-marker-single-writer-v2-valid-g03-c67",
+      "conformance_class": "core-launch",
       "description": "Unified curator-home-marker/2 with provisioning_origin passes schema (closes G03-C67)",
       "expected": {
         "outputs": {
@@ -103,6 +105,7 @@
     },
     {
       "case_id": "home-lease-start-requested-schema-valid",
+      "conformance_class": "core-launch",
       "description": "curator-home-lease/2 in start_requested phase with fencing_token passes schema",
       "expected": {
         "outputs": {
@@ -126,6 +129,12 @@
             "runtime_id": "claude-code",
             "session_id": "ses-0123456789abcdef"
           },
+          "supervisor": {
+            "boot_id": "boot-01",
+            "pid": 4242,
+            "start_time": "1765000001",
+            "uid": "501"
+          },
           "type": "curator-home-lease/2"
         }
       },
@@ -142,6 +151,7 @@
     },
     {
       "case_id": "session-liveness-with-turn-observation-valid",
+      "conformance_class": "core-launch",
       "description": "curator-session-liveness/2 with kernel_identity and turn-observation/1 capability passes schema",
       "expected": {
         "outputs": {
@@ -182,6 +192,7 @@
     },
     {
       "case_id": "network-qualified-gateway-contract-a-valid",
+      "conformance_class": "core-launch",
       "description": "Unified signed curator-qualification-record/2 Gateway Contract A record passes schema",
       "expected": {
         "outputs": {
@@ -246,7 +257,7 @@
             {
               "alg": "ml-dsa-87",
               "key_id": "qual-signer-1",
-              "sig_hex": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              "sig": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
             }
           ],
           "subject_id": "claude-code",
@@ -268,6 +279,7 @@
     },
     {
       "case_id": "home-origin-missing-refuses-repair-g09-c01",
+      "conformance_class": "core-launch",
       "description": "Marker-bearing home lacking provisioning_origin refuses HOME_REPAIR_REQUIRED (closes G09-C01)",
       "expected": {
         "refusal_code": "HOME_REPAIR_REQUIRED",
@@ -292,6 +304,7 @@
     },
     {
       "case_id": "home-origin-domain-mismatch-refuses-g09-c02",
+      "conformance_class": "core-launch",
       "description": "Observed credential domain contradicting provisioning_origin refuses HOME_REPAIR_REQUIRED (closes G09-C02)",
       "expected": {
         "refusal_code": "HOME_REPAIR_REQUIRED",
@@ -321,6 +334,7 @@
     },
     {
       "case_id": "home-origin-verified-admit",
+      "conformance_class": "core-launch",
       "description": "Home with intact provisioning_origin and present exported commands admitted",
       "expected": {
         "outputs": {
@@ -352,6 +366,7 @@
     },
     {
       "case_id": "home-cred-revoked-binding-refused-g03-c03",
+      "conformance_class": "core-launch",
       "description": "Revoked credential_binding refuses CREDENTIAL_CHANNEL_UNAVAILABLE (closes G03-C03)",
       "expected": {
         "refusal_code": "CREDENTIAL_CHANNEL_UNAVAILABLE",
@@ -377,6 +392,7 @@
     },
     {
       "case_id": "home-cred-dual-domains-refused-g03-c03",
+      "conformance_class": "core-launch",
       "description": "Presence of both native_per_home and credential_broker_ipc refuses CREDENTIAL_CHANNEL_UNAVAILABLE (closes G03-C03, D-61)",
       "expected": {
         "refusal_code": "CREDENTIAL_CHANNEL_UNAVAILABLE",
@@ -404,6 +420,7 @@
     },
     {
       "case_id": "home-cred-single-domain-admitted",
+      "conformance_class": "core-launch",
       "description": "Single active configured credential domain admitted",
       "expected": {
         "outputs": {
@@ -433,6 +450,7 @@
     },
     {
       "case_id": "gateway-refuse-missing-witness-qualification",
+      "conformance_class": "core-launch",
       "description": "Gateway route without runtime witness refuses QUALIFICATION_REQUIRED",
       "expected": {
         "refusal_code": "QUALIFICATION_REQUIRED",
@@ -458,6 +476,7 @@
     },
     {
       "case_id": "gateway-refuse-overridden-required-env-pair",
+      "conformance_class": "core-launch",
       "description": "Caller overriding required Gateway Contract A HTTPS_PROXY refuses NETWORK_ROUTE_CONFLICT",
       "expected": {
         "refusal_code": "NETWORK_ROUTE_CONFLICT",
@@ -490,6 +509,7 @@
     },
     {
       "case_id": "passthrough-refuse-contradicting-permission-flag",
+      "conformance_class": "core-launch",
       "description": "Native passthrough --dangerously-skip-permissions refuses PASSTHROUGH_ARG_DENIED (D-35)",
       "expected": {
         "refusal_code": "PASSTHROUGH_ARG_DENIED",
@@ -521,6 +541,7 @@
     },
     {
       "case_id": "root-context-refuse-unqualified-canary",
+      "conformance_class": "core-launch",
       "description": "Exclusive root context without passed canary refuses QUALIFICATION_REQUIRED (M25)",
       "expected": {
         "refusal_code": "QUALIFICATION_REQUIRED",
@@ -546,6 +567,7 @@
     },
     {
       "case_id": "gateway-admit-qualified-and-clean-args",
+      "conformance_class": "core-launch",
       "description": "Qualified gateway with runtime witness, canary passed, and allowlisted arity-1 passthrough args admitted",
       "expected": {
         "outputs": {
@@ -594,6 +616,7 @@
     },
     {
       "case_id": "lease-durable-start-requested-reconcile-g01-c22",
+      "conformance_class": "core-launch",
       "description": "Unreconciled durable start_requested lease blocks new start with LEASE_RECONCILE_REQUIRED (closes G01-C22)",
       "expected": {
         "refusal_code": "LEASE_RECONCILE_REQUIRED",
@@ -618,6 +641,7 @@
     },
     {
       "case_id": "lease-admit-start-requested-transition-g01-c22",
+      "conformance_class": "core-launch",
       "description": "Clean home advances cleanly into durable start_requested with monotonic fencing_token (closes G01-C22)",
       "expected": {
         "outputs": {
@@ -646,6 +670,7 @@
     },
     {
       "case_id": "lease-live-home-pinned-generation-update-g04-c01",
+      "conformance_class": "core-launch",
       "description": "Profile update publishes new immutable generation without mutating leased-live running session (closes G04-C01)",
       "expected": {
         "outputs": {
@@ -676,6 +701,7 @@
     },
     {
       "case_id": "lease-unknown-liveness-retains-lease",
+      "conformance_class": "core-launch",
       "description": "Unknown process liveness refuses SESSION_LIVENESS_UNKNOWN and retains lease (D-55)",
       "expected": {
         "outputs": {
@@ -702,6 +728,7 @@
     },
     {
       "case_id": "exec-refuse-dependency-pin-revoked-between-plan-and-exec",
+      "conformance_class": "core-launch",
       "description": "Approval or qualification revoked between plan and exec refuses LAUNCH_DIGEST_MISMATCH under lease fence (G08-C22)",
       "expected": {
         "refusal_code": "LAUNCH_DIGEST_MISMATCH",
@@ -725,6 +752,7 @@
     },
     {
       "case_id": "resume-refuse-system-content-lock-changed",
+      "conformance_class": "core-launch",
       "description": "Resume under changed system-class lock digest refuses SESSION_GENERATION_MISMATCH (D-52)",
       "expected": {
         "refusal_code": "SESSION_GENERATION_MISMATCH",
@@ -748,6 +776,7 @@
     },
     {
       "case_id": "root-context-refuse-crlf-module",
+      "conformance_class": "core-launch",
       "description": "Root context module with CRLF line endings refuses MANIFEST_INVALID rather than normalizing (D-43)",
       "expected": {
         "refusal_code": "MANIFEST_INVALID",
@@ -773,6 +802,7 @@
     },
     {
       "case_id": "root-context-admit-deterministic-lf",
+      "conformance_class": "core-launch",
       "description": "UTF-8 LF root context modules render byte-identically across all platforms (D-43)",
       "expected": {
         "outputs": {
@@ -801,6 +831,7 @@
     },
     {
       "case_id": "session-record-v2-schema-valid",
+      "conformance_class": "core-launch",
       "description": "Canonical curator-session-record/2 with resume_policy=rebind_reference and exclusive_claims passes schema",
       "expected": {
         "outputs": {
@@ -839,6 +870,7 @@
           "system_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "type": "curator-session-record/2",
           "workspace_file_id": {
+            "boot_id": "boot-01",
             "file_id": "998877",
             "platform": "darwin",
             "volume_id": "16777220"
@@ -862,6 +894,7 @@
     },
     {
       "case_id": "resume-rebind-reference-admits-reference-only-drift",
+      "conformance_class": "core-launch",
       "description": "Default resume_policy=rebind_reference auto-rebinds reference-only skill text changes cleanly",
       "expected": {
         "outputs": {
@@ -889,6 +922,7 @@
     },
     {
       "case_id": "resume-rebind-reference-refuses-capability-drift",
+      "conformance_class": "core-launch",
       "description": "Default resume_policy=rebind_reference refuses SESSION_GENERATION_MISMATCH on capability-class skill/tool/MCP drift",
       "expected": {
         "refusal_code": "SESSION_GENERATION_MISMATCH",
@@ -913,6 +947,7 @@
     },
     {
       "case_id": "resume-pinned-in-place-without-private-projection-refuses",
+      "conformance_class": "core-launch",
       "description": "resume_policy=pinned in shared in-place home without session-private projection refuses SESSION_GENERATION_MISMATCH",
       "expected": {
         "refusal_code": "SESSION_GENERATION_MISMATCH",
@@ -938,6 +973,7 @@
     },
     {
       "case_id": "resume-revoked-pinned-generation-closes",
+      "conformance_class": "core-launch",
       "description": "Resume targeting a revoked pinned generation triggers closing TRUST_REVOKED_PERMANENT",
       "expected": {
         "refusal_code": "TRUST_REVOKED_PERMANENT",
@@ -962,6 +998,7 @@
     },
     {
       "case_id": "workspace-claim-held-refuses-workspace-held",
+      "conformance_class": "core-launch",
       "description": "Second session targeting live workspace_claim refuses LEASE_CONFLICT",
       "expected": {
         "refusal_code": "LEASE_CONFLICT",
@@ -986,6 +1023,7 @@
     },
     {
       "case_id": "workspace-branch-checked-out-elsewhere-refuses",
+      "conformance_class": "core-launch",
       "description": "Worktree branch already checked out in another worktree refuses LEASE_CONFLICT",
       "expected": {
         "refusal_code": "LEASE_CONFLICT",
@@ -1009,6 +1047,7 @@
     },
     {
       "case_id": "workspace-key-casefold-collision-refuses",
+      "conformance_class": "core-launch",
       "description": "Two worktrees colliding under Unicode case-fold refuse IDENTITY_CHANGED",
       "expected": {
         "refusal_code": "IDENTITY_CHANGED",
@@ -1032,6 +1071,7 @@
     },
     {
       "case_id": "exclusive-claims-cross-runtime-conflict-refuses-lease-conflict",
+      "conformance_class": "core-launch",
       "description": "Two runtimes contending on identical opaque exclusive_claims[] token refuse LEASE_CONFLICT",
       "expected": {
         "refusal_code": "LEASE_CONFLICT",
@@ -1055,6 +1095,7 @@
     },
     {
       "case_id": "passthrough-refuse-native-session-selector",
+      "conformance_class": "core-launch",
       "description": "Native passthrough --resume/--continue selecting native session refuses PASSTHROUGH_ARG_DENIED",
       "expected": {
         "refusal_code": "PASSTHROUGH_ARG_DENIED",
@@ -1088,5 +1129,5 @@
   ],
   "protocol": "Curator",
   "suite": "homes-leases-and-run",
-  "version": "2.0.0-draft.3"
+  "version": "2.0.0-draft.4"
 }

@@ -19,6 +19,7 @@
           "project_id": { "$ref": "curator-common.schema.json#/$defs/ProjectID" },
           "scope": { "$ref": "curator-common.schema.json#/$defs/Scope" },
           "profile_name": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+          "worktree_leaf": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,128}$" },
           "root_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
           "root_file_id": { "$ref": "curator-common.schema.json#/$defs/KernelFileID" },
           "last_lock_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },

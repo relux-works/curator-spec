@@ -1,6 +1,6 @@
 # SPEC-07: Canonical CLI Contract, Machine Envelopes, Claims, and Exit Semantics
 
-- **Version:** `2.0.0-draft.3`
+- **Version:** `2.0.0-draft.4`
 - **Status:** `draft` (all normative rules tagged `decided`)
 - **Evidence / Maturity:** `prose`
 - **Normative Language:** RFC 2119 and RFC 8174
@@ -50,7 +50,7 @@ Every conforming `core-store` implementation MUST expose the storage, scope, con
 | **`session`** | `list`, `show`, `status`, `attach`, `deliver`, `stop`, `close [--discard-unmerged]`, `reconcile`, `adopt`, `convert`, `events` | `list`, `show`, `status` | Core-owned session catalog (never shadowed by external `curator-session`!), explicit `close` releasing managed worktrees, explicit `adopt` for native sessions, and delegated `session-host/1` ops. |
 | **`skill`** | `check` | **Yes** | Authoring validator sharing the EXACT same URL/manifest/tree validator as `install` (`MF-4`, offline by default). |
 | **`gc`** | `gc [--dry-run] [--prune-missing <id>]` | `--dry-run` | Safe store & generation garbage collection with 3-way status (`complete` 0, `complete-with-retention` 0, `incomplete` 1); never removes worktrees. |
-| **`recover`** | `recover [--dry-run] [--abandon <tx_id>]` | `--dry-run` | Independent transactional journal recovery across `CP-1..CP-8` (`SPEC-03 CR-LOCK-013`). |
+| **`recover`** | `recover [--dry-run] [--abandon <tx_id>]` | `--dry-run` | Independent transactional journal recovery across `CP-1..CP-10` (`SPEC-03 CR-LOCK-013`). |
 | **`audit`** | `audit [--all]` | **Yes** | Trust, signature, capability drift, and static/supply-chain audit across scopes. |
 | **`doctor`** | `doctor [--all]` | **Yes** | Comprehensive host, System Policy, store L3, home, credential readiness, shadowing, and qualification diagnostics. |
 | **`migrate`** | `migrate v1-to-v2 [--dry-run]` | `--dry-run` | Explicit Clean-Break migration from quiescent v1 state preserving `harness_owned_paths[]` (`SPEC-06 CR-HOME-010`). |
@@ -69,7 +69,7 @@ Every conforming `core-store` implementation MUST expose the storage, scope, con
 ## 4. Machine Envelope, Evidence Vocabulary, and Non-Interactive Contract
 
 ### 4.1 Canonical `--json` Envelope & Closed Claims Registry (`CR-CLI-002`, `decided`)
-1. Every verb supporting `--json` MUST emit one valid `curator-cli-envelope/2` ([`schemas/curator-cli-envelope.schema.json`](../schemas/curator-cli-envelope.schema.json)) on stdout containing `verdict`, `exit_code`, `refusal_code`, optional `secondary_refusal_code`, `recovery_class ∈ {"none", "retry_safe", "reconcile_first"}` (matching `registry/refusal-codes.json`), `reason` (from the code's closed `reasons[]`), optional `observation ∈ {"observed", "absent", "unavailable"}`, optional `pending_recovery`, optional `fencing_token` (returned ONLY to the direct caller of `run`/`exec`/`resume`/`session deliver`/`session stop`, NEVER exported to child env), `evidence_class ∈ {"observed", "declared"}`, `complete` (`true | false`), `obligations[]`, `warnings[]`, and `data`.
+1. Every verb supporting `--json` MUST emit one valid `curator-cli-envelope/2` ([`schemas/curator-cli-envelope.schema.json`](../schemas/curator-cli-envelope.schema.json)) on stdout containing `verdict`, `exit_code`, `refusal_code`, optional `secondary_refusal_code`, `recovery_class ∈ {"none", "retry_safe", "reconcile_first"}` (matching `registry/refusal-codes.json`), `reason` (from the code's closed `reasons[]`), optional `observation ∈ {"present", "absent", "unavailable"}` (unified with `ObservationKind`), optional `pending_recovery`, optional `fencing_token` (returned ONLY to the direct caller of `run`/`exec`/`resume`/`session deliver`/`session stop`, NEVER exported to child env), `evidence_class ∈ {"observed", "declared"}`, `complete` (`true | false`), `obligations[]`, `warnings[]`, optional `extensions`, and `data`.
 2. **Bounded Enumeration Completeness (`XP-8`):** Every bounded listing or scan MUST report `"complete": true | false` (naming `truncation_bound` when `false`). A policy/audit gate MUST NEVER treat `complete == false` with zero findings as `admit` (an incomplete scan is `Unavailable`, never `Absent`!).
 3. **Test-Mode Tagging (`X14`):** A `test-mode` binary (accepting `--test-system-config`) MUST set `"test_mode": true` in EVERY `curator-cli-envelope/2`.
 4. **Closed Security Claims Registry (`D-22`, `D-56`, `D-67`):** Guarantees and mechanisms are reported separately; a claim token MAY ONLY be emitted by the owning rule that verified it:
@@ -125,14 +125,19 @@ Every read-only verb (`config get`, `config effective`, `profile list/status`, `
 
 ## 6. Test-Mode & Deterministic Differential Injection Contract (`CR-CLI-007`, `decided`)
 
-To enable byte-identical 3-way live differential and cross-over crash-recovery testing across Go, Python, and Rust (`tools/differential_gate.py`, `D2-B10`), implementations MAY ship a dedicated `test-mode` build (compiled behind an explicit build tag/feature flag; **production binaries MUST reject every test-mode flag and ignore every `CURATOR_FIXED_*` variable!**):
+To enable byte-identical 3-way live differential and cross-over crash-recovery testing across Go, Python, and Rust (`tools/differential_gate.py`, `D2-B10`), implementations MAY ship a dedicated `test-mode` build (compiled behind an explicit build tag/feature flag, or an unshipped separate test entrypoint in Python — **production binaries and shipped Python entrypoints MUST reject `--test-mode` and every `--test-*` flag and MUST ignore every `CURATOR_FIXED_*` variable!**):
 
-1. **Deterministic Clock & ID Derivation:**
-   - `CURATOR_FIXED_UNIX=<uint53>` pins UTC wall-clock timestamps (`created_at_unix`, `updated_at_unix`, `published_at_unix`, `observed_at_unix`).
-   - `CURATOR_FIXED_UUID_SEED=<32-hex>` pins deterministic ID generation: the `k`-th generated ID (`k = 0, 1, 2, ...` per process) MUST equal `hex(SHA256("curator-test-id/2\x00" || seed_hex_lower || 0x00 || u64be(k)))[:32]` (prefixed `proj-` or `ses-` where typed).
-2. **Privileged Policy Injection Guard (`X14`):** `--test-system-config <path>` supplies an unprivileged test System Policy file ONLY if no real privileged System Policy exists at the compile-time path (otherwise refuses `CONFIG_SYSTEM_UNTRUSTED`), and EVERY `curator-cli-envelope/2` output MUST carry `"test_mode": true`.
-3. **Crash-Point Injection Hook:** `--test-crash-at <CP-n>[:<step_index>]` (`CP-1..CP-10`, optional 0-based `step_index` defaulting to `0`) MUST flush the preceding durable checkpoint and immediately terminate via `_exit(99)` (skipping normal cleanup/atexit handlers!) at the exact crash boundary defined in `SPEC-03 CR-LOCK-013` so a sibling implementation can execute cross-over crash recovery.
-4. **Token-Free Deterministic Test Doubles:** Differential suites use two deterministic bundled/harnessed test doubles speaking verbatim `SPEC-05` envelopes: **`curator-fake-harness/1`** (`runtime-provider/1` emitting fixed projections, qualification-bound launch specs, and deterministic exit codes) and **`curator-fake-host/1`** (`session-host/1` exercising WAL `operation_id` replay, `fencing_token`, `fd-4` refusal framing, and lost-spawn-ack reconciliation without real LLM tokens).
+1. **Explicit Opt-In Flag & Stderr Banner:** Test-mode hooks activate **ONLY** when `--test-mode` is passed explicitly on the command line (causing the binary to emit `[CURATOR TEST-MODE ACTIVE]` on stderr and set `"test_mode": true` in EVERY `curator-cli-envelope/2` output).
+2. **Deterministic Clock (`now_utc`) & Per-Verb ID Derivation Order:**
+   - `CURATOR_FIXED_UNIX=<uint53>` pins `now_utc` globally for BOTH persisted timestamps (`created_at_unix`, `updated_at_unix`, `published_at_unix`, `observed_at_unix`, `issued_at_unix`) AND time-sensitive cryptographic/freshness/expiry/grace-window comparisons.
+   - `CURATOR_FIXED_UUID_SEED=<32-hex>` pins deterministic ID generation: the `k`-th generated ID (`k = 0, 1, 2, ...` per process) MUST equal `hex(SHA256("curator-test-id/2\x00" || seed_hex_lower || 0x00 || u64be(k)))[:32]` (prefixed `proj-` or `ses-` where typed), minted in this exact per-verb order so Go, Python, and Rust produce byte-identical IDs:
+     - `project init` / `project add`: `k=0` -> `project_id` (`proj-...`), `k=1` -> `tx_id`;
+     - `project update` / `profile update` / `install` / `gc` / `config set`: `tx_id`s minted in exact journal creation order (`k=0, 1, ...`);
+     - `plan`: `k=0` -> `launch_id`, `k=1` -> `session_id` (`ses-...`, when `session_mode == "new"`);
+     - `run` / `exec`: `launch_id` (if newly planned), `session_id` (if `new`), `operation_id` (if not caller-supplied), `lease_id`, then `tx_id`s in exact journal creation order.
+3. **Privileged Policy Injection Guard (`X14`):** `--test-system-config <path>` (requires `--test-mode`) supplies an unprivileged test System Policy file ONLY if no real privileged System Policy exists at the compile-time path (otherwise refuses `CONFIG_SYSTEM_UNTRUSTED`).
+4. **Crash-Point Injection Hook:** `--test-crash-at <CP-n>[:<step_index>]` (requires `--test-mode`; `CP-1..CP-10`, optional 0-based `step_index` defaulting to `0`) MUST flush the preceding durable checkpoint and immediately terminate via `_exit(99)` (skipping normal cleanup/atexit handlers!) at the exact crash boundary defined in `SPEC-03 CR-LOCK-013` so a sibling implementation can execute cross-over crash recovery.
+5. **Differential Comparison Field Mask & Token-Free Test Doubles:** Differential comparison across hosts normalizes strictly the closed host-dependent field mask (`KernelFileID.{volume_id,file_id,boot_id,volume_uuid}`, `KernelProcessIdentity.{boot_id,pid,start_time,uid,pid_namespace_id}`, host-specific absolute root prefix `<manager-home>`/`<project-root>`, and `test_mode`), requiring **exact byte equality** on every other field in state files and `curator-cli-envelope/2`. Suites use two deterministic bundled/harnessed test doubles speaking verbatim `SPEC-05` envelopes: **`curator-fake-harness/1`** (`runtime-provider/1` emitting fixed projections, qualification-bound launch specs, and deterministic exit codes) and **`curator-fake-host/1`** (`session-host/1` exercising WAL `operation_id` replay, `fencing_token`, `fd-4` refusal framing, and lost-spawn-ack reconciliation without real LLM tokens).
 
 ---
 

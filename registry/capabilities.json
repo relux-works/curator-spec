@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Authoritative Runtime, Session, Trust, and GUI Capability Registry (SPEC-05, SPEC-06, Profiles; reconciled per H-01, B-05, CRIT-07).",
   "protocol": "Curator",
-  "version": "2.0.0-draft.3",
+  "version": "2.0.0-draft.4",
   "capabilities": [
     {"id": "managed_home", "category": "runtime", "module": "core", "description": "Harness supports redirected isolated managed home directory."},
     {"id": "concurrent_home_safe", "category": "runtime", "module": "core", "description": "Harness credential and session storage is safe under concurrent shared managed-home leases across worktrees (H-01)."},
@@ -12,6 +12,8 @@
     {"id": "readiness_probe", "category": "runtime", "module": "core", "description": "Runtime provider supports model-free login readiness probing returning present | absent | unknown with session_kind."},
     {"id": "mcp_file", "category": "runtime", "module": "mcp-v1", "description": "Harness consumes a declared MCP configuration file surface."},
     {"id": "mcp_suppression", "category": "runtime", "module": "core", "description": "Harness build is qualified to suppress/neutralize ambient workspace .mcp.json files for Safe Absence when mcp-v1 is disabled (HIGH-08)."},
+    {"id": "repo_hook_suppression", "category": "runtime", "module": "core", "description": "Harness build is qualified to suppress/neutralize ambient repository-local hook/settings files on untrusted branches before native_trust_projection."},
+    {"id": "mcp_child_env_scrubbing", "category": "runtime", "module": "core", "description": "Harness build is qualified to scrub env_secret_bindings[] variables before spawning child stdio MCP servers."},
     {"id": "surface_isolation", "category": "runtime", "module": "gui-host-v1", "description": "Harness supports isolated session surface projection."},
     {"id": "capability_drift_probe", "category": "runtime", "module": "harness-qualification-v1", "description": "Runtime provider supports throwaway-HOME live capability drift probing (fail-closed alarm only)."},
     {"id": "hooks-probe/1", "category": "runtime", "module": "core", "description": "Runtime provider declares exact third-party hook discovery paths and metadata admission inventory."},

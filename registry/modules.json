@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Authoritative Conformance Module Registry (CONFORMANCE.md §1.1). Every optional profile maps 1-to-1 to a module ID here with explicit dependency graph (`requires`). Disabled modules MUST fail closed with MODULE_UNSUPPORTED and preserve safe absence.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.3",
+  "version": "2.0.0-draft.4",
   "disabled_refusal_code": "MODULE_UNSUPPORTED",
   "modules": [
     {

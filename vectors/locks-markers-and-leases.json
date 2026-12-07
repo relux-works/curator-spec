@@ -2,6 +2,7 @@
   "cases": [
     {
       "case_id": "lock-requested-tag-admitted",
+      "conformance_class": "core-store",
       "description": "curator-lock/2 LockEntry.requested with tag passes Draft 2020-12 schema",
       "expected": {
         "outputs": {
@@ -52,6 +53,7 @@
     },
     {
       "case_id": "lock-requested-range-admitted",
+      "conformance_class": "core-store",
       "description": "curator-lock/2 LockEntry.requested with range passes Draft 2020-12 schema",
       "expected": {
         "outputs": {
@@ -102,6 +104,7 @@
     },
     {
       "case_id": "lock-requested-revision-admitted",
+      "conformance_class": "core-store",
       "description": "curator-lock/2 LockEntry.requested with revision passes Draft 2020-12 schema",
       "expected": {
         "outputs": {
@@ -152,6 +155,7 @@
     },
     {
       "case_id": "lock-requested-two-selectors-refused",
+      "conformance_class": "core-store",
       "description": "curator-lock/2 LockEntry.requested with both tag and range refuses WIRE_MEMBER",
       "expected": {
         "refusal_code": "WIRE_MEMBER",
@@ -201,6 +205,7 @@
     },
     {
       "case_id": "legacy-v1-state-refuses-clean-break",
+      "conformance_class": "core-store",
       "description": "Legacy v1 on-disk marker (schema_version without v2 type) refuses LEGACY_STATE_MIGRATION_REQUIRED (closes G06-C12)",
       "expected": {
         "refusal_code": "LEGACY_STATE_MIGRATION_REQUIRED",
@@ -226,6 +231,7 @@
     },
     {
       "case_id": "marker-v2-admits-owned-and-ds-store",
+      "conformance_class": "core-store",
       "description": "Valid curator-ownership/2 admits owned files and ignores regular .DS_Store",
       "expected": {
         "outputs": {
@@ -264,6 +270,7 @@
     },
     {
       "case_id": "marker-v2-refuses-unowned-sibling",
+      "conformance_class": "core-store",
       "description": "Unowned sibling file inside managed root refuses OWNERSHIP_CONFLICT",
       "expected": {
         "refusal_code": "OWNERSHIP_CONFLICT",
@@ -299,6 +306,7 @@
     },
     {
       "case_id": "entry-ownership-admits-curator-owned-key",
+      "conformance_class": "core-store",
       "description": "Co-owned file update admitted when key is recorded in curator-ownership/2",
       "expected": {
         "outputs": {
@@ -331,6 +339,7 @@
     },
     {
       "case_id": "entry-ownership-refuses-foreign-same-name-equal-bytes",
+      "conformance_class": "core-store",
       "description": "Foreign same-name entry in co-owned file refuses OWNERSHIP_CONFLICT even at equal bytes",
       "expected": {
         "refusal_code": "OWNERSHIP_CONFLICT",
@@ -358,6 +367,7 @@
     },
     {
       "case_id": "entry-ownership-refuses-unpreservable-syntax",
+      "conformance_class": "core-store",
       "description": "Co-owned file whose comments/syntax cannot be preserved refuses OWNERSHIP_CONFLICT before write",
       "expected": {
         "refusal_code": "OWNERSHIP_CONFLICT",
@@ -388,6 +398,7 @@
     },
     {
       "case_id": "command-check-admits-disjoint-safe-commands",
+      "conformance_class": "core-store",
       "description": "Non-colliding commands with distinct package owners admitted",
       "expected": {
         "outputs": {
@@ -432,6 +443,7 @@
     },
     {
       "case_id": "command-check-refuses-protected-collision-unix",
+      "conformance_class": "core-store",
       "description": "Export colliding with protected command refuses PROTECTED_CMD_COLLISION",
       "expected": {
         "refusal_code": "PROTECTED_CMD_COLLISION",
@@ -465,6 +477,7 @@
     },
     {
       "case_id": "command-check-refuses-windows-suffix-collision",
+      "conformance_class": "core-store",
       "description": "Windows case/suffix normalization catches GIT.CMD collision with protected git (closes G02-C58)",
       "expected": {
         "refusal_code": "PROTECTED_CMD_COLLISION",
@@ -496,6 +509,7 @@
     },
     {
       "case_id": "command-check-refuses-missing-locked-inventory",
+      "conformance_class": "core-store",
       "description": "Unavailable locked protected-command baseline refuses PROTECTED_INVENTORY_UNAVAILABLE (closes G02-C55)",
       "expected": {
         "refusal_code": "PROTECTED_INVENTORY_UNAVAILABLE",
@@ -530,6 +544,7 @@
     },
     {
       "case_id": "command-check-refuses-duplicate-owner",
+      "conformance_class": "core-store",
       "description": "Two packages exporting the same command name refuse PROTECTED_CMD_COLLISION",
       "expected": {
         "refusal_code": "PROTECTED_CMD_COLLISION",
@@ -566,6 +581,7 @@
     },
     {
       "case_id": "command-check-refuses-manager-namespace",
+      "conformance_class": "core-store",
       "description": "Skill exporting manager-reserved prefix curator-evil refuses PROTECTED_CMD_COLLISION (D-66)",
       "expected": {
         "refusal_code": "PROTECTED_CMD_COLLISION",
@@ -598,6 +614,7 @@
     },
     {
       "case_id": "install-never-activates-default-profile-g06-c43",
+      "conformance_class": "core-store",
       "description": "install without explicit operator config change never mutates defaults.profile (closes G06-C43)",
       "expected": {
         "outputs": {
@@ -624,6 +641,7 @@
     },
     {
       "case_id": "currentness-unavailable-never-degrades",
+      "conformance_class": "core-store",
       "description": "Unavailable store observation yields unavailable currentness, never current or absent",
       "expected": {
         "outputs": {
@@ -650,6 +668,7 @@
     },
     {
       "case_id": "crash-cp1-prepared-clean-noop",
+      "conformance_class": "core-store",
       "description": "CP-1 crash after prepared with matching preimage cleans journal safely",
       "expected": {
         "outputs": {
@@ -678,6 +697,7 @@
     },
     {
       "case_id": "crash-cp3-staging-written-rollback",
+      "conformance_class": "core-store",
       "description": "CP-3 crash after staging_written with matching preimage rolls back staging cleanly",
       "expected": {
         "outputs": {
@@ -706,6 +726,7 @@
     },
     {
       "case_id": "crash-cp4-preimage-verified-deterministic-rollback",
+      "conformance_class": "core-store",
       "description": "CP-4 crash after preimage_verified before rename deterministically rolls back staging (no ambiguity)",
       "expected": {
         "outputs": {
@@ -735,6 +756,7 @@
     },
     {
       "case_id": "crash-cp5-post-rename-finalize",
+      "conformance_class": "core-store",
       "description": "CP-5 crash after atomic rename recognized by staging digest finalizes commit",
       "expected": {
         "outputs": {
@@ -764,6 +786,7 @@
     },
     {
       "case_id": "crash-cp7-missing-volume-retains-journal",
+      "conformance_class": "core-store",
       "description": "CP-7 target missing/unmounted refuses LOCK_INTEGRITY_FAILED and NEVER drops journal",
       "expected": {
         "outputs": {
@@ -793,6 +816,7 @@
     },
     {
       "case_id": "crash-cp7-substituted-file-id-retains-journal",
+      "conformance_class": "core-store",
       "description": "CP-7 target path substituted with different (dev, ino) refuses LOCK_INTEGRITY_FAILED and retains journal",
       "expected": {
         "outputs": {
@@ -822,6 +846,7 @@
     },
     {
       "case_id": "crash-cp8-store-publish-thawed-cleans-staging",
+      "conformance_class": "core-store",
       "description": "CP-8 macOS store_publish crash in thawed_for_rename before rename deletes staging cleanly (X7/L09)",
       "expected": {
         "outputs": {
@@ -849,6 +874,7 @@
     },
     {
       "case_id": "crash-cp8-store-publish-renamed-unsealed-reseals",
+      "conformance_class": "core-store",
       "description": "CP-8 store_publish crash in renamed_unsealed seals permissions BEFORE L3 verify and finishes (X7/L09/CRIT-06)",
       "expected": {
         "outputs": {
@@ -877,6 +903,7 @@
     },
     {
       "case_id": "crash-cp8-store-publish-renamed-corrupt-quarantines",
+      "conformance_class": "core-store",
       "description": "CP-8 store_publish crash in renamed_unsealed with L3 mismatch refuses STORE_INTEGRITY_FAILED and quarantines (X7/L09)",
       "expected": {
         "outputs": {
@@ -906,5 +933,5 @@
   ],
   "protocol": "Curator",
   "suite": "locks-markers-and-leases",
-  "version": "2.0.0-draft.3"
+  "version": "2.0.0-draft.4"
 }

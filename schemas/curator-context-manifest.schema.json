@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://curator.example/spec/v2/schemas/curator-context-manifest.schema.json",
-  "title": "Curator v2 Context & Overlay Package Manifest (curator-context-manifest/2, SPEC-02)",
+  "title": "Curator v2 Context, Role & Capability Package Manifest (curator-context-manifest/2, SPEC-02; supports weighted requires.contexts[] & reserved 'self' monorepo refs)",
   "type": "object",
   "additionalProperties": false,
   "required": ["type", "name", "version", "modules"],
@@ -11,6 +11,12 @@
     "version": { "$ref": "curator-common.schema.json#/$defs/Semver" },
     "min_spec_version": { "$ref": "curator-common.schema.json#/$defs/Semver" },
     "tag_prefix": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9._/-]+$" },
+    "weight": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000,
+      "description": "Optional default deterministic composition weight (lower sorts earlier; ties broken by (name, source_id, dir))."
+    },
     "modules": {
       "type": "array",
       "minItems": 1,
@@ -31,6 +37,12 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "contexts": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/ContextDep" },
+          "description": "Composable context/capability dependencies (supports reserved source=='self' for same-commit intra-monorepo composition)."
+        },
         "skills": {
           "type": "array",
           "maxItems": 128,
@@ -45,5 +57,39 @@
       }
     },
     "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+  },
+  "$defs": {
+    "ContextDep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "source"],
+      "properties": {
+        "name": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "source": { "type": "string", "minLength": 1, "maxLength": 2048 },
+        "dir": { "type": "string", "maxLength": 512, "pattern": "^(|[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]+(/[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]+)*)$" },
+        "weight": { "type": "integer", "minimum": 0, "maximum": 1000 },
+        "tag_prefix": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9._/-]+$" },
+        "range": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "tag": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "revision": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["source"], "properties": { "source": { "const": "self" } } },
+          "then": {
+            "required": ["dir"],
+            "properties": { "dir": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" } },
+            "not": { "anyOf": [{ "required": ["range"] }, { "required": ["tag"] }, { "required": ["revision"] }] }
+          },
+          "else": {
+            "oneOf": [
+              { "required": ["range"] },
+              { "required": ["tag"] },
+              { "required": ["revision"] }
+            ]
+          }
+        }
+      ]
+    }
   }
 }

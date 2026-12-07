@@ -2,6 +2,7 @@
   "cases": [
     {
       "case_id": "cli-envelope-v2-test-mode-valid",
+      "conformance_class": "core-store",
       "description": "Canonical curator-cli-envelope/2 with test_mode=true passes closed Draft 2020-12 schema (X14)",
       "expected": {
         "outputs": {
@@ -42,6 +43,7 @@
     },
     {
       "case_id": "cli-headless-ignores-unregistered-ci-env",
+      "conformance_class": "core-launch",
       "description": "Env marker outside closed CI set does not flip interactive TTY predicate (D-32)",
       "expected": {
         "outputs": {
@@ -70,6 +72,7 @@
     },
     {
       "case_id": "cli-headless-github-actions-marker-flips-headless",
+      "conformance_class": "core-launch",
       "description": "Registered GITHUB_ACTIONS marker classifies session as headless (D-32)",
       "expected": {
         "outputs": {
@@ -98,6 +101,7 @@
     },
     {
       "case_id": "cli-confirm-refuses-piped-y-without-yes-flag",
+      "conformance_class": "core-launch",
       "description": "Piped 'y' without controlling TTY or --yes refuses INTERACTION_REQUIRED (CLI-1)",
       "expected": {
         "outputs": {
@@ -126,6 +130,7 @@
     },
     {
       "case_id": "cli-confirm-aborts-on-yep",
+      "conformance_class": "core-launch",
       "description": "Interactive TTY answer 'yep' (not exact y/yes) aborts with zero side effects (CLI-1)",
       "expected": {
         "outputs": {
@@ -154,6 +159,7 @@
     },
     {
       "case_id": "cli-confirm-admits-tty-yes",
+      "conformance_class": "core-launch",
       "description": "Interactive TTY answer 'yes' confirms cleanly (CLI-1)",
       "expected": {
         "outputs": {
@@ -182,6 +188,7 @@
     },
     {
       "case_id": "cli-enumeration-incomplete-never-admits-zero-findings",
+      "conformance_class": "core-launch",
       "description": "Bounded enumeration with complete=false and zero findings refuses rather than admitting (XP-8)",
       "expected": {
         "outputs": {
@@ -211,6 +218,7 @@
     },
     {
       "case_id": "cli-enumeration-complete-zero-findings-admits",
+      "conformance_class": "core-launch",
       "description": "Complete enumeration with zero findings admits cleanly (XP-8)",
       "expected": {
         "outputs": {
@@ -238,6 +246,7 @@
     },
     {
       "case_id": "cli-child-exit-3-without-envelope-not-reclassified",
+      "conformance_class": "core-launch",
       "description": "Child exiting 3 with no refusal envelope or fd-4 record stays child_exit=3 (H1/H2)",
       "expected": {
         "outputs": {
@@ -266,6 +275,7 @@
     },
     {
       "case_id": "cli-child-sigterm-propagates-143",
+      "conformance_class": "core-launch",
       "description": "Direct child killed by SIGTERM (15) propagates exit code 143 (H1)",
       "expected": {
         "outputs": {
@@ -294,6 +304,7 @@
     },
     {
       "case_id": "cli-fd4-record-classifies-as-curator-refusal",
+      "conformance_class": "core-launch",
       "description": "Presence of fd-4 refusal record classifies exit 3 as typed Curator refusal (H2)",
       "expected": {
         "outputs": {
@@ -323,6 +334,7 @@
     },
     {
       "case_id": "cli-multi-target-order-independent-most-severe",
+      "conformance_class": "core-launch",
       "description": "Multi-target evaluation returns identical worst exit code (6 > 3 > 5 > 4 > 1 > 0) regardless of target order (CLI-7)",
       "expected": {
         "outputs": {
@@ -354,6 +366,7 @@
     },
     {
       "case_id": "cli-claims-forbid-isolated-on-same-user-home",
+      "conformance_class": "core-launch",
       "description": "Same-user managed home MUST NOT emit 'isolated_from_other_homes' claim (D-56)",
       "expected": {
         "refusal_code": "WIRE_MEMBER",
@@ -378,6 +391,7 @@
     },
     {
       "case_id": "cli-claims-forbid-turn-completed-without-capability",
+      "conformance_class": "optional-module",
       "description": "Raw PTY host lacking turn-observation/1 MUST NOT claim turn_completed (A2A/station seam)",
       "expected": {
         "refusal_code": "SESSION_CAPABILITY_MISSING",
@@ -405,6 +419,7 @@
     },
     {
       "case_id": "cli-claims-admit-turn-completed-with-capability",
+      "conformance_class": "optional-module",
       "description": "Host advertising frozen turn-observation/1 may report turn_completed",
       "expected": {
         "outputs": {
@@ -434,6 +449,7 @@
     },
     {
       "case_id": "cli-refuse-v1-harness-positional-codex",
+      "conformance_class": "core-launch",
       "description": "Legacy v1 positional `curator run codex` refuses CLI_USAGE_ERROR with v2 migration hint",
       "expected": {
         "refusal_code": "CLI_USAGE_ERROR",
@@ -462,6 +478,7 @@
     },
     {
       "case_id": "cli-refuse-reserved-project-alias",
+      "conformance_class": "core-launch",
       "description": "Registering project alias colliding with reserved verb/runtime/UUID refuses CLI_USAGE_ERROR",
       "expected": {
         "refusal_code": "CLI_USAGE_ERROR",
@@ -486,6 +503,7 @@
     },
     {
       "case_id": "cli-refuse-unregistered-bare-project-alias",
+      "conformance_class": "core-launch",
       "description": "Bare token without path syntax not in projects registry refuses PROJECT_NOT_REGISTERED (never stat-guessed)",
       "expected": {
         "refusal_code": "PROJECT_NOT_REGISTERED",
@@ -513,6 +531,7 @@
     },
     {
       "case_id": "cli-refuse-project-identity-changed",
+      "conformance_class": "core-launch",
       "description": "Registered project whose root_file_id changed refuses IDENTITY_CHANGED",
       "expected": {
         "refusal_code": "IDENTITY_CHANGED",
@@ -541,6 +560,7 @@
     },
     {
       "case_id": "cli-admit-registered-project-alias",
+      "conformance_class": "core-launch",
       "description": "Registered project alias with intact root_file_id resolves unambiguously",
       "expected": {
         "outputs": {
@@ -571,6 +591,7 @@
     },
     {
       "case_id": "cli-admit-explicit-path-syntax-target",
+      "conformance_class": "core-launch",
       "description": "Explicit path syntax ./local-repo resolves as path without hitting project alias registry",
       "expected": {
         "outputs": {
@@ -599,6 +620,7 @@
     },
     {
       "case_id": "cli-resume-ambiguous-multiple-sessions-refuses",
+      "conformance_class": "core-launch",
       "description": "curator resume with multiple active sessions and no --session/--last refuses INTERACTION_REQUIRED",
       "expected": {
         "refusal_code": "INTERACTION_REQUIRED",
@@ -627,6 +649,7 @@
     },
     {
       "case_id": "cli-resume-single-session-admits",
+      "conformance_class": "core-launch",
       "description": "curator resume with unique matching session selects it deterministically",
       "expected": {
         "outputs": {
@@ -656,5 +679,5 @@
   ],
   "protocol": "Curator",
   "suite": "cli-and-exit-contracts",
-  "version": "2.0.0-draft.3"
+  "version": "2.0.0-draft.4"
 }

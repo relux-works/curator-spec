@@ -14,13 +14,17 @@
     "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
     "deadline_ms": { "type": "integer", "minimum": 1000, "maximum": 3600000 },
     "binding": {
-      "description": "Typed security-context binding for fenced, plan-bound, or session-scoped provider calls (B-06).",
+      "description": "Typed security-context binding for fenced, capability-authenticated, plan-bound, or session-scoped provider calls.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
         "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
         "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+        "capability_token": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64",
+          "description": "256-bit constant-time-verified per-session IPC capability token strictly over UDS/Named-Pipe IPC (NEVER logged or written to disk)."
+        },
         "request_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
         "plan_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" }
       }

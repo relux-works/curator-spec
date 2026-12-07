@@ -12,7 +12,6 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "profile": { "oneOf": [{ "$ref": "curator-common.schema.json#/$defs/SafeName" }, { "type": "null" }] },
         "harness": { "oneOf": [{ "$ref": "curator-common.schema.json#/$defs/SafeName" }, { "type": "null" }] },
         "workspace": { "type": "string", "enum": ["in-place", "worktree"] },
         "worktree_cow": { "type": "string", "enum": ["auto", "never"] },
@@ -24,6 +23,27 @@
           "description": "Allowlisted relative dependency/build cache subdirectories (e.g. 'node_modules', '.venv') cloned via reflink/CoW when creating worktrees."
         }
       }
+    },
+    "binaries": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "git": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "ssh": { "type": "string", "minLength": 1, "maxLength": 1024 }
+      },
+      "description": "Optional explicit qualified paths for git/ssh binaries referenced by SPEC-02 §4.2 (must still pass CR-WIRE-004 owner/custody checks and toolchain floors)."
+    },
+    "registry_endpoints": {
+      "type": "array",
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 10,
+        "maxLength": 512,
+        "pattern": "^https://([A-Za-z0-9][A-Za-z0-9.-]*|\\[[0-9a-fA-F:]+\\])(:[1-9][0-9]{0,4})?(/[A-Za-z0-9._~/-]*)?$"
+      },
+      "description": "Optional machine-configured HTTPS registry endpoints (monotonically narrowed to subset of System Policy registry_endpoints[] when System Policy sets them)."
     },
     "projects": {
       "type": "object",
@@ -73,10 +93,11 @@
           "type": "string",
           "minLength": 10,
           "maxLength": 256,
-          "pattern": "^(https|ssh)://([A-Za-z0-9][A-Za-z0-9.-]*|\\[[0-9a-fA-F:]+\\])(:[0-9]{1,5})?$"
+          "pattern": "^(https|ssh)://([a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*|\\[[0-9a-f:]+\\])(:[1-9][0-9]{0,4})?$"
         },
         "path_prefix": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
         "protocol": { "type": "string", "enum": ["ssh", "https"] },
+        "ssh_user": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$" },
         "identity_file": { "type": "string", "minLength": 1, "maxLength": 1024 },
         "agent_socket": { "type": "string", "minLength": 1, "maxLength": 1024 },
         "known_hosts_file": { "type": "string", "minLength": 1, "maxLength": 1024 },
@@ -87,11 +108,30 @@
       "allOf": [
         {
           "if": { "required": ["protocol"], "properties": { "protocol": { "const": "ssh" } } },
-          "then": { "not": { "anyOf": [{ "required": ["helper"] }, { "required": ["token_env"] }] } }
+          "then": {
+            "properties": { "canonical_origin": { "pattern": "^ssh://" } },
+            "not": { "anyOf": [{ "required": ["helper"] }, { "required": ["token_env"] }] },
+            "oneOf": [
+              { "required": ["identity_file"] },
+              { "required": ["broker_ref"] }
+            ]
+          }
+        },
+        {
+          "if": { "required": ["agent_socket"] },
+          "then": { "required": ["identity_file"] }
         },
         {
           "if": { "required": ["protocol"], "properties": { "protocol": { "const": "https" } } },
-          "then": { "not": { "anyOf": [{ "required": ["identity_file"] }, { "required": ["agent_socket"] }, { "required": ["known_hosts_file"] }] } }
+          "then": {
+            "properties": { "canonical_origin": { "pattern": "^https://" } },
+            "not": { "anyOf": [{ "required": ["identity_file"] }, { "required": ["agent_socket"] }, { "required": ["known_hosts_file"] }, { "required": ["ssh_user"] }] },
+            "oneOf": [
+              { "required": ["helper"] },
+              { "required": ["token_env"] },
+              { "required": ["broker_ref"] }
+            ]
+          }
         }
       ]
     },

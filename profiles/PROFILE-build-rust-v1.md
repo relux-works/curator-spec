@@ -1,5 +1,6 @@
 # PROFILE-build-rust-v1: Offline Contained Cargo Source Builds (`rust-v1`)
 
+- **Version:** `2.0.0-draft.4`
 - **Status:** `decided`
 - **Module ID:** `build-rust-v1` (registered in [`registry/modules.json`](../registry/modules.json))
 - **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-02`](../spec/SPEC-02-manifests-and-scopes.md), [`SPEC-03`](../spec/SPEC-03-state-locks-and-store.md), [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md)
@@ -30,11 +31,11 @@ This profile specifies reproducible, offline Rust (`cargo`) CLI tool builds over
 
 ## 4. Deterministic Offline Cargo Pipeline
 
-- `PR-BLDR-002` (`decided`) **Strict Locked Offline Invocation, Isolated Root & `.cargo/config*` Ban (`HIGH-06`):**
-  1. `build-driver/1` MUST require both `Cargo.toml` and `Cargo.lock` inside the verified source tree, MUST refuse **`TREE_UNSAFE`** (`reason: "cargo_config_in_source_forbidden"`) if ANY `.cargo/config` or `.cargo/config.toml` exists anywhere inside `source_dir` (preventing source-controlled `build.rustc-wrapper` / linker command injection), and MUST parse `Cargo.toml` to refuse any escaping `path = "../..."` or absolute path dependency (`TREE_UNSAFE`).
-  2. Core MUST materialize `source_dir` into an **isolated clean root directory** with zero ancestor `.cargo/config*` files and zero ancestor `../Cargo.toml` manifests (preventing Cargo's upward workspace/config directory walk from picking up host files!), MUST clear ALL `CARGO_*` and `RUST*` variables via `env_clear()` before pinning `CARGO_HOME` to a Core-owned offline vendor config and `CARGO_TARGET_DIR` inside `0700` scratch (never reading host `~/.cargo/config.toml`), and MUST invoke `cargo build --release --locked --offline` with qualified fixed-root `rustc`/`cargo` binaries meeting [`registry/toolchain-floors.json`](../registry/toolchain-floors.json) (never ambient `PATH`).
+- `PR-BLDR-002` (`decided`) **Strict Locked Offline Invocation, Isolated Root & `.cargo/config*` / `rust-toolchain*` Ban (`HIGH-06`):**
+  1. `build-driver/1` MUST require both `Cargo.toml` and `Cargo.lock` inside the verified source tree, MUST refuse **`TREE_UNSAFE`** (`reason: "cargo_config_in_source_forbidden"`) if ANY `.cargo/config`, `.cargo/config.toml`, `rust-toolchain`, or `rust-toolchain.toml` exists anywhere inside `source_dir` (preventing source-controlled `build.rustc-wrapper`, linker command injection, or `rustup` toolchain hijacking!), and MUST parse `Cargo.toml` to refuse any escaping `path = "../..."` or absolute path dependency (`TREE_UNSAFE`).
+  2. Core MUST materialize `source_dir` into an **isolated clean root directory** with zero ancestor `.cargo/config*`, `rust-toolchain*`, or `../Cargo.toml` manifests (preventing Cargo/rustup upward directory walks from picking up host files!), MUST clear ALL `CARGO_*`, `RUST*`, and `RUSTUP_*` variables via `env_clear()` before pinning `CARGO_HOME` to a Core-owned offline vendor config and `CARGO_TARGET_DIR` inside `0700` scratch (never reading host `~/.cargo/config.toml`), and MUST invoke `cargo build --release --locked --offline` using direct **non-proxy** qualified fixed-root `rustc`/`cargo` binaries (NEVER invoking `rustup` proxy shims!) meeting [`registry/toolchain-floors.json`](../registry/toolchain-floors.json).
 - `PR-BLDR-003` (`decided`) **Mandatory OS Containment & Signed-Source Gate:**
-  1. Every Cargo build (especially when `build.rs` or proc-macro crates are present) MUST execute inside OS containment with network disabled and read-only source mount; unavailability refuses `CONTAINMENT_UNAVAILABLE`.
+  1. Every Cargo build (especially when `build.rs` or proc-macro crates are present) MUST execute inside OS containment passing all four negative containment probes (outbound TCP/UDP, `AF_UNIX`, host-file read canary, write outside `rw_paths[]` per `PROFILE-build-go-v1 PR-BLDG-005`) with network disabled and read-only source mount; unavailability refuses `CONTAINMENT_UNAVAILABLE`.
   2. In `hardened` posture, the source tree MUST satisfy `trust-verifier/1` before invoking `cargo` (`ARTIFACT_POLICY_DENIED` otherwise).
 
 ---

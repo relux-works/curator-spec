@@ -1,8 +1,29 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://curator.example/spec/v2/schemas/curator-provider-ops.schema.json",
-  "title": "Curator v2 Typed Out-of-Process Provider Operation Payloads (SPEC-05, D2-B07, W-01, W-02, W-05)",
+  "title": "Curator v2 Closed Per-Operation Payloads for All 45 Provider Role Operations (SPEC-05 §4.1–§4.7, 1-to-1 with registry/provider-roles.json)",
   "$defs": {
+    "CryptoPolicyParam": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["min_suite"],
+      "properties": {
+        "min_suite": { "type": "string", "enum": ["transitional", "pqc-or-hybrid", "pqc-only"] },
+        "min_pq_category": { "type": "integer", "enum": [0, 1, 2, 3, 5] },
+        "denied_algorithms": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "$ref": "curator-common.schema.json#/$defs/SignatureAlgorithm" } },
+        "witness_threshold": { "type": "integer", "minimum": 1, "maximum": 16 },
+        "clock_skew_seconds": { "type": "integer", "minimum": 1, "maximum": 3600 },
+        "checkpoint_max_age_seconds": { "type": "integer", "minimum": 60, "maximum": 2592000 },
+        "min_verification_tier": { "type": "string", "enum": ["tier1_chainview", "tier2_spv"] }
+      }
+    },
+    "ProviderDescribeRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
     "ProviderDescribeResponse": {
       "type": "object",
       "additionalProperties": false,
@@ -10,14 +31,14 @@
       "properties": {
         "provider_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
         "role": { "$ref": "curator-common.schema.json#/$defs/RoleID" },
-        "protocol_version": { "$ref": "curator-common.schema.json#/$defs/Semver" },
+        "protocol_version": { "type": "string", "pattern": "^[1-9][0-9]*\\.[0-9]+$" },
+        "runtime": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
         "operations": { "type": "array", "minItems": 1, "maxItems": 32, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$" } },
-        "capabilities": { "type": "array", "maxItems": 64, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z0-9_/-]{1,64}$" } },
-        "home_redirect_mode": {
-          "type": "string",
-          "enum": ["native_env", "home_override", "user_data_dir", "unsupported"],
-          "description": "For runtime-provider/1: how the harness isolates managed-home state (W-02)."
-        },
+        "capabilities": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z0-9_/-]{1,64}$" } },
+        "home_redirect_mode": { "type": "string", "enum": ["native_env", "home_override", "user_data_dir", "unsupported"] },
+        "reserved_credential_vars": { "type": "array", "maxItems": 64, "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$" } },
+        "allowlisted_env_secret_vars": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$" } },
+        "discovery_roots": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 512 } },
         "native_surface_interactions": {
           "type": "array",
           "maxItems": 32,
@@ -32,63 +53,836 @@
             }
           }
         },
-        "supported_algorithms": {
+        "third_party_hook_paths": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" } },
+        "harness_owned_paths": { "type": "array", "maxItems": 64, "uniqueItems": true, "items": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" } },
+        "subshell_path_behavior": { "type": "string", "enum": ["preserves_d_path", "prepends_login_path", "unknown"] },
+        "supported_algorithms": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "$ref": "curator-common.schema.json#/$defs/SignatureAlgorithm" } },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "ProviderHealthRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "ProviderHealthResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ok"],
+      "properties": {
+        "ok": { "type": "boolean" },
+        "details": { "type": "string", "maxLength": 512 },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "RuntimeProviderDetectRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "search_roots": { "type": "array", "maxItems": 16, "items": { "type": "string", "minLength": 1, "maxLength": 1024 } },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "RuntimeProviderDetectResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["candidates"],
+      "properties": {
+        "candidates": {
           "type": "array",
           "maxItems": 32,
-          "uniqueItems": true,
-          "items": { "$ref": "curator-common.schema.json#/$defs/SignatureAlgorithm" }
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["executable_path", "version", "binary_sha256"],
+            "properties": {
+              "executable_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
+              "version": { "type": "string", "minLength": 1, "maxLength": 64 },
+              "binary_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" }
+            }
+          }
         },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "RuntimeProviderResolveRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["executable_path"],
+      "properties": {
+        "executable_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "RuntimeProviderResolveResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["executable_path", "version", "binary_sha256"],
+      "properties": {
+        "executable_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "version": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "binary_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "RuntimeProviderInspectRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["home_dir"],
+      "properties": {
+        "home_dir": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "native_session_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "RuntimeProviderInspectResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["native_session_ids"],
+      "properties": {
+        "native_session_ids": { "type": "array", "maxItems": 1024, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 128 } },
+        "target_present": { "type": "boolean" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "RuntimeProviderProbeReadinessRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["home_dir", "session_id", "credential_ref"],
+      "properties": {
+        "home_dir": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
+        "credential_ref": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["channel", "ref_id"],
+          "properties": {
+            "channel": { "type": "string", "enum": ["none", "native_per_home", "inherited_fd", "file_0600", "credential_broker_ipc"] },
+            "ref_id": { "type": "string", "minLength": 1, "maxLength": 128 }
+          }
+        },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "RuntimeProviderProbeReadinessResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["readiness", "session_kind"],
+      "properties": {
+        "readiness": { "type": "string", "enum": ["present", "absent", "unknown"] },
+        "session_kind": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "RuntimeProviderProbeCapabilitiesRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["executable_path", "binary_sha256", "throwaway_home", "network_route"],
+      "properties": {
+        "executable_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "binary_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "throwaway_home": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "network_route": { "type": "string", "enum": ["direct", "proxy", "gateway"] },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "RuntimeProviderProbeCapabilitiesResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["observed_capabilities", "drift_detected"],
+      "properties": {
+        "observed_capabilities": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z0-9_/-]{1,64}$" } },
+        "drift_detected": { "type": "boolean" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "RuntimeProviderPlanProjectionRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["effective_context", "lock_digest", "home_dir", "generation_dir"],
+      "properties": {
+        "effective_context": { "$ref": "curator-state-internal.schema.json#/$defs/EffectiveContext" },
+        "lock_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "home_dir": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "generation_dir": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "runtime_config": { "type": "object", "maxProperties": 32, "additionalProperties": { "$ref": "curator-common.schema.json#/$defs/ExtensionValue" } },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "RuntimeProviderPlanProjectionResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["projection_plan"],
+      "properties": {
+        "projection_plan": { "$ref": "curator-projection-plan.schema.json" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "RuntimeProviderPlanLaunchRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["home_dir", "generation_manifest", "effective_context", "policy", "session_mode", "passthrough_args"],
+      "properties": {
+        "home_dir": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "generation_manifest": { "$ref": "curator-generation-manifest.schema.json" },
+        "effective_context": { "$ref": "curator-state-internal.schema.json#/$defs/EffectiveContext" },
+        "policy": { "type": "object", "maxProperties": 32, "additionalProperties": { "$ref": "curator-common.schema.json#/$defs/ExtensionValue" } },
+        "project_context": { "$ref": "curator-project-context.schema.json" },
+        "session_mode": { "type": "string", "enum": ["new", "resume"] },
+        "passthrough_args": { "type": "array", "maxItems": 256, "items": { "type": "string", "maxLength": 4096 } },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "RuntimeProviderPlanLaunchResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["launch_spec"],
+      "properties": {
+        "launch_spec": { "$ref": "curator-launch-spec.schema.json" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "RuntimeProviderPlanImportRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bundle_path", "target_home_dir", "import_id"],
+      "properties": {
+        "bundle_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "target_home_dir": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "import_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "RuntimeProviderPlanImportResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["launch_spec"],
+      "properties": {
+        "launch_spec": { "$ref": "curator-launch-spec.schema.json" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "RuntimeProviderExportSnapshotRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["home_dir", "native_session_id", "snapshot_dir"],
+      "properties": {
+        "home_dir": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "native_session_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "snapshot_dir": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "RuntimeProviderExportSnapshotResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["snapshot_files"],
+      "properties": {
+        "snapshot_files": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["rel_path", "content_sha256"],
+            "properties": {
+              "rel_path": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
+              "content_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" }
+            }
+          }
+        },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "BuildDriverProbeRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["containment_spec"],
+      "properties": {
+        "containment_spec": { "$ref": "curator-common.schema.json#/$defs/ContainmentSpec" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "BuildDriverProbeResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contained", "mechanism", "toolchain_version", "toolchain_path"],
+      "properties": {
+        "contained": { "type": "boolean" },
+        "mechanism": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "toolchain_version": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "toolchain_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "toolchain_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "BuildDriverPlanBuildRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_dir", "source_tree_digest", "build_dep", "target_os", "target_arch", "policy"],
+      "properties": {
+        "source_dir": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "source_tree_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "build_dep": { "$ref": "curator-skill.schema.json#/$defs/BuildDep" },
+        "target_os": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{1,31}$" },
+        "target_arch": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{1,31}$" },
+        "policy": { "type": "object", "maxProperties": 32, "additionalProperties": { "$ref": "curator-common.schema.json#/$defs/ExtensionValue" } },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "BuildDriverPlanBuildResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cache_key", "scan_surface_digest", "output_names"],
+      "properties": {
+        "cache_key": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "scan_surface_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "output_names": { "type": "array", "minItems": 1, "maxItems": 32, "uniqueItems": true, "items": { "$ref": "curator-common.schema.json#/$defs/SafeName" } },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "BuildDriverBuildRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_dir", "scratch_dir", "output_dir", "build_plan", "containment_spec"],
+      "properties": {
+        "source_dir": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "scratch_dir": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "output_dir": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "build_plan": { "$ref": "#/$defs/BuildDriverPlanBuildResponse" },
+        "containment_spec": { "$ref": "curator-common.schema.json#/$defs/ContainmentSpec" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "BuildDriverBuildResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["outputs", "build_receipt"],
+      "properties": {
+        "outputs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "rel_path", "sha256"],
+            "properties": {
+              "name": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+              "rel_path": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
+              "sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" }
+            }
+          }
+        },
+        "build_receipt": { "$ref": "curator-lock.schema.json#/$defs/LockEntry/properties/build_receipt" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "ToolProviderResolveRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "range", "target_os", "target_arch"],
+      "properties": {
+        "name": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "range": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "target_os": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{1,31}$" },
+        "target_arch": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{1,31}$" },
+        "catalog_ref": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "ToolProviderResolveResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "download_url"],
+      "properties": {
+        "version": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "download_url": { "type": "string", "pattern": "^https://([A-Za-z0-9][A-Za-z0-9.-]*|\\[[0-9a-fA-F:]+\\])(:[0-9]{1,5})?/[A-Za-z0-9._~/-]*$" },
+        "expected_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "artifact_identity": { "$ref": "curator-common.schema.json#/$defs/ArtifactIdentity" },
+        "catalog": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "ToolProviderFetchRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["download_url", "staging_dir", "timeouts", "allowed_hosts"],
+      "properties": {
+        "download_url": { "type": "string", "pattern": "^https://([A-Za-z0-9][A-Za-z0-9.-]*|\\[[0-9a-fA-F:]+\\])(:[0-9]{1,5})?/[A-Za-z0-9._~/-]*$" },
+        "staging_dir": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "timeouts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["stall_ms", "overall_ms"],
+          "properties": {
+            "stall_ms": { "type": "integer", "minimum": 1000, "maximum": 300000 },
+            "overall_ms": { "type": "integer", "minimum": 5000, "maximum": 3600000 }
+          }
+        },
+        "allowed_hosts": { "type": "array", "minItems": 1, "maxItems": 32, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 256 } },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "ToolProviderFetchResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["staged_rel_path", "observed_digest", "byte_size"],
+      "properties": {
+        "staged_rel_path": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
+        "observed_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "byte_size": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     },
     "TrustVerifierVerifySignatureRequest": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["domain", "alg", "pubkey_hex", "sig_hex", "payload_b64"],
+      "required": ["domain_tag", "message_bytes_b64", "signature", "anchor", "crypto_policy", "now_utc"],
       "properties": {
-        "domain": { "type": "string", "minLength": 1, "maxLength": 128 },
-        "alg": { "$ref": "curator-common.schema.json#/$defs/SignatureAlgorithm" },
-        "pubkey_hex": { "type": "string", "pattern": "^([0-9a-f]{2})+$", "minLength": 64, "maxLength": 65536 },
-        "sig_hex": { "type": "string", "pattern": "^([0-9a-f]{2})+$", "minLength": 128, "maxLength": 262144 },
-        "payload_b64": { "type": "string", "pattern": "^[A-Za-z0-9+/]*={0,2}$", "maxLength": 5592408 },
-        "min_suite": { "type": "string", "enum": ["transitional", "pqc-or-hybrid", "pqc-only"] }
+        "domain_tag": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "domain_prefix": { "type": "string", "enum": ["seallink-v1", "curator-v2"] },
+        "message_bytes_b64": { "type": "string", "pattern": "^[A-Za-z0-9+/]*={0,2}$", "maxLength": 2796204 },
+        "signature": { "$ref": "curator-common.schema.json#/$defs/SignatureEntry" },
+        "anchor": { "$ref": "curator-common.schema.json#/$defs/TrustAnchor" },
+        "crypto_policy": { "$ref": "#/$defs/CryptoPolicyParam" },
+        "now_utc": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     },
     "TrustVerifierVerifySignatureResponse": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["verified", "alg", "suite_tier"],
+      "required": ["valid", "alg", "key_id"],
       "properties": {
-        "verified": { "type": "boolean" },
+        "valid": { "type": "boolean" },
         "alg": { "$ref": "curator-common.schema.json#/$defs/SignatureAlgorithm" },
+        "key_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
         "suite_tier": { "type": "string", "enum": ["transitional", "pqc-or-hybrid", "pqc-only"] },
-        "warning_code": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{2,63}$" }
+        "pq_category": { "type": "integer", "enum": [0, 1, 2, 3, 5] },
+        "refusal_code": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{2,63}$" },
+        "warning_code": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{2,63}$" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "TrustVerifierResultBody": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "log_id",
+        "observation",
+        "admission",
+        "obligations",
+        "anchor_type",
+        "checkpoint_seq",
+        "tree_size",
+        "checkpoints_root",
+        "batch_root",
+        "denials_root",
+        "revocation_state_seq",
+        "checkpoint_digest",
+        "checkpoint_age_seconds",
+        "algorithms_used",
+        "signer_key_ids"
+      ],
+      "properties": {
+        "log_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "observation": { "$ref": "curator-common.schema.json#/$defs/ObservationKind" },
+        "admission": { "$ref": "curator-common.schema.json#/$defs/Verdict" },
+        "obligations": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "closure_scope", "refusal_code", "reason"],
+            "properties": {
+              "kind": { "const": "durable_close" },
+              "closure_scope": { "type": "string", "pattern": "^(log|target|rel|act|cred):[0-9a-f]{64}$" },
+              "refusal_code": { "type": "string", "enum": ["TRUST_LOG_COMPROMISED", "TRUST_REVOKED_PERMANENT"] },
+              "reason": { "type": "string", "pattern": "^[a-z0-9_]{1,64}$" }
+            }
+          }
+        },
+        "anchor_type": { "type": "string", "enum": ["https-witness", "offline-bundle", "seallink-ledger", "signed-git-registry"] },
+        "checkpoint_seq": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+        "tree_size": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "checkpoints_root": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "batch_root": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "denials_root": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "revocation_state_seq": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "checkpoint_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "checkpoint_age_seconds": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "algorithms_used": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "$ref": "curator-common.schema.json#/$defs/SignatureAlgorithm" } },
+        "signer_key_ids": { "type": "array", "maxItems": 64, "uniqueItems": true, "items": { "$ref": "curator-common.schema.json#/$defs/SafeName" } },
+        "verification_tier": { "type": "string", "enum": ["tier1_chainview", "tier2_spv"] },
+        "anchor_height": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     },
     "TrustVerifierVerifyArtifactRequest": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["target_sha256", "anchor_mode", "min_suite"],
+      "required": ["artifact_identity", "trust_anchors", "trust_state", "crypto_policy", "now_utc"],
       "properties": {
-        "target_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
-        "anchor_mode": { "type": "string", "enum": ["https-witness", "offline-bundle", "seallink-ledger", "signed-git-registry"] },
-        "min_suite": { "type": "string", "enum": ["transitional", "pqc-or-hybrid", "pqc-only"] },
-        "ticket_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
-        "prior_checkpoint_seq": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
-        "prior_revocation_state_seq": { "$ref": "curator-common.schema.json#/$defs/Uint53" }
+        "artifact_identity": { "$ref": "curator-common.schema.json#/$defs/ArtifactIdentity" },
+        "ticket": { "$ref": "curator-trust-records.schema.json#/$defs/TrustTicket" },
+        "seallink_ticket": { "$ref": "curator-trust-records.schema.json#/$defs/SealLinkTicketRef" },
+        "trust_anchors": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "$ref": "curator-common.schema.json#/$defs/TrustAnchor" } },
+        "trust_state": { "$ref": "curator-state-internal.schema.json#/$defs/TrustState" },
+        "crypto_policy": { "$ref": "#/$defs/CryptoPolicyParam" },
+        "now_utc": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     },
-    "TrustVerifierVerifyArtifactResponse": {
+    "TrustVerifierVerifyArtifactResponse": { "$ref": "#/$defs/TrustVerifierResultBody" },
+    "TrustVerifierVerifyBundleRequest": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["observation", "revocation_state_seq", "checkpoint_seq"],
+      "required": ["bundle", "trust_anchors", "trust_state", "crypto_policy", "now_utc"],
       "properties": {
-        "observation": { "$ref": "curator-common.schema.json#/$defs/ObservationKind" },
-        "log_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
-        "checkpoint_seq": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
-        "revocation_state_seq": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
-        "checkpoints_root": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
-        "durable_close_scope": { "type": "string", "minLength": 1, "maxLength": 256 }
+        "bundle": { "$ref": "curator-trust-records.schema.json#/$defs/OfflineBundle" },
+        "trust_anchors": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "$ref": "curator-common.schema.json#/$defs/TrustAnchor" } },
+        "trust_state": { "$ref": "curator-state-internal.schema.json#/$defs/TrustState" },
+        "crypto_policy": { "$ref": "#/$defs/CryptoPolicyParam" },
+        "now_utc": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "TrustVerifierVerifyBundleResponse": { "$ref": "#/$defs/TrustVerifierResultBody" },
+    "TrustVerifierCheckRevocationRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["target_sha256", "trust_state", "now_utc"],
+      "properties": {
+        "target_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "trust_anchors": { "type": "array", "maxItems": 64, "items": { "$ref": "curator-common.schema.json#/$defs/TrustAnchor" } },
+        "trust_state": { "$ref": "curator-state-internal.schema.json#/$defs/TrustState" },
+        "crypto_policy": { "$ref": "#/$defs/CryptoPolicyParam" },
+        "now_utc": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "TrustVerifierCheckRevocationResponse": { "$ref": "#/$defs/TrustVerifierResultBody" },
+    "TrustVerifierSyncStateRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["endpoint", "trust_anchors", "trust_state", "now_utc"],
+      "properties": {
+        "endpoint": { "type": "string", "pattern": "^https://([A-Za-z0-9][A-Za-z0-9.-]*|\\[[0-9a-fA-F:]+\\])(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$" },
+        "trust_anchors": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "$ref": "curator-common.schema.json#/$defs/TrustAnchor" } },
+        "trust_state": { "$ref": "curator-state-internal.schema.json#/$defs/TrustState" },
+        "crypto_policy": { "$ref": "#/$defs/CryptoPolicyParam" },
+        "now_utc": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "TrustVerifierSyncStateResponse": { "$ref": "#/$defs/TrustVerifierResultBody" },
+    "SessionHostSpawnRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["operation_id", "request_digest", "session_id", "launch_id", "fencing_token", "launch_spec"],
+      "properties": {
+        "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "request_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
+        "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+        "launch_spec": { "$ref": "curator-launch-spec.schema.json" },
+        "env_secret_fd": { "type": "integer", "minimum": 5, "maximum": 64 },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "SessionHostSpawnResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_id", "launch_id", "fencing_token", "kernel_identity", "frozen_capabilities"],
+      "properties": {
+        "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
+        "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+        "kernel_identity": { "$ref": "curator-common.schema.json#/$defs/KernelProcessIdentity" },
+        "frozen_capabilities": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z0-9_/-]{1,64}$" } },
+        "effective_env_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "capability_token": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "SessionHostStatusRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_id"],
+      "properties": {
+        "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
+        "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "SessionHostStatusResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state"],
+      "properties": {
+        "state": { "type": "string", "enum": ["not_started", "running", "exited", "unknown"] },
+        "kernel_identity": { "$ref": "curator-common.schema.json#/$defs/KernelProcessIdentity" },
+        "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+        "turn_observation_state": { "type": "string", "enum": ["running", "awaiting_user_input", "unknown"] },
+        "exit_code": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "signal": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "SessionHostAttachRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_id", "launch_id", "read_only"],
+      "properties": {
+        "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
+        "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "read_only": { "type": "boolean" },
+        "cols": { "type": "integer", "minimum": 1, "maximum": 1000 },
+        "rows": { "type": "integer", "minimum": 1, "maximum": 1000 },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "SessionHostAttachResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["outcome"],
+      "properties": {
+        "outcome": { "type": "string", "enum": ["attached", "detached", "session_exited"] },
+        "exit_code": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "SessionHostEventsRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_id"],
+      "properties": {
+        "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
+        "after_cursor": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 1024 },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "SessionHostEventsResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["events", "next_cursor"],
+      "properties": {
+        "events": {
+          "type": "array",
+          "maxItems": 1024,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["cursor", "kind", "ts_unix"],
+            "properties": {
+              "cursor": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+              "kind": { "type": "string", "enum": ["incarnation_started", "native_session_id_observed", "turn_started", "turn_completed", "incarnation_ended", "gap_resync"] },
+              "ts_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+              "detail": { "type": "string", "maxLength": 1024 }
+            }
+          }
+        },
+        "next_cursor": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "SessionHostReadTailRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_id", "max_bytes"],
+      "properties": {
+        "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
+        "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "max_bytes": { "type": "integer", "minimum": 1, "maximum": 262144 },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "SessionHostReadTailResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tail_b64", "truncated"],
+      "properties": {
+        "tail_b64": { "type": "string", "pattern": "^[A-Za-z0-9+/]*={0,2}$", "maxLength": 349528 },
+        "truncated": { "type": "boolean" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "SessionHostDeliverRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_id", "launch_id", "fencing_token", "operation_id", "mode", "turn_id"],
+      "properties": {
+        "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
+        "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+        "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "mode": { "type": "string", "enum": ["next_turn", "steer", "interrupt"] },
+        "turn_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "correlation_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "text": { "type": "string", "maxLength": 65536 },
+        "payload_file_ref": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["path", "file_id", "content_sha256", "byte_size"],
+          "properties": {
+            "path": { "type": "string", "minLength": 1, "maxLength": 1024 },
+            "file_id": { "$ref": "curator-common.schema.json#/$defs/KernelFileID" },
+            "content_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+            "byte_size": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" }
+          }
+        },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      },
+      "oneOf": [
+        { "required": ["text"] },
+        { "required": ["payload_file_ref"] }
+      ]
+    },
+    "SessionHostDeliverResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["accepted", "delivery_state"],
+      "properties": {
+        "accepted": { "type": "boolean" },
+        "delivery_state": { "type": "string", "enum": ["submitted", "queued", "turn_completed"] },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "SessionHostSendRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_id", "launch_id", "fencing_token", "operation_id", "bytes_b64"],
+      "properties": {
+        "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
+        "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+        "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "bytes_b64": { "type": "string", "pattern": "^[A-Za-z0-9+/]*={0,2}$", "maxLength": 87384 },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "SessionHostSendResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bytes_written"],
+      "properties": {
+        "bytes_written": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "SessionHostKeysRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_id", "launch_id", "fencing_token", "operation_id", "keys"],
+      "properties": {
+        "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
+        "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+        "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "keys": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "type": "string", "minLength": 1, "maxLength": 64 } },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "SessionHostKeysResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["keys_sent"],
+      "properties": {
+        "keys_sent": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "SessionHostStopRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_id", "launch_id", "fencing_token", "operation_id", "grace_ms"],
+      "properties": {
+        "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
+        "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+        "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "grace_ms": { "type": "integer", "minimum": 0, "maximum": 60000 },
+        "force": { "type": "boolean" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "SessionHostStopResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state"],
+      "properties": {
+        "state": { "type": "string", "enum": ["exited", "unknown"] },
+        "exit_code": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "signal": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "SessionHostReconcileRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_id", "operation_id"],
+      "properties": {
+        "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
+        "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "SessionHostReconcileResponse": { "$ref": "#/$defs/SessionHostStatusResponse" },
+    "CredentialBrokerPrepareLeaseRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_id", "launch_id", "home_id", "runtime_id", "credential_ref", "channel", "capability_token"],
+      "properties": {
+        "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
+        "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "home_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "runtime_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "credential_ref": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "channel": { "type": "string", "enum": ["inherited_fd", "file_0600", "credential_broker_ipc", "exec_env_from_broker", "exec_env_from_fd"] },
+        "target_env_var": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$" },
+        "capability_token": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "CredentialBrokerPrepareLeaseResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["channel", "handle_or_path"],
+      "properties": {
+        "channel": { "type": "string", "enum": ["inherited_fd", "file_0600", "credential_broker_ipc", "exec_env_from_broker", "exec_env_from_fd"] },
+        "handle_or_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "expires_at": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "CredentialBrokerRevokeLeaseRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_id", "launch_id", "home_id", "credential_ref"],
+      "properties": {
+        "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
+        "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "home_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "credential_ref": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "CredentialBrokerRevokeLeaseResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tombstone_committed"],
+      "properties": {
+        "tombstone_committed": { "const": true },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     },
     "CredentialBrokerResolveEnvSecretRequest": {
@@ -101,132 +895,79 @@
         "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
         "env_var": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$" },
         "credential_ref_id": { "type": "string", "minLength": 1, "maxLength": 128 },
-        "capability_token": { "type": "string", "minLength": 32, "maxLength": 256 }
+        "capability_token": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     },
     "CredentialBrokerResolveEnvSecretResponse": {
+      "description": "Binary/multiline-safe ephemeral secret resolution (secret_value_b64 supports multiline values such as ANTHROPIC_CUSTOM_HEADERS without violating WIRE_STRING LF bans).",
       "type": "object",
       "additionalProperties": false,
-      "required": ["env_var", "secret_value", "ephemeral"],
+      "required": ["env_var", "ephemeral"],
       "properties": {
         "env_var": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$" },
-        "secret_value": { "type": "string", "maxLength": 65536 },
-        "ephemeral": { "const": true }
-      }
+        "secret_value": { "type": "string", "maxLength": 16384 },
+        "secret_value_b64": { "type": "string", "pattern": "^[A-Za-z0-9+/]*={0,2}$", "maxLength": 21848 },
+        "ephemeral": { "const": true },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      },
+      "oneOf": [
+        { "required": ["secret_value"] },
+        { "required": ["secret_value_b64"] }
+      ]
     },
-    "SessionHostSpawnRequest": {
+    "SessionConverterProbeRequest": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["launch_spec", "fencing_token", "operation_id"],
+      "required": ["containment_spec"],
       "properties": {
-        "launch_spec": { "$ref": "curator-launch-spec.schema.json" },
-        "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
-        "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
-        "env_secret_fd": {
-          "type": "integer",
-          "minimum": 5,
-          "maximum": 64,
-          "description": "Optional inherited read-only pipe FD carrying ephemeral JSON {env_var: value} resolved by Core at exec time (fd 4 is reserved for refusal framing; B-08)."
-        }
+        "containment_spec": { "$ref": "curator-common.schema.json#/$defs/ContainmentSpec" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     },
-    "SessionHostSpawnResponse": {
+    "SessionConverterProbeResponse": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["session_id", "launch_id", "fencing_token", "liveness"],
+      "required": ["contained", "supported_source_runtimes", "supported_target_runtimes"],
       "properties": {
-        "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
-        "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
-        "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
-        "liveness": { "$ref": "curator-session.schema.json#/$defs/SessionLiveness" }
+        "contained": { "type": "boolean" },
+        "supported_source_runtimes": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "$ref": "curator-common.schema.json#/$defs/SafeName" } },
+        "supported_target_runtimes": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "$ref": "curator-common.schema.json#/$defs/SafeName" } },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     },
-    "SessionHostDeliverRequest": {
+    "SessionConverterPlanRequest": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["session_id", "launch_id", "fencing_token", "operation_id", "turn_id", "text"],
+      "required": ["source_runtime_id", "target_runtime_id", "snapshot_dir"],
       "properties": {
-        "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
-        "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
-        "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
-        "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
-        "turn_id": { "type": "string", "minLength": 1, "maxLength": 128 },
-        "text": { "type": "string", "maxLength": 65536 }
+        "source_runtime_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "target_runtime_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "snapshot_dir": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     },
-    "SessionHostEventsResponse": {
+    "SessionConverterPlanResponse": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["session_id", "events", "complete"],
+      "required": ["fidelity_class", "dropped_state_classes"],
       "properties": {
-        "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
-        "events": {
-          "type": "array",
-          "maxItems": 1024,
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["seq", "kind", "observed_at_unix"],
-            "properties": {
-              "seq": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
-              "kind": { "type": "string", "enum": ["spawned", "turn_ready", "turn_complete", "native_id_observed", "exited", "watchdog_refusal"] },
-              "observed_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
-              "native_session_id": { "type": "string", "minLength": 1, "maxLength": 128 },
-              "exit_code": { "type": "integer", "minimum": 0, "maximum": 255 }
-            }
-          }
-        },
-        "next_cursor": { "type": "string", "minLength": 1, "maxLength": 256 },
-        "complete": { "type": "boolean" }
-      }
-    },
-    "BuildDriverPlanBuildRequest": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["source_dir", "source_tree_digest", "target_platform", "containment"],
-      "properties": {
-        "source_dir": { "type": "string", "minLength": 1, "maxLength": 1024 },
-        "source_tree_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
-        "target_platform": { "type": "string", "pattern": "^(linux|darwin|windows)/(amd64|arm64)$" },
-        "containment": { "$ref": "curator-common.schema.json#/$defs/ContainmentSpec" }
-      }
-    },
-    "BuildDriverBuildResponse": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["toolchain_version", "toolchain_digest", "scan_surface_digest", "output_rel_path", "output_digest"],
-      "properties": {
-        "toolchain_version": { "type": "string", "minLength": 1, "maxLength": 64 },
-        "toolchain_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
-        "scan_surface_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
-        "output_rel_path": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
-        "output_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
-        "vendored_exceptions_used": { "type": "array", "maxItems": 64, "items": { "$ref": "curator-common.schema.json#/$defs/Hex64" } }
-      }
-    },
-    "ToolProviderResolveResponse": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["tool_name", "version", "target_platform", "download_url", "archive_digest"],
-      "properties": {
-        "tool_name": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
-        "version": { "type": "string", "minLength": 1, "maxLength": 64 },
-        "target_platform": { "type": "string", "pattern": "^(linux|darwin|windows)/(amd64|arm64)$" },
-        "download_url": { "type": "string", "minLength": 10, "maxLength": 2048, "pattern": "^https://([A-Za-z0-9][A-Za-z0-9.-]*|\\[[0-9a-fA-F:]+\\])(:[0-9]{1,5})?/.*$" },
-        "archive_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
-        "catalog": { "$ref": "curator-common.schema.json#/$defs/SafeName" }
+        "fidelity_class": { "type": "string", "enum": ["text_only", "tool_faithful"] },
+        "dropped_state_classes": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "type": "string", "enum": ["memory", "task_lists", "file_checkpoints", "subagents", "reasoning_signatures", "hooks", "credentials", "pending_approvals"] } },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     },
     "SessionConverterStageRequest": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["source_snapshot_dir", "target_staging_dir", "source_runtime_id", "target_runtime_id", "containment"],
+      "required": ["source_runtime_id", "target_runtime_id", "snapshot_dir", "staging_dir", "containment"],
       "properties": {
-        "source_snapshot_dir": { "type": "string", "minLength": 1, "maxLength": 1024 },
-        "target_staging_dir": { "type": "string", "minLength": 1, "maxLength": 1024 },
         "source_runtime_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
         "target_runtime_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
-        "containment": { "$ref": "curator-common.schema.json#/$defs/ContainmentSpec" }
+        "snapshot_dir": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "staging_dir": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "containment": { "$ref": "curator-common.schema.json#/$defs/ContainmentSpec" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     },
     "SessionConverterStageResponse": {
@@ -237,7 +978,28 @@
         "bundle_rel_path": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
         "bundle_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
         "fidelity_class": { "type": "string", "enum": ["text_only", "tool_faithful"] },
-        "dropped_state_classes": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z0-9_]{1,64}$" } }
+        "dropped_state_classes": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "type": "string", "enum": ["memory", "task_lists", "file_checkpoints", "subagents", "reasoning_signatures", "hooks", "credentials", "pending_approvals"] } },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "SessionConverterValidateRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bundle_path", "expected_bundle_digest"],
+      "properties": {
+        "bundle_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "expected_bundle_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "SessionConverterValidateResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["valid", "event_count"],
+      "properties": {
+        "valid": { "type": "boolean" },
+        "event_count": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     }
   }

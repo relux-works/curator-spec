@@ -2,6 +2,7 @@
   "cases": [
     {
       "case_id": "config-system-valid-schema",
+      "conformance_class": "core-store",
       "description": "Valid curator-config-system/2 passes closed Draft 2020-12 schema",
       "expected": {
         "outputs": {
@@ -62,6 +63,7 @@
     },
     {
       "case_id": "config-machine-zero-config-minimal",
+      "conformance_class": "core-store",
       "description": "Minimal curator-config-machine/2 (type only) passes schema for zero-config first run (CF-2)",
       "expected": {
         "outputs": {
@@ -88,6 +90,7 @@
     },
     {
       "case_id": "config-machine-project-binding-valid",
+      "conformance_class": "core-store",
       "description": "curator-config-machine/2 with project defaults and worktree_cow passes schema",
       "expected": {
         "outputs": {
@@ -100,7 +103,6 @@
         "doc": {
           "defaults": {
             "harness": "claude-code",
-            "profile": "relux",
             "workspace": "in-place",
             "worktree_cow": "auto"
           },
@@ -129,6 +131,7 @@
     },
     {
       "case_id": "workspace-trust-policy-derived-valid",
+      "conformance_class": "core-store",
       "description": "curator-workspace-trust/2 policy_derived binding with policy_entry_digest passes schema (D-40)",
       "expected": {
         "outputs": {
@@ -152,6 +155,7 @@
                 "root_commit": "1111111111111111111111111111111111111111"
               },
               "root_file_id": {
+                "boot_id": "boot-01",
                 "file_id": "881234",
                 "platform": "linux",
                 "volume_id": "2049"
@@ -184,6 +188,7 @@
     },
     {
       "case_id": "workspace-trust-policy-derived-missing-digest-refused",
+      "conformance_class": "core-store",
       "description": "policy_derived trust binding without policy_entry_digest refuses WIRE_MEMBER (D-40)",
       "expected": {
         "refusal_code": "WIRE_MEMBER",
@@ -201,6 +206,7 @@
                 "kind": "directory"
               },
               "root_file_id": {
+                "boot_id": "boot-01",
                 "file_id": "2",
                 "platform": "linux",
                 "volume_id": "1"
@@ -225,6 +231,7 @@
     },
     {
       "case_id": "policy-bool-strict-admit-on-and-empty",
+      "conformance_class": "core-store",
       "description": "Strict boolean grammar admits 'On' as true (ENV-6)",
       "expected": {
         "outputs": {
@@ -250,6 +257,7 @@
     },
     {
       "case_id": "policy-bool-refuse-invalid-spelling",
+      "conformance_class": "core-store",
       "description": "Strict boolean grammar refuses 'enable' with CONFIG_KNOB_UNKNOWN (ENV-6)",
       "expected": {
         "refusal_code": "CONFIG_KNOB_UNKNOWN",
@@ -273,6 +281,7 @@
     },
     {
       "case_id": "policy-refuse-untrusted-system-config-owner",
+      "conformance_class": "core-store",
       "description": "System Policy file failing privileged owner/ACL check refuses CONFIG_SYSTEM_UNTRUSTED",
       "expected": {
         "refusal_code": "CONFIG_SYSTEM_UNTRUSTED",
@@ -296,6 +305,7 @@
     },
     {
       "case_id": "policy-refuse-forbid-overlays-with-machine-base",
+      "conformance_class": "core-store",
       "description": "forbid_overlays=true combined with configured machine_base_context refuses CONFIG_KNOB_UNKNOWN (D-38)",
       "expected": {
         "refusal_code": "CONFIG_KNOB_UNKNOWN",
@@ -320,6 +330,7 @@
     },
     {
       "case_id": "policy-refuse-empty-allowlist-in-hardened",
+      "conformance_class": "core-store",
       "description": "Empty allowed_endpoints list in hardened posture admits nothing and refuses ARTIFACT_POLICY_DENIED (M20)",
       "expected": {
         "refusal_code": "ARTIFACT_POLICY_DENIED",
@@ -345,6 +356,7 @@
     },
     {
       "case_id": "policy-locked-knob-cli-widening-refused",
+      "conformance_class": "core-store",
       "description": "CLI --permissions bypass under System-locked prompt refuses POLICY_WIDENING_FORBIDDEN (D-33)",
       "expected": {
         "refusal_code": "POLICY_WIDENING_FORBIDDEN",
@@ -371,6 +383,7 @@
     },
     {
       "case_id": "policy-locked-knob-machine-widening-overridden-with-report",
+      "conformance_class": "core-store",
       "description": "Stored machine bypass under System-locked prompt overrides to prompt and reports overridden layer (D-33)",
       "expected": {
         "outputs": {
@@ -403,6 +416,7 @@
     },
     {
       "case_id": "policy-two-axis-permissions-default-prompt-g01-c51",
+      "conformance_class": "core-store",
       "description": "Default permissions.level resolves unambiguously to prompt in headless and interactive classes (closes G01-C51)",
       "expected": {
         "outputs": {
@@ -431,6 +445,7 @@
     },
     {
       "case_id": "policy-refuse-unqualified-bypass-g01-c51",
+      "conformance_class": "core-store",
       "description": "Requesting bypass without exact build qualification refuses QUALIFICATION_REQUIRED (closes G01-C51, D-34)",
       "expected": {
         "refusal_code": "QUALIFICATION_REQUIRED",
@@ -457,6 +472,7 @@
     },
     {
       "case_id": "policy-refuse-unknown-permission-surface-value",
+      "conformance_class": "core-store",
       "description": "Unknown permissions.level token 'yolo' even in lower layer refuses CONFIG_KNOB_UNKNOWN (D-31)",
       "expected": {
         "refusal_code": "CONFIG_KNOB_UNKNOWN",
@@ -481,6 +497,7 @@
     },
     {
       "case_id": "policy-refuse-sensitive-egress-with-direct-route",
+      "conformance_class": "core-store",
       "description": "network.sensitive_egress=true with network.route=direct refuses NETWORK_ROUTE_CONFLICT",
       "expected": {
         "refusal_code": "NETWORK_ROUTE_CONFLICT",
@@ -505,6 +522,7 @@
     },
     {
       "case_id": "policy-refuse-boundary-version-below-floor",
+      "conformance_class": "core-store",
       "description": "Profile instruction set older than profile.min_instruction_version refuses BOUNDARY_VERSION_BELOW_FLOOR",
       "expected": {
         "refusal_code": "BOUNDARY_VERSION_BELOW_FLOOR",
@@ -529,12 +547,13 @@
     },
     {
       "case_id": "trust-implicit-bind-shallow-degrade-warn-g11-c28",
+      "conformance_class": "core-store",
       "description": "Shallow local repo under trust.implicit_bind=degrade-warn admits with structured warning (closes G11-C28)",
       "expected": {
         "outputs": {
           "repo_identity_kind": "directory",
           "warnings": [
-            "IMPLICIT_BIND_DEGRADED_SHALLOW"
+            "IMPLICIT_BIND_DEGRADED"
           ]
         },
         "refusal_code": null,
@@ -559,6 +578,7 @@
     },
     {
       "case_id": "trust-implicit-bind-shallow-strict-refuse-g11-c28",
+      "conformance_class": "core-store",
       "description": "Shallow local repo under trust.implicit_bind=strict-refuse refuses TRUST_BIND_REQUIRED (closes G11-C28)",
       "expected": {
         "refusal_code": "TRUST_BIND_REQUIRED",
@@ -584,6 +604,7 @@
     },
     {
       "case_id": "consent-refuse-headless-missing-confirmation",
+      "conformance_class": "core-store",
       "description": "MCP/system delta in headless mode without matching digest flag refuses INTERACTION_REQUIRED (D-13)",
       "expected": {
         "refusal_code": "INTERACTION_REQUIRED",
@@ -610,6 +631,7 @@
     },
     {
       "case_id": "consent-refuse-config-pregrant",
+      "conformance_class": "core-store",
       "description": "Config attempting to pre-grant system/MCP delta consent refuses POLICY_WIDENING_FORBIDDEN (D-13)",
       "expected": {
         "refusal_code": "POLICY_WIDENING_FORBIDDEN",
@@ -633,6 +655,7 @@
     },
     {
       "case_id": "consent-admit-exact-digest-match",
+      "conformance_class": "core-store",
       "description": "Exact target_digest match admits consent check (R10)",
       "expected": {
         "outputs": {
@@ -662,6 +685,7 @@
     },
     {
       "case_id": "trust-rollback-refuses-lower-state-seq",
+      "conformance_class": "core-store",
       "description": "Lower revocation_state_seq refuses REVOCATION_STATE_ROLLBACK even after key rotation (D-03)",
       "expected": {
         "refusal_code": "REVOCATION_STATE_ROLLBACK",
@@ -688,6 +712,7 @@
     },
     {
       "case_id": "trust-rollback-same-seq-different-root-closes",
+      "conformance_class": "optional-module",
       "description": "Equal state_seq with different checkpoint root triggers closing TRUST_LOG_COMPROMISED (D-03)",
       "expected": {
         "refusal_code": "TRUST_LOG_COMPROMISED",
@@ -716,6 +741,7 @@
     },
     {
       "case_id": "trust-rollback-admits-monotone-advance",
+      "conformance_class": "core-store",
       "description": "Higher revocation_state_seq advances high-water mark cleanly",
       "expected": {
         "outputs": {
@@ -744,6 +770,7 @@
     },
     {
       "case_id": "session-import-standard-allows-cross-vendor",
+      "conformance_class": "optional-module",
       "description": "Standard posture defaults session_import.cross_vendor=allow so operator conversion succeeds",
       "expected": {
         "outputs": {
@@ -772,6 +799,7 @@
     },
     {
       "case_id": "session-import-hardened-requires-confirm-not-hardcoded-deny",
+      "conformance_class": "optional-module",
       "description": "Hardened posture defaults session_import.cross_vendor=confirm (operator confirmation, not hardcoded deny)",
       "expected": {
         "refusal_code": "INTERACTION_REQUIRED",
@@ -798,6 +826,7 @@
     },
     {
       "case_id": "session-import-hardened-admits-when-confirmed",
+      "conformance_class": "optional-module",
       "description": "Hardened posture admits cross-vendor import once operator explicitly confirms",
       "expected": {
         "outputs": {
@@ -827,6 +856,7 @@
     },
     {
       "case_id": "session-import-system-locked-deny-refuses-egress",
+      "conformance_class": "optional-module",
       "description": "System-locked session_import.cross_vendor=deny refuses SESSION_IMPORT_EGRESS_DENIED",
       "expected": {
         "refusal_code": "SESSION_IMPORT_EGRESS_DENIED",
@@ -854,6 +884,7 @@
     },
     {
       "case_id": "worktree-derived-trust-location-only-admits",
+      "conformance_class": "core-store",
       "description": "Worktree with valid two-way Git link & matching common_git_dir_file_id derives location-only trust",
       "expected": {
         "outputs": {
@@ -882,6 +913,7 @@
     },
     {
       "case_id": "worktree-derived-trust-never-auto-approves-mcp-delta",
+      "conformance_class": "core-store",
       "description": "worktree_derived trust NEVER auto-approves unapproved MCP/script/project-context delta",
       "expected": {
         "refusal_code": "INTERACTION_REQUIRED",
@@ -909,6 +941,7 @@
     },
     {
       "case_id": "worktree-derived-trust-broken-git-link-refuses-identity-changed",
+      "conformance_class": "core-store",
       "description": "Worktree with broken two-way Git link refuses IDENTITY_CHANGED",
       "expected": {
         "refusal_code": "IDENTITY_CHANGED",
@@ -935,5 +968,5 @@
   ],
   "protocol": "Curator",
   "suite": "config-policy-and-trust",
-  "version": "2.0.0-draft.3"
+  "version": "2.0.0-draft.4"
 }

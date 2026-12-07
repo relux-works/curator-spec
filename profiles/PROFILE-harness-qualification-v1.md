@@ -1,5 +1,6 @@
 # PROFILE-harness-qualification-v1: Harness Qualification Registry, Capability Drift & `D-RESUME`
 
+- **Version:** `2.0.0-draft.4`
 - **Status:** `decided`
 - **Module ID:** `harness-qualification-v1` (registered in [`registry/modules.json`](../registry/modules.json))
 - **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md), [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md), [`SPEC-06`](../spec/SPEC-06-homes-generations-and-run.md)
@@ -24,12 +25,12 @@ This profile specifies the signed, exact-build harness qualification registry (`
 
 ## 3. Canonical Data Model & Schema References
 
-- **Unified Signed Qualification Record (`S-03`):** `curator-qualification-record/2` in [`schemas/curator-qualification.schema.json`](../schemas/curator-qualification.schema.json) (`signed: true`, zero `null` members, stored under `<manager-home>/trust/qualifications/`), unifying harness builds, network routes, GUI bundles, and attended SSH clients under `subject_kind ∈ {"harness", "gui_bundle", "ssh_client"}` and binding:
+- **Unified Signed Qualification Record (`S-03`):** `curator-qualification-record/2` in [`schemas/curator-qualification.schema.json`](../schemas/curator-qualification.schema.json) (`signed: true`, zero `null` members, stored at `<manager-home>/trust/qualifications/<subject_kind>-<subject_id>-<platform>-<binary_sha256>.json`), unifying harness builds, network routes, GUI bundles, and attended SSH clients under `subject_kind ∈ {"harness", "gui_bundle", "ssh_client"}` and binding:
   - `subject_id` (e.g. `runtime_id`), `binary_sha256`, `platform`, `subject_semver`, `parser_family` (`posix_getopt | gnu_getopt | clap | yargs | commander | cobra | argparse | go_flag | custom`),
   - `permissions_mapping` (`prompt`, `bypass` exact argv tokens + `bypass_verified`),
   - `denied_permission_selectors[]`, `denied_passthrough_selectors[]`, `allowlisted_native_tail[]` (required for `subject_kind == "harness"`; each item is a zero-arity flag string or `{flag, arity: 0 | 1, value_pattern?}`, mandatory in `hardened` / `gateway`),
   - `network_routes[]` (`route`, `witness_digest`, `required_env_pairs[]`, `forbidden_env_vars[]`, `forbidden_args[]`),
-  - `root_context_canary_passed`, `mcp_suppression_qualified`, `mcp_child_env_scrubbing_qualified`, `worktree_writable_roots_supported`, `official_import_supported`, `resume_format_version`, `backward_compat_formats[]`,
+  - `root_context_canary_passed`, `mcp_suppression_qualified`, `repo_hook_suppression_qualified`, `mcp_child_env_scrubbing_qualified`, `worktree_writable_roots_supported`, `official_import_supported`, `resume_format_version`, `backward_compat_formats[]`,
   - `class_a_watchdog_rules[]` (gated on `phase: "pre_first_turn_startup"`), `gui_bundle`, `ssh_fido`,
   - PQC `signatures[]` verified against `trust_anchors[]` with `role == "qualification_signer"` under `crypto.min_suite`.
 
@@ -51,7 +52,7 @@ This profile specifies the signed, exact-build harness qualification registry (`
 
 1. `MODULE_UNSUPPORTED` — `harness-qualification-v1` disabled.
 2. `CRYPTO_ALG_DENIED` / `CRYPTO_SUITE_POLICY_DENIED` / `CRYPTO_KEY_INVALID` / `CRYPTO_SIGNATURE_INVALID` — invalid qualification signature or unauthorized signer role.
-3. `QUALIFICATION_REQUIRED` — missing `(subject_kind, subject_id, binary_sha256, platform)` record, unverified `bypass`, unqualified route/root-context/MCP-suppression/GUI/SSH, or throwaway-`HOME` live probe drift.
+3. `QUALIFICATION_REQUIRED` — missing `(subject_kind, subject_id, binary_sha256, platform)` record, unverified `bypass`, unqualified route/root-context/MCP-suppression/repo-hook-suppression (`repo_hook_suppression_unqualified`)/GUI/SSH, or throwaway-`HOME` live probe drift.
 4. `SESSION_GENERATION_MISMATCH` — `D-RESUME` upgrade incompatibility.
 
 ---

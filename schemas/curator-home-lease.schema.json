@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://curator.example/spec/v2/schemas/curator-home-lease.schema.json",
-  "title": "Curator v2 Two-Phase Durable Managed-Home & Session Lease (curator-home-lease/2, SPEC-06; B-05 & H-06)",
+  "title": "Curator v2 Two-Phase Durable Managed-Home & Session Lease (curator-home-lease/2, SPEC-06)",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -27,6 +27,16 @@
     "pinned_generation_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
     "plan_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
     "workspace_file_id": { "$ref": "curator-common.schema.json#/$defs/KernelFileID" },
+    "pending_worktree_claim": {
+      "description": "Pre-creation worktree claim held in prepared phase before worktree directory creation; atomically transitions to workspace_file_id once created.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["parent_dir_file_id", "leaf_hex"],
+      "properties": {
+        "parent_dir_file_id": { "$ref": "curator-common.schema.json#/$defs/KernelFileID" },
+        "leaf_hex": { "type": "string", "pattern": "^[0-9a-f]{16,64}$" }
+      }
+    },
     "exclusive_claims": {
       "type": "array",
       "maxItems": 16,
@@ -45,7 +55,7 @@
     },
     "supervisor": {
       "$ref": "curator-common.schema.json#/$defs/KernelProcessIdentity",
-      "description": "Core/supervisor process identity recorded from 'prepared' phase onward so orphaned prepared leases can be classified deterministically without waiting for a timeout."
+      "description": "Mandatory Core/supervisor process identity in prepared and start_requested phases so orphaned leases can be deterministically reaped."
     },
     "holder": { "$ref": "curator-common.schema.json#/$defs/KernelProcessIdentity" },
     "host_operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
@@ -54,6 +64,10 @@
     "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
   },
   "allOf": [
+    {
+      "if": { "required": ["phase"], "properties": { "phase": { "enum": ["prepared", "start_requested"] } } },
+      "then": { "required": ["supervisor"] }
+    },
     {
       "if": { "required": ["phase"], "properties": { "phase": { "const": "bound_pending_native_id" } } },
       "then": { "required": ["holder"] }

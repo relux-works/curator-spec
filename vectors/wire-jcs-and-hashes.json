@@ -2,6 +2,7 @@
   "cases": [
     {
       "case_id": "wire-valid-skill-canonical",
+      "conformance_class": "core-store",
       "description": "Valid canonical curator-skill/2 passes 8-step wire pipeline",
       "expected": {
         "outputs": {
@@ -28,6 +29,7 @@
     },
     {
       "case_id": "wire-refuse-bom",
+      "conformance_class": "core-store",
       "description": "UTF-8 BOM prefix refuses WIRE_JSON",
       "expected": {
         "refusal_code": "WIRE_JSON",
@@ -51,6 +53,7 @@
     },
     {
       "case_id": "wire-refuse-duplicate-key",
+      "conformance_class": "core-store",
       "description": "Duplicate JSON object key refuses WIRE_DUPLICATE",
       "expected": {
         "refusal_code": "WIRE_DUPLICATE",
@@ -74,6 +77,7 @@
     },
     {
       "case_id": "wire-refuse-float-number",
+      "conformance_class": "core-store",
       "description": "Floating-point number in protocol JSON refuses WIRE_NUMBER",
       "expected": {
         "refusal_code": "WIRE_NUMBER",
@@ -97,6 +101,7 @@
     },
     {
       "case_id": "wire-refuse-noncharacter-string",
+      "conformance_class": "core-store",
       "description": "Unicode noncharacter U+FDD0 in string refuses WIRE_STRING",
       "expected": {
         "refusal_code": "WIRE_STRING",
@@ -120,6 +125,7 @@
     },
     {
       "case_id": "wire-refuse-nesting-depth",
+      "conformance_class": "core-store",
       "description": "JSON nesting depth > 64 refuses WIRE_SIZE (WR-1)",
       "expected": {
         "refusal_code": "WIRE_SIZE",
@@ -143,6 +149,7 @@
     },
     {
       "case_id": "wire-refuse-non-regular-fifo",
+      "conformance_class": "core-store",
       "description": "Non-regular file input (FIFO) refuses WIRE_SIZE without blocking (WR-1)",
       "expected": {
         "refusal_code": "WIRE_SIZE",
@@ -172,6 +179,7 @@
     },
     {
       "case_id": "wire-admit-kernel-file-id-over-int64-string",
+      "conformance_class": "core-store",
       "description": "KernelFileID volume_id > 2^63 encoded as canonical unsigned decimal string is admitted (FS-3)",
       "expected": {
         "outputs": {
@@ -183,19 +191,31 @@
       "inputs": {
         "doc": {
           "created_at_unix": 1765000000,
+          "holder": {
+            "boot_id": "win-boot-01",
+            "pid": 4242,
+            "start_time": "1765000001",
+            "uid": "S-1-5-21-1000"
+          },
           "linearization_step_index": 0,
+          "lock_keys": [
+            "scope-profile-default.lock"
+          ],
           "operation": "scope_commit",
           "phase": "prepared",
           "steps": [
             {
               "expected_preimage_digest": null,
+              "op": "replace",
               "parent_dir_file_id": {
+                "boot_id": "win-boot-01",
                 "file_id": "1125899906842620",
                 "platform": "windows",
                 "volume_id": "9270676599019090664"
               },
               "staging_path": ".agents/.curator-lock.tmp",
               "target_file_id": {
+                "boot_id": "win-boot-01",
                 "file_id": "1125899906842624",
                 "platform": "windows",
                 "volume_id": "9270676599019090664"
@@ -221,6 +241,7 @@
     },
     {
       "case_id": "wire-refuse-kernel-file-id-overflow-uint128",
+      "conformance_class": "core-store",
       "description": "KernelFileID volume_id equal to 2^128 refuses WIRE_MEMBER (FS-3)",
       "expected": {
         "refusal_code": "WIRE_MEMBER",
@@ -229,13 +250,24 @@
       "inputs": {
         "doc": {
           "created_at_unix": 1765000000,
+          "holder": {
+            "boot_id": "win-boot-01",
+            "pid": 4242,
+            "start_time": "1765000001",
+            "uid": "S-1-5-21-1000"
+          },
           "linearization_step_index": 0,
+          "lock_keys": [
+            "scope-profile-default.lock"
+          ],
           "operation": "scope_commit",
           "phase": "prepared",
           "steps": [
             {
               "expected_preimage_digest": null,
+              "op": "create",
               "parent_dir_file_id": {
+                "boot_id": "win-boot-01",
                 "file_id": "1",
                 "platform": "windows",
                 "volume_id": "340282366920938463463374607431768211456"
@@ -264,6 +296,7 @@
     },
     {
       "case_id": "wire-refuse-non-canonical-jcs",
+      "conformance_class": "core-store",
       "description": "Pretty-printed JSON fails canonical JCS check with WIRE_NOT_CANONICAL",
       "expected": {
         "refusal_code": "WIRE_NOT_CANONICAL",
@@ -288,6 +321,7 @@
     },
     {
       "case_id": "wire-refuse-unregistered-type",
+      "conformance_class": "core-store",
       "description": "Unregistered object type string refuses WIRE_TYPE",
       "expected": {
         "refusal_code": "WIRE_TYPE",
@@ -310,6 +344,7 @@
     },
     {
       "case_id": "wire-refuse-unknown-member",
+      "conformance_class": "core-store",
       "description": "Unknown property on closed curator-skill/2 refuses WIRE_MEMBER",
       "expected": {
         "refusal_code": "WIRE_MEMBER",
@@ -339,6 +374,7 @@
     },
     {
       "case_id": "wire-refuse-legacy-assurance-g08-c17",
+      "conformance_class": "core-store",
       "description": "Removed legacy AssuranceVerified block on curator-skill/2 refuses WIRE_MEMBER (closes G08-C17)",
       "expected": {
         "refusal_code": "WIRE_MEMBER",
@@ -371,6 +407,7 @@
     },
     {
       "case_id": "jcs-golden-ascii-sorting",
+      "conformance_class": "core-store",
       "description": "Restricted RFC 8785 JCS deterministic ASCII key sorting golden",
       "expected": {
         "outputs": {
@@ -403,6 +440,7 @@
     },
     {
       "case_id": "seallink-artifact-target-id-golden",
+      "conformance_class": "core-store",
       "description": "Exact byte-for-byte parity with SealLink v1.0.0-draft.22 SL-ARTF-002 target-id-sha256 golden",
       "expected": {
         "outputs": {
@@ -430,6 +468,7 @@
     },
     {
       "case_id": "curator-dir-tree-target-id-excludes-params",
+      "conformance_class": "core-store",
       "description": "Curator dir-tree ArtifactIdentity computes target_sha256 strictly excluding params",
       "expected": {
         "outputs": {
@@ -460,6 +499,7 @@
     },
     {
       "case_id": "repo-cache-key-sha256-golden",
+      "conformance_class": "core-store",
       "description": "Repository cache key hashes canonical endpoint with curator-repo-cache-key/2 domain",
       "expected": {
         "outputs": {
@@ -484,6 +524,7 @@
     },
     {
       "case_id": "tree-digest-sha256-ignores-ds-store",
+      "conformance_class": "core-store",
       "description": "Canonical curator-dir-tree-sha256/2 ignores regular .DS_Store and hashes sorted entries",
       "expected": {
         "outputs": {
@@ -524,6 +565,7 @@
     },
     {
       "case_id": "tree-digest-sha512-cnsa2",
+      "conformance_class": "core-store",
       "description": "Canonical curator-dir-tree-sha512/2 CNSA 2.0 hash-agile tree digest",
       "expected": {
         "outputs": {
@@ -564,6 +606,7 @@
     },
     {
       "case_id": "tree-digest-empty-dir-and-appledouble-ignored",
+      "conformance_class": "core-store",
       "description": "Explicit empty directory hashed with D marker while regular AppleDouble ._* is ignored (X1/FS-7)",
       "expected": {
         "outputs": {
@@ -605,6 +648,7 @@
     },
     {
       "case_id": "tree-refuse-symlink-ds-store",
+      "conformance_class": "core-store",
       "description": "Symlink named .DS_Store inside managed tree MUST refuse TREE_UNSAFE",
       "expected": {
         "refusal_code": "TREE_UNSAFE",
@@ -638,6 +682,7 @@
     },
     {
       "case_id": "tree-refuse-casefold-collision",
+      "conformance_class": "core-store",
       "description": "Case-fold collision SKILL.md vs skill.md refuses TREE_UNSAFE on all platforms",
       "expected": {
         "refusal_code": "TREE_UNSAFE",
@@ -671,6 +716,7 @@
     },
     {
       "case_id": "tree-refuse-prefix-casefold-collision",
+      "conformance_class": "core-store",
       "description": "Ancestor directory prefix case-fold collision Dir/a.md vs dir/b.md refuses TREE_UNSAFE (X3/M02)",
       "expected": {
         "refusal_code": "TREE_UNSAFE",
@@ -704,6 +750,7 @@
     },
     {
       "case_id": "tree-refuse-file-vs-dir-prefix-collision",
+      "conformance_class": "core-store",
       "description": "File name colliding case-insensitively with directory prefix (a vs A/b.md) refuses TREE_UNSAFE (X3/M02)",
       "expected": {
         "refusal_code": "TREE_UNSAFE",
@@ -737,6 +784,7 @@
     },
     {
       "case_id": "tree-refuse-unicode-nfc-nfd-collision",
+      "conformance_class": "core-store",
       "description": "Unicode NFC vs NFD collision refuses TREE_UNSAFE",
       "expected": {
         "refusal_code": "TREE_UNSAFE",
@@ -770,6 +818,7 @@
     },
     {
       "case_id": "tree-refuse-windows-reserved-device",
+      "conformance_class": "core-store",
       "description": "Windows reserved device name NUL.txt refuses TREE_UNSAFE on all platforms",
       "expected": {
         "refusal_code": "TREE_UNSAFE",
@@ -799,6 +848,7 @@
     },
     {
       "case_id": "tree-refuse-windows-device-stem-space-and-com0",
+      "conformance_class": "core-store",
       "description": "Windows reserved device forms nul .txt, COM0, LPT¹ and illegal ? refuse TREE_UNSAFE (FS-4)",
       "expected": {
         "refusal_code": "TREE_UNSAFE",
@@ -828,6 +878,7 @@
     },
     {
       "case_id": "tree-refuse-windows-superscript-lpt1",
+      "conformance_class": "core-store",
       "description": "Windows superscript device name LPT¹ refuses TREE_UNSAFE (FS-4)",
       "expected": {
         "refusal_code": "TREE_UNSAFE",
@@ -857,6 +908,7 @@
     },
     {
       "case_id": "tree-refuse-illegal-portable-char-question",
+      "conformance_class": "core-store",
       "description": "Illegal portable filename character ? refuses TREE_UNSAFE (FS-4)",
       "expected": {
         "refusal_code": "TREE_UNSAFE",
@@ -886,6 +938,7 @@
     },
     {
       "case_id": "tree-refuse-dotgit-component",
+      "conformance_class": "core-store",
       "description": "Embedded .git path component refuses TREE_UNSAFE",
       "expected": {
         "refusal_code": "TREE_UNSAFE",
@@ -914,6 +967,7 @@
     },
     {
       "case_id": "tree-refuse-file-limit-exceeded",
+      "conformance_class": "core-store",
       "description": "Tree exceeding max_tree_files refuses RESOURCE_LIMIT_EXCEEDED",
       "expected": {
         "refusal_code": "RESOURCE_LIMIT_EXCEEDED",
@@ -947,6 +1001,7 @@
     },
     {
       "case_id": "crypto-admit-mldsa87-pqc-only",
+      "conformance_class": "core-store",
       "description": "FIPS 204 ml-dsa-87 admitted under strict pqc-only policy with zero warnings",
       "expected": {
         "outputs": {
@@ -973,6 +1028,7 @@
     },
     {
       "case_id": "crypto-admit-ssh-mldsa44-openssh106",
+      "conformance_class": "core-store",
       "description": "OpenSSH 10.6+ ssh-mldsa44-ed25519 admitted under pqc-or-hybrid",
       "expected": {
         "outputs": {
@@ -1000,6 +1056,7 @@
     },
     {
       "case_id": "crypto-refuse-ssh-mldsa44-macos105",
+      "conformance_class": "core-store",
       "description": "macOS system OpenSSH 10.5p1 experimental encoding refused for ssh-mldsa44-ed25519",
       "expected": {
         "refusal_code": "CRYPTO_SIGNATURE_INVALID",
@@ -1024,6 +1081,7 @@
     },
     {
       "case_id": "crypto-refuse-reserved-fido-pqc",
+      "conformance_class": "core-store",
       "description": "Reserved future PQ FIDO sk-ssh-mldsa44-ed25519 refuses CRYPTO_ALG_UNSUPPORTED until promoted",
       "expected": {
         "refusal_code": "CRYPTO_ALG_UNSUPPORTED",
@@ -1047,6 +1105,7 @@
     },
     {
       "case_id": "crypto-refuse-emergency-denied-rollover",
+      "conformance_class": "core-store",
       "description": "Algorithm in System Policy crypto.denied_algorithms refuses CRYPTO_ALG_DENIED immediately",
       "expected": {
         "refusal_code": "CRYPTO_ALG_DENIED",
@@ -1073,6 +1132,7 @@
     },
     {
       "case_id": "crypto-refuse-legacy-ecc-disabled-module",
+      "conformance_class": "optional-module",
       "description": "ssh-ed25519 refuses MODULE_UNSUPPORTED when legacy-ecc-v1 module is disabled",
       "expected": {
         "refusal_code": "MODULE_UNSUPPORTED",
@@ -1099,6 +1159,7 @@
     },
     {
       "case_id": "crypto-refuse-legacy-ecc-under-pqc-or-hybrid",
+      "conformance_class": "optional-module",
       "description": "ssh-ed25519 refuses CRYPTO_SUITE_POLICY_DENIED under pqc-or-hybrid even when legacy-ecc-v1 enabled",
       "expected": {
         "refusal_code": "CRYPTO_SUITE_POLICY_DENIED",
@@ -1126,6 +1187,7 @@
     },
     {
       "case_id": "crypto-admit-legacy-ecc-transitional-warns",
+      "conformance_class": "optional-module",
       "description": "ssh-ed25519 admitted strictly under transitional + legacy-ecc-v1 with structured doctor warning",
       "expected": {
         "outputs": {
@@ -1157,6 +1219,7 @@
     },
     {
       "case_id": "verdict-close-readonly-pending-close",
+      "conformance_class": "core-store",
       "description": "Closing refusal in read-only verb returns pending_close without mutating disk",
       "expected": {
         "refusal_code": "TRUST_LOG_COMPROMISED",
@@ -1181,6 +1244,7 @@
     },
     {
       "case_id": "verdict-compose-close-survives-unavailable-mutating",
+      "conformance_class": "core-store",
       "description": "Mandatory durable_close obligation is NOT masked by concurrent TRANSPORT_UNAVAILABLE in mutating verb (Review #2)",
       "expected": {
         "outputs": {
@@ -1220,6 +1284,7 @@
     },
     {
       "case_id": "verdict-compose-close-commit-failure-never-claims-committed",
+      "conformance_class": "core-store",
       "description": "If durable_close disk persistence fails, Core refuses OUTCOME_UNKNOWN (exit 6, obligation_status=commit_failed) and NEVER claims verdict=close (HIGH-07)",
       "expected": {
         "outputs": {
@@ -1256,6 +1321,7 @@
     },
     {
       "case_id": "verdict-compose-all-admit",
+      "conformance_class": "core-store",
       "description": "All checks admitting produces admit with zero obligations",
       "expected": {
         "outputs": {
@@ -1288,5 +1354,5 @@
   ],
   "protocol": "Curator",
   "suite": "wire-jcs-and-hashes",
-  "version": "2.0.0-draft.3"
+  "version": "2.0.0-draft.4"
 }

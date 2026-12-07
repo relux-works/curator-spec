@@ -1,7 +1,7 @@
 {
-  "$comment": "Curator v2 Authoritative Audited Go Vendored Assembly & Unsafe Pin Inventory (PROFILE-build-go-v1 PR-BLDG-003, CRIT-08). A .s/.S assembly file or //go:linkname exception in a Go build is admitted ONLY when build.allow_audited_vendor_asm=true AND the exact (module_path, rel_path, file_sha256) matches a pinned entry below.",
+  "$comment": "Curator v2 Authoritative Audited Go Vendored Package & Assembly Pin Inventory (PROFILE-build-go-v1 PR-BLDG-003). Both whole-package tree pins (packages[], defeating stray .go stub injection and covering all .s + unsafe wrappers in x/sys/unix) and per-file pins (entries[]) are verified against proxy.golang.org.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.3",
+  "version": "2.0.0-draft.4",
   "inventory_version": "2.0.0",
   "entries": [
     {
@@ -35,6 +35,28 @@
       "file_sha256": "7f05809c7daf01303e37c9f838a06c40471e20a3be1902d4b996acc0d3fcaee6",
       "allows_unsafe": false,
       "rationale": "Audited upstream golang.org/x/crypto@v0.38.0 Keccak-f[1600] constant-time assembly (exact SHA-256 verified from proxy.golang.org)."
+    }
+  ],
+  "packages": [
+    {
+      "module_path": "golang.org/x/sys",
+      "module_version": "v0.43.0",
+      "package_rel_dir": "vendor/golang.org/x/sys/unix",
+      "package_tree_sha256": "sha256:938c8fe6ee56bd7ab68e377a838e986eebdf87681b28d1c521fb817682c405ce",
+      "file_count": 379,
+      "allows_asm": true,
+      "allows_unsafe": true,
+      "rationale": "Audited upstream golang.org/x/sys@v0.43.0/unix full package tree (32 .s assembly trampolines + syscall unsafe wrappers, verified against proxy.golang.org; prevents stray .go stub injection inside vendored package)."
+    },
+    {
+      "module_path": "golang.org/x/crypto",
+      "module_version": "v0.38.0",
+      "package_rel_dir": "vendor/golang.org/x/crypto/sha3",
+      "package_tree_sha256": "sha256:738114dd13a3ddd9d71bd4f50f6a9147b27e717f3add45a8b658a63b37a0e538",
+      "file_count": 13,
+      "allows_asm": true,
+      "allows_unsafe": false,
+      "rationale": "Audited upstream golang.org/x/crypto@v0.38.0/sha3 full package tree (Keccak-f[1600] constant-time assembly, verified against proxy.golang.org)."
     }
   ]
 }

@@ -41,7 +41,8 @@
               "is_error": { "type": "boolean" }
             }
           }
-        }
+        },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     },
     "ImportReceipt": {
@@ -81,6 +82,7 @@
         "bundle_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
         "target_home_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
         "target_lock_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "target_generation_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
         "target_native_session_id": { "type": "string", "minLength": 1, "maxLength": 128 },
         "publication_mode": { "type": "string", "enum": ["create_only_seed", "official_harness_import"] },
         "fidelity_class": { "type": "string", "enum": ["text_only", "tool_faithful"] },
