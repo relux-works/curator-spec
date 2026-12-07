@@ -1,7 +1,7 @@
 {
-  "$comment": "Curator v2 Authoritative Cryptographic Algorithm Registry (SPEC-01). Algorithm-agile, PQC-first for artifact and registry authenticity (does NOT govern availability-only Git/TLS transport). OpenSSH >= 10.6 ships ssh-mldsa44-ed25519; hybrids follow IETF LAMPS/SSHM; classical stopgaps (p384, rsa-pss-3072) and legacy 256-bit ECC live in legacy-ecc-v1.",
+  "$comment": "Curator v2 Authoritative Cryptographic Algorithm Registry (SPEC-01). ALL L2 roles (grant/cred/notary/release, receipt_key, auth, devices, SSH, registry checkpoints, qualifications) are post-quantum by default: ml-dsa-65, ml-dsa-87, slh-dsa-sha2-128s, slh-dsa-shake-256s, ssh-mldsa44-ed25519, p384+ml-dsa-87, plus ML-KEM-768 TLS/Tailscale transport and YubiKey PQC ML-DSA hardware path. Classical secp256k1 (ecdsa-secp256k1-bip66) is strictly isolated inside Namecoin L1 (name_owner + UTXO seals) where L2 role keys publish strictly as {'p': '<sha256>'}. bip340 and ssh-ed25519 are NEVER target deployment standards; p256 (fido2-es256) exists solely as a temporary legacy hardware fallback inside opt-in legacy-ecc-v1.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.2",
+  "version": "2.0.0-draft.3",
   "suite_tier_order": ["transitional", "pqc-or-hybrid", "pqc-only"],
   "algorithms": [
     {
@@ -10,7 +10,7 @@
       "status": "mti_v2",
       "module": "core",
       "suite_tier": "pqc-only",
-      "standard": "FIPS 204 ML-DSA-87 (NIST Level 5, CNSA 2.0 default; native ctx domain separation)",
+      "standard": "FIPS 204 ML-DSA-87 (NIST Level 5, CNSA 2.0 default; pure mode with native ctx domain separation)",
       "pubkey_bytes": 2592,
       "sig_bytes": 4627,
       "quantum_safe": true,
@@ -23,7 +23,7 @@
       "status": "mti_v2",
       "module": "core",
       "suite_tier": "pqc-only",
-      "standard": "FIPS 204 ML-DSA-65 (NIST Level 3; exact ID aligned with SealLink PQC slot; native ctx domain separation)",
+      "standard": "FIPS 204 ML-DSA-65 (NIST Level 3; primary SealLink L2 & Curator PQC signature across grant/cred/notary/release/receipt_key/auth/devices; pure mode with native ctx domain separation)",
       "pubkey_bytes": 1952,
       "sig_bytes": 3309,
       "quantum_safe": true,
@@ -36,12 +36,25 @@
       "status": "mti_v2",
       "module": "core",
       "suite_tier": "pqc-only",
-      "standard": "FIPS 205 SLH-DSA-SHAKE-256s (NIST Level 5 stateless hash-based signature; zero lattice or ECC assumptions; CNSA 2.0 cold root)",
+      "standard": "FIPS 205 SLH-DSA-SHAKE-256s (NIST Level 5 stateless hash-based signature; zero lattice or ECC assumptions; CNSA 2.0 cold root; pure mode with native ctx)",
       "pubkey_bytes": 64,
       "sig_bytes": 29792,
       "quantum_safe": true,
       "ecc_independent": true,
       "usage": ["trust_root", "registry_checkpoint", "release", "notary", "git_registry", "spec_release"]
+    },
+    {
+      "id": "slh-dsa-sha2-128s",
+      "family": "signature",
+      "status": "mti_v2",
+      "module": "core",
+      "suite_tier": "pqc-only",
+      "standard": "FIPS 205 SLH-DSA-SHA2-128s (NIST Level 1 compact stateless hash-based signature; primary SealLink L2 & Curator hash-based PQC root/checkpoint/release algorithm; pure mode with native ctx)",
+      "pubkey_bytes": 32,
+      "sig_bytes": 7856,
+      "quantum_safe": true,
+      "ecc_independent": true,
+      "usage": ["trust_root", "registry_checkpoint", "release", "notary", "revocation", "git_registry", "seallink_interop"]
     },
     {
       "id": "ssh-mldsa44-ed25519",
@@ -50,25 +63,27 @@
       "module": "core",
       "suite_tier": "pqc-or-hybrid",
       "min_client_version": "openssh>=10.6",
-      "standard": "OpenSSH >= 10.6 shipped composite ML-DSA-44 + Ed25519 SSHSIG (draft-miller-sshm-mldsa44-ed25519-composite-sigs; incompatible with pre-10.6 experimental encodings; MUST verify via qualified client or native verifier, never ambient PATH)",
+      "standard": "OpenSSH >= 10.6 shipped composite ML-DSA-44 + Ed25519 SSHSIG (draft-miller-sshm-mldsa44-ed25519-composite-sigs; primary PQC SSH target replacing ssh-ed25519; MUST verify via qualified client or native verifier, never ambient PATH)",
       "pubkey_bytes": 1344,
       "sig_bytes": 2484,
       "quantum_safe": true,
       "ecc_independent": false,
-      "usage": ["git_registry", "sshsig", "spec_release"]
+      "usage": ["git_registry", "sshsig", "spec_release", "seallink_interop"]
     },
     {
       "id": "p384+ml-dsa-87",
       "family": "signature",
-      "status": "optional_module",
-      "module": "registry-service-v1",
+      "status": "mti_v2",
+      "module": "core",
       "suite_tier": "pqc-or-hybrid",
-      "standard": "IETF LAMPS CNSA-aligned composite AND-hybrid: ECDSA P-384 + FIPS 204 ML-DSA-87 (BOTH components MUST verify)",
+      "standard": "CNSA-aligned composite AND-hybrid: ECDSA NIST P-384 (49 B compressed SEC 1 pubkey; SHA-384 over H_tag(domain, body); 96 B low-S r||s) || FIPS 204 ML-DSA-87 (2592 B pubkey; pure mode ctx=domain over body; 4627 B sig). BOTH components MUST verify.",
+      "hash": "sha384",
+      "encoding": "pubkey=sec1_compressed_49B||mldsa87_2592B; sig=ecdsa_low_s_r384_s384_96B||mldsa87_4627B",
       "pubkey_bytes": 2641,
       "sig_bytes": 4723,
       "quantum_safe": true,
       "ecc_independent": false,
-      "usage": ["registry_checkpoint", "release", "notary", "revocation"]
+      "usage": ["registry_checkpoint", "release", "notary", "revocation", "trust_root"]
     },
     {
       "id": "bip340+ml-dsa-65",
@@ -76,25 +91,14 @@
       "status": "optional_module",
       "module": "seallink-trust-v1",
       "suite_tier": "pqc-or-hybrid",
-      "standard": "Composite AND-hybrid: BIP-340 Schnorr + FIPS 204 ML-DSA-65 (exact ID aligned with seallink-spec/registry/crypto-algorithms.json)",
+      "standard": "Optional composite AND-hybrid (NOT primary L2 default; primary L2 uses pure PQC ml-dsa-65 / slh-dsa-sha2-128s): BIP-340 Schnorr (32 B x-only pubkey; 64 B sig over 32 B H_tag) || FIPS 204 ML-DSA-65 (1952 B pubkey; 3309 B pure mode ctx=domain). BOTH components MUST verify.",
+      "hash": "sha256",
+      "encoding": "pubkey=bip340_xonly_32B||mldsa65_1952B; sig=bip340_64B||mldsa65_3309B",
       "pubkey_bytes": 1984,
       "sig_bytes": 3373,
       "quantum_safe": true,
       "ecc_independent": false,
-      "usage": ["seallink_interop", "release", "notary"]
-    },
-    {
-      "id": "slh-dsa-sha2-128s",
-      "family": "signature",
-      "status": "optional_module",
-      "module": "registry-service-v1",
-      "suite_tier": "pqc-only",
-      "standard": "FIPS 205 SLH-DSA-SHA2-128s (NIST Level 1 compact stateless hash-based signature)",
-      "pubkey_bytes": 32,
-      "sig_bytes": 7856,
-      "quantum_safe": true,
-      "ecc_independent": true,
-      "usage": ["trust_root", "registry_checkpoint"]
+      "usage": ["seallink_optional_hybrid"]
     },
     {
       "id": "sk-ssh-mldsa44-ed25519",
@@ -103,8 +107,19 @@
       "not_yet_available": true,
       "module": "core",
       "suite_tier": "pqc-or-hybrid",
-      "standard": "Reserved future hardware-key (FIDO2/CTAP2) post-quantum composite SSH key type; admitted via qualification + Registry Update once shipped by FIDO2/OpenSSH",
-      "usage": ["future_attended_fido_ssh"]
+      "standard": "Target hardware-key (YubiKey PQC ML-DSA / FIDO2 CTAP2) post-quantum composite SSH key type; admitted via qualification + Registry Update once shipped by FIDO2/OpenSSH",
+      "usage": ["future_attended_fido_ssh", "yubikey_pqc_mldsa"]
+    },
+    {
+      "id": "ml-kem-768",
+      "family": "kem",
+      "status": "recommended_transport",
+      "module": "core",
+      "suite_tier": "pqc-only",
+      "standard": "FIPS 203 ML-KEM-768 / TLS 1.3 X25519MLKEM768 hybrid key exchange (preferred L2 transport KEM for HTTPS registries, Git-over-HTTPS, and Tailscale; NEVER a signature algorithm)",
+      "quantum_safe": true,
+      "ecc_independent": false,
+      "usage": ["tls13_transport", "tailscale_transport"]
     },
     {
       "id": "p384",
@@ -112,7 +127,9 @@
       "status": "optional_module",
       "module": "legacy-ecc-v1",
       "suite_tier": "transitional",
-      "standard": "FIPS 186-5 ECDSA over NIST P-384 (NSA Dec 2026 interim classical root stopgap; transitional only)",
+      "standard": "FIPS 186-5 ECDSA over NIST P-384 (>256-bit curve; SHA-384 over H_tag(domain, body); compressed 49 B SEC 1 pubkey; 96 B canonical low-S r||s signature; transitional opt-in only)",
+      "hash": "sha384",
+      "encoding": "pubkey=sec1_compressed_49B; sig=raw_low_s_r384_s384_96B",
       "pubkey_bytes": 49,
       "sig_bytes": 96,
       "quantum_safe": false,
@@ -125,7 +142,9 @@
       "status": "optional_module",
       "module": "legacy-ecc-v1",
       "suite_tier": "transitional",
-      "standard": "RFC 8017 RSASSA-PSS 3072-bit with SHA-384 (NSA Dec 2026 interim classical root stopgap; transitional only)",
+      "standard": "RFC 8017 RSASSA-PSS 3072-bit (SHA-384 digest over H_tag(domain, body), MGF1-SHA-384, salt_len=48, e=65537; big-endian 384 B modulus pubkey; transitional opt-in only)",
+      "hash": "sha384",
+      "encoding": "pubkey=modulus_be_384B_e65537; sig=rsassa_pss_sha384_mgf1sha384_salt48_384B",
       "pubkey_bytes": 384,
       "sig_bytes": 384,
       "quantum_safe": false,
@@ -133,17 +152,34 @@
       "usage": ["transitional_root", "transitional_registry"]
     },
     {
+      "id": "p256",
+      "family": "signature",
+      "status": "optional_module",
+      "module": "legacy-ecc-v1",
+      "suite_tier": "transitional",
+      "standard": "SEC 1 / FIPS 186-5 ECDSA over NIST P-256 low-S (SHA-256 over H_tag(domain, body); compressed 33 B pubkey; 64 B low-S r||s; strictly temporary fallback for legacy FIDO2 ES256 hardware until YubiKey PQC ML-DSA deploys)",
+      "hash": "sha256",
+      "encoding": "pubkey=sec1_compressed_33B; sig=raw_low_s_r256_s256_64B",
+      "pubkey_bytes": 33,
+      "sig_bytes": 64,
+      "quantum_safe": false,
+      "ecc_independent": false,
+      "usage": ["legacy_hardware_fido2_es256_fallback"]
+    },
+    {
       "id": "ssh-ed25519",
       "family": "signature",
       "status": "optional_module",
       "module": "legacy-ecc-v1",
       "suite_tier": "transitional",
-      "standard": "OpenSSH PROTOCOL.sshsig over strict cofactorless RFC 8032 Ed25519 (transitional only; surfaces doctor warning)",
+      "standard": "OpenSSH PROTOCOL.sshsig over strict cofactorless RFC 8032 Ed25519 (NON-TARGET legacy historical read-only compat only; NEVER target deployment standard; replaced by ssh-mldsa44-ed25519)",
+      "hash": "sha512",
+      "encoding": "pubkey=raw_ed25519_32B; sig=raw_ed25519_64B_over_sshsig_preamble",
       "pubkey_bytes": 32,
       "sig_bytes": 64,
       "quantum_safe": false,
       "ecc_independent": false,
-      "usage": ["legacy_git_tags", "legacy_sshsig_registry", "legacy_seallink_v1"]
+      "usage": ["legacy_historical_compat"]
     },
     {
       "id": "ed25519",
@@ -151,12 +187,14 @@
       "status": "optional_module",
       "module": "legacy-ecc-v1",
       "suite_tier": "transitional",
-      "standard": "RFC 8032 Ed25519 strict cofactorless (transitional only)",
+      "standard": "RFC 8032 Ed25519 strict cofactorless over 32 B H_tag(domain, body) (NON-TARGET legacy historical read-only compat only)",
+      "hash": "sha256",
+      "encoding": "pubkey=raw_ed25519_32B; sig=raw_ed25519_64B",
       "pubkey_bytes": 32,
       "sig_bytes": 64,
       "quantum_safe": false,
       "ecc_independent": false,
-      "usage": ["legacy_seallink_v1", "legacy_registry"]
+      "usage": ["legacy_historical_compat"]
     },
     {
       "id": "bip340",
@@ -164,25 +202,28 @@
       "status": "optional_module",
       "module": "legacy-ecc-v1",
       "suite_tier": "transitional",
-      "standard": "BIP-340 Schnorr over secp256k1 (transitional only for SealLink v1.0 interop)",
+      "standard": "BIP-340 Schnorr over secp256k1 signing 32 B H_tag(domain, body) (NON-TARGET legacy historical read-only compat only; NEVER target L2 deployment standard)",
+      "hash": "sha256",
+      "encoding": "pubkey=xonly_32B; sig=bip340_64B",
       "pubkey_bytes": 32,
       "sig_bytes": 64,
       "quantum_safe": false,
       "ecc_independent": false,
-      "usage": ["legacy_seallink_v1"]
+      "usage": ["legacy_historical_compat"]
     },
     {
-      "id": "p256",
-      "family": "signature",
+      "id": "ecdsa-secp256k1-bip66",
+      "family": "l1_consensus_signature",
       "status": "optional_module",
-      "module": "legacy-ecc-v1",
+      "module": "seallink-trust-v1",
       "suite_tier": "transitional",
-      "standard": "SEC 1 / FIPS 186-5 ECDSA over NIST P-256 low-S (transitional only)",
+      "standard": "Strictly isolated Namecoin L1 consensus layer ONLY (name_owner + UTXO seal proofs in BIP-66 strict DER ECDSA over secp256k1 with SHA-256d) until PQ-L1 / Namecoin upgrade; NEVER admitted for L2 grant/cred/notary/release/checkpoint signatures.",
+      "hash": "sha256",
+      "encoding": "pubkey=sec1_compressed_33B; sig=bip66_strict_der_low_s",
       "pubkey_bytes": 33,
-      "sig_bytes": 64,
       "quantum_safe": false,
       "ecc_independent": false,
-      "usage": ["legacy_seallink_v1"]
+      "usage": ["seallink_l1_name_owner_utxo_seal"]
     },
     {
       "id": "sha256",
@@ -190,11 +231,11 @@
       "status": "mti_v2",
       "module": "core",
       "suite_tier": "pqc-only",
-      "standard": "FIPS 180-4 SHA-256 (Git, fsverity, SealLink v1 target_sha256 & Merkle interop)",
+      "standard": "FIPS 180-4 SHA-256 (Git, fsverity, Namecoin L1 {'p':'<sha256>'} role commitments, SealLink target_sha256, Merkle & SMT256)",
       "digest_bytes": 32,
       "quantum_safe": true,
       "ecc_independent": true,
-      "usage": ["content_addr", "dir_tree", "seallink_target_id", "merkle", "smt256", "rfc9162"]
+      "usage": ["content_addr", "dir_tree", "seallink_target_id", "namecoin_role_commitment", "merkle", "smt256", "rfc9162"]
     },
     {
       "id": "sha384",
@@ -206,7 +247,7 @@
       "digest_bytes": 48,
       "quantum_safe": true,
       "ecc_independent": true,
-      "usage": ["content_addr", "artifact_identity"]
+      "usage": ["content_addr", "artifact_identity", "signing_preimage"]
     },
     {
       "id": "sha512",

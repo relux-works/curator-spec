@@ -246,16 +246,22 @@
       "inputs": {
         "doc": {
           "created_at_unix": 1765000000,
-          "expected_preimage_digest": null,
+          "linearization_step_index": 0,
           "operation": "scope_commit",
           "phase": "prepared",
-          "staging_path": ".agents/.curator-lock.tmp",
-          "target_file_id": {
-            "file_id": "1",
-            "platform": "windows",
-            "volume_id": "340282366920938463463374607431768211456"
-          },
-          "target_path": ".agents/curator-lock.json",
+          "steps": [
+            {
+              "expected_preimage_digest": null,
+              "parent_dir_file_id": {
+                "file_id": "1",
+                "platform": "windows",
+                "volume_id": "340282366920938463463374607431768211456"
+              },
+              "staging_path": ".agents/.curator-lock.tmp",
+              "target_file_id": null,
+              "target_path": ".agents/curator-lock.json"
+            }
+          ],
           "tx_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "type": "curator-journal/2"
         }
@@ -1785,7 +1791,7 @@
       "description": "Registered project alias with intact root_file_id resolves unambiguously",
       "expected": {
         "outputs": {
-          "project_id": "seallink-spec",
+          "project_alias": "seallink-spec",
           "resolution_kind": "alias"
         },
         "refusal_code": null,
@@ -2010,7 +2016,7 @@
     },
     {
       "case_id": "rcm-pos-registry-smt256-absent-admits",
-      "description": "Valid Fixed-Depth-256 SMT non-inclusion proof confirms artifact denial key is absent (CRIT-01)",
+      "description": "Valid SealLink v1.0.0-draft.23 Fixed-Depth-256 SMT non-inclusion proof confirms denial key is absent (N-B4, CRIT-01)",
       "expected": {
         "outputs": {
           "denials_root_verified": true,
@@ -2021,11 +2027,10 @@
       },
       "inputs": {
         "bitmap_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+        "denial_key": "target:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|*",
         "expected_denials_root": "eb70f696a4410a79b11b5d39d4ed57f16bf79a5dda3a630a98afcfc3caccdd16",
-        "key_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "key_prefix": "target:",
-        "non_empty_siblings": [],
         "op": "smt256_verify",
+        "siblings": [],
         "state": "absent"
       },
       "module": "registry-service-v1",
@@ -2041,18 +2046,17 @@
     },
     {
       "case_id": "rcm-ticket-proof-invalid",
-      "description": "Tampered 256-depth SMT256 denial proof failing root match refuses TICKET_PROOF_INVALID (CRIT-01)",
+      "description": "Tampered SealLink v1.0.0-draft.23 256-depth SMT256 denial proof failing root match refuses TICKET_PROOF_INVALID (N-B4, CRIT-01)",
       "expected": {
         "refusal_code": "TICKET_PROOF_INVALID",
         "verdict": "refuse"
       },
       "inputs": {
         "bitmap_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+        "denial_key": "target:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|*",
         "expected_denials_root": "0000000000000000000000000000000000000000000000000000000000000000",
-        "key_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "key_prefix": "target:",
-        "non_empty_siblings": [],
         "op": "smt256_verify",
+        "siblings": [],
         "state": "absent"
       },
       "module": "registry-service-v1",
@@ -2313,7 +2317,7 @@
     },
     {
       "case_id": "rcm-pos-gateway-admit-qualified-and-clean-args",
-      "description": "Qualified gateway with runtime witness, canary passed, and benign passthrough args admitted",
+      "description": "Qualified gateway with runtime witness, canary passed, and allowlisted arity-1 passthrough args admitted",
       "expected": {
         "outputs": {
           "route_and_args_admitted": true
@@ -2322,6 +2326,13 @@
         "verdict": "admit"
       },
       "inputs": {
+        "allowlisted_native_tail": [
+          {
+            "arity": 1,
+            "flag": "--model",
+            "value_pattern": "^[a-z0-9._-]+$"
+          }
+        ],
         "denied_permission_selectors": [
           "--dangerously-skip-permissions"
         ],
@@ -2385,7 +2396,7 @@
     },
     {
       "case_id": "rcm-pos-env-admit-non-secret-integration-var",
-      "description": "Non-secret allowlisted A2A_AGENT variable admitted",
+      "description": "Non-secret allowlisted A2A_AGENT and OTEL_SERVICE_NAME variables admitted",
       "expected": {
         "outputs": {
           "env_admitted": true
@@ -2397,7 +2408,7 @@
         "op": "env_and_secret_check",
         "proposed_env_vars": [
           "A2A_AGENT",
-          "ANTHROPIC_BASE_URL"
+          "OTEL_SERVICE_NAME"
         ]
       },
       "module": "core",
@@ -2489,7 +2500,7 @@
     },
     {
       "case_id": "rcm-pos-script-worker-admit-isolated-flags",
-      "description": "python3-v1 with -E -s -B -X pycache_prefix=<dir> and containment admitted (CSK-1 Layer 2 / B10)",
+      "description": "python3-v1 with -E -s -B -X utf8 -X pycache_prefix=<dir> and containment admitted (CSK-1 Layer 2 / B10)",
       "expected": {
         "outputs": {
           "isolated_flags": true,
@@ -2506,6 +2517,9 @@
           "-E",
           "-s",
           "-B",
+          "-X",
+          "utf8",
+          "-X",
           "pycache_prefix=/tmp/empty"
         ]
       },
@@ -2536,6 +2550,9 @@
           "-E",
           "-s",
           "-B",
+          "-X",
+          "utf8",
+          "-X",
           "pycache_prefix=/tmp/empty"
         ]
       },
@@ -3244,5 +3261,5 @@
   ],
   "protocol": "Curator",
   "suite": "refusal-coverage-matrix",
-  "version": "2.0.0-draft.2"
+  "version": "2.0.0-draft.3"
 }

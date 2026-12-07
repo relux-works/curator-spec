@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Typed Configuration Knob Registry (SPEC-04, CRIT-04, H-03, HIGH-02). 100% synchronized with schemas/curator-config-system.schema.json#/$defs/SystemKnobs (enforced by tools/speclint.py). Every non-unrestricted knob set in System Policy enforces monotone_direction unconditionally regardless of locks[].",
   "protocol": "Curator",
-  "version": "2.0.0-draft.2",
+  "version": "2.0.0-draft.3",
   "knobs": [
     {"address": ["security", "posture"], "type": "enum", "values": ["standard", "hardened"], "default": "standard", "hardened_default": "hardened", "monotone_direction": "ascending", "module": "core", "description": "Overall security posture (standard < hardened)."},
     {"address": ["crypto", "min_suite"], "type": "enum", "values": ["transitional", "pqc-or-hybrid", "pqc-only"], "default": "pqc-or-hybrid", "hardened_default": "pqc-or-hybrid", "monotone_direction": "ascending", "module": "core", "description": "Minimum signature suite tier scoped strictly to artifact and registry authenticity."},
@@ -12,6 +12,7 @@
     {"address": ["network", "sensitive_egress"], "type": "boolean", "default": false, "hardened_default": true, "monotone_direction": "true_wins", "module": "core", "description": "Whether egress traffic is enterprise-guarded; when true, direct bypass and unconfirmed cross-vendor import refuse."},
     {"address": ["network", "policy"], "type": "enum", "values": ["optimistic", "strict"], "default": "strict", "hardened_default": "strict", "monotone_direction": "ascending", "module": "core", "description": "Network route enforcement mode (optimistic < strict)."},
     {"address": ["env", "integration_allowlist"], "type": "string_set", "default": [], "hardened_default": [], "empty_list_meaning": "admits_nothing", "monotone_direction": "subset_of_system_patterns", "module": "core", "description": "Operator-admitted non-secret integration env var names permitted by System Policy patterns."},
+    {"address": ["env", "passthrough_allowlist"], "type": "string_set", "default": [], "hardened_default": [], "empty_list_meaning": "admits_nothing", "monotone_direction": "subset_of_system_patterns", "module": "core", "description": "Exact non-secret developer env var names (no wildcards; never overrides denylist, core-synthesized, proxy, or A2A_* vars) permitted for launched harnesses in standard posture (H-04 / HIGH-03)."},
     {"address": ["defaults", "profile"], "type": "nullable_string", "default": "default", "hardened_default": "default", "monotone_direction": "unrestricted", "module": "core", "description": "Interactive default profile name (defaults to reserved 'default' profile; ignored in headless/station launches)."},
     {"address": ["profile", "min_instruction_version"], "type": "nullable_string", "default": null, "hardened_default": null, "monotone_direction": "ascending_semver", "module": "core", "description": "Minimum acceptable semver version for protected profile instruction sets."},
     {"address": ["tools", "builtin_catalog"], "type": "boolean", "default": true, "hardened_default": false, "monotone_direction": "false_wins", "module": "tool-provisioning-v1", "description": "Whether built-in curated tool catalogs are admitted without external cryptographic trust verification."},

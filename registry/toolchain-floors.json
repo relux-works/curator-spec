@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Authoritative Minimum Toolchain & Qualified Binary Floor Registry (SPEC-01, SPEC-02, Build/Script Profiles; reconciled per B-05 & HIGH-06). Critical binaries MUST resolve from explicit config or qualified fixed roots, never ambient PATH.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.2",
+  "version": "2.0.0-draft.3",
   "floors": [
     {"tool": "git", "min_version": "2.32.0", "module": "core", "rationale": "Git >= 2.32 guarantees GIT_CONFIG_GLOBAL, GIT_CONFIG_COUNT, --end-of-options, and SHA-256 repository object compatibility (H-17)."},
     {"tool": "openssh-transport", "min_version": "8.9", "module": "core", "rationale": "Minimum OpenSSH client floor for availability-only Git-over-SSH transport on macOS/Ubuntu LTS (decoupled from PQC signature floor per H6)."},

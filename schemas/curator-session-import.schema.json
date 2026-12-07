@@ -86,7 +86,8 @@
         "fidelity_class": { "type": "string", "enum": ["text_only", "tool_faithful"] },
         "dropped_state_classes": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z0-9_]{1,64}$" } },
         "state": { "type": "string", "enum": ["pending_import", "published", "uncertain", "aborted"] },
-        "created_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" }
+        "created_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       },
       "allOf": [
         {

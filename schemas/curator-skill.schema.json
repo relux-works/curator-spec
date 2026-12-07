@@ -14,8 +14,8 @@
     "sources": {
       "type": "object",
       "maxProperties": 32,
-      "additionalProperties": { "type": "string", "minLength": 5, "maxLength": 2048 },
-      "description": "Optional canonical endpoint map for portable transitive SkillDep.source resolution (matched by canonical endpoint URL against Skillfile.json and gated by allowed_endpoints; H-04)."
+      "additionalProperties": { "$ref": "curator-skillfile.schema.json#/$defs/GitEndpoint" },
+      "description": "Optional canonical endpoint map for portable transitive SkillDep.source resolution (validated by GitEndpoint, matched by canonical endpoint URL against Skillfile.json, and gated by allowed_endpoints; H-04, HIGH-05)."
     },
     "entrypoints": {
       "type": "object",
@@ -110,7 +110,13 @@
         "driver": { "type": "string", "enum": ["go-v1", "go-repository-v1", "swiftpm-v1", "rust-v1"] },
         "command": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
         "source_dir": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
-        "package_target": { "type": "string", "minLength": 1, "maxLength": 256 }
+        "package_target": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^(\\.|(\\./)?[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*)$",
+          "description": "Relative Go package path inside source_dir; forbids leading '-' flags (-toolexec=...), whitespace, and '..' (CRIT-03)."
+        }
       }
     },
     "McpReqRef": {

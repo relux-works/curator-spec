@@ -1,16 +1,16 @@
 {
   "counts": {
-    "crypto_algorithms": 18,
-    "modules": 16,
-    "mti_pqc_signatures": 4,
-    "object_types": 36,
+    "crypto_algorithms": 20,
+    "modules": 17,
+    "mti_pqc_signatures": 6,
+    "object_types": 41,
     "provider_roles": 7,
     "refusal_codes": 75,
     "refusal_coverage_pct": 100.0,
     "registries": 16,
-    "rules": 152,
-    "schemas": 25,
-    "vector_cases": 621,
+    "rules": 153,
+    "schemas": 26,
+    "vector_cases": 722,
     "vector_suites": 9
   },
   "legacy_p1_obligations": {
@@ -35,9 +35,10 @@
     "seallink-trust-v1",
     "session-host-v1",
     "session-import-v1",
-    "tool-provisioning-v1"
+    "tool-provisioning-v1",
+    "v1-compat-v1"
   ],
-  "normative_tree_sha256": "85573736fbddaecbe405cef497bf14bea5a27ffe4652ab796c3858c0dd72577c",
+  "normative_tree_sha256": "ccbf497a85f4a71f4dfdf7a199241bc484dee93bd17d60e438c4af75d3d6a0d7",
   "protocol": "Curator",
   "rules": {
     "CR-ARCH-001": {
@@ -113,6 +114,10 @@
       "state": "decided"
     },
     "CR-CLI-006": {
+      "doc": "spec/SPEC-07-cli-contract.md",
+      "state": "decided"
+    },
+    "CR-CLI-007": {
       "doc": "spec/SPEC-07-cli-contract.md",
       "state": "decided"
     },
@@ -649,7 +654,7 @@
       "state": "decided"
     }
   },
-  "seallink_pin": "1.0.0-draft.22",
+  "seallink_pin": "1.0.0-draft.23",
   "spec_base_url": "https://curator.example/spec/v2",
-  "version": "2.0.0-draft.2"
+  "version": "2.0.0-draft.3"
 }

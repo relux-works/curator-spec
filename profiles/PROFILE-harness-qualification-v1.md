@@ -25,11 +25,11 @@ This profile specifies the signed, exact-build harness qualification registry (`
 ## 3. Canonical Data Model & Schema References
 
 - **Unified Signed Qualification Record (`S-03`):** `curator-qualification-record/2` in [`schemas/curator-qualification.schema.json`](../schemas/curator-qualification.schema.json) (`signed: true`, zero `null` members, stored under `<manager-home>/trust/qualifications/`), unifying harness builds, network routes, GUI bundles, and attended SSH clients under `subject_kind ∈ {"harness", "gui_bundle", "ssh_client"}` and binding:
-  - `subject_id` (e.g. `runtime_id`), `binary_sha256`, `platform`, `version_semver`, `parser_family` (`posix_getopt | gnu_getopt | clap | yargs | commander | cobra`),
+  - `subject_id` (e.g. `runtime_id`), `binary_sha256`, `platform`, `subject_semver`, `parser_family` (`posix_getopt | gnu_getopt | clap | yargs | commander | cobra | argparse | go_flag | custom`),
   - `permissions_mapping` (`prompt`, `bypass` exact argv tokens + `bypass_verified`),
-  - `denied_permission_selectors[]`, `denied_passthrough_selectors[]`, `allowlisted_native_tail[]` (mandatory in `hardened` / `gateway`),
+  - `denied_permission_selectors[]`, `denied_passthrough_selectors[]`, `allowlisted_native_tail[]` (required for `subject_kind == "harness"`; each item is a zero-arity flag string or `{flag, arity: 0 | 1, value_pattern?}`, mandatory in `hardened` / `gateway`),
   - `network_routes[]` (`route`, `witness_digest`, `required_env_pairs[]`, `forbidden_env_vars[]`, `forbidden_args[]`),
-  - `root_context_canary_passed`, `mcp_suppression_qualified`, `worktree_writable_roots_supported`, `official_import_supported`, `resume_format_version`, `compatible_prior_resume_formats[]`,
+  - `root_context_canary_passed`, `mcp_suppression_qualified`, `mcp_child_env_scrubbing_qualified`, `worktree_writable_roots_supported`, `official_import_supported`, `resume_format_version`, `backward_compat_formats[]`,
   - `class_a_watchdog_rules[]` (gated on `phase: "pre_first_turn_startup"`), `gui_bundle`, `ssh_fido`,
   - PQC `signatures[]` verified against `trust_anchors[]` with `role == "qualification_signer"` under `crypto.min_suite`.
 
@@ -58,5 +58,5 @@ This profile specifies the signed, exact-build harness qualification registry (`
 
 ## 6. Conformance & Vector Mapping
 
-- **Required For:** `standard-manager`; optional for `core-manager`.
+- **Required For:** `standard-manager`; optional for `core-launch`.
 - **Vectors:** `qual-refuse-unqualified-binary-digest`, `qual-refuse-capability-drift-probe-mismatch`, `qual-d-resume-refuse-incompatible-format-bump`, and `qual-admit-qualified-patch-bump` in `vectors/security-conformance.json`.

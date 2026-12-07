@@ -27,7 +27,10 @@
     "effective_context_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
     "created_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
     "materialization_mode": { "type": "string", "enum": ["generation", "copy_plain", "copy_cow"] },
-    "protected_tool_dir": { "type": "string", "minLength": 1, "maxLength": 1024 },
+    "protected_tool_dir": {
+      "$ref": "curator-common.schema.json#/$defs/RelPosixPath",
+      "description": "Relative POSIX path inside this generation directory (e.g. 'bin') so generation_digest contains zero host-absolute paths (HIGH-11)."
+    },
     "store_refs": { "type": "array", "maxItems": 1024, "uniqueItems": true, "items": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" } },
     "exported_commands": {
       "type": "array",

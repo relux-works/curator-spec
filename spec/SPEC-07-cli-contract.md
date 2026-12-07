@@ -1,6 +1,6 @@
 # SPEC-07: Canonical CLI Contract, Machine Envelopes, Claims, and Exit Semantics
 
-- **Version:** `2.0.0-draft.2`
+- **Version:** `2.0.0-draft.3`
 - **Status:** `draft` (all normative rules tagged `decided`)
 - **Evidence / Maturity:** `prose`
 - **Normative Language:** RFC 2119 and RFC 8174
@@ -30,7 +30,7 @@
 ## 3. Canonical Verb Grammar and Closed Input Sets
 
 ### 3.1 Canonical Verb Table (`CR-CLI-001`, `decided`)
-Every conforming `core-manager` MUST expose these Core verb families (optional-module verbs fail closed with `MODULE_UNSUPPORTED` when disabled):
+Every conforming `core-store` implementation MUST expose the storage, scope, config, trust, authoring, recovery, audit, doctor, and schema verb families below (`config`, `profile`, `project`, `mcp`, `trust`, `tool`, `provider`, `skill`, `gc`, `recover`, `audit`, `doctor`, `completion`, `schema`), and every conforming `core-launch` implementation MUST expose all Core verb families including managed-home and session lifecycle verbs (`env`, `runtime`, `plan`, `exec`, `run`, `resume`, `session`, `migrate`, per [`CONFORMANCE.md`](../CONFORMANCE.md); optional-module verbs fail closed with `MODULE_UNSUPPORTED` when disabled):
 
 | Verb Family | Subcommands | Read-Only? | Closed Purpose |
 | --- | --- | --- | --- |
@@ -39,7 +39,7 @@ Every conforming `core-manager` MUST expose these Core verb families (optional-m
 | **`project`** | `init`, `add`, `set`, `rebind`, `install`, `update`, `status`, `remove`, `trust`, `context approve` | `status` | Project registration (refusing reserved runtime/verb/UUID aliases), `default_*` binding, `rebind` on changed `KernelFileID`, `.agents/` install/update, exact-path workspace trust, and explicit project-context approval (`project-context-v1`). |
 | **`mcp`** | `status`, `restore` | `status` | Entry-owned MCP status inspection and atomic restoration of Curator-owned entries (`mcp-v1`). |
 | **`trust`** | `status`, `import-bundle`, `reanchor` | `status` | Registry trust state inspection, offline bundle import (`curator-offline-bundle/2`), and explicit System-Policy-backed re-anchoring after `TRUST_LOG_COMPROMISED`. |
-| **`env`** | `status`, `repair`, `materialize`, `migrate-credentials` | `status` | Managed home health, explicit safe repair, standalone `env materialize --into <dir>`, and explicit credential-domain migration (`D-57`). |
+| **`env`** | `status`, `repair`, `materialize`, `migrate-credentials`, `trust-hooks` | `status` | Managed home health, explicit safe repair, standalone `env materialize --into <dir>`, explicit credential-domain migration (`D-57`), and explicit third-party hook inventory admission/re-registration (`HOOK_SETUP_FAILED`, `W-06`). |
 | **`tool`** | `list`, `status`, `prune` | `list`, `status` | Tool-provisioning inventory and safe pruning (`tool-provisioning-v1`). |
 | **`runtime`** | `list`, `status`, `pin`, `qualify` | `list`, `status` | Registered `runtime-provider/1` harnesses, binary custody pinning (`curator runtime pin <id>`), and qualification inspection. |
 | **`provider`** | `list`, `status`, `verify` | `list`, `status`, `verify` | Bundled & external provider inventory and `executable_sha256` custody verification. |
@@ -69,7 +69,7 @@ Every conforming `core-manager` MUST expose these Core verb families (optional-m
 ## 4. Machine Envelope, Evidence Vocabulary, and Non-Interactive Contract
 
 ### 4.1 Canonical `--json` Envelope & Closed Claims Registry (`CR-CLI-002`, `decided`)
-1. Every verb supporting `--json` MUST emit one valid `curator-cli-envelope/2` ([`schemas/curator-cli-envelope.schema.json`](../schemas/curator-cli-envelope.schema.json)) on stdout containing `verdict`, `exit_code`, `refusal_code`, `recovery_class ∈ {"none", "retry_safe", "reconcile_first"}` (matching `registry/refusal-codes.json`), `reason` (from the code's closed `reasons[]`), optional `fencing_token` (returned ONLY to the direct caller of `run`/`exec`/`resume`/`session spawn`, NEVER exported to child env), `evidence_class ∈ {"observed", "declared"}`, `complete` (`true | false`), `obligations[]`, `warnings[]`, and `data`.
+1. Every verb supporting `--json` MUST emit one valid `curator-cli-envelope/2` ([`schemas/curator-cli-envelope.schema.json`](../schemas/curator-cli-envelope.schema.json)) on stdout containing `verdict`, `exit_code`, `refusal_code`, optional `secondary_refusal_code`, `recovery_class ∈ {"none", "retry_safe", "reconcile_first"}` (matching `registry/refusal-codes.json`), `reason` (from the code's closed `reasons[]`), optional `observation ∈ {"observed", "absent", "unavailable"}`, optional `pending_recovery`, optional `fencing_token` (returned ONLY to the direct caller of `run`/`exec`/`resume`/`session deliver`/`session stop`, NEVER exported to child env), `evidence_class ∈ {"observed", "declared"}`, `complete` (`true | false`), `obligations[]`, `warnings[]`, and `data`.
 2. **Bounded Enumeration Completeness (`XP-8`):** Every bounded listing or scan MUST report `"complete": true | false` (naming `truncation_bound` when `false`). A policy/audit gate MUST NEVER treat `complete == false` with zero findings as `admit` (an incomplete scan is `Unavailable`, never `Absent`!).
 3. **Test-Mode Tagging (`X14`):** A `test-mode` binary (accepting `--test-system-config`) MUST set `"test_mode": true` in EVERY `curator-cli-envelope/2`.
 4. **Closed Security Claims Registry (`D-22`, `D-56`, `D-67`):** Guarantees and mechanisms are reported separately; a claim token MAY ONLY be emitted by the owning rule that verified it:
@@ -119,11 +119,24 @@ Every conforming `core-manager` MUST expose these Core verb families (optional-m
 2. **Order-Independent Multi-Target Semantics (`CLI-7`):** Multi-target verbs (`--all`) MUST evaluate EVERY target independently, produce identical per-target verdicts regardless of iteration order, and exit with the most severe exit code (precedence: `6 > 3 > 5 > 4 > 1 > 0`), while malformed shared inputs refuse before any target runs.
 
 ### 5.2 Read-Only & `--dry-run` Zero-Write Law (`CR-CLI-006`, `decided`)
-Every read-only verb (`config get`, `config effective`, `profile list/status`, `project status`, `mcp status`, `trust status`, `env status`, `tool list/status`, `runtime list/status`, `provider list/status/verify`, `plan`, `session list/show/status`, `skill check`, `audit`, `doctor`, `completion`, `__complete`, `schema`) and any verb invoked with `--dry-run` MUST write ZERO bytes anywhere on disk (including inside invoked child helpers/providers), acquire ZERO leases, and emit `"verdict": "pending_close"` with `"status": "pending_readonly"` for any closing obligation.
+Every read-only verb (`config get`, `config effective`, `profile list/status`, `project status`, `mcp status`, `trust status`, `env status`, `tool list/status`, `runtime list/status`, `provider list/status/verify`, `plan`, `session list/show/status`, `skill check`, `audit`, `doctor`, `completion`, `__complete`, `schema`) and any verb invoked with `--dry-run` MUST write ZERO bytes anywhere under `<manager-home>`, workspace, or `$HOME`, MUST NOT open or create any `.lock` file, MUST acquire ZERO leases, and MUST emit `"verdict": "pending_close"` with `"status": "pending_readonly"` for any closing obligation. Where an external read-only helper (e.g., `git`, `ssh`, or a throwaway-HOME probe) requires an isolated `HOME` directory, Core creates a private ephemeral directory strictly under OS `$TMPDIR` and deletes it before exit (`D2-W24`).
 
 ---
 
-## 6. Conformance Mapping
+## 6. Test-Mode & Deterministic Differential Injection Contract (`CR-CLI-007`, `decided`)
+
+To enable byte-identical 3-way live differential and cross-over crash-recovery testing across Go, Python, and Rust (`tools/differential_gate.py`, `D2-B10`), implementations MAY ship a dedicated `test-mode` build (compiled behind an explicit build tag/feature flag; **production binaries MUST reject every test-mode flag and ignore every `CURATOR_FIXED_*` variable!**):
+
+1. **Deterministic Clock & ID Derivation:**
+   - `CURATOR_FIXED_UNIX=<uint53>` pins UTC wall-clock timestamps (`created_at_unix`, `updated_at_unix`, `published_at_unix`, `observed_at_unix`).
+   - `CURATOR_FIXED_UUID_SEED=<32-hex>` pins deterministic ID generation: the `k`-th generated ID (`k = 0, 1, 2, ...` per process) MUST equal `hex(SHA256("curator-test-id/2\x00" || seed_hex_lower || 0x00 || u64be(k)))[:32]` (prefixed `proj-` or `ses-` where typed).
+2. **Privileged Policy Injection Guard (`X14`):** `--test-system-config <path>` supplies an unprivileged test System Policy file ONLY if no real privileged System Policy exists at the compile-time path (otherwise refuses `CONFIG_SYSTEM_UNTRUSTED`), and EVERY `curator-cli-envelope/2` output MUST carry `"test_mode": true`.
+3. **Crash-Point Injection Hook:** `--test-crash-at <CP-n>[:<step_index>]` (`CP-1..CP-10`, optional 0-based `step_index` defaulting to `0`) MUST flush the preceding durable checkpoint and immediately terminate via `_exit(99)` (skipping normal cleanup/atexit handlers!) at the exact crash boundary defined in `SPEC-03 CR-LOCK-013` so a sibling implementation can execute cross-over crash recovery.
+4. **Token-Free Deterministic Test Doubles:** Differential suites use two deterministic bundled/harnessed test doubles speaking verbatim `SPEC-05` envelopes: **`curator-fake-harness/1`** (`runtime-provider/1` emitting fixed projections, qualification-bound launch specs, and deterministic exit codes) and **`curator-fake-host/1`** (`session-host/1` exercising WAL `operation_id` replay, `fencing_token`, `fd-4` refusal framing, and lost-spawn-ack reconciliation without real LLM tokens).
+
+---
+
+## 7. Conformance Mapping
 
 - **Schema:** [`schemas/curator-cli-envelope.schema.json`](../schemas/curator-cli-envelope.schema.json).
 - **Vectors:** `vectors/cli-and-exit-contracts.json`.

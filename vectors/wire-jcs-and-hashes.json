@@ -229,16 +229,22 @@
       "inputs": {
         "doc": {
           "created_at_unix": 1765000000,
-          "expected_preimage_digest": null,
+          "linearization_step_index": 0,
           "operation": "scope_commit",
           "phase": "prepared",
-          "staging_path": ".agents/.curator-lock.tmp",
-          "target_file_id": {
-            "file_id": "1",
-            "platform": "windows",
-            "volume_id": "340282366920938463463374607431768211456"
-          },
-          "target_path": ".agents/curator-lock.json",
+          "steps": [
+            {
+              "expected_preimage_digest": null,
+              "parent_dir_file_id": {
+                "file_id": "1",
+                "platform": "windows",
+                "volume_id": "340282366920938463463374607431768211456"
+              },
+              "staging_path": ".agents/.curator-lock.tmp",
+              "target_file_id": null,
+              "target_path": ".agents/curator-lock.json"
+            }
+          ],
           "tx_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "type": "curator-journal/2"
         }
@@ -1282,5 +1288,5 @@
   ],
   "protocol": "Curator",
   "suite": "wire-jcs-and-hashes",
-  "version": "2.0.0-draft.2"
+  "version": "2.0.0-draft.3"
 }

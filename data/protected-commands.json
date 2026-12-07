@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Authoritative Protected-Command Baseline Inventory (SPEC-03 CR-LOCK-007, LOW-01). Exported commands colliding with any entry (case/suffix-normalized on Windows), matching reserved_prefixes, or carrying dots/extensions on Windows MUST refuse PROTECTED_CMD_COLLISION.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.2",
+  "version": "2.0.0-draft.3",
   "inventory_version": "2.0.0",
   "reserved_prefixes": [
     "curator-",
@@ -15,13 +15,14 @@
     ".bat",
     ".cmd",
     ".com",
+    ".cpl",
     ".exe",
     ".js",
     ".jse",
     ".msc",
     ".ps1",
-    ".vbs",
     ".vbe",
+    ".vbs",
     ".wsf",
     ".wsh"
   ],

@@ -101,7 +101,13 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 128,
-          "description": "Optional host boot session ID enabling safe cross-reboot volume_id (st_dev) rebind when canonical_path, file_id, and repo_identity remain unchanged (B-02)."
+          "description": "Host boot session ID (mandatory on persisted v2 state; enables safe cross-reboot volume_id rebind ONLY when volume_uuid also matches, B-02 / HIGH-02)."
+        },
+        "volume_uuid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Persistent filesystem volume UUID (APFS ATTR_VOL_UUID, Linux fs UUID, Windows Volume GUID) guarding cross-reboot st_dev rebind against hostile volume substitution (HIGH-02 / H-03)."
         },
         "volume_id": { "$ref": "#/$defs/UnsignedDecimal128" },
         "file_id": { "$ref": "#/$defs/UnsignedDecimal128" }
@@ -162,12 +168,13 @@
           "minItems": 1,
           "maxItems": 8,
           "uniqueItems": true,
-          "items": { "type": "string", "enum": ["release", "notary", "witness", "qualification", "bundle", "git_commit", "git_tag"] }
+          "items": { "type": "string", "enum": ["release_issuer", "notary", "registry_witness", "qualification_signer", "bundle_signer", "git_maintainer", "git_commit_signer"] }
         },
         "log_id": { "$ref": "#/$defs/Hex64" },
         "scope_filter": { "type": "string", "minLength": 1, "maxLength": 256 },
         "not_before_unix": { "$ref": "#/$defs/Uint53" },
         "not_after_unix": { "$ref": "#/$defs/Uint53" },
+        "revoked_at_unix": { "$ref": "#/$defs/Uint53" },
         "supersedes_key_id": { "$ref": "#/$defs/SafeName" }
       }
     },

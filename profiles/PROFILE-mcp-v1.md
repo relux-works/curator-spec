@@ -27,26 +27,26 @@ This profile specifies unified, digest-bound MCP server governance across both p
 
 ## 3. Canonical Data Model & Schema References
 
-- **Unified Lock Integration (`S-02`):** MCP server pins live directly inside `curator-lock/2` (`entries[].mcp_pin` in [`schemas/curator-lock.schema.json`](../schemas/curator-lock.schema.json) — zero separate MCP lockfile!), binding `server_kind: "package" | "endpoint"`, `auth`, `exposure_class`, `carrier_rel_path`, `definition_digest`, and `cumulative_approval_digest`, alongside top-level `project_id` on project locks.
-- **Unified Ownership Record:** `curator-ownership/2` ([`schemas/curator-ownership.schema.json`](../schemas/curator-ownership.schema.json), `mode: "entry_owned"`, `entry_path[]` array) stored strictly outside the edited target config file.
+- **Unified Lock Integration (`S-02`, `D2-B03`):** MCP server pins live directly inside `curator-lock/2` (`entries[].mcp_pin` in [`schemas/curator-lock.schema.json`](../schemas/curator-lock.schema.json) — zero separate MCP lockfile!), binding `server_kind: "package" | "endpoint"`, `auth_mode`, `exposure_class`, `carrier_rel_path`, `definition_digest`, and `cumulative_approval_digest` (`endpoint` MCP entries omit `tree_digest`). Machine-local `project_id` MUST NOT appear inside Git-committed `.agents/curator-lock.json`; it lives strictly in machine-local `config.json` and `state/consumers.json`.
+- **Unified Ownership Record:** `curator-ownership/2` ([`schemas/curator-ownership.schema.json`](../schemas/curator-ownership.schema.json), `write_class: "entry_owned"`, `entry_path[]` array) stored strictly outside the edited target config file.
 
 ---
 
 ## 4. Canonical `project_id`, Carrier Location & Owned-Entry Lifecycle
 
-- `PR-MCPV-002` (`decided`) **Canonical `project_id` & Carrier Location (`G07-C13`):**
-  1. Project-scope locks bind the stable opaque `project_id` (`proj-<32-hex>`, minted once at `curator project init`/`add` via `curator-project-id/2` in `SPEC-01 §3.4.3`, and mapped to `KernelFileID` in `curator-config-machine/2` & `curator-consumer-registry/2` so moving/rebinding a checkout never forks MCP ownership state).
+- `PR-MCPV-002` (`decided`) **Canonical Machine-Local `project_id` & Carrier Location (`G07-C13`, `D2-B03`):**
+  1. Each registered project checkout binds a stable machine-local opaque `project_id` (`proj-<32-hex>`, minted once at `curator project init`/`add` via `curator-project-id/2` in `SPEC-01 §3.4.3`, and mapped to `KernelFileID` in `curator-config-machine/2` & `curator-consumer-registry/2` — NEVER written into portable `.agents/curator-lock.json` — so moving/rebinding a checkout never forks MCP ownership state and Git locks remain byte-identical across machines).
   2. Machine-private project ownership & projection state lives under `<manager-home>/projects/<project_id>/` (NEVER inside user-editable repo `.mcp.json`!), and `mcp_pin` records `carrier_rel_path` explicitly.
 - `PR-MCPV-003` (`decided`) **Closed Server Kinds & No Inline Project Servers:**
   1. Every MCP declaration MUST specify `server_kind` in `{"package", "endpoint"}` (zero inline `command`/`args` or `npx`).
   2. `package` servers resolve exclusively from pinned store/catalog packages verified under `SPEC-03`/`PROFILE-tool-provisioning-v1`.
   3. `endpoint` servers MUST use `https://` with zero embedded userinfo (`SPEC-02` `CR-MNFT-009`), satisfy `allowed_endpoints`, and authenticate strictly via `auth.mode ∈ {"none", "broker_ref", "browser_sso_mediated"}` — raw tokens are NEVER written into projected MCP configs (`SECRET_CARRIER_FORBIDDEN`).
   4. Any project declaration supplying an inline command/args server MUST refuse **`OWNERSHIP_CONFLICT`** (`reason: "inline_project_server_forbidden"`).
-- `PR-MCPV-004` (`decided`) **Subject-Scoped Digest-Bound Cumulative Consent (`W7`):** Before projecting any MCP entry, Core sorts `mcp_entries[]` strictly in ascending UTF-8 byte order of each entry's canonical server `name` and computes `cumulative_approval_digest = sha256(JCS(sorted_by_name(mcp_entries[])))`. If the operator has not explicitly consented to `(subject_kind: "project" | "profile", subject_id: project_id | profile_name, scope_kind: "mcp_delta", target_digest: cumulative_approval_digest)` in `curator-workspace-trust/2`, Core refuses `INTERACTION_REQUIRED` (or `OWNERSHIP_CONFLICT`, `reason: "approval_digest_mismatch"` on digest tamper).
+- `PR-MCPV-004` (`decided`) **Subject-Scoped Digest-Bound Cumulative Consent (`W7`):** Before projecting any MCP entry, Core sorts `mcp_entries[]` strictly in ascending UTF-8 byte order of each entry's canonical server `name` and computes `cumulative_approval_digest = "sha256:" || hex(H_tag("curator-mcp-approval/2", JCS(sorted_by_name(mcp_entries[]))))` (`SPEC-01 §3.4.3`). If the operator has not explicitly consented to `(subject_kind: "project" | "profile", subject_id: project_id | profile_name, scope_kind: "mcp_delta", target_digest: cumulative_approval_digest)` in `curator-workspace-trust/2`, Core refuses `INTERACTION_REQUIRED` (or `OWNERSHIP_CONFLICT`, `reason: "approval_digest_mismatch"` on digest tamper).
 - `PR-MCPV-005` (`decided`) **Complete Owned-Entry Lifecycle: Create, Drift, Remove & Restore (`G07-C05`):**
   1. **Create/Update:** Core checks `curator-ownership/2` (`mode: "entry_owned"`, `entry_path[]`) before editing co-owned runtime config files (e.g. `.mcp.json`, `settings.json`). If `entry_path[]` already exists and is NOT recorded as Curator-owned (or if the target file has duplicate keys), Core refuses **`OWNERSHIP_CONFLICT`** (`reason: "entry_ownership_conflict"` / `"duplicate_key_in_coowned_file"`) even when bytes are identical (`SPEC-03` `CR-LOCK-003`).
-  2. **Drift Detection:** Before update, launch, or removal, Core hashes the live projected entry at `entry_path[]` and compares it against `curator-ownership/2#content_digest`. Any mismatch transitions the observed state to `drifted` and refuses **`OWNERSHIP_CONFLICT`** (`reason: "owned_mcp_entry_drifted"`) without overwriting user edits.
-  3. **Removal:** Removing an MCP server from `Skillfile.json` deletes ONLY Curator-owned entries whose live digest matches `content_digest`, removes their ownership record atomically, and leaves all foreign entries untouched.
+  2. **Drift Detection:** Before update, launch, or removal, Core hashes the live projected entry at `entry_path[]` and compares it against `curator-ownership/2#last_written_digest`. Any mismatch transitions the observed state to `drifted` and refuses **`OWNERSHIP_CONFLICT`** (`reason: "owned_mcp_entry_drifted"`) without overwriting user edits.
+  3. **Removal:** Removing an MCP server from `Skillfile.json` deletes ONLY Curator-owned entries whose live digest matches `last_written_digest`, removes their ownership record atomically, and leaves all foreign entries untouched.
   4. **Explicit Restore:** Only explicit `curator mcp restore --force` (with operator confirmation or `--yes`) re-projects a `drifted` entry from the locked `definition_digest` and refreshes `curator-ownership/2` atomically via `curator-journal/2`.
 
 ---
@@ -65,7 +65,7 @@ This profile specifies unified, digest-bound MCP server governance across both p
 
 ## 6. Conformance & Vector Mapping
 
-- **Required For:** `standard-manager`; optional for `core-manager`.
+- **Required For:** `standard-manager`; optional for `core-store` and `core-launch`.
 - **Legacy P1 Vector Coverage:**
   - `G07-C05`: `mcp-owned-entry-drift-refuses-g07-c05`, `mcp-owned-entry-clean-removal-admits-g07-c05`, and `mcp-owned-entry-explicit-restore-admits-g07-c05` in `vectors/security-conformance.json`.
   - `G07-C13`: `mcp-canonical-project-id-and-carrier-valid-g07-c13` and `mcp-refuse-inline-project-server-g07-c13` in `vectors/security-conformance.json`.

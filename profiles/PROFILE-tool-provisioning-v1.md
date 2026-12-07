@@ -64,6 +64,6 @@ This profile specifies deterministic, prebuilt CLI tool provisioning for `depend
 
 ## 6. Conformance & Vector Mapping
 
-- **Required For:** `standard-manager`; optional for `core-manager`.
+- **Required For:** `standard-manager`; optional for `core-store` and `core-launch`.
 - **Legacy P1 Vector Coverage:** `G12-C35` verified by `tool-builtin-catalog-disabled-in-hardened-g12-c35` and `tool-builtin-catalog-admitted-in-standard-g12-c35` in `vectors/security-conformance.json`.
 - **Refusal Coverage:** All tool-related refusal codes covered in `vectors/refusal-coverage-matrix.json`.

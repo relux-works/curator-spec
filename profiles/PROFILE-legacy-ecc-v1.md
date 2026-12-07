@@ -8,9 +8,9 @@
 
 ## 1. Scope, Module Tag & Explicit Non-Goals
 
-This profile specifies bounded, opt-in verification of legacy classical signature algorithms (`p384`, `rsa-pss-3072`, `ssh-ed25519`, `ed25519`, `bip340`, `p256` registered with `suite_tier: "transitional"` in [`registry/crypto-algorithms.json`](../registry/crypto-algorithms.json)) solely for transitional migration of historical signed artifacts.
+This profile specifies bounded, opt-in verification of legacy classical signature algorithms (`p384`, `rsa-pss-3072`, `p256`, `ssh-ed25519`, `ed25519`, `bip340` registered with `suite_tier: "transitional"` in [`registry/crypto-algorithms.json`](../registry/crypto-algorithms.json)) solely for transitional migration of historical signed artifacts and temporary legacy hardware fallback (`p256` / `fido2-es256` until YubiKey PQC ML-DSA deploys).
 
-- `PR-LECC-001` (`decided`) **Double Opt-In Gate (Module + `transitional` Suite):** Classical algorithms are NEVER admitted by default. Verifying any `suite_tier: "transitional"` algorithm MUST require BOTH:
+- `PR-LECC-001` (`decided`) **Double Opt-In Gate (Module + `transitional` Suite):** Classical algorithms are NEVER admitted by default and **`bip340` / `ssh-ed25519` MUST NOT be treated as target deployment standards**. Verifying any `suite_tier: "transitional"` algorithm MUST require BOTH:
   1. `legacy-ecc-v1` module enabled (`MODULE_UNSUPPORTED` if disabled), AND
   2. Effective `crypto.min_suite == "transitional"` (`CRYPTO_SUITE_POLICY_DENIED` under default `pqc-or-hybrid` or `pqc-only`).
 - **Explicit Non-Goals:** New Curator v2 registries, release tools, and qualification authorities MUST NOT mint new signatures solely under classical algorithms; classical algorithms NEVER satisfy `hardened` posture (`crypto.min_suite >= "pqc-or-hybrid"`).
@@ -49,5 +49,5 @@ Within `SPEC-01 §5` Step 8 cryptographic verification (after Steps 1–7 wire i
 
 ## 6. Conformance & Vector Mapping
 
-- **Required For:** Optional (`legacy-ecc-v1` module; NOT included in `core-manager` or `standard-manager`).
+- **Required For:** Optional (`legacy-ecc-v1` module; NOT included in `core-store`, `core-launch`, or `standard-manager`).
 - **Vectors:** `crypto-refuse-legacy-ecc-disabled-module`, `crypto-refuse-legacy-ecc-under-pqc-or-hybrid`, and `crypto-admit-legacy-ecc-transitional-warns` in `vectors/wire-jcs-and-hashes.json`.

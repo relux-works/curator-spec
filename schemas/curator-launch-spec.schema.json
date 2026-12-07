@@ -36,7 +36,7 @@
     "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
     "host_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
     "host_provider_digest": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
-    "owner": { "type": "string", "pattern": "^(operator|[a-z][a-z0-9_-]{0,31}:[a-z0-9][a-z0-9._-]{0,63})$" },
+    "owner": { "type": "string", "pattern": "^(operator|[a-z][a-z0-9._-]{0,63}:[a-z0-9][a-z0-9._-]{0,63})$" },
     "session_mode": { "type": "string", "enum": ["new", "resume"] },
     "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
     "scope": { "$ref": "curator-common.schema.json#/$defs/Scope" },
@@ -51,7 +51,13 @@
     "generation_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
     "home_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
     "workspace_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
-    "workspace_file_id": { "$ref": "curator-common.schema.json#/$defs/KernelFileID" },
+    "workspace_file_id": {
+      "oneOf": [
+        { "$ref": "curator-common.schema.json#/$defs/KernelFileID" },
+        { "type": "null" }
+      ],
+      "description": "KernelFileID of existing workspace directory; MUST be non-null for in-place and existing worktree resume, and MAY be null at plan time for a not-yet-created worktree (which instead pins worktree.parent_dir_file_id and worktree.leaf_hex)."
+    },
     "common_git_dir_file_id": { "$ref": "curator-common.schema.json#/$defs/KernelFileID" },
     "worktree_mode": { "type": "string", "enum": ["in-place", "worktree"] },
     "worktree": {
@@ -59,9 +65,12 @@
       "additionalProperties": false,
       "required": ["branch"],
       "properties": {
-        "branch": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "branch": { "type": "string", "minLength": 1, "maxLength": 256, "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,255}$" },
         "base_commit": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
-        "cow_mode": { "type": "string", "enum": ["auto", "never"] }
+        "cow_mode": { "type": "string", "enum": ["auto", "never"] },
+        "project_file_id": { "$ref": "curator-common.schema.json#/$defs/KernelFileID" },
+        "parent_dir_file_id": { "$ref": "curator-common.schema.json#/$defs/KernelFileID" },
+        "leaf_hex": { "type": "string", "pattern": "^[0-9a-f]{16,64}$" }
       }
     },
     "gui": {
@@ -70,7 +79,9 @@
       "required": ["user_data_dir"],
       "properties": {
         "user_data_dir": { "type": "string", "minLength": 1, "maxLength": 1024 },
-        "bundle_cdhash_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" }
+        "bundle_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "bundle_cdhash_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "isolated_instance_precondition": { "type": "boolean" }
       }
     },
     "containment": { "$ref": "curator-common.schema.json#/$defs/ContainmentSpec" },
@@ -142,7 +153,7 @@
       }
     },
     "env_secret_bindings": {
-      "description": "Opaque exec-time env-var secret bindings (zero raw secrets in LaunchSpec!); Core resolves refs in memory at exec for Gateway Contract A headers / OAuth tokens (B-08).",
+      "description": "Opaque exec-time env-var secret bindings (zero raw secrets in LaunchSpec!); Core resolves refs in memory at exec strictly for qualified non-denylisted vars scoped to (home_id, runtime_id) (B-08, CRIT-05, MED-05).",
       "type": "array",
       "maxItems": 16,
       "items": {
@@ -152,20 +163,36 @@
         "properties": {
           "env_var": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$" },
           "credential_ref_id": { "type": "string", "minLength": 1, "maxLength": 128 },
-          "channel": { "type": "string", "enum": ["exec_env_from_broker", "exec_env_from_fd"] }
-        }
+          "channel": { "type": "string", "enum": ["exec_env_from_broker", "exec_env_from_fd"] },
+          "fd": { "type": "integer", "minimum": 3, "maximum": 64 }
+        },
+        "allOf": [
+          {
+            "if": { "required": ["channel"], "properties": { "channel": { "const": "exec_env_from_fd" } } },
+            "then": { "required": ["fd"] }
+          }
+        ]
       }
     },
     "native_trust_projection": {
-      "description": "Entry-owned native harness workspace-trust projection written by Core ONLY AFTER Curator workspace trust passes and removed on `session close` (prevents hosted worktree trust-prompt deadlock, B-11).",
+      "description": "Entry-owned native harness workspace-trust projection written by Core ONLY AFTER Curator workspace trust and content-suppression/consent gates pass, with target_path == workspace_path and removal on session close or parent trust revoke (B-11, C-04, CRIT-06).",
       "type": "object",
       "additionalProperties": false,
       "required": ["enabled", "target_path"],
       "properties": {
         "enabled": { "type": "boolean" },
         "target_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
-        "entry_path": { "type": "array", "minItems": 1, "maxItems": 16, "items": { "type": "string", "minLength": 1, "maxLength": 128 } }
-      }
+        "carrier_rel_path": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
+        "syntax": { "type": "string", "enum": ["json", "toml"] },
+        "entry_path": { "type": "array", "minItems": 1, "maxItems": 16, "items": { "type": "string", "minLength": 1, "maxLength": 1024 } },
+        "entry_value": { "$ref": "curator-common.schema.json#/$defs/ExtensionValue" }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["enabled"], "properties": { "enabled": { "const": true } } },
+          "then": { "required": ["carrier_rel_path", "entry_path"] }
+        }
+      ]
     },
     "dependency_pins": {
       "type": "array",
@@ -175,12 +202,18 @@
         "additionalProperties": false,
         "required": ["kind", "id", "digest"],
         "properties": {
-          "kind": { "type": "string", "enum": ["approval", "qualification", "system_policy", "workspace_trust", "hook_inventory", "revocation_hwm", "mcp_consent"] },
+          "kind": { "type": "string", "enum": ["approval", "qualification", "system_policy", "workspace_trust", "hook_inventory", "revocation_hwm", "mcp_consent", "project_context", "lock"] },
           "id": { "type": "string", "minLength": 1, "maxLength": 128 },
           "digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" }
         }
       }
     },
     "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
-  }
+  },
+  "allOf": [
+    {
+      "if": { "required": ["worktree_mode"], "properties": { "worktree_mode": { "const": "in-place" } } },
+      "then": { "properties": { "workspace_file_id": { "$ref": "curator-common.schema.json#/$defs/KernelFileID" } } }
+    }
+  ]
 }

@@ -113,7 +113,9 @@ def evaluate_rc1_evidence(
             if skip not in CLOSED_SKIP_CLASSES:
                 errors.append(f"{req_impl}: unregistered skip class {skip!r} (outside closed skip registry)")
 
-    # PQC + SSH detached attestations required, with exact hex length & pinned signer verification (HIGH-09)
+    # PQC + SSH detached attestations required, with exact hex length & mandatory pinned signer verification (HIGH-09)
+    if not isinstance(pinned_signers, dict) or not pinned_signers:
+        errors.append("missing mandatory non-empty pinned_signers map (fail-closed)")
     atts = evidence.get("attestations")
     if not isinstance(atts, list) or not atts:
         errors.append("missing detached implementer attestations")
@@ -139,6 +141,8 @@ def evaluate_rc1_evidence(
             seen_signers.add(sid)
             if not HEX_LOWER_RE.match(sig_hex) or (len(sig_hex) % 2) != 0:
                 errors.append(f"attestation {sid!r}: sig_hex is not valid lowercase hex")
+            elif all(ch == "0" for ch in sig_hex):
+                errors.append(f"attestation {sid!r}: all-zero dummy signature forbidden")
             else:
                 req_bytes = sig_lengths.get(alg)
                 if req_bytes is not None and len(sig_hex) != req_bytes * 2:
@@ -147,7 +151,7 @@ def evaluate_rc1_evidence(
                     )
                 elif req_bytes is None and len(sig_hex) < 128:
                     errors.append(f"attestation {sid!r} ({alg}): sig_hex shorter than minimum 64 bytes")
-            if pinned_signers is not None:
+            if isinstance(pinned_signers, dict) and pinned_signers:
                 if sid not in pinned_signers:
                     errors.append(f"attestation signer {sid!r} is NOT in pinned implementer-signers pin set")
                 elif pinned_signers[sid] != alg:
@@ -242,6 +246,7 @@ def run_self_test() -> int:
         ("single_impl_only", {**good, "implementations": {"go-curator": good["implementations"]["go-curator"]}}),
         ("missing_pqc_attestation", {**good, "attestations": [{"signer_id": "relux-release-ssh", "alg": "ssh-mldsa44-ed25519", "sig_hex": ssh_sig_hex}]}),
         ("truncated_pqc_sig_length", {**good, "attestations": [{"signer_id": "relux-release-pqc", "alg": "ml-dsa-87", "sig_hex": "aa" * 64}, good["attestations"][1]]}),
+        ("all_zero_dummy_sig", {**good, "attestations": [{"signer_id": "relux-release-pqc", "alg": "ml-dsa-87", "sig_hex": "00" * sig_lengths["ml-dsa-87"]}, good["attestations"][1]]}),
         ("unpinned_signer_id", {**good, "attestations": [{"signer_id": "rogue-signer", "alg": "ml-dsa-87", "sig_hex": pqc_sig_hex}, good["attestations"][1]]}),
         ("non_hex_diff_digest", {**good, "differential_digest_sha256": "z" * 64}),
     ]
@@ -259,8 +264,20 @@ def run_self_test() -> int:
             print(f"RC1 self-test FAILED: fail-open on negative case {name}", file=sys.stderr)
             return 1
 
+    if not evaluate_rc1_evidence(
+        good,
+        expected_normative_sha=norm_sha,
+        expected_vectors_sha=vec_sha,
+        expected_ndjson_sha=ndjson_sha,
+        min_diff_scenarios=min_diff,
+        pinned_signers=None,
+        alg_sig_bytes=sig_lengths,
+    ):
+        print("RC1 self-test FAILED: fail-open when pinned_signers is omitted", file=sys.stderr)
+        return 1
+
     print(
-        f"verify_rc1_gate --self-test OK: 1 valid admit + {len(bad_cases)} fail-closed refusals verified "
+        f"verify_rc1_gate --self-test OK: 1 valid admit + {len(bad_cases) + 1} fail-closed refusals verified "
         f"(normative={norm_sha[:16]}..., ndjson={ndjson_sha[:16]}...)"
     )
     return 0
@@ -269,24 +286,30 @@ def run_self_test() -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Curator v2 Fail-Closed RC1 Evidence Gate")
     parser.add_argument("--evidence", type=Path, help="Path to RC1 evidence JSON file")
+    parser.add_argument("--pinned-signers", type=Path, help="Path to JSON mapping {signer_id: alg} (required with --evidence)")
     parser.add_argument("--self-test", action="store_true", help="Run built-in admit + fail-closed self-test")
     args = parser.parse_args()
 
     if args.self_test:
         return run_self_test()
     if not args.evidence:
-        print("ERROR: specify --evidence <path> or --self-test", file=sys.stderr)
+        print("ERROR: specify --evidence <path> --pinned-signers <path> or --self-test", file=sys.stderr)
         return 2
+    if not args.pinned_signers:
+        print("RC1 REFUSE: --pinned-signers <path> is required (fail-closed)", file=sys.stderr)
+        return 1
 
     cfg = json.loads((ROOT / "spec-config.json").read_text(encoding="utf-8"))
     floor = json.loads((ROOT / "conformance" / "floor.json").read_text(encoding="utf-8"))
     evidence = json.loads(args.evidence.read_text(encoding="utf-8"))
+    pinned = json.loads(args.pinned_signers.read_text(encoding="utf-8"))
     errs = evaluate_rc1_evidence(
         evidence,
         expected_normative_sha=speclint.compute_normative_tree_sha256(cfg),
         expected_vectors_sha=compute_vectors_tree_sha256(ROOT),
         expected_ndjson_sha=compute_canonical_ndjson_sha256(ROOT),
         min_diff_scenarios=int(floor.get("floors", {}).get("min_differential_scenarios", 10)),
+        pinned_signers=pinned if isinstance(pinned, dict) else None,
     )
     if errs:
         for e in errs:

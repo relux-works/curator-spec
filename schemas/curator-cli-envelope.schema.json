@@ -29,6 +29,13 @@
         { "type": "null" }
       ]
     },
+    "secondary_refusal_code": {
+      "oneOf": [
+        { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{2,63}$" },
+        { "type": "null" }
+      ],
+      "description": "Optional secondary diagnostic refusal code when a primary refusal or closure accompanies a secondary error (e.g. commit_failed alongside TRUST_LOG_COMPROMISED)."
+    },
     "reason": {
       "oneOf": [
         { "type": "string", "pattern": "^[a-z0-9_]{1,64}$" },
@@ -36,6 +43,15 @@
       ]
     },
     "recovery_class": { "type": "string", "enum": ["none", "retry_safe", "reconcile_first"] },
+    "observation": {
+      "type": "string",
+      "enum": ["observed", "absent", "unavailable"],
+      "description": "Explicit 3-valued observation status for inspection verbs (`status`, `doctor`, `session status`)."
+    },
+    "pending_recovery": {
+      "type": "boolean",
+      "description": "True when an unrecovered crash journal or unreconciled start_requested lease was observed."
+    },
     "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
     "evidence_class": { "type": "string", "enum": ["observed", "declared"] },
     "complete": { "type": "boolean" },

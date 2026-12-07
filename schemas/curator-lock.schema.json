@@ -10,7 +10,6 @@
     "spec_version": { "$ref": "curator-common.schema.json#/$defs/Semver" },
     "scope": { "$ref": "curator-common.schema.json#/$defs/Scope" },
     "profile_name": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
-    "project_id": { "$ref": "curator-common.schema.json#/$defs/ProjectID" },
     "lock_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
     "protected_commands_pin": {
       "type": "object",
@@ -42,6 +41,7 @@
       "required": ["tree_digest"],
       "properties": {
         "tree_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "archive_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
         "artifact_identity": { "$ref": "curator-common.schema.json#/$defs/ArtifactIdentity" },
         "exported_commands": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "$ref": "curator-common.schema.json#/$defs/SafeName" } }
       }
@@ -49,7 +49,22 @@
     "LockEntry": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["resource_id", "manifest_mode", "tree_digest"],
+      "required": ["resource_id", "manifest_mode"],
+      "allOf": [
+        {
+          "if": {
+            "required": ["mcp_pin"],
+            "properties": {
+              "mcp_pin": {
+                "required": ["server_kind"],
+                "properties": { "server_kind": { "const": "endpoint" } }
+              }
+            }
+          },
+          "then": {},
+          "else": { "required": ["tree_digest"] }
+        }
+      ],
       "properties": {
         "resource_id": { "$ref": "curator-common.schema.json#/$defs/ResourceID" },
         "manifest_mode": { "type": "string", "enum": ["manifest", "manifestless"] },
@@ -131,17 +146,19 @@
           }
         },
         "mcp_pin": {
-          "description": "Unified MCP lock pin replacing separate curator-mcp-lock/2 (S-02).",
+          "description": "Unified MCP lock pin replacing separate curator-mcp-lock/2 (S-02, MED-03).",
           "type": "object",
           "additionalProperties": false,
           "required": ["server_kind", "auth_mode", "definition_digest", "exposure_class"],
           "properties": {
             "server_kind": { "type": "string", "enum": ["package", "endpoint"] },
             "package_ref": { "type": "string", "minLength": 1, "maxLength": 256 },
-            "endpoint_url": { "type": "string", "pattern": "^https://[^\\s@]{1,512}$" },
+            "endpoint_url": { "type": "string", "minLength": 10, "maxLength": 512, "pattern": "^https://([A-Za-z0-9][A-Za-z0-9._-]*|\\[[0-9a-fA-F:]+\\])(:[0-9]{1,5})?/[A-Za-z0-9._~/-]*$" },
             "auth_mode": { "type": "string", "enum": ["none", "broker_ref", "browser_sso_mediated"] },
             "credential_ref_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "carrier_rel_path": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
             "definition_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+            "cumulative_approval_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
             "exposure_class": { "type": "string", "enum": ["read_only", "workspace_write", "network_egress", "privileged"] }
           }
         },

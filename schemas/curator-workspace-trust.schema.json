@@ -16,7 +16,8 @@
       "type": "array",
       "maxItems": 512,
       "items": { "$ref": "#/$defs/DigestConsent" }
-    }
+    },
+    "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
   },
   "$defs": {
     "TrustBinding": {

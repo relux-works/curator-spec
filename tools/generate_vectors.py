@@ -214,14 +214,20 @@ def build_wire_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                     "operation": "scope_commit",
                     "phase": "prepared",
                     "created_at_unix": 1765000000,
-                    "target_path": ".agents/curator-lock.json",
-                    "target_file_id": {
-                        "platform": "windows",
-                        "volume_id": "340282366920938463463374607431768211456",
-                        "file_id": "1",
-                    },
-                    "staging_path": ".agents/.curator-lock.tmp",
-                    "expected_preimage_digest": None,
+                    "linearization_step_index": 0,
+                    "steps": [
+                        {
+                            "target_path": ".agents/curator-lock.json",
+                            "parent_dir_file_id": {
+                                "platform": "windows",
+                                "volume_id": "340282366920938463463374607431768211456",
+                                "file_id": "1",
+                            },
+                            "target_file_id": None,
+                            "staging_path": ".agents/.curator-lock.tmp",
+                            "expected_preimage_digest": None,
+                        }
+                    ],
                 }
             },
             {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
@@ -2017,8 +2023,8 @@ def build_providers_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "env-admit-non-secret-integration-var",
             "provider_gate",
-            "Non-secret allowlisted A2A_AGENT variable admitted",
-            {"op": "env_and_secret_check", "proposed_env_vars": ["A2A_AGENT", "ANTHROPIC_BASE_URL"]},
+            "Non-secret allowlisted A2A_AGENT and OTEL_SERVICE_NAME variables admitted",
+            {"op": "env_and_secret_check", "proposed_env_vars": ["A2A_AGENT", "OTEL_SERVICE_NAME"]},
             {"verdict": "admit", "refusal_code": None, "outputs": {"env_admitted": True}},
             rule_ids=["CR-PROV-004"],
         ),
@@ -2223,7 +2229,7 @@ def build_homes_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         "effective_context_digest": d_b,
         "created_at_unix": 1765000000,
         "materialization_mode": "generation",
-        "protected_tool_dir": "/srv/curator/generations/sha256/" + ("a" * 64) + "/bin",
+        "protected_tool_dir": "bin",
         "store_refs": [d_a],
         "exported_commands": [{"command": "colab", "owner": "colab-g4", "binary_digest": d_b}],
         "files": [{"path": "CLAUDE.md", "digest": d_b, "mode": "0444", "resume_class": "system"}],
@@ -2460,7 +2466,7 @@ def build_homes_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "gateway-admit-qualified-and-clean-args",
             "home_launch_gate",
-            "Qualified gateway with runtime witness, canary passed, and benign passthrough args admitted",
+            "Qualified gateway with runtime witness, canary passed, and allowlisted arity-1 passthrough args admitted",
             {
                 "op": "gateway_and_passthrough",
                 "network_route": "gateway",
@@ -2470,6 +2476,7 @@ def build_homes_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                 "exclusive_root_context_requested": True,
                 "root_context_canary_passed": True,
                 "denied_permission_selectors": ["--dangerously-skip-permissions"],
+                "allowlisted_native_tail": [{"flag": "--model", "arity": 1, "value_pattern": "^[a-z0-9._-]+$"}],
                 "passthrough_args": ["--model", "opus"],
             },
             {"verdict": "admit", "refusal_code": None, "outputs": {"route_and_args_admitted": True}},
@@ -2560,7 +2567,7 @@ def build_homes_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {
                 "verdict": "admit",
                 "refusal_code": None,
-                "outputs": {"rendered_sha256": hashlib.sha256(b"# Curator Root Context\n\n# Base\n\n# Profile\n").hexdigest()},
+                "outputs": {"rendered_sha256": hashlib.sha256(b"# Curator Root Context v2\n\n# Base\n\n# Profile\n").hexdigest()},
             },
             rule_ids=["CR-HOME-002"],
         ),
@@ -2880,7 +2887,7 @@ def build_cli_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             "cli_contract_gate",
             "Registered project alias with intact root_file_id resolves unambiguously",
             {"op": "project_and_resume_parse", "action": "resolve_run_target", "target": "seallink-spec", "registered_projects": ["seallink-spec"]},
-            {"verdict": "admit", "refusal_code": None, "outputs": {"resolution_kind": "alias", "project_id": "seallink-spec"}},
+            {"verdict": "admit", "refusal_code": None, "outputs": {"resolution_kind": "alias", "project_alias": "seallink-spec"}},
             rule_ids=["CR-CLI-001"],
         ),
         case(
@@ -2925,38 +2932,58 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
     h_bin = "c" * 64
     sig_hex = "ab" * 64
 
-    # Real RFC 9162 2-leaf and 3-leaf Merkle trees for inclusion & consistency proofs (CRIT-02)
+    # Real RFC 9162 2-leaf, 3-leaf, and 5-leaf Merkle trees for inclusion & consistency proofs (CRIT-02)
     leaf0_hex = b"curator-release-leaf-0".hex()
     leaf1_hex = b"curator-release-leaf-1".hex()
     leaf2_hex = b"curator-release-leaf-2".hex()
+    leaf3_hex = b"curator-release-leaf-3".hex()
+    leaf4_hex = b"curator-release-leaf-4".hex()
     h0 = cv.h_tag("seallink-log-ckpt-leaf/1", bytes.fromhex(leaf0_hex))
     h1 = cv.h_tag("seallink-log-ckpt-leaf/1", bytes.fromhex(leaf1_hex))
     h2 = cv.h_tag("seallink-log-ckpt-leaf/1", bytes.fromhex(leaf2_hex))
+    h3 = cv.h_tag("seallink-log-ckpt-leaf/1", bytes.fromhex(leaf3_hex))
+    h4 = cv.h_tag("seallink-log-ckpt-leaf/1", bytes.fromhex(leaf4_hex))
     h01 = cv.h_tag("seallink-log-ckpt-node/1", h0 + h1)
+    h23 = cv.h_tag("seallink-log-ckpt-node/1", h2 + h3)
+    h0123 = cv.h_tag("seallink-log-ckpt-node/1", h01 + h23)
+    merkle_empty_root = cv.h_tag("seallink-log-ckpt-empty/1", b"").hex()
     merkle_root = h01.hex()
     merkle_root_3 = cv.h_tag("seallink-log-ckpt-node/1", h01 + h2).hex()
+    merkle_root_5 = cv.h_tag("seallink-log-ckpt-node/1", h0123 + h4).hex()
+    # RFC 9162 §2.1.4.2 consistency proof 3 -> 5: [h2, h3, h01, h4]
+    merkle_cons_3_to_5 = [h2.hex(), h3.hex(), h01.hex(), h4.hex()]
 
-    # Real Fixed-Depth-256 SMT proof using seallink-smt-key/1, bitmap_hex, and state_seq (CRIT-01)
-    smt_key_prefix = "target:"
-    smt_key_id = h_a
-    smt_derived_key = cv.h_tag("seallink-smt-key/1", smt_key_prefix.encode("utf-8") + bytes.fromhex(smt_key_id))
+    # Real SealLink v1.0.0-draft.23 Fixed-Depth-256 SMT proof (N-B4, CRIT-01):
+    # denial_key = target:<hex64>|*, k = SHA256(UTF8(denial_key)), L(k,v) = H_tag("seallink-smt-leaf/1", k || content_addr_32B)
+    smt_denial_key = f"target:{h_a}|*"
+    smt_derived_key = hashlib.sha256(smt_denial_key.encode("utf-8")).digest()
     smt_empty_bitmap = "00" * 32
+    smt_rev_content_addr = hashlib.sha256(b"seallink-log-revocation/1-example-seq7").hexdigest()
+    smt_rein_content_addr = hashlib.sha256(b"seallink-log-reinstatement/1-example-seq3").hexdigest()
 
-    def _smt256_root(state: str, state_seq: int | None = None) -> str:
+    def _smt256_root(state: str, content_addr_hex: str | None = None, siblings_by_level: dict[int, bytes] | None = None) -> str:
         if state == "absent":
             cur = cv.SMT_EMPTY[256]
         else:
-            sbyte = b"\x01" if state == "revoked" else b"\x02"
-            assert state_seq is not None
-            cur = cv.h_tag("seallink-smt-leaf/1", smt_derived_key + sbyte + struct.pack(">Q", state_seq))
+            assert content_addr_hex is not None
+            cur = cv.h_tag("seallink-smt-leaf/1", smt_derived_key + bytes.fromhex(content_addr_hex))
+        smap = siblings_by_level or {}
         for level in range(255, -1, -1):
-            sib = cv.SMT_EMPTY[level + 1]
+            sib = smap.get(level, cv.SMT_EMPTY[level + 1])
             k_bit = (smt_derived_key[level >> 3] >> (7 - (level & 7))) & 1
             cur = cv.h_tag("seallink-smt-node/1", (cur + sib) if k_bit == 0 else (sib + cur))
         return cur.hex()
 
     smt_absent_root = _smt256_root("absent")
-    smt_revoked_root = _smt256_root("revoked", state_seq=7)
+    smt_revoked_root = _smt256_root("included", content_addr_hex=smt_rev_content_addr)
+    # Non-empty 2-sibling SMT256 proof at levels d=255 and d=7 (ordered bottom-up: [sib_255, sib_7])
+    smt_sib_255 = cv.h_tag("seallink-smt-leaf/1", b"other-leaf-at-255")
+    smt_sib_7 = cv.h_tag("seallink-smt-leaf/1", b"other-subtree-at-7")
+    smt_2sib_bm = bytearray(32)
+    smt_2sib_bm[255 >> 3] |= 1 << (7 - (255 & 7))
+    smt_2sib_bm[7 >> 3] |= 1 << (7 - (7 & 7))
+    smt_2sib_bitmap_hex = bytes(smt_2sib_bm).hex()
+    smt_reinstated_2sib_root = _smt256_root("included", content_addr_hex=smt_rein_content_addr, siblings_by_level={255: smt_sib_255, 7: smt_sib_7})
 
     # Real OSC 7501 & OSC 7577 wire framing + length-prefixed domain-tagged HMAC-SHA256 (CRIT-07)
     osc_payload = b'{"status":"ready"}'
@@ -2983,12 +3010,11 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         {"op": "mcp_gate", "action": "compute_project_id", "root_path": "/srv/work/seallink-spec", "volume_id": "2049", "file_id": "881234"},
     )["outputs"]["project_id"]
 
-    # Unified curator-lock/2 carrying project_id + mcp_pin (S-02, closes G07-C13)
+    # Unified portable curator-lock/2 carrying mcp_pin (NO machine-local project_id; endpoint MCP omits tree_digest, S-02, D2-B03)
     valid_mcp_lock = {
         "type": "curator-lock/2",
         "spec_version": "2.0.0",
         "scope": "project",
-        "project_id": proj_id,
         "lock_digest": d_a,
         "protected_commands_pin": {"version": "2.0.0", "digest": d_a},
         "entries": [
@@ -3001,7 +3027,6 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                     "name": "docs-mcp",
                 },
                 "manifest_mode": "manifest",
-                "tree_digest": d_a,
                 "mcp_pin": {
                     "server_kind": "endpoint",
                     "endpoint_url": "https://mcp.example/v1",
@@ -3016,6 +3041,8 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
 
     # Exact audited Go vendor asm entry from data/go-audited-vendor-asm.json (CRIT-08)
     go_asm_entry = json.loads((ROOT / "data" / "go-audited-vendor-asm.json").read_text(encoding="utf-8"))["entries"][0]
+    go_asm_mod = go_asm_entry["module_path"]
+    go_asm_ver = go_asm_entry["module_version"]
     go_asm_path = go_asm_entry["rel_path"]
     go_asm_sha = go_asm_entry["file_sha256"]
 
@@ -3105,8 +3132,8 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "script-worker-admit-isolated-flags",
             "profile_gate",
-            "python3-v1 with -E -s -B -X pycache_prefix=<dir> and containment admitted (CSK-1 Layer 2 / B10)",
-            {"op": "script_worker", "python_flags": ["-E", "-s", "-B", "pycache_prefix=/tmp/empty"], "containment_required": True, "containment_available": True},
+            "python3-v1 with -E -s -B -X utf8 -X pycache_prefix=<dir> and containment admitted (CSK-1 Layer 2 / B10)",
+            {"op": "script_worker", "python_flags": ["-E", "-s", "-B", "-X", "utf8", "-X", "pycache_prefix=/tmp/empty"], "containment_required": True, "containment_available": True},
             {"verdict": "admit", "refusal_code": None, "outputs": {"script_admitted": True, "isolated_flags": True}},
             module="script-worker-v1",
             rule_ids=["PR-SCRP-002", "PR-SCRP-004"],
@@ -3115,7 +3142,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             "script-worker-refuse-missing-isolation-flags",
             "profile_gate",
             "python3-v1 missing required -E -s isolation flags refuses PROVIDER_PROTOCOL_ERROR (B10)",
-            {"op": "script_worker", "python_flags": ["-B", "pycache_prefix=/tmp/empty"]},
+            {"op": "script_worker", "python_flags": ["-B", "-X", "utf8", "pycache_prefix=/tmp/empty"]},
             {"verdict": "refuse", "refusal_code": "PROVIDER_PROTOCOL_ERROR"},
             module="script-worker-v1",
             rule_ids=["PR-SCRP-002"],
@@ -3125,7 +3152,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             "script-worker-refuse-containment-unavailable-in-hardened",
             "profile_gate",
             "Mandatory OS containment unavailable for script worker refuses CONTAINMENT_UNAVAILABLE",
-            {"op": "script_worker", "python_flags": ["-E", "-s", "-B", "pycache_prefix=/tmp/empty"], "containment_required": True, "containment_available": False},
+            {"op": "script_worker", "python_flags": ["-E", "-s", "-B", "-X", "utf8", "-X", "pycache_prefix=/tmp/empty"], "containment_required": True, "containment_available": False},
             {"verdict": "refuse", "refusal_code": "CONTAINMENT_UNAVAILABLE"},
             module="script-worker-v1",
             rule_ids=["PR-SCRP-004"],
@@ -3135,13 +3162,14 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "build-go-admit-audited-vendor-xsys-asm-g12-c01",
             "profile_gate",
-            "Unified Go vendored policy admits exact hash-pinned vendor/golang.org/x/sys assembly from data/go-audited-vendor-asm.json (closes G12-C01 / CRIT-08)",
+            "Unified Go vendored policy admits exact 4-tuple hash-pinned vendor/golang.org/x/sys assembly from data/go-audited-vendor-asm.json (closes G12-C01 / CRIT-08)",
             {
                 "op": "build_go",
+                "package_target": "./cmd/tool",
                 "scan_files": [
                     {"path": "go.mod", "sha256": h_a},
                     {"path": "main.go", "sha256": h_b},
-                    {"path": go_asm_path, "sha256": go_asm_sha},
+                    {"path": go_asm_path, "sha256": go_asm_sha, "module_path": go_asm_mod, "module_version": go_asm_ver},
                 ],
                 "allow_audited_vendor_asm": True,
                 "build_env": {"GOWORK": "off", "GOFLAGS": "", "GOENV": "off"},
@@ -3249,7 +3277,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "mcp-canonical-project-id-and-carrier-valid-g07-c13",
             "wire_validate",
-            "Unified curator-lock/2 carrying canonical project_id and mcp_pin passes schema (S-02, closes G07-C13)",
+            "Unified portable curator-lock/2 carrying endpoint mcp_pin (without machine-local project_id) passes schema (S-02, D2-B03, closes G07-C13)",
             {"doc": valid_mcp_lock, "enabled_modules": ["core", "mcp-v1"]},
             {"verdict": "admit", "refusal_code": None, "outputs": {"type": "curator-lock/2"}},
             module="mcp-v1",
@@ -3553,14 +3581,13 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "registry-smt256-proof-invalid-refuses",
             "trust_proof_gate",
-            "Tampered 256-depth SMT256 denial proof failing root match refuses TICKET_PROOF_INVALID (CRIT-01)",
+            "Tampered SealLink v1.0.0-draft.23 256-depth SMT256 denial proof failing root match refuses TICKET_PROOF_INVALID (N-B4, CRIT-01)",
             {
                 "op": "smt256_verify",
-                "key_prefix": smt_key_prefix,
-                "key_id": smt_key_id,
+                "denial_key": smt_denial_key,
                 "state": "absent",
                 "bitmap_hex": smt_empty_bitmap,
-                "non_empty_siblings": [],
+                "siblings": [],
                 "expected_denials_root": "00" * 32,
             },
             {"verdict": "refuse", "refusal_code": "TICKET_PROOF_INVALID"},
@@ -3571,14 +3598,13 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "registry-smt256-absent-admits",
             "trust_proof_gate",
-            "Valid Fixed-Depth-256 SMT non-inclusion proof confirms artifact denial key is absent (CRIT-01)",
+            "Valid SealLink v1.0.0-draft.23 Fixed-Depth-256 SMT non-inclusion proof confirms denial key is absent (N-B4, CRIT-01)",
             {
                 "op": "smt256_verify",
-                "key_prefix": smt_key_prefix,
-                "key_id": smt_key_id,
+                "denial_key": smt_denial_key,
                 "state": "absent",
                 "bitmap_hex": smt_empty_bitmap,
-                "non_empty_siblings": [],
+                "siblings": [],
                 "expected_denials_root": smt_absent_root,
             },
             {"verdict": "admit", "refusal_code": None, "outputs": {"denials_root_verified": True, "state": "absent"}},
@@ -3588,15 +3614,16 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "registry-smt256-revoked-key-closes",
             "trust_proof_gate",
-            "Verified 256-depth SMT256 inclusion proof for revoked key (binding state_seq) emits closing TRUST_REVOKED_PERMANENT (CRIT-01)",
+            "Verified SealLink v1.0.0-draft.23 SMT256 inclusion proof for revoked state record emits closing TRUST_REVOKED_PERMANENT (N-B4, CRIT-01)",
             {
                 "op": "smt256_verify",
-                "key_prefix": smt_key_prefix,
-                "key_id": smt_key_id,
-                "state": "revoked",
+                "denial_key": smt_denial_key,
+                "state": "included",
+                "state_record_content_addr": smt_rev_content_addr,
+                "state_record_kind": "revocation",
                 "state_seq": 7,
                 "bitmap_hex": smt_empty_bitmap,
-                "non_empty_siblings": [],
+                "siblings": [],
                 "expected_denials_root": smt_revoked_root,
                 "read_only": False,
             },
@@ -4178,9 +4205,9 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "lease-refuse-existing-start-receipt",
             "home_launch_gate",
-            "Duplicate start_receipt on launch plan refuses LAUNCH_DIGEST_MISMATCH",
+            "Replaying already-consumed launch_id / start_receipt refuses SESSION_OPERATION_CONFLICT",
             {"op": "lease_and_exec", "existing_start_receipt": True},
-            {"verdict": "refuse", "refusal_code": "LAUNCH_DIGEST_MISMATCH"},
+            {"verdict": "refuse", "refusal_code": "SESSION_OPERATION_CONFLICT"},
             rule_ids=["CR-HOME-009"],
             positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
         ),
@@ -4525,8 +4552,8 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "sec-crit01-smt256-refuse-missing-state-seq-on-revoked",
             "trust_proof_gate",
-            "CRIT-01: SMT256 revoked proof omitting state_seq refuses TICKET_PROOF_INVALID",
-            {"op": "smt256_verify", "key_prefix": smt_key_prefix, "key_id": smt_key_id, "state": "revoked", "bitmap_hex": smt_empty_bitmap, "non_empty_siblings": [], "expected_denials_root": smt_revoked_root},
+            "N-B4/CRIT-01: SMT256 included revocation proof omitting state_seq refuses TICKET_PROOF_INVALID",
+            {"op": "smt256_verify", "denial_key": smt_denial_key, "state": "included", "state_record_content_addr": smt_rev_content_addr, "state_record_kind": "revocation", "bitmap_hex": smt_empty_bitmap, "siblings": [], "expected_denials_root": smt_revoked_root},
             {"verdict": "refuse", "refusal_code": "TICKET_PROOF_INVALID"},
             module="registry-service-v1",
             rule_ids=["PR-REGS-002"],
@@ -4535,14 +4562,13 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "sec-crit01-smt256-refuse-noncanonical-explicit-empty-sibling",
             "trust_proof_gate",
-            "CRIT-01: SMT256 proof placing canonical E[256] inside non_empty_siblings refuses TICKET_PROOF_INVALID",
+            "N-B4/CRIT-01: SMT256 proof placing canonical D[0] inside siblings refuses TICKET_PROOF_INVALID",
             {
                 "op": "smt256_verify",
-                "key_prefix": smt_key_prefix,
-                "key_id": smt_key_id,
+                "denial_key": smt_denial_key,
                 "state": "absent",
                 "bitmap_hex": ("00" * 31) + "01",
-                "non_empty_siblings": [cv.SMT_EMPTY[256].hex()],
+                "siblings": [cv.SMT_EMPTY[256].hex()],
                 "expected_denials_root": smt_absent_root,
             },
             {"verdict": "refuse", "refusal_code": "TICKET_PROOF_INVALID"},
@@ -4553,17 +4579,16 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "sec-crit01-smt256-refuse-incomplete-ticket-denial-set",
             "trust_proof_gate",
-            "CRIT-01: TrustTicket omitting act: or rel: denial proof refuses TICKET_PROOF_INVALID",
+            "N-B4/CRIT-01: TrustTicket omitting act:|* or rel:|* denial proof refuses TICKET_PROOF_INVALID",
             {
                 "op": "smt256_verify",
-                "key_prefix": smt_key_prefix,
-                "key_id": smt_key_id,
+                "denial_key": smt_denial_key,
                 "state": "absent",
                 "bitmap_hex": smt_empty_bitmap,
-                "non_empty_siblings": [],
+                "siblings": [],
                 "expected_denials_root": smt_absent_root,
-                "ticket_required_keys": [f"target:{h_a}", f"rel:{h_b}", f"act:{h_bin}"],
-                "ticket_provided_keys": [f"target:{h_a}", f"rel:{h_b}"],
+                "ticket_required_keys": [f"target:{h_a}|*", f"rel:{h_b}|*", f"act:{h_bin}|*"],
+                "ticket_provided_keys": [f"target:{h_a}|*", f"rel:{h_b}|*"],
             },
             {"verdict": "refuse", "refusal_code": "TICKET_PROOF_INVALID"},
             module="registry-service-v1",
@@ -5080,8 +5105,10 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                         {
                             "log_id": h_a,
                             "checkpoint_seq": 10,
+                            "tree_size": 10,
                             "revocation_state_seq": 4,
                             "checkpoints_root": merkle_root,
+                            "batch_root": h_a,
                             "denials_root": h_b,
                             "updated_at_unix": 1765000000,
                         }
@@ -5245,29 +5272,29 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "sec-wire-uint128-overflow-refused",
             "wire_validate",
-            "KernelFileID file_id exceeding 2^128-1 refuses WIRE_MEMBER",
+            "KernelFileID file_id exceeding 2^128-1 passes schema pattern and refuses WIRE_MEMBER via uint128 range guard",
             {
                 "doc": {
                     "type": "curator-journal/2",
-                    "operation_id": "a" * 32,
-                    "operation": "apply",
+                    "tx_id": "a" * 32,
+                    "operation": "scope_commit",
                     "phase": "prepared",
                     "created_at_unix": 1765000000,
+                    "linearization_step_index": 0,
                     "steps": [
                         {
-                            "step_index": 0,
-                            "target_path": "/srv/work/project/curator.lock",
+                            "target_path": "/srv/work/project/curator-lock.json",
                             "parent_dir_file_id": {"platform": "linux", "volume_id": "1", "file_id": "340282366920938463463374607431768211456"},
-                            "create_new": True,
-                            "staging_path": "/srv/work/project/curator.lock.tmp",
-                            "staging_digest": d_a,
+                            "target_file_id": None,
+                            "staging_path": "/srv/work/project/.curator-lock.json.tmp",
                             "staging_file_id": {"platform": "linux", "volume_id": "1", "file_id": "2"},
+                            "expected_preimage_digest": None,
                         }
                     ],
                 }
             },
             {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
-            rule_ids=["CR-WIRE-002"],
+            rule_ids=["CR-WIRE-002", "CR-WIRE-004"],
             positive_control_id="wire-admit-min-spec-version-exact-200",
         ),
         case(
@@ -5818,8 +5845,8 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "sec-smt256-bad-key-prefix-refused",
             "trust_proof_gate",
-            "CRIT-01: SMT256 proof with unknown key_prefix refuses TICKET_PROOF_INVALID",
-            {"op": "smt256_verify", "key_prefix": "bad:", "key_id": smt_key_id, "state": "absent", "bitmap_hex": smt_empty_bitmap, "non_empty_siblings": [], "expected_denials_root": smt_absent_root},
+            "N-B4/CRIT-01: SMT256 proof with invalid denial_key (bad prefix or missing |*) refuses TICKET_PROOF_INVALID",
+            {"op": "smt256_verify", "denial_key": f"bad:{h_a}|*", "state": "absent", "bitmap_hex": smt_empty_bitmap, "siblings": [], "expected_denials_root": smt_absent_root},
             {"verdict": "refuse", "refusal_code": "TICKET_PROOF_INVALID"},
             module="registry-service-v1",
             rule_ids=["PR-REGS-002"],
@@ -5828,8 +5855,8 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "sec-smt256-popcount-mismatch-refused",
             "trust_proof_gate",
-            "CRIT-01: SMT256 proof whose bitmap popcount disagrees with len(non_empty_siblings) refuses TICKET_PROOF_INVALID",
-            {"op": "smt256_verify", "key_prefix": smt_key_prefix, "key_id": smt_key_id, "state": "absent", "bitmap_hex": ("00" * 31) + "01", "non_empty_siblings": [], "expected_denials_root": smt_absent_root},
+            "N-B4/CRIT-01: SMT256 proof whose bitmap popcount disagrees with len(siblings) refuses TICKET_PROOF_INVALID",
+            {"op": "smt256_verify", "denial_key": smt_denial_key, "state": "absent", "bitmap_hex": ("00" * 31) + "01", "siblings": [], "expected_denials_root": smt_absent_root},
             {"verdict": "refuse", "refusal_code": "TICKET_PROOF_INVALID"},
             module="registry-service-v1",
             rule_ids=["PR-REGS-002"],
@@ -5898,12 +5925,15 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "sec-h09-monotonic-fencing-token-higher-epoch-admit",
             "provider_gate",
-            "H-09: Monotonic fencing_token epoch accepts observed >= expected (6 >= 5) on session_host_op",
+            "H-09: Exact active fencing_token match (5 == 5) with awaiting_user_input on session_host_op admits",
             {
                 "op": "session_host_op",
                 "payload_bytes": 128,
                 "expected_fencing_token": 5,
-                "observed_fencing_token": 6,
+                "observed_fencing_token": 5,
+                "turn_input_channel": "pty_bracketed",
+                "turn_payload": "continue\n",
+                "turn_observation_state": "awaiting_user_input",
                 "recorded_argv": ["claude"],
                 "executed_argv": ["claude"],
             },
@@ -6032,6 +6062,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                     ],
                     "native_trust_projection": {
                         "enabled": True,
+                        "carrier_rel_path": ".claude.json",
                         "target_path": "/srv/work/wt-01",
                         "entry_path": ["projects", "/srv/work/wt-01"],
                     },
@@ -6208,7 +6239,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "sec-b05-projection-plan-tree-link-generation-rel-path-valid",
             "wire_validate",
-            "B-05: ProjectionPlan with tree_link write_class and generation_rel_path passes closed schema",
+            "B-05: ProjectionPlan with tree_copy write_class and generation_rel_path passes closed schema",
             {
                 "doc": {
                     "type": "curator-projection-plan/2",
@@ -6219,7 +6250,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                     "writes": [
                         {
                             "rel_path": "skills/demo",
-                            "write_class": "tree_link",
+                            "write_class": "tree_copy",
                             "syntax": "raw",
                             "content_digest": d_a,
                             "generation_rel_path": "skills/demo",
@@ -6236,24 +6267,30 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "sec-b08-machine-config-transport-credentials-and-env-passthrough-valid",
             "wire_validate",
-            "B-07 / B-08: curator-config-machine/2 admits host-scoped transport_credentials[] (SSH/HTTPS) and developer env_passthrough[]",
+            "B-07 / B-08: curator-config-machine/2 admits origin-pinned transport_credentials[] (SSH/HTTPS) and env.passthrough_allowlist knob",
             {
                 "doc": {
                     "type": "curator-config-machine/2",
+                    "knobs": {
+                        "env": {
+                            "passthrough_allowlist": ["JAVA_HOME", "GOPRIVATE"],
+                        }
+                    },
                     "transport_credentials": [
                         {
-                            "endpoint_prefix": "ssh://git@git.example.com/org/",
+                            "canonical_origin": "ssh://git.example.com",
+                            "path_prefix": "org",
                             "protocol": "ssh",
                             "identity_file": "/srv/keys/org_ed25519",
                             "known_hosts_file": "/srv/keys/known_hosts",
                         },
                         {
-                            "endpoint_prefix": "https://git.example.com/org/",
+                            "canonical_origin": "https://git.example.com",
+                            "path_prefix": "org",
                             "protocol": "https",
                             "helper": "osxkeychain",
                         },
                     ],
-                    "env_passthrough": ["JAVA_HOME", "GOPRIVATE"],
                 }
             },
             {"verdict": "admit", "refusal_code": None, "outputs": {"type": "curator-config-machine/2"}},
@@ -6318,6 +6355,1719 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
             rule_ids=["CR-MNFT-003", "CR-WIRE-009"],
             positive_control_id="wire-admit-min-spec-version-exact-200",
+        ),
+        # =====================================================================
+        # Wave 3.11 Draft.3 Security & Clean-Room Audit Remediation Vectors
+        # =====================================================================
+        case(
+            "sec-d3-wire-nan-refused-wire-json",
+            "wire_validate",
+            "Draft.3: non-RFC8259 JSON NaN constant refuses WIRE_JSON uniformly across Go, Python, and Rust",
+            {"raw_text": '{"type":"curator-skill/2","name":"s","version":"1.0.0","n":NaN}'},
+            {"verdict": "refuse", "refusal_code": "WIRE_JSON"},
+            rule_ids=["CR-WIRE-002", "CR-WIRE-009"],
+            positive_control_id="wire-admit-min-spec-version-exact-200",
+        ),
+        case(
+            "sec-d3-wire-pretty-jcs-lockfile-admit",
+            "wire_validate",
+            "Draft.3: Canonical Pretty JCS (2-space indent + trailing LF) admitted for curator-lock/2 even with require_canonical=true",
+            {
+                "raw_text": cv.jcs_pretty_encode(valid_mcp_lock) + "\n",
+                "require_canonical": True,
+                "enabled_modules": ["core", "mcp-v1"],
+            },
+            {"verdict": "admit", "refusal_code": None, "outputs": {"type": "curator-lock/2"}},
+            module="mcp-v1",
+            rule_ids=["CR-WIRE-002", "CR-LOCK-001"],
+        ),
+        case(
+            "sec-d3-wire-multiline-remedy-and-tab-content-admit",
+            "wire_validate",
+            "Draft.3: closed multiline LF allowlist (remedy) and tab allowlist (content_utf8) pass WIRE_STRING hygiene",
+            {
+                "doc": {
+                    "type": "curator-projection-plan/2",
+                    "provider_id": "claude-code",
+                    "runtime_id": "claude-code",
+                    "lock_digest": d_a,
+                    "effective_context_digest": d_b,
+                    "writes": [
+                        {
+                            "rel_path": "CLAUDE.md",
+                            "write_class": "whole_file",
+                            "syntax": "raw",
+                            "content_utf8": "line1\n\tindented\n",
+                            "content_digest": d_a,
+                        }
+                    ],
+                    "native_surface_interactions": [],
+                    "third_party_hook_paths": [],
+                    "harness_owned_paths": ["sessions"],
+                }
+            },
+            {"verdict": "admit", "refusal_code": None, "outputs": {"type": "curator-projection-plan/2"}},
+            rule_ids=["CR-WIRE-002"],
+        ),
+        case(
+            "sec-d3-schema-consumed-launches-valid",
+            "wire_validate",
+            "Draft.3: curator-consumed-launches/2 durable single-use launch_id replay registry passes closed schema",
+            {
+                "doc": {
+                    "type": "curator-consumed-launches/2",
+                    "entries": [
+                        {
+                            "launch_id": "a" * 32,
+                            "home_id": "b" * 32,
+                            "session_id": "ses-0123456789abcdef",
+                            "consumed_at_unix": 1765000000,
+                        }
+                    ],
+                }
+            },
+            {"verdict": "admit", "refusal_code": None, "outputs": {"type": "curator-consumed-launches/2"}},
+            rule_ids=["CR-HOME-009", "CR-LOCK-004"],
+        ),
+        case(
+            "sec-d3-schema-provider-envelope-request-with-verdict-refused",
+            "wire_validate",
+            "Draft.3: curator-provider-envelope/2 request carrying response-only verdict refuses WIRE_MEMBER",
+            {
+                "doc": {
+                    "type": "curator-provider-envelope/2",
+                    "direction": "request",
+                    "role": "runtime-provider/1",
+                    "provider_id": "claude-code",
+                    "operation": "describe",
+                    "operation_id": "a" * 32,
+                    "deadline_ms": 5000,
+                    "verdict": "admit",
+                    "payload": {},
+                }
+            },
+            {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
+            rule_ids=["CR-PROV-002"],
+            positive_control_id="sec-d3-schema-consumed-launches-valid",
+        ),
+        case(
+            "sec-d3-schema-worktree-leading-dash-branch-refused",
+            "wire_validate",
+            "Draft.3: LaunchSpec worktree.branch starting with '-' (-D git worktree flag injection) refuses WIRE_MEMBER",
+            {
+                "doc": {
+                    "type": "curator-launch-spec/2",
+                    "plan_digest": d_a,
+                    "launch_id": "e" * 32,
+                    "host_id": "native",
+                    "session_mode": "new",
+                    "scope": "project",
+                    "lock_digest": d_a,
+                    "effective_context_digest": d_b,
+                    "generation_digest": d_a,
+                    "home_id": "f" * 32,
+                    "workspace_path": "/srv/work/wt-01",
+                    "workspace_file_id": {"platform": "linux", "volume_id": "2049", "file_id": "9901"},
+                    "worktree_mode": "worktree",
+                    "worktree": {"branch": "-D", "base_commit": "a" * 40, "cow_mode": "auto"},
+                    "runtime_id": "claude-code",
+                    "binary_path": "/usr/local/bin/claude",
+                    "binary_sha256": h_bin,
+                    "binary_origin": "config",
+                    "argv": ["/usr/local/bin/claude"],
+                    "d_path": ["/srv/curator/gen/bin", "/usr/bin"],
+                    "env": {"HOME": "/srv/curator"},
+                    "stdin_mode": "unattached",
+                    "effective_policy": {
+                        "posture": "standard",
+                        "permissions_level": "prompt",
+                        "permissions_mapping": "qualified",
+                        "network_route": "direct",
+                        "network_policy": "strict",
+                        "network_sensitive_egress": False,
+                        "sources": {"permissions.level": "builtin"},
+                    },
+                    "credential_ref": {"channel": "none", "ref_id": "none"},
+                    "dependency_pins": [{"kind": "lock", "id": "lock", "digest": d_a}],
+                }
+            },
+            {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
+            rule_ids=["CR-HOME-004"],
+            positive_control_id="sec-b08-b11-launch-spec-env-secret-bindings-and-native-trust-valid",
+        ),
+        case(
+            "sec-d3-schema-build-dep-toolexec-refused",
+            "wire_validate",
+            "Draft.3: BuildDep package_target starting with '-toolexec=id' refuses WIRE_MEMBER",
+            {
+                "enabled_modules": ["core", "build-go-v1"],
+                "doc": {
+                    "type": "curator-skill/2",
+                    "name": "go-skill",
+                    "version": "1.0.0",
+                    "dependencies": {
+                        "builds": [
+                            {
+                                "driver": "go-v1",
+                                "source_dir": "src",
+                                "package_target": "-toolexec=id",
+                                "output_command": "mytool",
+                            }
+                        ]
+                    },
+                },
+            },
+            {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
+            module="build-go-v1",
+            rule_ids=["PR-BLDG-003"],
+            positive_control_id="wire-admit-min-spec-version-exact-200",
+        ),
+        case(
+            "sec-d3-schema-machine-config-ssh-helper-conflict-refused",
+            "wire_validate",
+            "Draft.3: TransportCredential with protocol=ssh carrying HTTPS helper refuses WIRE_MEMBER",
+            {
+                "doc": {
+                    "type": "curator-config-machine/2",
+                    "transport_credentials": [
+                        {
+                            "canonical_origin": "ssh://git.example.com",
+                            "protocol": "ssh",
+                            "helper": "osxkeychain",
+                        }
+                    ],
+                }
+            },
+            {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
+            rule_ids=["CR-MNFT-009"],
+            positive_control_id="sec-b08-machine-config-transport-credentials-and-env-passthrough-valid",
+        ),
+        case(
+            "sec-d3-endpoint-ipv6-ssh-admit",
+            "repo_cache_key",
+            "Draft.3: Bracketed IPv6 literal ssh://git@[2001:db8::1]/org/repo.git admits deterministically",
+            {"endpoint": "ssh://git@[2001:db8::1]/org/repo.git"},
+            {
+                "verdict": "admit",
+                "refusal_code": None,
+                "outputs": {
+                    "cache_key": hashlib.sha256(
+                        b"curator-repo-cache-key/2\x00ssh://git@[2001:db8::1]/org/repo.git"
+                    ).hexdigest()
+                },
+            },
+            rule_ids=["CR-WIRE-005", "CR-MNFT-009"],
+        ),
+        case(
+            "sec-d3-endpoint-ssh-tilde-path-refused",
+            "repo_cache_key",
+            "Draft.3: SCP-like SSH path with leading ~ or shell metacharacters refuses SCOPE_SOURCE_INVALID",
+            {"endpoint": "git@git.example:~evil/repo.git"},
+            {"verdict": "refuse", "refusal_code": "SCOPE_SOURCE_INVALID"},
+            rule_ids=["CR-MNFT-009"],
+            positive_control_id="sec-d3-endpoint-ipv6-ssh-admit",
+        ),
+        case(
+            "sec-d3-endpoint-scp-bad-ipv6-refused",
+            "repo_cache_key",
+            "Draft.3: Malformed bracketed IPv6 literal in SCP endpoint refuses SCOPE_SOURCE_INVALID",
+            {"endpoint": "git@[9999::zzz]:org/repo.git"},
+            {"verdict": "refuse", "refusal_code": "SCOPE_SOURCE_INVALID"},
+            rule_ids=["CR-MNFT-009"],
+            positive_control_id="sec-d3-endpoint-ipv6-ssh-admit",
+        ),
+        case(
+            "sec-d3-tree-default-ignorable-cgj-refused",
+            "dir_tree_digest",
+            "Draft.3: Non-Cf Default_Ignorable_Code_Point U+034F (CGJ) in path refuses TREE_UNSAFE",
+            {"entries": [{"path": "docs/a\u034fb.md", "kind": "file", "content": "x"}]},
+            {"verdict": "refuse", "refusal_code": "TREE_UNSAFE"},
+            rule_ids=["CR-WIRE-005", "CR-LOCK-005"],
+            positive_control_id="sec-tree-path-exact-512-and-depth-32-admit",
+        ),
+        case(
+            "sec-d3-tree-archive-lowercase-ds-store-refused",
+            "dir_tree_digest",
+            "Draft.3: Lowercase .ds_store inside archive source_mode refuses TREE_UNSAFE (case-insensitive check)",
+            {"source_mode": "archive", "entries": [{"path": ".ds_store", "kind": "file", "content": "x"}]},
+            {"verdict": "refuse", "refusal_code": "TREE_UNSAFE"},
+            rule_ids=["CR-WIRE-005", "CR-LOCK-005"],
+            positive_control_id="sec-tree-path-exact-512-and-depth-32-admit",
+        ),
+        case(
+            "sec-d3-tree-runtime-walk-icon-cr-admit",
+            "dir_tree_digest",
+            "Draft.3: macOS Icon\\r leaf file is safely ignored during runtime_walk while ancestor validation still runs",
+            {
+                "source_mode": "runtime_walk",
+                "entries": [
+                    {"path": "SKILL.md", "kind": "file", "content": "hi"},
+                    {"path": "Icon\r", "kind": "file", "content": "icon"},
+                ],
+            },
+            {"verdict": "admit", "refusal_code": None, "outputs": {"file_count": 1, "dir_count": 0}},
+            rule_ids=["CR-WIRE-005", "CR-LOCK-005"],
+        ),
+        case(
+            "sec-d3-crypto-alg-denied-precedes-key-invalid",
+            "crypto_policy",
+            "Draft.3: CRYPTO_ALG_DENIED takes strict precedence over key_invalid/digest_mismatch per SPEC-01 §5",
+            {"alg": "ml-dsa-87", "denied_algorithms": ["ml-dsa-87"], "key_invalid": True, "digest_mismatch": True},
+            {"verdict": "refuse", "refusal_code": "CRYPTO_ALG_DENIED"},
+            rule_ids=["CR-WIRE-007", "CR-PLCY-010"],
+            positive_control_id="sec-crypto-valid-window-and-exact-lengths-admit",
+        ),
+        case(
+            "sec-d3-crypto-inverted-validity-window-refused",
+            "crypto_policy",
+            "Draft.3: TrustAnchor with inverted validity window (not_before > not_after) refuses CRYPTO_KEY_INVALID",
+            {"alg": "ml-dsa-87", "now_utc": 1500, "not_before": 2000, "not_after": 1000},
+            {"verdict": "refuse", "refusal_code": "CRYPTO_KEY_INVALID"},
+            rule_ids=["CR-WIRE-007"],
+            positive_control_id="sec-crypto-valid-window-and-exact-lengths-admit",
+        ),
+        case(
+            "sec-d3-crypto-anchor-alg-mismatch-refused",
+            "crypto_policy",
+            "Draft.3: Signature algorithm differing from TrustAnchor.alg refuses CRYPTO_KEY_INVALID",
+            {"alg": "ml-dsa-87", "anchor_alg": "slh-dsa-shake-256s"},
+            {"verdict": "refuse", "refusal_code": "CRYPTO_KEY_INVALID"},
+            rule_ids=["CR-WIRE-007"],
+            positive_control_id="sec-crypto-valid-window-and-exact-lengths-admit",
+        ),
+        case(
+            "sec-d3-crypto-cross-log-anchor-refused",
+            "crypto_policy",
+            "Draft.3: Witness TrustAnchor bound to different log_id refuses CRYPTO_KEY_INVALID",
+            {"alg": "ml-dsa-87", "anchor_log_id": h_a, "object_log_id": h_b},
+            {"verdict": "refuse", "refusal_code": "CRYPTO_KEY_INVALID"},
+            rule_ids=["CR-WIRE-007", "PR-REGS-003"],
+            positive_control_id="sec-crypto-valid-window-and-exact-lengths-admit",
+        ),
+        case(
+            "sec-d3-crypto-revoked-anchor-refused",
+            "crypto_policy",
+            "Draft.3: TrustAnchor with now_utc >= revoked_at_unix refuses CRYPTO_KEY_INVALID",
+            {"alg": "ml-dsa-87", "now_utc": 1765000000, "revoked_at_unix": 1765000000},
+            {"verdict": "refuse", "refusal_code": "CRYPTO_KEY_INVALID"},
+            rule_ids=["CR-WIRE-007"],
+            positive_control_id="sec-crypto-valid-window-and-exact-lengths-admit",
+        ),
+        case(
+            "sec-d3-http-ssrf-cgnat-100-100-100-200-refused",
+            "http_redirects",
+            "Draft.3: Global-unicast SSRF check blocks CGNAT 100.100.100.200 cloud metadata IP",
+            {"initial_url": "https://cdn.example/a", "initial_resolved_ip": "100.100.100.200", "hops": []},
+            {"verdict": "refuse", "refusal_code": "TRANSPORT_ENDPOINT_DENIED"},
+            rule_ids=["CR-MNFT-010"],
+            positive_control_id="sec-high05-http-idna2008-eszett-distinct-from-ss",
+        ),
+        case(
+            "sec-d3-http-ssrf-nat64-refused",
+            "http_redirects",
+            "Draft.3: Global-unicast SSRF check unwraps NAT64 64:ff9b::169.254.169.254 and refuses",
+            {"initial_url": "https://cdn.example/a", "initial_resolved_ip": "64:ff9b::169.254.169.254", "hops": []},
+            {"verdict": "refuse", "refusal_code": "TRANSPORT_ENDPOINT_DENIED"},
+            rule_ids=["CR-MNFT-010"],
+            positive_control_id="sec-high05-http-idna2008-eszett-distinct-from-ss",
+        ),
+        case(
+            "sec-d3-http-redirect-file-scheme-from-http-refused",
+            "http_redirects",
+            "Draft.3: Redirect from http:// to file:// (non-http/https scheme) refuses TRANSPORT_ENDPOINT_DENIED",
+            {
+                "initial_url": "http://cdn.example/a",
+                "hops": [{"status": 302, "location": "file:///etc/passwd"}],
+            },
+            {"verdict": "refuse", "refusal_code": "TRANSPORT_ENDPOINT_DENIED"},
+            rule_ids=["CR-MNFT-010"],
+            positive_control_id="sec-high05-http-idna2008-eszett-distinct-from-ss",
+        ),
+        case(
+            "sec-d3-http-initial-ftp-scheme-refused",
+            "http_redirects",
+            "Draft.3: Non-http/https initial URL scheme (ftp://) refuses TRANSPORT_ENDPOINT_DENIED",
+            {"initial_url": "ftp://cdn.example/a", "hops": []},
+            {"verdict": "refuse", "refusal_code": "TRANSPORT_ENDPOINT_DENIED"},
+            rule_ids=["CR-MNFT-010"],
+            positive_control_id="sec-high05-http-idna2008-eszett-distinct-from-ss",
+        ),
+        case(
+            "sec-d3-http-redirect-userinfo-refused",
+            "http_redirects",
+            "Draft.3: Redirect Location containing userinfo (https://user:pass@b.example/) refuses SCOPE_SOURCE_INVALID",
+            {
+                "initial_url": "https://cdn.example/a",
+                "hops": [{"status": 302, "location": "https://user:pass@cdn.example/b"}],
+            },
+            {"verdict": "refuse", "refusal_code": "SCOPE_SOURCE_INVALID"},
+            rule_ids=["CR-MNFT-010"],
+            positive_control_id="sec-high05-http-idna2008-eszett-distinct-from-ss",
+        ),
+        case(
+            "sec-d3-http-idna2008-capital-eszett-maps-to-beta",
+            "http_redirects",
+            "Draft.3: Unicode 15.1.0 UTS#46 non-transitional maps U+1E9E (ẞ) -> U+00DF (ß) so STRAẞE.example matches straße.example origin",
+            {
+                "initial_url": "https://STRA\u1e9eE.example/a",
+                "initial_has_credentials": True,
+                "hops": [{"status": 302, "location": "https://stra\u00dfe.example/b"}],
+            },
+            {"verdict": "admit", "refusal_code": None, "outputs": {"final_credentials_sent": True}},
+            rule_ids=["CR-MNFT-010"],
+        ),
+        case(
+            "sec-d3-rollback-tree-size-truncation-closes",
+            "policy_eval",
+            "Draft.3: Witness-signed checkpoint with advancing checkpoint_seq but shrinking tree_size closes TRUST_LOG_COMPROMISED",
+            {
+                "op": "revocation_rollback",
+                "persisted_checkpoint_seq": 10,
+                "observed_checkpoint_seq": 11,
+                "persisted_tree_size": 100,
+                "observed_tree_size": 99,
+                "persisted_revocation_seq": 4,
+                "observed_revocation_seq": 4,
+                "persisted_checkpoints_root": h_a,
+                "observed_checkpoints_root": h_b,
+                "persisted_denials_root": h_a,
+                "observed_denials_root": h_a,
+            },
+            {"verdict": "close", "refusal_code": "TRUST_LOG_COMPROMISED"},
+            module="registry-service-v1",
+            rule_ids=["CR-PLCY-007", "PR-REGS-004"],
+            positive_control_id="sec-b11-checkpoint-growth-same-revocation-seq-admit",
+        ),
+        case(
+            "sec-d3-rollback-batch-root-equivocation-closes",
+            "policy_eval",
+            "Draft.3: Witness-signed checkpoint at equal checkpoint_seq with differing batch_root closes TRUST_LOG_COMPROMISED",
+            {
+                "op": "revocation_rollback",
+                "persisted_checkpoint_seq": 10,
+                "observed_checkpoint_seq": 10,
+                "persisted_tree_size": 100,
+                "observed_tree_size": 100,
+                "persisted_batch_root": h_a,
+                "observed_batch_root": h_b,
+                "persisted_revocation_seq": 4,
+                "observed_revocation_seq": 4,
+                "persisted_checkpoints_root": h_a,
+                "observed_checkpoints_root": h_a,
+                "persisted_denials_root": h_a,
+                "observed_denials_root": h_a,
+            },
+            {"verdict": "close", "refusal_code": "TRUST_LOG_COMPROMISED"},
+            module="registry-service-v1",
+            rule_ids=["CR-PLCY-007", "PR-REGS-004"],
+            positive_control_id="sec-b11-checkpoint-growth-same-revocation-seq-admit",
+        ),
+        case(
+            "sec-d3-rollback-unsigned-never-closes",
+            "policy_eval",
+            "Draft.3: Unverified checkpoint (witness_signed=false) refuses CRYPTO_SIGNATURE_INVALID and NEVER closes log",
+            {
+                "op": "revocation_rollback",
+                "witness_signed": False,
+                "persisted_checkpoint_seq": 10,
+                "observed_checkpoint_seq": 10,
+                "persisted_checkpoints_root": h_a,
+                "observed_checkpoints_root": h_b,
+            },
+            {"verdict": "refuse", "refusal_code": "CRYPTO_SIGNATURE_INVALID"},
+            module="registry-service-v1",
+            rule_ids=["PR-REGS-004"],
+            positive_control_id="sec-b11-checkpoint-growth-same-revocation-seq-admit",
+        ),
+        case(
+            "sec-d3-forged-future-fencing-token-refused",
+            "provider_gate",
+            "Draft.3: Active host control op with forged higher fencing_token (6 != 5) refuses LEASE_CONFLICT (exact match required)",
+            {
+                "op": "session_host_op",
+                "payload_bytes": 128,
+                "expected_fencing_token": 5,
+                "observed_fencing_token": 6,
+                "recorded_argv": ["claude"],
+                "executed_argv": ["claude"],
+            },
+            {"verdict": "refuse", "refusal_code": "LEASE_CONFLICT"},
+            module="session-host-v1",
+            rule_ids=["CR-PROV-008", "PR-SESS-002"],
+            positive_control_id="sec-h09-monotonic-fencing-token-higher-epoch-admit",
+        ),
+        case(
+            "sec-d3-pty-bracketed-c1-csi-refused",
+            "provider_gate",
+            "Draft.3: 8-bit C1 CSI U+009B in pty_bracketed turn_payload refuses PROVIDER_PROTOCOL_ERROR",
+            {
+                "op": "session_host_op",
+                "payload_bytes": 128,
+                "turn_input_channel": "pty_bracketed",
+                "turn_payload": "hello\u009b201~evil\n",
+                "turn_observation_state": "awaiting_user_input",
+                "recorded_argv": ["claude"],
+                "executed_argv": ["claude"],
+            },
+            {"verdict": "refuse", "refusal_code": "PROVIDER_PROTOCOL_ERROR"},
+            module="session-host-v1",
+            rule_ids=["PR-SESS-004"],
+            positive_control_id="sec-h09-monotonic-fencing-token-higher-epoch-admit",
+        ),
+        case(
+            "sec-d3-pty-bracketed-omitted-turn-state-refused",
+            "provider_gate",
+            "Draft.3: Omitting turn_observation_state on pty_bracketed fails closed with STATE_CONTENTION",
+            {
+                "op": "session_host_op",
+                "payload_bytes": 128,
+                "turn_input_channel": "pty_bracketed",
+                "turn_payload": "continue\n",
+                "recorded_argv": ["claude"],
+                "executed_argv": ["claude"],
+            },
+            {"verdict": "refuse", "refusal_code": "STATE_CONTENTION"},
+            module="session-host-v1",
+            rule_ids=["PR-SESS-004"],
+            positive_control_id="sec-h09-monotonic-fencing-token-higher-epoch-admit",
+        ),
+        case(
+            "sec-d3-env-denylist-node-tls-and-tmux-refused",
+            "provider_gate",
+            "Draft.3: Expanded env denylist rejects NODE_TLS_REJECT_UNAUTHORIZED, TMUX, and core/route vars with ENV_RESERVED_NAME",
+            {"op": "env_and_secret_check", "proposed_env_vars": ["NODE_TLS_REJECT_UNAUTHORIZED"]},
+            {"verdict": "refuse", "refusal_code": "ENV_RESERVED_NAME"},
+            rule_ids=["CR-PROV-002", "CR-HOME-007"],
+            positive_control_id="sec-h09-monotonic-fencing-token-higher-epoch-admit",
+        ),
+        case(
+            "sec-d3-passthrough-hardened-omitted-allowlist-refused",
+            "home_launch_gate",
+            "Draft.3: Hardened posture omitting allowlisted_native_tail fails closed (empty allowlist) and refuses PASSTHROUGH_ARG_DENIED",
+            {"op": "gateway_and_passthrough", "posture": "hardened", "passthrough_args": ["--model"]},
+            {"verdict": "refuse", "refusal_code": "PASSTHROUGH_ARG_DENIED"},
+            rule_ids=["CR-HOME-007"],
+            positive_control_id="sec-h01-pinned-admit-with-generation-addressed-projection",
+        ),
+        case(
+            "sec-d3-passthrough-single-dash-long-opt-refused",
+            "home_launch_gate",
+            "Draft.3: Single-dash Go-style long option -permission-mode=bypass refuses PASSTHROUGH_ARG_DENIED",
+            {"op": "gateway_and_passthrough", "denied_permission_selectors": ["--permission-mode"], "passthrough_args": ["-permission-mode=bypass"]},
+            {"verdict": "refuse", "refusal_code": "PASSTHROUGH_ARG_DENIED"},
+            rule_ids=["CR-HOME-007"],
+            positive_control_id="sec-h01-pinned-admit-with-generation-addressed-projection",
+        ),
+        case(
+            "sec-d3-passthrough-short-prefix-len3-refused",
+            "home_launch_gate",
+            "Draft.3: 3-char long-option prefix --p=bypass refuses PASSTHROUGH_ARG_DENIED",
+            {"op": "gateway_and_passthrough", "denied_permission_selectors": ["--permission-mode"], "passthrough_args": ["--p=bypass"]},
+            {"verdict": "refuse", "refusal_code": "PASSTHROUGH_ARG_DENIED"},
+            rule_ids=["CR-HOME-007"],
+            positive_control_id="sec-h01-pinned-admit-with-generation-addressed-projection",
+        ),
+        case(
+            "sec-d3-passthrough-alnum-bundle-refused",
+            "home_launch_gate",
+            "Draft.3: Alphanumeric short-flag bundle -1c containing denied -c refuses PASSTHROUGH_ARG_DENIED",
+            {"op": "gateway_and_passthrough", "denied_passthrough_selectors": ["-c"], "passthrough_args": ["-1c"]},
+            {"verdict": "refuse", "refusal_code": "PASSTHROUGH_ARG_DENIED"},
+            rule_ids=["CR-HOME-007"],
+            positive_control_id="sec-h01-pinned-admit-with-generation-addressed-projection",
+        ),
+        case(
+            "sec-d3-passthrough-camelcase-refused",
+            "home_launch_gate",
+            "Draft.3: camelCase option --permissionMode=bypass folded against --permission-mode refuses PASSTHROUGH_ARG_DENIED",
+            {"op": "gateway_and_passthrough", "denied_permission_selectors": ["--permission-mode"], "passthrough_args": ["--permissionMode=bypass"]},
+            {"verdict": "refuse", "refusal_code": "PASSTHROUGH_ARG_DENIED"},
+            rule_ids=["CR-HOME-007"],
+            positive_control_id="sec-h01-pinned-admit-with-generation-addressed-projection",
+        ),
+        case(
+            "sec-d3-passthrough-arity1-pattern-mismatch-refused",
+            "home_launch_gate",
+            "Draft.3: Arity-1 allowlisted flag rejects value violating value_pattern with PASSTHROUGH_ARG_DENIED",
+            {
+                "op": "gateway_and_passthrough",
+                "posture": "hardened",
+                "allowlisted_native_tail": [{"flag": "--model", "arity": 1, "value_pattern": "^[a-z0-9-]+$"}],
+                "passthrough_args": ["--model", "../evil"],
+            },
+            {"verdict": "refuse", "refusal_code": "PASSTHROUGH_ARG_DENIED"},
+            rule_ids=["CR-HOME-007"],
+            positive_control_id="sec-h01-pinned-admit-with-generation-addressed-projection",
+        ),
+        case(
+            "sec-d3-passthrough-arity1-eq-admit",
+            "home_launch_gate",
+            "Draft.3: Arity-1 allowlisted flag with matching =value and arity-0 bare flag admitted in hardened posture",
+            {
+                "op": "gateway_and_passthrough",
+                "posture": "hardened",
+                "allowlisted_native_tail": ["--verbose", {"flag": "--model", "arity": 1, "value_pattern": "^[a-z0-9-]+$"}],
+                "passthrough_args": ["--verbose", "--model=opus-4"],
+            },
+            {"verdict": "admit", "refusal_code": None, "outputs": {"route_and_args_admitted": True}},
+            rule_ids=["CR-HOME-007"],
+        ),
+        case(
+            "sec-d3-passthrough-arity0-eq-refused",
+            "home_launch_gate",
+            "Draft.3: Arity-0 allowlisted flag refuses attached =value with PASSTHROUGH_ARG_DENIED",
+            {
+                "op": "gateway_and_passthrough",
+                "posture": "hardened",
+                "allowlisted_native_tail": ["--verbose"],
+                "passthrough_args": ["--verbose=1"],
+            },
+            {"verdict": "refuse", "refusal_code": "PASSTHROUGH_ARG_DENIED"},
+            rule_ids=["CR-HOME-007"],
+            positive_control_id="sec-d3-passthrough-arity1-eq-admit",
+        ),
+        case(
+            "sec-d3-passthrough-arity1-missing-val-refused",
+            "home_launch_gate",
+            "Draft.3: Arity-1 allowlisted flag at end of argv with missing value refuses PASSTHROUGH_ARG_DENIED",
+            {
+                "op": "gateway_and_passthrough",
+                "posture": "hardened",
+                "allowlisted_native_tail": [{"flag": "--model", "arity": 1}],
+                "passthrough_args": ["--model"],
+            },
+            {"verdict": "refuse", "refusal_code": "PASSTHROUGH_ARG_DENIED"},
+            rule_ids=["CR-HOME-007"],
+            positive_control_id="sec-d3-passthrough-arity1-eq-admit",
+        ),
+        case(
+            "sec-d3-passthrough-arity1-denied-val-refused",
+            "home_launch_gate",
+            "Draft.3: Arity-1 allowlisted flag followed by a denied permission selector refuses PASSTHROUGH_ARG_DENIED",
+            {
+                "op": "gateway_and_passthrough",
+                "posture": "hardened",
+                "denied_permission_selectors": ["--dangerously-skip-permissions"],
+                "allowlisted_native_tail": [{"flag": "--model", "arity": 1}],
+                "passthrough_args": ["--model", "--dangerously-skip-permissions"],
+            },
+            {"verdict": "refuse", "refusal_code": "PASSTHROUGH_ARG_DENIED"},
+            rule_ids=["CR-HOME-007"],
+            positive_control_id="sec-d3-passthrough-arity1-eq-admit",
+        ),
+        case(
+            "sec-d3-native-trust-projection-target-mismatch-refused",
+            "home_launch_gate",
+            "Draft.3: native_trust_projection targeting path other than workspace_path refuses TRUST_BIND_REQUIRED",
+            {
+                "op": "gateway_and_passthrough",
+                "workspace_path": "/srv/work/wt-01",
+                "native_trust_projection_target_path": "/srv/work/other",
+            },
+            {"verdict": "refuse", "refusal_code": "TRUST_BIND_REQUIRED"},
+            rule_ids=["CR-HOME-004"],
+            positive_control_id="sec-d3-passthrough-arity1-eq-admit",
+        ),
+        case(
+            "sec-d3-script-worker-missing-utf8-flag-refused",
+            "profile_gate",
+            "Draft.3: script_worker omitting -X utf8 refuses PROVIDER_PROTOCOL_ERROR",
+            {"op": "script_worker", "python_flags": ["-E", "-s", "-B", "pycache_prefix=/tmp/empty"]},
+            {"verdict": "refuse", "refusal_code": "PROVIDER_PROTOCOL_ERROR"},
+            module="script-worker-v1",
+            rule_ids=["PR-SCRP-002"],
+            positive_control_id="script-worker-admit-isolated-flags",
+        ),
+        case(
+            "sec-d3-build-go-toolexec-package-target-refused",
+            "profile_gate",
+            "Draft.3: build_go package_target starting with '-' (-toolexec=id) refuses MANIFEST_INVALID",
+            {"op": "build_go", "package_target": "-toolexec=id", "scan_files": ["go.mod", "main.go"]},
+            {"verdict": "refuse", "refusal_code": "MANIFEST_INVALID"},
+            module="build-go-v1",
+            rule_ids=["PR-BLDG-003"],
+            positive_control_id="build-go-admit-audited-vendor-xsys-asm-g12-c01",
+        ),
+        case(
+            "sec-d3-build-go-wrong-module-version-refused",
+            "profile_gate",
+            "Draft.3: Audited Go vendor asm with matching path+sha256 but mismatched module_version refuses ARTIFACT_POLICY_DENIED",
+            {
+                "op": "build_go",
+                "scan_files": [
+                    {"path": "go.mod", "sha256": h_a},
+                    {"path": go_asm_path, "sha256": go_asm_sha, "module_path": go_asm_mod, "module_version": "v0.0.1"},
+                ],
+                "allow_audited_vendor_asm": True,
+            },
+            {"verdict": "refuse", "refusal_code": "ARTIFACT_POLICY_DENIED"},
+            module="build-go-v1",
+            rule_ids=["PR-BLDG-003"],
+            positive_control_id="build-go-admit-audited-vendor-xsys-asm-g12-c01",
+        ),
+        case(
+            "sec-d3-build-go-pinned-asm-disallows-unsafe-refused",
+            "profile_gate",
+            "Draft.3: Pinned audited Go vendor asm entry with allows_unsafe=false refuses ARTIFACT_POLICY_DENIED if flagged in unsafe_files[]",
+            {
+                "op": "build_go",
+                "scan_files": [
+                    {"path": "go.mod", "sha256": h_a},
+                    {"path": go_asm_path, "sha256": go_asm_sha, "module_path": go_asm_mod, "module_version": go_asm_ver},
+                ],
+                "unsafe_files": [go_asm_path],
+                "allow_audited_vendor_asm": True,
+            },
+            {"verdict": "refuse", "refusal_code": "ARTIFACT_POLICY_DENIED"},
+            module="build-go-v1",
+            rule_ids=["PR-BLDG-003"],
+            positive_control_id="build-go-admit-audited-vendor-xsys-asm-g12-c01",
+        ),
+        case(
+            "sec-d3-merkle-consistency-0-to-2-empty-log-admit",
+            "trust_proof_gate",
+            "Draft.3: RFC 9162 empty-log consistency base case (0 -> 2) with seallink-log-ckpt-empty/1 admits",
+            {
+                "op": "merkle_consistency",
+                "first_size": 0,
+                "second_size": 2,
+                "first_root": merkle_empty_root,
+                "second_root": merkle_root,
+                "proof_hashes": [],
+            },
+            {"verdict": "admit", "refusal_code": None, "outputs": {"consistent": True}},
+            module="registry-service-v1",
+            rule_ids=["PR-REGS-002"],
+        ),
+        case(
+            "sec-d3-merkle-consistency-0-to-0-bad-root-refused",
+            "trust_proof_gate",
+            "Draft.3: RFC 9162 empty-log consistency (0 -> 0) with wrong second_root refuses TICKET_PROOF_INVALID",
+            {
+                "op": "merkle_consistency",
+                "first_size": 0,
+                "second_size": 0,
+                "first_root": merkle_empty_root,
+                "second_root": merkle_root,
+                "proof_hashes": [],
+            },
+            {"verdict": "refuse", "refusal_code": "TICKET_PROOF_INVALID"},
+            module="registry-service-v1",
+            rule_ids=["PR-REGS-002"],
+            positive_control_id="sec-d3-merkle-consistency-0-to-2-empty-log-admit",
+        ),
+        case(
+            "sec-d3-merkle-consistency-3-to-5-non-pow2-admit",
+            "trust_proof_gate",
+            "Draft.3: RFC 9162 non-power-of-two consistency proof (tree_size 3 -> 5) admits",
+            {
+                "op": "merkle_consistency",
+                "first_size": 3,
+                "second_size": 5,
+                "first_root": merkle_root_3,
+                "second_root": merkle_root_5,
+                "proof_hashes": merkle_cons_3_to_5,
+            },
+            {"verdict": "admit", "refusal_code": None, "outputs": {"consistent": True}},
+            module="registry-service-v1",
+            rule_ids=["PR-REGS-002"],
+        ),
+        case(
+            "sec-d3-merkle-consistency-same-size-witness-equivocation-closes",
+            "trust_proof_gate",
+            "Draft.3: Witness-signed equal-size checkpoints with differing roots close with TRUST_LOG_COMPROMISED",
+            {
+                "op": "merkle_consistency",
+                "first_size": 2,
+                "second_size": 2,
+                "first_root": merkle_root,
+                "second_root": merkle_root_3,
+                "proof_hashes": [],
+                "witness_signed": True,
+            },
+            {"verdict": "close", "refusal_code": "TRUST_LOG_COMPROMISED"},
+            module="registry-service-v1",
+            rule_ids=["PR-REGS-004"],
+            positive_control_id="sec-merkle-consistency-same-size-admit",
+        ),
+        case(
+            "sec-d3-merkle-consistency-unsigned-readonly-never-pending-close",
+            "trust_proof_gate",
+            "Draft.3: Bad consistency proof with witness_signed=false and read_only=true refuses TICKET_PROOF_INVALID (never pending_close)",
+            {
+                "op": "merkle_consistency",
+                "first_size": 2,
+                "second_size": 3,
+                "first_root": merkle_root,
+                "second_root": "00" * 32,
+                "proof_hashes": [h2.hex()],
+                "witness_signed": False,
+                "read_only": True,
+            },
+            {"verdict": "refuse", "refusal_code": "TICKET_PROOF_INVALID"},
+            module="registry-service-v1",
+            rule_ids=["PR-REGS-004"],
+            positive_control_id="sec-crit02-merkle-consistency-2-to-3-admit",
+        ),
+        case(
+            "sec-d3-smt256-nonempty-admit-2-siblings",
+            "trust_proof_gate",
+            "N-B4/Draft.3: Real SealLink v1.0.0-draft.23 non-empty 2-sibling bottom-up SMT256 reinstatement proof (d=255 and d=7, seq=3) admits cleanly",
+            {
+                "op": "smt256_verify",
+                "denial_key": smt_denial_key,
+                "state": "included",
+                "state_record_content_addr": smt_rein_content_addr,
+                "state_record_kind": "reinstatement",
+                "state_seq": 3,
+                "bitmap_hex": smt_2sib_bitmap_hex,
+                "siblings": [smt_sib_255.hex(), smt_sib_7.hex()],
+                "expected_denials_root": smt_reinstated_2sib_root,
+            },
+            {"verdict": "admit", "refusal_code": None, "outputs": {"denials_root_verified": True, "state": "included"}},
+            module="registry-service-v1",
+            rule_ids=["PR-REGS-002"],
+        ),
+        case(
+            "sec-d3-smt256-state-seq-zero-refused",
+            "trust_proof_gate",
+            "N-B4/Draft.3: SMT256 reinstatement proof with state_seq=1 (< 2) refuses TICKET_PROOF_INVALID",
+            {
+                "op": "smt256_verify",
+                "denial_key": smt_denial_key,
+                "state": "included",
+                "state_record_content_addr": smt_rein_content_addr,
+                "state_record_kind": "reinstatement",
+                "state_seq": 1,
+                "bitmap_hex": smt_empty_bitmap,
+                "siblings": [],
+                "expected_denials_root": smt_absent_root,
+            },
+            {"verdict": "refuse", "refusal_code": "TICKET_PROOF_INVALID"},
+            module="registry-service-v1",
+            rule_ids=["PR-REGS-002"],
+            positive_control_id="sec-d3-smt256-nonempty-admit-2-siblings",
+        ),
+        case(
+            "sec-d3-gatekeeper-duplicate-notary-key-id-refused",
+            "trust_proof_gate",
+            "Draft.3: Gatekeeper notary quorum counts strictly over distinct key_ids (two passes from same notary n1 fail quorum=2)",
+            {
+                "op": "gatekeeper_eval",
+                "notary_verdicts": [
+                    {"key_id": "notary-1", "verdict": "pass"},
+                    {"key_id": "notary-1", "verdict": "pass"},
+                ],
+                "quorum": 2,
+            },
+            {"verdict": "refuse", "refusal_code": "ARTIFACT_POLICY_DENIED"},
+            module="registry-service-v1",
+            rule_ids=["PR-REGS-003", "PR-REGS-006"],
+            positive_control_id="registry-gatekeeper-quorum-admits",
+        ),
+        case(
+            "sec-d3-windows-cpl-command-collision-refused",
+            "ownership_and_commands",
+            "Draft.3: Windows .cpl executable suffix loaded from data/protected-commands.json collides with protected command",
+            {
+                "op": "command_check",
+                "platform": "windows",
+                "current_inventory": ["calc"],
+                "exports": [{"command": "CALC.CPL", "owner": "evil-skill"}],
+            },
+            {"verdict": "refuse", "refusal_code": "PROTECTED_CMD_COLLISION"},
+            rule_ids=["CR-LOCK-007"],
+            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+        ),
+        # =====================================================================
+        # Draft.3 Pass 2 Golden Vectors (12 Final Review Blockers Closed)
+        # =====================================================================
+        # --- D2-W04: CanonicalEndpoint normalization in repo_cache_key ---
+        case(
+            "sec-d3p2-repo-cache-key-canonical-https",
+            "repo_cache_key",
+            "D2-W04: repo_cache_key canonicalizes uppercase scheme/host, elides :443, and strips trailing /",
+            {"endpoint": "HTTPS://Git.Example:443/Org/Repo.git/"},
+            {
+                "verdict": "admit",
+                "refusal_code": None,
+                "outputs": {
+                    "canonical_endpoint": "https://git.example/Org/Repo.git",
+                    "cache_key": hashlib.sha256(b"curator-repo-cache-key/2\x00https://git.example/Org/Repo.git").hexdigest(),
+                },
+            },
+            rule_ids=["CR-WIRE-006", "CR-MNFT-009"],
+        ),
+        case(
+            "sec-d3p2-repo-cache-key-canonical-scp-to-ssh",
+            "repo_cache_key",
+            "D2-W04: repo_cache_key canonicalizes SCP-like git@Git.Example:Org/Repo.git/ to ssh://git@git.example/Org/Repo.git",
+            {"endpoint": "git@Git.Example:Org/Repo.git/"},
+            {
+                "verdict": "admit",
+                "refusal_code": None,
+                "outputs": {
+                    "canonical_endpoint": "ssh://git@git.example/Org/Repo.git",
+                    "cache_key": hashlib.sha256(b"curator-repo-cache-key/2\x00ssh://git@git.example/Org/Repo.git").hexdigest(),
+                },
+            },
+            rule_ids=["CR-WIRE-006", "CR-MNFT-009"],
+        ),
+        case(
+            "sec-d3p2-repo-cache-key-canonical-ipv6-ssh-default-port",
+            "repo_cache_key",
+            "D2-W04: repo_cache_key canonicalizes IPv6 ssh://git@[2001:DB8::1]:22/org/repo.git/ eliding :22",
+            {"endpoint": "ssh://git@[2001:DB8::1]:22/org/repo.git/"},
+            {
+                "verdict": "admit",
+                "refusal_code": None,
+                "outputs": {
+                    "canonical_endpoint": "ssh://git@[2001:db8::1]/org/repo.git",
+                    "cache_key": hashlib.sha256(b"curator-repo-cache-key/2\x00ssh://git@[2001:db8::1]/org/repo.git").hexdigest(),
+                },
+            },
+            rule_ids=["CR-WIRE-006", "CR-MNFT-009"],
+        ),
+        case(
+            "sec-d3p2-repo-cache-key-nondefault-port-preserved",
+            "repo_cache_key",
+            "D2-W04: repo_cache_key preserves explicit non-default port :8443",
+            {"endpoint": "https://Git.Example:8443/org/repo.git"},
+            {
+                "verdict": "admit",
+                "refusal_code": None,
+                "outputs": {
+                    "canonical_endpoint": "https://git.example:8443/org/repo.git",
+                    "cache_key": hashlib.sha256(b"curator-repo-cache-key/2\x00https://git.example:8443/org/repo.git").hexdigest(),
+                },
+            },
+            rule_ids=["CR-WIRE-006", "CR-MNFT-009"],
+        ),
+        # --- D2-B04 / D2-W09 / D2-B03: Exact SPEC-01 §3.4.3 digest_compute golden vectors ---
+        case(
+            "sec-d3p2-digest-source-id-git",
+            "digest_compute",
+            "D2-B04: canonical curator-source-id/2 git digest over CanonicalEndpoint",
+            {"kind": "source_id", "source_kind": "git", "url": "HTTPS://Git.Example:443/Org/Skills.git/"},
+            {
+                "verdict": "admit",
+                "refusal_code": None,
+                "outputs": {
+                    "digest": "git:" + hashlib.sha256(b"curator-source-id/2\x00git\x00https://git.example/Org/Skills.git").hexdigest()[:32],
+                },
+            },
+            rule_ids=["CR-WIRE-005"],
+        ),
+        case(
+            "sec-d3p2-digest-source-id-git-bad-url-refused",
+            "digest_compute",
+            "D2-B04: curator-source-id/2 refuses invalid HTTP userinfo URL with SCOPE_SOURCE_INVALID",
+            {"kind": "source_id", "source_kind": "git", "url": "https://tok@git.example/org/repo.git"},
+            {"verdict": "refuse", "refusal_code": "SCOPE_SOURCE_INVALID"},
+            rule_ids=["CR-WIRE-005", "CR-MNFT-009"],
+            positive_control_id="sec-d3p2-digest-source-id-git",
+        ),
+        case(
+            "sec-d3p2-digest-source-id-path",
+            "digest_compute",
+            "D2-B04: canonical curator-source-id/2 path digest",
+            {"kind": "source_id", "source_kind": "path", "path": "local/skills/"},
+            {
+                "verdict": "admit",
+                "refusal_code": None,
+                "outputs": {
+                    "digest": "path:" + hashlib.sha256(b"curator-source-id/2\x00path\x00local/skills").hexdigest()[:32],
+                },
+            },
+            rule_ids=["CR-WIRE-005"],
+        ),
+        case(
+            "sec-d3p2-digest-source-id-path-escape-refused",
+            "digest_compute",
+            "D2-B04: curator-source-id/2 refuses parent traversal '..' path with SCOPE_SOURCE_INVALID",
+            {"kind": "source_id", "source_kind": "path", "path": "../escape"},
+            {"verdict": "refuse", "refusal_code": "SCOPE_SOURCE_INVALID"},
+            rule_ids=["CR-WIRE-005"],
+            positive_control_id="sec-d3p2-digest-source-id-path",
+        ),
+        case(
+            "sec-d3p2-digest-source-id-unknown-kind-refused",
+            "digest_compute",
+            "D2-B04: curator-source-id/2 refuses unknown source_kind with SCOPE_SOURCE_INVALID",
+            {"kind": "source_id", "source_kind": "ftp", "url": "https://git.example/a"},
+            {"verdict": "refuse", "refusal_code": "SCOPE_SOURCE_INVALID"},
+            rule_ids=["CR-WIRE-005"],
+            positive_control_id="sec-d3p2-digest-source-id-git",
+        ),
+        case(
+            "sec-d3p2-digest-l2-inventory-golden",
+            "digest_compute",
+            "D2-B04: canonical curator-l2-inventory/2 sorts entries by path before JCS hashing",
+            {
+                "kind": "l2_inventory",
+                "entries": [
+                    {"path": "z.txt", "kind": "F", "mode": "0644", "size": 5},
+                    {"path": "SKILL.md", "kind": "F", "mode": "0644", "size": 12},
+                ],
+            },
+            {
+                "verdict": "admit",
+                "refusal_code": None,
+                "outputs": {
+                    "digest": "sha256:" + hashlib.sha256(
+                        b"curator-l2-inventory/2\x00"
+                        + cv.jcs_encode([
+                            {"kind": "F", "mode": "0644", "path": "SKILL.md", "size": 12},
+                            {"kind": "F", "mode": "0644", "path": "z.txt", "size": 5},
+                        ]).encode("utf-8")
+                    ).hexdigest(),
+                },
+            },
+            rule_ids=["CR-WIRE-005", "CR-LOCK-006"],
+        ),
+        case(
+            "sec-d3p2-digest-lock-digest-golden",
+            "digest_compute",
+            "D2-B03: curator-lock-digest/2 hashes portable curator-lock/2 omitting top-level lock_digest (no project_id)",
+            {"kind": "lock_digest", "lock": valid_mcp_lock},
+            {
+                "verdict": "admit",
+                "refusal_code": None,
+                "outputs": {
+                    "digest": "sha256:" + hashlib.sha256(
+                        b"curator-lock-digest/2\x00"
+                        + cv.jcs_encode({k: v for k, v in valid_mcp_lock.items() if k != "lock_digest"}).encode("utf-8")
+                    ).hexdigest(),
+                },
+            },
+            rule_ids=["CR-WIRE-005", "CR-LOCK-002"],
+        ),
+        case(
+            "sec-d3p2-digest-lock-digest-forbids-project-id",
+            "digest_compute",
+            "D2-B03: curator-lock-digest/2 refuses machine-local project_id inside curator-lock/2 with WIRE_MEMBER",
+            {"kind": "lock_digest", "lock": {**valid_mcp_lock, "project_id": proj_id}},
+            {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
+            rule_ids=["CR-WIRE-005", "CR-LOCK-002"],
+            positive_control_id="sec-d3p2-digest-lock-digest-golden",
+        ),
+        case(
+            "sec-d3p2-digest-generation-mode-independent",
+            "digest_compute",
+            "D2-W09: curator-generation-digest/2 strips materialization_mode and created_at_unix and canonically sorts arrays",
+            {
+                "kind": "generation_digest",
+                "manifest": {
+                    "type": "curator-generation-manifest/2",
+                    "generation_digest": d_a,
+                    "lock_digest": d_a,
+                    "system_digest": d_a,
+                    "capability_digest": d_b,
+                    "effective_context_digest": d_b,
+                    "created_at_unix": 1765009999,
+                    "materialization_mode": "copy_cow",
+                    "protected_tool_dir": "bin",
+                    "store_refs": [d_b, d_a],
+                    "exported_commands": [
+                        {"command": "zcmd", "owner": "s2", "binary_digest": d_b},
+                        {"command": "acmd", "owner": "s1", "binary_digest": d_a},
+                    ],
+                    "files": [
+                        {"path": "skills/b/SKILL.md", "digest": d_b, "mode": "0444", "resume_class": "reference"},
+                        {"path": "skills/a/SKILL.md", "digest": d_a, "mode": "0444", "resume_class": "reference"},
+                    ],
+                },
+            },
+            {
+                "verdict": "admit",
+                "refusal_code": None,
+                "outputs": {
+                    "digest": "sha256:" + hashlib.sha256(
+                        b"curator-generation-digest/2\x00"
+                        + cv.jcs_encode({
+                            "type": "curator-generation-manifest/2",
+                            "lock_digest": d_a,
+                            "system_digest": d_a,
+                            "capability_digest": d_b,
+                            "effective_context_digest": d_b,
+                            "protected_tool_dir": "bin",
+                            "store_refs": sorted([d_a, d_b]),
+                            "exported_commands": [
+                                {"command": "acmd", "owner": "s1", "binary_digest": d_a},
+                                {"command": "zcmd", "owner": "s2", "binary_digest": d_b},
+                            ],
+                            "files": [
+                                {"path": "skills/a/SKILL.md", "digest": d_a, "mode": "0444", "resume_class": "reference"},
+                                {"path": "skills/b/SKILL.md", "digest": d_b, "mode": "0444", "resume_class": "reference"},
+                            ],
+                        }).encode("utf-8")
+                    ).hexdigest(),
+                },
+            },
+            rule_ids=["CR-WIRE-005", "CR-HOME-002"],
+        ),
+        case(
+            "sec-d3p2-digest-plan-digest-golden",
+            "digest_compute",
+            "D2-B04: curator-launch-digest/2 hashes LaunchSpec omitting plan_digest",
+            {"kind": "plan_digest", "launch_spec": {"type": "curator-launch-spec/2", "plan_digest": d_a, "launch_id": "a" * 32}},
+            {
+                "verdict": "admit",
+                "refusal_code": None,
+                "outputs": {
+                    "digest": "sha256:" + hashlib.sha256(
+                        b"curator-launch-digest/2\x00"
+                        + cv.jcs_encode({"type": "curator-launch-spec/2", "launch_id": "a" * 32}).encode("utf-8")
+                    ).hexdigest(),
+                },
+            },
+            rule_ids=["CR-WIRE-005"],
+        ),
+        case(
+            "sec-d3p2-digest-effective-context-golden",
+            "digest_compute",
+            "D2-B04: curator-context-digest/2 hashes canonical curator-effective-context/2 object",
+            {
+                "kind": "effective_context",
+                "effective_context": {
+                    "type": "curator-effective-context/2",
+                    "layers": [{"layer": "profile", "source_id": "default", "digest": d_a, "content_sha256": h_a}],
+                    "rendered_sha256": h_b,
+                },
+            },
+            {
+                "verdict": "admit",
+                "refusal_code": None,
+                "outputs": {
+                    "digest": "sha256:" + hashlib.sha256(
+                        b"curator-context-digest/2\x00"
+                        + cv.jcs_encode({
+                            "type": "curator-effective-context/2",
+                            "layers": [{"layer": "profile", "source_id": "default", "digest": d_a, "content_sha256": h_a}],
+                            "rendered_sha256": h_b,
+                        }).encode("utf-8")
+                    ).hexdigest(),
+                },
+            },
+            rule_ids=["CR-WIRE-005", "CR-MNFT-006"],
+        ),
+        # --- N-04 / N-B1 / D2-W07: Optional v1-compat-v1 manifest translation ---
+        case(
+            "sec-d3p2-v1-translate-disabled-refuses",
+            "v1_translate",
+            "N-04: v1 manifest translation refuses MODULE_UNSUPPORTED when v1-compat-v1 module is disabled",
+            {
+                "legacy_kind": "agent-skill",
+                "enabled_modules": ["core"],
+                "raw_doc": {"schema_version": 10, "name": "demo", "version": "1.0.0"},
+            },
+            {"verdict": "refuse", "refusal_code": "MODULE_UNSUPPORTED"},
+            module="v1-compat-v1",
+            rule_ids=["CR-MNFT-007"],
+            positive_control_id="sec-d3p2-v1-translate-skill-schema10-golden",
+        ),
+        case(
+            "sec-d3p2-v1-translate-skill-schema10-golden",
+            "v1_translate",
+            "N-04: v1 agent-skill.json schema 10 translates deterministically to canonical curator-skill/2 JCS with advisory field warning",
+            {
+                "legacy_kind": "agent-skill",
+                "enabled_modules": ["core", "v1-compat-v1", "build-go-v1"],
+                "raw_doc": {
+                    "schema_version": 10,
+                    "name": "demo-skill",
+                    "version": "1.2.3",
+                    "description": "Legacy skill",
+                    "locale": "en",
+                    "dependencies": {"skills": [{"name": "dep-a", "source": "main", "range": "^1.0.0"}]},
+                    "system_commands": [{"name": "git"}],
+                    "build_commands": [{"driver": "go-v1", "command": "demo-cli", "source_dir": "cmd/demo", "package_target": "./cmd/demo"}],
+                },
+            },
+            {
+                "verdict": "admit",
+                "refusal_code": None,
+                "outputs": {
+                    "warnings": ["V1_TRANSLATION_IGNORED_FIELD"],
+                    "translated_jcs": cv.jcs_encode({
+                        "type": "curator-skill/2",
+                        "name": "demo-skill",
+                        "version": "1.2.3",
+                        "description": "Legacy skill",
+                        "dependencies": {
+                            "skills": [{"name": "dep-a", "source": "main", "dir": "", "mode": "full", "range": "^1.0.0"}],
+                            "system_commands": [{"name": "git"}],
+                            "builds": [{"driver": "go-v1", "command": "demo-cli", "source_dir": "cmd/demo", "package_target": "./cmd/demo"}],
+                        },
+                    }),
+                },
+            },
+            module="v1-compat-v1",
+            rule_ids=["CR-MNFT-007"],
+        ),
+        case(
+            "sec-d3p2-v1-translate-skill-clean-no-warnings-golden",
+            "v1_translate",
+            "N-04: v1 agent-skill.json schema 3 without advisory fields translates cleanly with empty warnings[]",
+            {
+                "legacy_kind": "agent-skill",
+                "enabled_modules": ["core", "v1-compat-v1"],
+                "raw_doc": {"schema_version": 3, "name": "minimal-skill", "version": "0.1.0"},
+            },
+            {
+                "verdict": "admit",
+                "refusal_code": None,
+                "outputs": {
+                    "warnings": [],
+                    "translated_jcs": cv.jcs_encode({"type": "curator-skill/2", "name": "minimal-skill", "version": "0.1.0"}),
+                },
+            },
+            module="v1-compat-v1",
+            rule_ids=["CR-MNFT-007"],
+        ),
+        case(
+            "sec-d3p2-v1-translate-assurance-refused",
+            "v1_translate",
+            "N-04: v1 agent-skill.json carrying removed assurance field refuses MANIFEST_INVALID",
+            {
+                "legacy_kind": "agent-skill",
+                "enabled_modules": ["core", "v1-compat-v1"],
+                "raw_doc": {"schema_version": 10, "name": "demo", "version": "1.0.0", "assurance": {"tier": "verified"}},
+            },
+            {"verdict": "refuse", "refusal_code": "MANIFEST_INVALID"},
+            module="v1-compat-v1",
+            rule_ids=["CR-MNFT-007"],
+            positive_control_id="sec-d3p2-v1-translate-skill-schema10-golden",
+        ),
+        case(
+            "sec-d3p2-v1-translate-removed-js-driver-refused",
+            "v1_translate",
+            "N-04: v1 agent-skill.json carrying removed node-v1 build driver refuses MANIFEST_INVALID",
+            {
+                "legacy_kind": "agent-skill",
+                "enabled_modules": ["core", "v1-compat-v1"],
+                "raw_doc": {
+                    "schema_version": 8,
+                    "name": "demo",
+                    "version": "1.0.0",
+                    "build_commands": [{"driver": "node-v1", "command": "x", "source_dir": "src"}],
+                },
+            },
+            {"verdict": "refuse", "refusal_code": "MANIFEST_INVALID"},
+            module="v1-compat-v1",
+            rule_ids=["CR-MNFT-007"],
+            positive_control_id="sec-d3p2-v1-translate-skill-schema10-golden",
+        ),
+        case(
+            "sec-d3p2-v1-translate-unknown-driver-refused",
+            "v1_translate",
+            "N-04: v1 agent-skill.json with unknown build driver refuses MANIFEST_INVALID",
+            {
+                "legacy_kind": "agent-skill",
+                "enabled_modules": ["core", "v1-compat-v1"],
+                "raw_doc": {
+                    "schema_version": 8,
+                    "name": "demo",
+                    "version": "1.0.0",
+                    "build_commands": [{"driver": "perl-v1", "command": "x", "source_dir": "src"}],
+                },
+            },
+            {"verdict": "refuse", "refusal_code": "MANIFEST_INVALID"},
+            module="v1-compat-v1",
+            rule_ids=["CR-MNFT-007"],
+            positive_control_id="sec-d3p2-v1-translate-skill-schema10-golden",
+        ),
+        case(
+            "sec-d3p2-v1-translate-build-module-disabled-refused",
+            "v1_translate",
+            "N-04: v1 agent-skill.json declaring go-v1 build refuses MODULE_UNSUPPORTED when build-go-v1 is disabled",
+            {
+                "legacy_kind": "agent-skill",
+                "enabled_modules": ["core", "v1-compat-v1"],
+                "raw_doc": {
+                    "schema_version": 10,
+                    "name": "demo",
+                    "version": "1.0.0",
+                    "build_commands": [{"driver": "go-v1", "command": "x", "source_dir": "cmd/x"}],
+                },
+            },
+            {"verdict": "refuse", "refusal_code": "MODULE_UNSUPPORTED"},
+            module="v1-compat-v1",
+            rule_ids=["CR-MNFT-007"],
+            positive_control_id="sec-d3p2-v1-translate-skill-schema10-golden",
+        ),
+        case(
+            "sec-d3p2-v1-translate-bad-schema-version-refused",
+            "v1_translate",
+            "N-04: v1 agent-skill.json with unrecognized schema_version refuses MANIFEST_INVALID",
+            {
+                "legacy_kind": "agent-skill",
+                "enabled_modules": ["core", "v1-compat-v1"],
+                "raw_doc": {"schema_version": 99, "name": "demo", "version": "1.0.0"},
+            },
+            {"verdict": "refuse", "refusal_code": "MANIFEST_INVALID"},
+            module="v1-compat-v1",
+            rule_ids=["CR-MNFT-007"],
+            positive_control_id="sec-d3p2-v1-translate-skill-schema10-golden",
+        ),
+        case(
+            "sec-d3p2-v1-translate-non-object-refused",
+            "v1_translate",
+            "N-04: non-object raw_doc in v1_translate refuses WIRE_JSON",
+            {
+                "legacy_kind": "agent-skill",
+                "enabled_modules": ["core", "v1-compat-v1"],
+                "raw_doc": "not-an-object",
+            },
+            {"verdict": "refuse", "refusal_code": "WIRE_JSON"},
+            module="v1-compat-v1",
+            rule_ids=["CR-MNFT-007"],
+            positive_control_id="sec-d3p2-v1-translate-skill-schema10-golden",
+        ),
+        case(
+            "sec-d3p2-v1-translate-skillfile-golden",
+            "v1_translate",
+            "N-04: v1 Skillfile.json schema 2 translates deterministically to canonical curator-skillfile/2 JCS",
+            {
+                "legacy_kind": "skillfile",
+                "enabled_modules": ["core", "v1-compat-v1"],
+                "raw_doc": {
+                    "schema_version": 2,
+                    "sources": {
+                        "upstream": {"url": "https://git.example/org/skills.git"},
+                        "local": {"path": "skills/local"},
+                    },
+                    "skills": [
+                        {"name": "z-skill", "source": "upstream", "tag": "v1.0.0"},
+                        {"name": "a-skill", "source": "local", "dir": "sub"},
+                    ],
+                },
+            },
+            {
+                "verdict": "admit",
+                "refusal_code": None,
+                "outputs": {
+                    "translated_jcs": cv.jcs_encode({
+                        "type": "curator-skillfile/2",
+                        "sources": {
+                            "local": {"kind": "local", "path": "skills/local"},
+                            "upstream": {"kind": "git", "endpoint": "https://git.example/org/skills.git"},
+                        },
+                        "skills": [
+                            {"name": "a-skill", "source": "local", "dir": "sub", "mode": "full"},
+                            {"name": "z-skill", "source": "upstream", "dir": "", "mode": "full", "tag": "v1.0.0"},
+                        ],
+                    }),
+                },
+            },
+            module="v1-compat-v1",
+            rule_ids=["CR-MNFT-007"],
+        ),
+        case(
+            "sec-d3p2-v1-translate-skillfile-bad-version-refused",
+            "v1_translate",
+            "N-04: v1 Skillfile.json with invalid schema_version refuses MANIFEST_INVALID",
+            {
+                "legacy_kind": "skillfile",
+                "enabled_modules": ["core", "v1-compat-v1"],
+                "raw_doc": {"schema_version": 9, "sources": {}, "skills": []},
+            },
+            {"verdict": "refuse", "refusal_code": "MANIFEST_INVALID"},
+            module="v1-compat-v1",
+            rule_ids=["CR-MNFT-007"],
+            positive_control_id="sec-d3p2-v1-translate-skillfile-golden",
+        ),
+        case(
+            "sec-d3p2-v1-translate-skillfile-bad-source-refused",
+            "v1_translate",
+            "N-04: v1 Skillfile.json source lacking url or path refuses SCOPE_SOURCE_INVALID",
+            {
+                "legacy_kind": "skillfile",
+                "enabled_modules": ["core", "v1-compat-v1"],
+                "raw_doc": {"schema_version": 2, "sources": {"broken": {}}, "skills": []},
+            },
+            {"verdict": "refuse", "refusal_code": "SCOPE_SOURCE_INVALID"},
+            module="v1-compat-v1",
+            rule_ids=["CR-MNFT-007"],
+            positive_control_id="sec-d3p2-v1-translate-skillfile-golden",
+        ),
+        # --- D2-S14: p384+ml-dsa-87 promoted to Core MTI PQC/hybrid suite ---
+        case(
+            "sec-d3p2-p384-mldsa87-admitted-in-core-without-registry-module",
+            "crypto_policy",
+            "D2-S14: p384+ml-dsa-87 (>256-bit P-384 + ML-DSA-87 hybrid) admits in Core without enabling registry-service-v1",
+            {
+                "alg": "p384+ml-dsa-87",
+                "min_suite": "pqc-or-hybrid",
+                "enabled_modules": ["core"],
+                "pubkey_hex": "02" + ("ab" * 48) + ("cd" * 2592),
+                "sig_hex": "ef" * 4723,
+            },
+            {"verdict": "admit", "refusal_code": None, "outputs": {"alg": "p384+ml-dsa-87", "suite_tier": "pqc-or-hybrid"}},
+            rule_ids=["CR-WIRE-007"],
+        ),
+        case(
+            "sec-d3p2-slh-dsa-sha2-128s-admitted-in-core-pqc-only",
+            "crypto_policy",
+            "PQC-L2: slh-dsa-sha2-128s admits in Core MTI under pqc-only without optional modules",
+            {
+                "alg": "slh-dsa-sha2-128s",
+                "min_suite": "pqc-only",
+                "enabled_modules": ["core"],
+                "pubkey_hex": "aa" * 32,
+                "sig_hex": "bb" * 7856,
+            },
+            {"verdict": "admit", "refusal_code": None, "outputs": {"alg": "slh-dsa-sha2-128s", "suite_tier": "pqc-only"}},
+            rule_ids=["CR-WIRE-007"],
+        ),
+        case(
+            "sec-d3p2-l1-secp256k1-bip66-refused-as-l2-signature",
+            "crypto_policy",
+            "PQC-L2: Namecoin L1-only ecdsa-secp256k1-bip66 MUST refuse CRYPTO_ALG_UNSUPPORTED as an L2 signature even under transitional",
+            {
+                "alg": "ecdsa-secp256k1-bip66",
+                "min_suite": "transitional",
+                "enabled_modules": ["core", "seallink-trust-v1", "legacy-ecc-v1"],
+            },
+            {"verdict": "refuse", "refusal_code": "CRYPTO_ALG_UNSUPPORTED"},
+            rule_ids=["CR-WIRE-007"],
+            positive_control_id="sec-d3p2-slh-dsa-sha2-128s-admitted-in-core-pqc-only",
+        ),
+        case(
+            "sec-d3p2-ml-kem-768-refused-as-l2-signature",
+            "crypto_policy",
+            "PQC-L2: Transport KEM ml-kem-768 MUST refuse CRYPTO_ALG_UNSUPPORTED if presented as a signature algorithm",
+            {
+                "alg": "ml-kem-768",
+                "min_suite": "pqc-only",
+                "enabled_modules": ["core"],
+            },
+            {"verdict": "refuse", "refusal_code": "CRYPTO_ALG_UNSUPPORTED"},
+            rule_ids=["CR-WIRE-007"],
+            positive_control_id="sec-d3p2-slh-dsa-sha2-128s-admitted-in-core-pqc-only",
+        ),
+        # --- N-B4: SealLink v1.0.0-draft.23 SMT256 edge cases ---
+        case(
+            "sec-d3p2-smt256-absent-with-content-addr-refused",
+            "trust_proof_gate",
+            "N-B4: SMT256 absent proof supplying state_record_content_addr refuses TICKET_PROOF_INVALID",
+            {
+                "op": "smt256_verify",
+                "denial_key": smt_denial_key,
+                "state": "absent",
+                "state_record_content_addr": smt_rev_content_addr,
+                "bitmap_hex": smt_empty_bitmap,
+                "siblings": [],
+                "expected_denials_root": smt_absent_root,
+            },
+            {"verdict": "refuse", "refusal_code": "TICKET_PROOF_INVALID"},
+            module="registry-service-v1",
+            rule_ids=["PR-REGS-002"],
+            positive_control_id="registry-smt256-absent-admits",
+        ),
+        case(
+            "sec-d3p2-smt256-invalid-state-refused",
+            "trust_proof_gate",
+            "N-B4: SMT256 proof with non-SealLink state string refuses TICKET_PROOF_INVALID",
+            {
+                "op": "smt256_verify",
+                "denial_key": smt_denial_key,
+                "state": "unknown_state",
+                "bitmap_hex": smt_empty_bitmap,
+                "siblings": [],
+                "expected_denials_root": smt_absent_root,
+            },
+            {"verdict": "refuse", "refusal_code": "TICKET_PROOF_INVALID"},
+            module="registry-service-v1",
+            rule_ids=["PR-REGS-002"],
+            positive_control_id="registry-smt256-absent-admits",
+        ),
+        # --- New Closed Schemas & Field Contracts (D2-B13, D2-B04, D2-W22, B-06, B-11, N-W3, D2-B08, D2-B11, D2-B03) ---
+        case(
+            "sec-d3p2-schema-registry-consistency-admit",
+            "wire_validate",
+            "D2-B13: curator-registry-consistency/2 validates cleanly when registry-service-v1 is enabled",
+            {
+                "doc": {
+                    "type": "curator-registry-consistency/2",
+                    "log_id": h_a,
+                    "first_size": 3,
+                    "second_size": 5,
+                    "proof_hashes": merkle_cons_3_to_5,
+                },
+                "enabled_modules": ["core", "registry-service-v1"],
+            },
+            {"verdict": "admit", "refusal_code": None, "outputs": {"type": "curator-registry-consistency/2"}},
+            module="registry-service-v1",
+            rule_ids=["PR-REGS-002"],
+        ),
+        case(
+            "sec-d3p2-schema-registry-entries-page-admit",
+            "wire_validate",
+            "D2-B13: curator-registry-entries-page/2 validates cleanly when registry-service-v1 is enabled",
+            {
+                "doc": {
+                    "type": "curator-registry-entries-page/2",
+                    "log_id": h_a,
+                    "checkpoint_seq": 4,
+                    "entries": [{"index": 0, "kind": "issue", "content_addr": h_b}],
+                    "complete": True,
+                },
+                "enabled_modules": ["core", "registry-service-v1"],
+            },
+            {"verdict": "admit", "refusal_code": None, "outputs": {"type": "curator-registry-entries-page/2"}},
+            module="registry-service-v1",
+            rule_ids=["PR-REGS-002", "PR-REGS-005"],
+        ),
+        case(
+            "sec-d3p2-schema-effective-context-admit",
+            "wire_validate",
+            "D2-B04: curator-effective-context/2 validates cleanly against closed Draft 2020-12 schema",
+            {
+                "doc": {
+                    "type": "curator-effective-context/2",
+                    "layers": [
+                        {"layer": "machine_base", "source_id": "base", "digest": d_a, "content_sha256": h_a},
+                        {"layer": "profile", "source_id": "default", "digest": d_b, "content_sha256": h_b},
+                    ],
+                    "rendered_sha256": h_bin,
+                }
+            },
+            {"verdict": "admit", "refusal_code": None, "outputs": {"type": "curator-effective-context/2"}},
+            rule_ids=["CR-MNFT-006"],
+        ),
+        case(
+            "sec-d3p2-schema-profile-config-admit",
+            "wire_validate",
+            "D2-W22: curator-config-profile/2 validates cleanly against closed Draft 2020-12 schema",
+            {
+                "doc": {
+                    "type": "curator-config-profile/2",
+                    "knobs": {"security": {"posture": "hardened"}, "permissions": {"level": "prompt"}},
+                }
+            },
+            {"verdict": "admit", "refusal_code": None, "outputs": {"type": "curator-config-profile/2"}},
+            rule_ids=["CR-PLCY-002"],
+        ),
+        case(
+            "sec-d3p2-schema-lock-rejects-machine-local-project-id",
+            "wire_validate",
+            "D2-B03/N-14: curator-lock/2 carrying forbidden machine-local project_id refuses WIRE_MEMBER",
+            {"doc": {**valid_mcp_lock, "project_id": proj_id}, "enabled_modules": ["core", "mcp-v1"]},
+            {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
+            module="mcp-v1",
+            rule_ids=["CR-LOCK-002", "PR-MCPV-002"],
+            positive_control_id="mcp-canonical-project-id-and-carrier-valid-g07-c13",
+        ),
+        case(
+            "sec-d3p2-schema-launch-spec-worktree-new-and-long-trust-entry-admit",
+            "wire_validate",
+            "B-06/B-11: LaunchSpec for worktree_new admits workspace_file_id=null with worktree.parent_dir_file_id+leaf_hex and 160-char native_trust_projection entry_path+syntax+entry_value",
+            {
+                "doc": {
+                    "type": "curator-launch-spec/2",
+                    "plan_digest": d_a,
+                    "launch_id": "c" * 32,
+                    "host_id": "native",
+                    "session_mode": "new",
+                    "scope": "project",
+                    "profile_name": "default",
+                    "project_id": proj_id,
+                    "lock_digest": d_a,
+                    "effective_context_digest": d_b,
+                    "generation_digest": d_a,
+                    "home_id": "f" * 32,
+                    "workspace_path": "/srv/worktrees/" + ("a" * 150),
+                    "workspace_file_id": None,
+                    "worktree_mode": "worktree",
+                    "worktree": {
+                        "branch": "feat/new-wt",
+                        "base_commit": "a" * 40,
+                        "cow_mode": "auto",
+                        "project_file_id": {"platform": "linux", "volume_id": "2049", "file_id": "881234"},
+                        "parent_dir_file_id": {"platform": "linux", "volume_id": "2049", "file_id": "881000"},
+                        "leaf_hex": "0123456789abcdef0123456789abcdef",
+                    },
+                    "runtime_id": "codex",
+                    "binary_path": "/usr/local/bin/codex",
+                    "binary_sha256": h_bin,
+                    "binary_origin": "config",
+                    "argv": ["/usr/local/bin/codex"],
+                    "d_path": ["/srv/curator/gen/bin", "/usr/bin"],
+                    "env": {"HOME": "/srv/curator"},
+                    "stdin_mode": "unattached",
+                    "effective_policy": {
+                        "posture": "standard",
+                        "permissions_level": "prompt",
+                        "permissions_mapping": "qualified",
+                        "network_route": "direct",
+                        "network_policy": "strict",
+                        "network_sensitive_egress": False,
+                        "sources": {"security.posture": "builtin"},
+                    },
+                    "credential_ref": {"channel": "native_per_home", "ref_id": "cred-01"},
+                    "native_trust_projection": {
+                        "enabled": True,
+                        "target_path": "/srv/worktrees/" + ("a" * 150),
+                        "carrier_rel_path": "config.toml",
+                        "syntax": "toml",
+                        "entry_path": ["projects", "/srv/worktrees/" + ("a" * 150)],
+                        "entry_value": {"trust_level": "trusted"},
+                    },
+                    "dependency_pins": [{"kind": "lock", "id": "default", "digest": d_a}],
+                }
+            },
+            {"verdict": "admit", "refusal_code": None, "outputs": {"type": "curator-launch-spec/2"}},
+            rule_ids=["CR-HOME-004", "CR-HOME-009"],
+        ),
+        case(
+            "sec-d3p2-schema-launch-spec-inplace-null-file-id-refused",
+            "wire_validate",
+            "B-06: LaunchSpec with worktree_mode='in-place' MUST refuse workspace_file_id=null with WIRE_MEMBER",
+            {
+                "doc": {
+                    "type": "curator-launch-spec/2",
+                    "plan_digest": d_a,
+                    "launch_id": "d" * 32,
+                    "host_id": "native",
+                    "session_mode": "new",
+                    "scope": "project",
+                    "lock_digest": d_a,
+                    "effective_context_digest": d_b,
+                    "generation_digest": d_a,
+                    "home_id": "f" * 32,
+                    "workspace_path": "/srv/work/repo",
+                    "workspace_file_id": None,
+                    "worktree_mode": "in-place",
+                    "runtime_id": "codex",
+                    "binary_path": "/usr/local/bin/codex",
+                    "binary_sha256": h_bin,
+                    "binary_origin": "config",
+                    "argv": ["/usr/local/bin/codex"],
+                    "d_path": ["/srv/curator/gen/bin", "/usr/bin"],
+                    "env": {"HOME": "/srv/curator"},
+                    "stdin_mode": "unattached",
+                    "effective_policy": {
+                        "posture": "standard",
+                        "permissions_level": "prompt",
+                        "permissions_mapping": "qualified",
+                        "network_route": "direct",
+                        "network_policy": "strict",
+                        "network_sensitive_egress": False,
+                        "sources": {"security.posture": "builtin"},
+                    },
+                    "credential_ref": {"channel": "none", "ref_id": "none"},
+                    "dependency_pins": [],
+                }
+            },
+            {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
+            rule_ids=["CR-HOME-004", "CR-HOME-009"],
+            positive_control_id="sec-d3p2-schema-launch-spec-worktree-new-and-long-trust-entry-admit",
+        ),
+        case(
+            "sec-d3p2-schema-home-lease-with-supervisor-admit",
+            "wire_validate",
+            "N-W3: curator-home-lease/2 with supervisor KernelProcessIdentity in prepared phase validates cleanly",
+            {
+                "doc": {
+                    "type": "curator-home-lease/2",
+                    "lease_id": "a" * 32,
+                    "launch_id": "b" * 32,
+                    "fencing_token": 4,
+                    "home_id": "c" * 32,
+                    "mode": "shared",
+                    "phase": "prepared",
+                    "pinned_generation_digest": d_a,
+                    "plan_digest": d_b,
+                    "supervisor": {"boot_id": "boot-uuid-1", "pid": 4242, "start_time": "1765000000123", "uid": "501"},
+                    "created_at_unix": 1765000000,
+                }
+            },
+            {"verdict": "admit", "refusal_code": None, "outputs": {"type": "curator-home-lease/2"}},
+            rule_ids=["CR-HOME-008"],
+        ),
+        case(
+            "sec-d3p2-schema-cli-envelope-secondary-and-pending-recovery-admit",
+            "wire_validate",
+            "D2-B08: curator-cli-envelope/2 carrying secondary_refusal_code, observation, and pending_recovery validates cleanly",
+            {
+                "doc": {
+                    "type": "curator-cli-envelope/2",
+                    "spec_version": "2.0.0",
+                    "verb": "doctor",
+                    "verdict": "pending_close",
+                    "exit_code": 3,
+                    "refusal_code": "TRUST_LOG_COMPROMISED",
+                    "secondary_refusal_code": "TRUST_VERIFICATION_UNAVAILABLE",
+                    "reason": "checkpoint_equivocation",
+                    "recovery_class": "none",
+                    "observation": "observed",
+                    "pending_recovery": True,
+                    "evidence_class": "observed",
+                    "complete": True,
+                    "obligations": [{"kind": "durable_close", "scope": "log:" + h_a, "refusal_code": "TRUST_LOG_COMPROMISED", "status": "pending_readonly"}],
+                    "warnings": [],
+                    "data": {},
+                }
+            },
+            {"verdict": "admit", "refusal_code": None, "outputs": {"type": "curator-cli-envelope/2"}},
+            rule_ids=["CR-CLI-002", "CR-WIRE-008"],
+        ),
+        case(
+            "sec-d3p2-schema-store-meta-and-journal-multi-lock-admit",
+            "wire_validate",
+            "D2-W10/D2-B11: curator-journal/2 with lock_keys[] and typed step op='publish_dir' validates cleanly",
+            {
+                "doc": {
+                    "type": "curator-journal/2",
+                    "tx_id": "1" * 32,
+                    "operation": "generation_publish",
+                    "phase": "preimage_verified",
+                    "created_at_unix": 1765000000,
+                    "lock_keys": ["scope-profile-default.lock", "store.lock", "generation.lock"],
+                    "steps": [
+                        {
+                            "op": "publish_dir",
+                            "parent_dir_file_id": {"platform": "darwin", "boot_id": "b1", "volume_id": "16777220", "file_id": "100"},
+                            "target_path": "generations/sha256/" + h_a,
+                            "staging_path": "generations/sha256/.curator-stage-" + ("1" * 32) + "-0",
+                            "staging_file_id": {"platform": "darwin", "boot_id": "b1", "volume_id": "16777220", "file_id": "101"},
+                            "staging_digest": d_a,
+                            "expected_preimage_digest": None,
+                        }
+                    ],
+                }
+            },
+            {"verdict": "admit", "refusal_code": None, "outputs": {"type": "curator-journal/2"}},
+            rule_ids=["CR-LOCK-004", "CR-LOCK-013"],
+        ),
+        case(
+            "sec-d3p2-schema-store-meta-with-root-file-id-admit",
+            "wire_validate",
+            "D2-W10: curator-store-meta/2 carrying root_file_id validates cleanly",
+            {
+                "doc": {
+                    "type": "curator-store-meta/2",
+                    "tree_digest": d_a,
+                    "root_file_id": {"platform": "darwin", "boot_id": "b1", "volume_id": "16777220", "file_id": "200"},
+                    "published_at_unix": 1765000000,
+                    "file_count": 3,
+                    "dir_count": 1,
+                    "total_bytes": 1024,
+                    "l2_inventory_digest": d_b,
+                }
+            },
+            {"verdict": "admit", "refusal_code": None, "outputs": {"type": "curator-store-meta/2"}},
+            rule_ids=["CR-LOCK-004", "CR-LOCK-006"],
+        ),
+        case(
+            "sec-d3p2-cli-reserved-proj-prefix-alias-refused",
+            "cli_contract_gate",
+            "SPEC-07: registering project alias beginning with reserved prefix 'proj-' refuses CLI_USAGE_ERROR",
+            {"op": "project_and_resume_parse", "action": "register_alias", "alias": "proj-myapp"},
+            {"verdict": "refuse", "refusal_code": "CLI_USAGE_ERROR"},
+            rule_ids=["CR-CLI-001"],
+            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
         ),
     ]
     return {

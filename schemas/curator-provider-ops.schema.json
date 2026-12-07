@@ -1,0 +1,244 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://curator.example/spec/v2/schemas/curator-provider-ops.schema.json",
+  "title": "Curator v2 Typed Out-of-Process Provider Operation Payloads (SPEC-05, D2-B07, W-01, W-02, W-05)",
+  "$defs": {
+    "ProviderDescribeResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider_id", "role", "protocol_version", "operations", "capabilities"],
+      "properties": {
+        "provider_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "role": { "$ref": "curator-common.schema.json#/$defs/RoleID" },
+        "protocol_version": { "$ref": "curator-common.schema.json#/$defs/Semver" },
+        "operations": { "type": "array", "minItems": 1, "maxItems": 32, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$" } },
+        "capabilities": { "type": "array", "maxItems": 64, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z0-9_/-]{1,64}$" } },
+        "home_redirect_mode": {
+          "type": "string",
+          "enum": ["native_env", "home_override", "user_data_dir", "unsupported"],
+          "description": "For runtime-provider/1: how the harness isolates managed-home state (W-02)."
+        },
+        "native_surface_interactions": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["surface", "interaction", "rewrites_live"],
+            "properties": {
+              "surface": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
+              "interaction": { "type": "string", "enum": ["none", "shadows", "merges"] },
+              "rewrites_live": { "type": "boolean" }
+            }
+          }
+        },
+        "supported_algorithms": {
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": { "$ref": "curator-common.schema.json#/$defs/SignatureAlgorithm" }
+        },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "TrustVerifierVerifySignatureRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["domain", "alg", "pubkey_hex", "sig_hex", "payload_b64"],
+      "properties": {
+        "domain": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "alg": { "$ref": "curator-common.schema.json#/$defs/SignatureAlgorithm" },
+        "pubkey_hex": { "type": "string", "pattern": "^([0-9a-f]{2})+$", "minLength": 64, "maxLength": 65536 },
+        "sig_hex": { "type": "string", "pattern": "^([0-9a-f]{2})+$", "minLength": 128, "maxLength": 262144 },
+        "payload_b64": { "type": "string", "pattern": "^[A-Za-z0-9+/]*={0,2}$", "maxLength": 5592408 },
+        "min_suite": { "type": "string", "enum": ["transitional", "pqc-or-hybrid", "pqc-only"] }
+      }
+    },
+    "TrustVerifierVerifySignatureResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["verified", "alg", "suite_tier"],
+      "properties": {
+        "verified": { "type": "boolean" },
+        "alg": { "$ref": "curator-common.schema.json#/$defs/SignatureAlgorithm" },
+        "suite_tier": { "type": "string", "enum": ["transitional", "pqc-or-hybrid", "pqc-only"] },
+        "warning_code": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{2,63}$" }
+      }
+    },
+    "TrustVerifierVerifyArtifactRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["target_sha256", "anchor_mode", "min_suite"],
+      "properties": {
+        "target_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "anchor_mode": { "type": "string", "enum": ["https-witness", "offline-bundle", "seallink-ledger", "signed-git-registry"] },
+        "min_suite": { "type": "string", "enum": ["transitional", "pqc-or-hybrid", "pqc-only"] },
+        "ticket_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "prior_checkpoint_seq": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "prior_revocation_state_seq": { "$ref": "curator-common.schema.json#/$defs/Uint53" }
+      }
+    },
+    "TrustVerifierVerifyArtifactResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["observation", "revocation_state_seq", "checkpoint_seq"],
+      "properties": {
+        "observation": { "$ref": "curator-common.schema.json#/$defs/ObservationKind" },
+        "log_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "checkpoint_seq": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "revocation_state_seq": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "checkpoints_root": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "durable_close_scope": { "type": "string", "minLength": 1, "maxLength": 256 }
+      }
+    },
+    "CredentialBrokerResolveEnvSecretRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["home_id", "runtime_id", "launch_id", "env_var", "credential_ref_id", "capability_token"],
+      "properties": {
+        "home_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "runtime_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "env_var": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$" },
+        "credential_ref_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "capability_token": { "type": "string", "minLength": 32, "maxLength": 256 }
+      }
+    },
+    "CredentialBrokerResolveEnvSecretResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["env_var", "secret_value", "ephemeral"],
+      "properties": {
+        "env_var": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$" },
+        "secret_value": { "type": "string", "maxLength": 65536 },
+        "ephemeral": { "const": true }
+      }
+    },
+    "SessionHostSpawnRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["launch_spec", "fencing_token", "operation_id"],
+      "properties": {
+        "launch_spec": { "$ref": "curator-launch-spec.schema.json" },
+        "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+        "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "env_secret_fd": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 64,
+          "description": "Optional inherited read-only pipe FD carrying ephemeral JSON {env_var: value} resolved by Core at exec time (fd 4 is reserved for refusal framing; B-08)."
+        }
+      }
+    },
+    "SessionHostSpawnResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_id", "launch_id", "fencing_token", "liveness"],
+      "properties": {
+        "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
+        "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+        "liveness": { "$ref": "curator-session.schema.json#/$defs/SessionLiveness" }
+      }
+    },
+    "SessionHostDeliverRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_id", "launch_id", "fencing_token", "operation_id", "turn_id", "text"],
+      "properties": {
+        "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
+        "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+        "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "turn_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "text": { "type": "string", "maxLength": 65536 }
+      }
+    },
+    "SessionHostEventsResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_id", "events", "complete"],
+      "properties": {
+        "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
+        "events": {
+          "type": "array",
+          "maxItems": 1024,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["seq", "kind", "observed_at_unix"],
+            "properties": {
+              "seq": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+              "kind": { "type": "string", "enum": ["spawned", "turn_ready", "turn_complete", "native_id_observed", "exited", "watchdog_refusal"] },
+              "observed_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+              "native_session_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "exit_code": { "type": "integer", "minimum": 0, "maximum": 255 }
+            }
+          }
+        },
+        "next_cursor": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "complete": { "type": "boolean" }
+      }
+    },
+    "BuildDriverPlanBuildRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_dir", "source_tree_digest", "target_platform", "containment"],
+      "properties": {
+        "source_dir": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "source_tree_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "target_platform": { "type": "string", "pattern": "^(linux|darwin|windows)/(amd64|arm64)$" },
+        "containment": { "$ref": "curator-common.schema.json#/$defs/ContainmentSpec" }
+      }
+    },
+    "BuildDriverBuildResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["toolchain_version", "toolchain_digest", "scan_surface_digest", "output_rel_path", "output_digest"],
+      "properties": {
+        "toolchain_version": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "toolchain_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "scan_surface_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "output_rel_path": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
+        "output_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "vendored_exceptions_used": { "type": "array", "maxItems": 64, "items": { "$ref": "curator-common.schema.json#/$defs/Hex64" } }
+      }
+    },
+    "ToolProviderResolveResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tool_name", "version", "target_platform", "download_url", "archive_digest"],
+      "properties": {
+        "tool_name": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "version": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "target_platform": { "type": "string", "pattern": "^(linux|darwin|windows)/(amd64|arm64)$" },
+        "download_url": { "type": "string", "minLength": 10, "maxLength": 2048, "pattern": "^https://([A-Za-z0-9][A-Za-z0-9.-]*|\\[[0-9a-fA-F:]+\\])(:[0-9]{1,5})?/.*$" },
+        "archive_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "catalog": { "$ref": "curator-common.schema.json#/$defs/SafeName" }
+      }
+    },
+    "SessionConverterStageRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_snapshot_dir", "target_staging_dir", "source_runtime_id", "target_runtime_id", "containment"],
+      "properties": {
+        "source_snapshot_dir": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "target_staging_dir": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "source_runtime_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "target_runtime_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "containment": { "$ref": "curator-common.schema.json#/$defs/ContainmentSpec" }
+      }
+    },
+    "SessionConverterStageResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bundle_rel_path", "bundle_digest", "fidelity_class", "dropped_state_classes"],
+      "properties": {
+        "bundle_rel_path": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
+        "bundle_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "fidelity_class": { "type": "string", "enum": ["text_only", "tool_faithful"] },
+        "dropped_state_classes": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z0-9_]{1,64}$" } }
+      }
+    }
+  }
+}

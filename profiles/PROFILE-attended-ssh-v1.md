@@ -8,7 +8,7 @@
 
 ## 1. Scope, Module Tag & Explicit Non-Goals
 
-This profile specifies interactive attended Git-over-SSH transport for operators using hardware security keys (`sk-ssh-ed25519@openssh.com`, `sk-ecdsa-sha2-nistp256@openssh.com`, and future `sk-ssh-mldsa44-ed25519` once promoted) or passphrase-protected SSH keys, while preserving `SPEC-02` `CR-MNFT-009` non-interactive isolation by default.
+This profile specifies interactive attended Git-over-SSH transport for operators using hardware security keys — targeting **YubiKey PQC ML-DSA / `sk-ssh-mldsa44-ed25519`** once promoted (with `sk-ecdsa-sha2-nistp256@openssh.com` / `fido2-es256` strictly as a temporary fallback for legacy hardware keys, and `sk-ssh-ed25519@openssh.com` strictly non-target legacy) — or passphrase-protected PQC SSH keys (`ssh-mldsa44-ed25519`), while preserving `SPEC-02` `CR-MNFT-009` non-interactive isolation by default.
 
 - `PR-ASSH-001` (`decided`) **Off by Default & Module Gate:** Attended SSH MUST be OFF by default. If `attended-ssh-v1` is disabled, requesting attended SSH transport MUST refuse `MODULE_UNSUPPORTED`. Attended SSH is strictly an interactive transport capability (`capabilities.json`: `attended_fido_ssh`) and NEVER affects offline signature verification policy (`crypto.min_suite`).
 - **Explicit Non-Goals:** NEVER runs in headless, CI, cron, or agent-invoked launches; NEVER relaxes `BatchMode=yes` in unattended paths; NEVER loads arbitrary `~/.ssh/config` directives (`ProxyCommand`, `LocalCommand`, `Match exec`).
@@ -57,5 +57,5 @@ This profile specifies interactive attended Git-over-SSH transport for operators
 
 ## 6. Conformance & Vector Mapping
 
-- **Required For:** `standard-manager`; optional for `core-manager`.
+- **Required For:** `standard-manager`; optional for `core-store` and `core-launch`.
 - **Vectors:** `attended-ssh-refuse-headless-invocation`, `attended-ssh-refuse-missing-fido-provider`, `attended-ssh-refuse-unqualified-variant-in-hardened`, and `attended-ssh-admit-qualified-interactive-tty` in `vectors/security-conformance.json`.

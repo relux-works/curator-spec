@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Authoritative Numeric Bounds & Resource Limit Registry (SPEC-01, SPEC-02, SPEC-03, SPEC-05, SPEC-06). Every limit carries an explicit unit and scope in metadata; tree byte limits are charged PER MATERIALIZED PATH (never deduplicated by blob OID) and oversized inputs refuse without truncation.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.2",
+  "version": "2.0.0-draft.3",
   "limits": {
     "max_ingress_bytes": 16777216,
     "max_json_nesting_depth": 64,
@@ -26,7 +26,9 @@
     "default_stall_timeout_ms": 30000,
     "default_overall_timeout_ms": 300000,
     "qualification_probe_timeout_ms": 5000,
-    "default_gc_grace_seconds": 3600
+    "default_gc_grace_seconds": 3600,
+    "default_clock_skew_seconds": 300,
+    "operation_id_retention_seconds": 86400
   },
   "metadata": {
     "max_ingress_bytes": {"unit": "bytes", "scope": "per_document_before_type_known", "refusal_code": "WIRE_SIZE"},
@@ -52,6 +54,8 @@
     "default_stall_timeout_ms": {"unit": "milliseconds", "scope": "per_network_or_provider_io", "refusal_code": "TRANSPORT_TIMEOUT"},
     "default_overall_timeout_ms": {"unit": "milliseconds", "scope": "per_network_or_provider_op", "refusal_code": "TRANSPORT_TIMEOUT"},
     "qualification_probe_timeout_ms": {"unit": "milliseconds", "scope": "per_live_drift_probe", "refusal_code": "QUALIFICATION_REQUIRED"},
-    "default_gc_grace_seconds": {"unit": "seconds", "scope": "per_unreferenced_store_entry", "refusal_code": "STATE_CONTENTION"}
+    "default_gc_grace_seconds": {"unit": "seconds", "scope": "per_unreferenced_store_entry", "refusal_code": "STATE_CONTENTION"},
+    "default_clock_skew_seconds": {"unit": "seconds", "scope": "per_checkpoint_freshness_check", "refusal_code": "TICKET_PROOF_INVALID"},
+    "operation_id_retention_seconds": {"unit": "seconds", "scope": "per_session_operation_wal_entry", "refusal_code": "SESSION_OPERATION_CONFLICT"}
   }
 }

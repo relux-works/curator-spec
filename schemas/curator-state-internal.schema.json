@@ -1,12 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://curator.example/spec/v2/schemas/curator-state-internal.schema.json",
-  "title": "Curator v2 Shared <manager-home> Internal State Schemas (B-01: StoreMeta, TrustState, GenerationPointer, LockHolder)",
+  "title": "Curator v2 Shared <manager-home> Internal State & Composition Schemas (StoreMeta, TrustState, GenerationPointer, LockHolder, ConsumedLaunches, EffectiveContext)",
   "oneOf": [
     { "$ref": "#/$defs/StoreMeta" },
     { "$ref": "#/$defs/TrustState" },
     { "$ref": "#/$defs/GenerationPointer" },
-    { "$ref": "#/$defs/LockHolder" }
+    { "$ref": "#/$defs/LockHolder" },
+    { "$ref": "#/$defs/ConsumedLaunches" },
+    { "$ref": "#/$defs/EffectiveContext" }
   ],
   "$defs": {
     "StoreMeta": {
@@ -16,12 +18,24 @@
       "properties": {
         "type": { "const": "curator-store-meta/2" },
         "tree_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "root_file_id": {
+          "$ref": "curator-common.schema.json#/$defs/KernelFileID",
+          "description": "KernelFileID of the sealed store root directory enabling L1/L2 directory substitution detection."
+        },
         "published_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
         "file_count": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
         "dir_count": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
         "total_bytes": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
         "l2_inventory_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
-        "provenance_ticket_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" }
+        "executable_paths": {
+          "type": "array",
+          "maxItems": 4096,
+          "uniqueItems": true,
+          "items": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
+          "description": "Canonical 0755 executable relative paths recorded for Windows NTFS L3 mode reconstruction (Unix seals executables as 0555 preserving st_mode & 0o100; HIGH-07)."
+        },
+        "provenance_ticket_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     },
     "TrustState": {
@@ -36,11 +50,13 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["log_id", "checkpoint_seq", "revocation_state_seq", "checkpoints_root", "denials_root", "updated_at_unix"],
+            "required": ["log_id", "checkpoint_seq", "tree_size", "revocation_state_seq", "batch_root", "checkpoints_root", "denials_root", "updated_at_unix"],
             "properties": {
               "log_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
               "checkpoint_seq": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+              "tree_size": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
               "revocation_state_seq": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+              "batch_root": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
               "checkpoints_root": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
               "denials_root": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
               "updated_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" }
@@ -49,7 +65,7 @@
         },
         "durable_closures": {
           "type": "array",
-          "maxItems": 1024,
+          "maxItems": 4096,
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -62,7 +78,8 @@
               "committed_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" }
             }
           }
-        }
+        },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     },
     "GenerationPointer": {
@@ -75,7 +92,8 @@
         "generation_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
         "lock_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
         "previous_generation_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
-        "updated_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" }
+        "updated_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     },
     "LockHolder": {
@@ -84,10 +102,61 @@
       "required": ["type", "lock_tier", "holder", "operation", "acquired_at_unix"],
       "properties": {
         "type": { "const": "curator-lock-holder/2" },
-        "lock_tier": { "type": "string", "enum": ["claims", "scope", "store", "generation", "home"] },
+        "lock_tier": { "type": "string", "enum": ["claims", "trust", "scope", "store", "generation", "home"] },
         "holder": { "$ref": "curator-common.schema.json#/$defs/KernelProcessIdentity" },
         "operation": { "type": "string", "minLength": 1, "maxLength": 128 },
-        "acquired_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" }
+        "acquired_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "ConsumedLaunches": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "entries"],
+      "properties": {
+        "type": { "const": "curator-consumed-launches/2" },
+        "entries": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["launch_id", "home_id", "session_id", "consumed_at_unix"],
+            "properties": {
+              "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+              "home_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+              "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
+              "consumed_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" }
+            }
+          }
+        },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "EffectiveContext": {
+      "description": "Canonical ordered effective-context envelope whose compact JCS bytes are hashed under curator-context-digest/2 (SPEC-01 §3.4.3, SPEC-02, SPEC-06).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "layers", "rendered_sha256"],
+      "properties": {
+        "type": { "const": "curator-effective-context/2" },
+        "layers": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["layer", "source_id", "digest", "content_sha256"],
+            "properties": {
+              "layer": { "type": "string", "enum": ["machine_base", "profile", "project", "project_context"] },
+              "source_id": { "type": "string", "minLength": 1, "maxLength": 256 },
+              "digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+              "content_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" }
+            }
+          }
+        },
+        "rendered_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     }
   }

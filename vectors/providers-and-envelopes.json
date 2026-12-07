@@ -522,7 +522,7 @@
     },
     {
       "case_id": "env-admit-non-secret-integration-var",
-      "description": "Non-secret allowlisted A2A_AGENT variable admitted",
+      "description": "Non-secret allowlisted A2A_AGENT and OTEL_SERVICE_NAME variables admitted",
       "expected": {
         "outputs": {
           "env_admitted": true
@@ -534,7 +534,7 @@
         "op": "env_and_secret_check",
         "proposed_env_vars": [
           "A2A_AGENT",
-          "ANTHROPIC_BASE_URL"
+          "OTEL_SERVICE_NAME"
         ]
       },
       "module": "core",
@@ -943,5 +943,5 @@
   ],
   "protocol": "Curator",
   "suite": "providers-and-envelopes",
-  "version": "2.0.0-draft.2"
+  "version": "2.0.0-draft.3"
 }

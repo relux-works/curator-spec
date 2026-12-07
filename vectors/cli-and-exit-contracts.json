@@ -544,7 +544,7 @@
       "description": "Registered project alias with intact root_file_id resolves unambiguously",
       "expected": {
         "outputs": {
-          "project_id": "seallink-spec",
+          "project_alias": "seallink-spec",
           "resolution_kind": "alias"
         },
         "refusal_code": null,
@@ -656,5 +656,5 @@
   ],
   "protocol": "Curator",
   "suite": "cli-and-exit-contracts",
-  "version": "2.0.0-draft.2"
+  "version": "2.0.0-draft.3"
 }

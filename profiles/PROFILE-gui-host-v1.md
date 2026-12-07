@@ -26,7 +26,7 @@ This profile specifies managed execution of desktop/GUI agent harnesses (Electro
 ## 3. Canonical Data Model & Schema References
 
 - **Launch Plan:** `curator-launch-spec/2` (`schemas/curator-launch-spec.schema.json`), binding `host_id`, `gui` (`bundle_path`, `user_data_dir`, `isolated_instance_precondition`), `binary_path`, `binary_sha256` (or bundle `apple-cdhash-sha256`), and `exclusive_claims[]`.
-- **Qualification Record:** Signed `curator-qualification-record/2` (`schemas/curator-qualification.schema.json`, `subject_kind: "gui_bundle"`) certifying `gui_bundle` (`designated_requirement`, `cdhash_sha256`, `asar_sha256`, `user_data_dir_flag`, `check_project_guard_supported`, `cap_order[]`) and GUI surface isolation flags.
+- **Qualification Record:** Signed `curator-qualification-record/2` (`schemas/curator-qualification.schema.json`, `subject_kind: "gui_bundle"`) certifying `gui_bundle` (`bundle_path`, `designated_requirement`, `cdhash_sha256`, `asar_sha256`, `isolated_user_data_flag`, `check_project_supported`, `cap_order[]`) and GUI surface isolation flags.
 
 ---
 

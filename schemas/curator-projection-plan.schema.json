@@ -31,7 +31,11 @@
         "required": ["surface", "interaction"],
         "properties": {
           "surface": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
-          "interaction": { "type": "string", "enum": ["none", "shadows", "merges"] }
+          "interaction": { "type": "string", "enum": ["none", "shadows", "merges"] },
+          "rewrites_live": {
+            "type": "boolean",
+            "description": "True if the harness rewrites this native surface file while running; Core refuses concurrent entry-owned writes to live-rewritten surfaces unless an exclusive lease is held."
+          }
         }
       }
     },
@@ -46,13 +50,13 @@
       "required": ["rel_path", "write_class", "syntax", "content_digest"],
       "properties": {
         "rel_path": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
-        "write_class": { "type": "string", "enum": ["whole_file", "entry_owned", "seed_once", "tree_copy", "tree_link"] },
+        "write_class": { "type": "string", "enum": ["whole_file", "entry_owned", "seed_once", "tree_copy"] },
         "syntax": { "type": "string", "enum": ["raw", "json", "jsonc", "toml", "line_block"] },
         "entry_path": {
           "type": "array",
           "minItems": 1,
           "maxItems": 16,
-          "items": { "type": "string", "minLength": 1, "maxLength": 128 }
+          "items": { "type": "string", "minLength": 1, "maxLength": 1024 }
         },
         "content_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
         "content_utf8": { "type": "string", "maxLength": 262144 },

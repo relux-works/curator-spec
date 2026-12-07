@@ -79,7 +79,7 @@
     },
     {
       "case_id": "script-worker-admit-isolated-flags",
-      "description": "python3-v1 with -E -s -B -X pycache_prefix=<dir> and containment admitted (CSK-1 Layer 2 / B10)",
+      "description": "python3-v1 with -E -s -B -X utf8 -X pycache_prefix=<dir> and containment admitted (CSK-1 Layer 2 / B10)",
       "expected": {
         "outputs": {
           "isolated_flags": true,
@@ -96,6 +96,9 @@
           "-E",
           "-s",
           "-B",
+          "-X",
+          "utf8",
+          "-X",
           "pycache_prefix=/tmp/empty"
         ]
       },
@@ -122,6 +125,8 @@
         "op": "script_worker",
         "python_flags": [
           "-B",
+          "-X",
+          "utf8",
           "pycache_prefix=/tmp/empty"
         ]
       },
@@ -152,6 +157,9 @@
           "-E",
           "-s",
           "-B",
+          "-X",
+          "utf8",
+          "-X",
           "pycache_prefix=/tmp/empty"
         ]
       },
@@ -169,7 +177,7 @@
     },
     {
       "case_id": "build-go-admit-audited-vendor-xsys-asm-g12-c01",
-      "description": "Unified Go vendored policy admits exact hash-pinned vendor/golang.org/x/sys assembly from data/go-audited-vendor-asm.json (closes G12-C01 / CRIT-08)",
+      "description": "Unified Go vendored policy admits exact 4-tuple hash-pinned vendor/golang.org/x/sys assembly from data/go-audited-vendor-asm.json (closes G12-C01 / CRIT-08)",
       "expected": {
         "outputs": {
           "build_admitted": true
@@ -185,6 +193,7 @@
           "GOWORK": "off"
         },
         "op": "build_go",
+        "package_target": "./cmd/tool",
         "scan_files": [
           {
             "path": "go.mod",
@@ -195,8 +204,10 @@
             "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
           },
           {
-            "path": "vendor/golang.org/x/sys/unix/asm_darwin_arm64.s",
-            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            "module_path": "golang.org/x/sys",
+            "module_version": "v0.43.0",
+            "path": "vendor/golang.org/x/sys/unix/zsyscall_darwin_arm64.s",
+            "sha256": "5daa70eefd10942e6ba8da79d69152b330da1981874d6726d1d09cf8d8a0d30e"
           }
         ]
       },
@@ -448,7 +459,7 @@
     },
     {
       "case_id": "mcp-canonical-project-id-and-carrier-valid-g07-c13",
-      "description": "Unified curator-lock/2 carrying canonical project_id and mcp_pin passes schema (S-02, closes G07-C13)",
+      "description": "Unified portable curator-lock/2 carrying endpoint mcp_pin (without machine-local project_id) passes schema (S-02, D2-B03, closes G07-C13)",
       "expected": {
         "outputs": {
           "type": "curator-lock/2"
@@ -475,12 +486,10 @@
                 "name": "docs-mcp",
                 "scope": "project",
                 "source_id": "docs-mcp"
-              },
-              "tree_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
             }
           ],
           "lock_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "project_id": "proj-99319ce75c2dbdb6adb9b0f93caccb7c",
           "protected_commands_pin": {
             "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "version": "2.0.0"
@@ -1293,18 +1302,17 @@
     },
     {
       "case_id": "registry-smt256-proof-invalid-refuses",
-      "description": "Tampered 256-depth SMT256 denial proof failing root match refuses TICKET_PROOF_INVALID (CRIT-01)",
+      "description": "Tampered SealLink v1.0.0-draft.23 256-depth SMT256 denial proof failing root match refuses TICKET_PROOF_INVALID (N-B4, CRIT-01)",
       "expected": {
         "refusal_code": "TICKET_PROOF_INVALID",
         "verdict": "refuse"
       },
       "inputs": {
         "bitmap_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+        "denial_key": "target:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|*",
         "expected_denials_root": "0000000000000000000000000000000000000000000000000000000000000000",
-        "key_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "key_prefix": "target:",
-        "non_empty_siblings": [],
         "op": "smt256_verify",
+        "siblings": [],
         "state": "absent"
       },
       "module": "registry-service-v1",
@@ -1322,7 +1330,7 @@
     },
     {
       "case_id": "registry-smt256-absent-admits",
-      "description": "Valid Fixed-Depth-256 SMT non-inclusion proof confirms artifact denial key is absent (CRIT-01)",
+      "description": "Valid SealLink v1.0.0-draft.23 Fixed-Depth-256 SMT non-inclusion proof confirms denial key is absent (N-B4, CRIT-01)",
       "expected": {
         "outputs": {
           "denials_root_verified": true,
@@ -1333,11 +1341,10 @@
       },
       "inputs": {
         "bitmap_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+        "denial_key": "target:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|*",
         "expected_denials_root": "eb70f696a4410a79b11b5d39d4ed57f16bf79a5dda3a630a98afcfc3caccdd16",
-        "key_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "key_prefix": "target:",
-        "non_empty_siblings": [],
         "op": "smt256_verify",
+        "siblings": [],
         "state": "absent"
       },
       "module": "registry-service-v1",
@@ -1353,20 +1360,21 @@
     },
     {
       "case_id": "registry-smt256-revoked-key-closes",
-      "description": "Verified 256-depth SMT256 inclusion proof for revoked key (binding state_seq) emits closing TRUST_REVOKED_PERMANENT (CRIT-01)",
+      "description": "Verified SealLink v1.0.0-draft.23 SMT256 inclusion proof for revoked state record emits closing TRUST_REVOKED_PERMANENT (N-B4, CRIT-01)",
       "expected": {
         "refusal_code": "TRUST_REVOKED_PERMANENT",
         "verdict": "close"
       },
       "inputs": {
         "bitmap_hex": "0000000000000000000000000000000000000000000000000000000000000000",
-        "expected_denials_root": "f12f3a909d97026e115f7eaef9c8720b5b400b08b2bc92fc62afe4c052f17b00",
-        "key_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "key_prefix": "target:",
-        "non_empty_siblings": [],
+        "denial_key": "target:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|*",
+        "expected_denials_root": "b42ec0d980b3ce31e00de41dd1cc2ffacb62f980ff8732f3077ead74bdc557f9",
         "op": "smt256_verify",
         "read_only": false,
-        "state": "revoked",
+        "siblings": [],
+        "state": "included",
+        "state_record_content_addr": "b90f2999791c384efc7d1fcc772d985b68d3c0cd5bd067934955c057b149ad58",
+        "state_record_kind": "revocation",
         "state_seq": 7
       },
       "module": "registry-service-v1",
@@ -3140,9 +3148,9 @@
     },
     {
       "case_id": "lease-refuse-existing-start-receipt",
-      "description": "Duplicate start_receipt on launch plan refuses LAUNCH_DIGEST_MISMATCH",
+      "description": "Replaying already-consumed launch_id / start_receipt refuses SESSION_OPERATION_CONFLICT",
       "expected": {
-        "refusal_code": "LAUNCH_DIGEST_MISMATCH",
+        "refusal_code": "SESSION_OPERATION_CONFLICT",
         "verdict": "refuse"
       },
       "inputs": {
@@ -4000,19 +4008,20 @@
     },
     {
       "case_id": "sec-crit01-smt256-refuse-missing-state-seq-on-revoked",
-      "description": "CRIT-01: SMT256 revoked proof omitting state_seq refuses TICKET_PROOF_INVALID",
+      "description": "N-B4/CRIT-01: SMT256 included revocation proof omitting state_seq refuses TICKET_PROOF_INVALID",
       "expected": {
         "refusal_code": "TICKET_PROOF_INVALID",
         "verdict": "refuse"
       },
       "inputs": {
         "bitmap_hex": "0000000000000000000000000000000000000000000000000000000000000000",
-        "expected_denials_root": "f12f3a909d97026e115f7eaef9c8720b5b400b08b2bc92fc62afe4c052f17b00",
-        "key_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "key_prefix": "target:",
-        "non_empty_siblings": [],
+        "denial_key": "target:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|*",
+        "expected_denials_root": "b42ec0d980b3ce31e00de41dd1cc2ffacb62f980ff8732f3077ead74bdc557f9",
         "op": "smt256_verify",
-        "state": "revoked"
+        "siblings": [],
+        "state": "included",
+        "state_record_content_addr": "b90f2999791c384efc7d1fcc772d985b68d3c0cd5bd067934955c057b149ad58",
+        "state_record_kind": "revocation"
       },
       "module": "registry-service-v1",
       "platforms": [
@@ -4028,20 +4037,19 @@
     },
     {
       "case_id": "sec-crit01-smt256-refuse-noncanonical-explicit-empty-sibling",
-      "description": "CRIT-01: SMT256 proof placing canonical E[256] inside non_empty_siblings refuses TICKET_PROOF_INVALID",
+      "description": "N-B4/CRIT-01: SMT256 proof placing canonical D[0] inside siblings refuses TICKET_PROOF_INVALID",
       "expected": {
         "refusal_code": "TICKET_PROOF_INVALID",
         "verdict": "refuse"
       },
       "inputs": {
         "bitmap_hex": "0000000000000000000000000000000000000000000000000000000000000001",
+        "denial_key": "target:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|*",
         "expected_denials_root": "eb70f696a4410a79b11b5d39d4ed57f16bf79a5dda3a630a98afcfc3caccdd16",
-        "key_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "key_prefix": "target:",
-        "non_empty_siblings": [
+        "op": "smt256_verify",
+        "siblings": [
           "6b26dc4fb4e9c68e1003ac32049cb6272da6e3d9f9196a114862fc6cf6ad6ca2"
         ],
-        "op": "smt256_verify",
         "state": "absent"
       },
       "module": "registry-service-v1",
@@ -4058,27 +4066,26 @@
     },
     {
       "case_id": "sec-crit01-smt256-refuse-incomplete-ticket-denial-set",
-      "description": "CRIT-01: TrustTicket omitting act: or rel: denial proof refuses TICKET_PROOF_INVALID",
+      "description": "N-B4/CRIT-01: TrustTicket omitting act:|* or rel:|* denial proof refuses TICKET_PROOF_INVALID",
       "expected": {
         "refusal_code": "TICKET_PROOF_INVALID",
         "verdict": "refuse"
       },
       "inputs": {
         "bitmap_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+        "denial_key": "target:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|*",
         "expected_denials_root": "eb70f696a4410a79b11b5d39d4ed57f16bf79a5dda3a630a98afcfc3caccdd16",
-        "key_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "key_prefix": "target:",
-        "non_empty_siblings": [],
         "op": "smt256_verify",
+        "siblings": [],
         "state": "absent",
         "ticket_provided_keys": [
-          "target:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "rel:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          "target:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|*",
+          "rel:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|*"
         ],
         "ticket_required_keys": [
-          "target:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "rel:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-          "act:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          "target:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|*",
+          "rel:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|*",
+          "act:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|*"
         ]
       },
       "module": "registry-service-v1",
@@ -4580,7 +4587,7 @@
             "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
           },
           {
-            "path": "vendor/golang.org/x/sys/unix/asm_darwin_arm64.s",
+            "path": "vendor/golang.org/x/sys/unix/zsyscall_darwin_arm64.s",
             "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
           }
         ]
@@ -5461,11 +5468,13 @@
           "durable_closures": [],
           "log_high_water_marks": [
             {
+              "batch_root": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
               "checkpoint_seq": 10,
               "checkpoints_root": "8f1d0586932f470e3f5b26037089822c84bba4fe90163f80c4546afe2d34048c",
               "denials_root": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
               "log_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
               "revocation_state_seq": 4,
+              "tree_size": 10,
               "updated_at_unix": 1765000000
             }
           ],
@@ -5797,7 +5806,7 @@
     },
     {
       "case_id": "sec-wire-uint128-overflow-refused",
-      "description": "KernelFileID file_id exceeding 2^128-1 refuses WIRE_MEMBER",
+      "description": "KernelFileID file_id exceeding 2^128-1 passes schema pattern and refuses WIRE_MEMBER via uint128 range guard",
       "expected": {
         "refusal_code": "WIRE_MEMBER",
         "verdict": "refuse"
@@ -5805,28 +5814,28 @@
       "inputs": {
         "doc": {
           "created_at_unix": 1765000000,
-          "operation": "apply",
-          "operation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "linearization_step_index": 0,
+          "operation": "scope_commit",
           "phase": "prepared",
           "steps": [
             {
-              "create_new": true,
+              "expected_preimage_digest": null,
               "parent_dir_file_id": {
                 "file_id": "340282366920938463463374607431768211456",
                 "platform": "linux",
                 "volume_id": "1"
               },
-              "staging_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
               "staging_file_id": {
                 "file_id": "2",
                 "platform": "linux",
                 "volume_id": "1"
               },
-              "staging_path": "/srv/work/project/curator.lock.tmp",
-              "step_index": 0,
-              "target_path": "/srv/work/project/curator.lock"
+              "staging_path": "/srv/work/project/.curator-lock.json.tmp",
+              "target_file_id": null,
+              "target_path": "/srv/work/project/curator-lock.json"
             }
           ],
+          "tx_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "type": "curator-journal/2"
         }
       },
@@ -5838,7 +5847,8 @@
       ],
       "positive_control_id": "wire-admit-min-spec-version-exact-200",
       "rule_ids": [
-        "CR-WIRE-002"
+        "CR-WIRE-002",
+        "CR-WIRE-004"
       ],
       "runner": "wire_validate"
     },
@@ -7035,12 +7045,12 @@
             "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
           },
           {
-            "path": "vendor/golang.org/x/sys/unix/asm_darwin_arm64.s",
-            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            "path": "vendor/golang.org/x/sys/unix/zsyscall_darwin_arm64.s",
+            "sha256": "5daa70eefd10942e6ba8da79d69152b330da1981874d6726d1d09cf8d8a0d30e"
           }
         ],
         "unsafe_files": [
-          "vendor/golang.org/x/sys/unix/asm_darwin_arm64.s"
+          "vendor/golang.org/x/sys/unix/zsyscall_darwin_arm64.s"
         ]
       },
       "module": "build-go-v1",
@@ -7268,18 +7278,17 @@
     },
     {
       "case_id": "sec-smt256-bad-key-prefix-refused",
-      "description": "CRIT-01: SMT256 proof with unknown key_prefix refuses TICKET_PROOF_INVALID",
+      "description": "N-B4/CRIT-01: SMT256 proof with invalid denial_key (bad prefix or missing |*) refuses TICKET_PROOF_INVALID",
       "expected": {
         "refusal_code": "TICKET_PROOF_INVALID",
         "verdict": "refuse"
       },
       "inputs": {
         "bitmap_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+        "denial_key": "bad:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|*",
         "expected_denials_root": "eb70f696a4410a79b11b5d39d4ed57f16bf79a5dda3a630a98afcfc3caccdd16",
-        "key_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "key_prefix": "bad:",
-        "non_empty_siblings": [],
         "op": "smt256_verify",
+        "siblings": [],
         "state": "absent"
       },
       "module": "registry-service-v1",
@@ -7296,18 +7305,17 @@
     },
     {
       "case_id": "sec-smt256-popcount-mismatch-refused",
-      "description": "CRIT-01: SMT256 proof whose bitmap popcount disagrees with len(non_empty_siblings) refuses TICKET_PROOF_INVALID",
+      "description": "N-B4/CRIT-01: SMT256 proof whose bitmap popcount disagrees with len(siblings) refuses TICKET_PROOF_INVALID",
       "expected": {
         "refusal_code": "TICKET_PROOF_INVALID",
         "verdict": "refuse"
       },
       "inputs": {
         "bitmap_hex": "0000000000000000000000000000000000000000000000000000000000000001",
+        "denial_key": "target:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|*",
         "expected_denials_root": "eb70f696a4410a79b11b5d39d4ed57f16bf79a5dda3a630a98afcfc3caccdd16",
-        "key_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "key_prefix": "target:",
-        "non_empty_siblings": [],
         "op": "smt256_verify",
+        "siblings": [],
         "state": "absent"
       },
       "module": "registry-service-v1",
@@ -7450,7 +7458,7 @@
     },
     {
       "case_id": "sec-h09-monotonic-fencing-token-higher-epoch-admit",
-      "description": "H-09: Monotonic fencing_token epoch accepts observed >= expected (6 >= 5) on session_host_op",
+      "description": "H-09: Exact active fencing_token match (5 == 5) with awaiting_user_input on session_host_op admits",
       "expected": {
         "outputs": {
           "argv_exact": true,
@@ -7464,12 +7472,15 @@
           "claude"
         ],
         "expected_fencing_token": 5,
-        "observed_fencing_token": 6,
+        "observed_fencing_token": 5,
         "op": "session_host_op",
         "payload_bytes": 128,
         "recorded_argv": [
           "claude"
-        ]
+        ],
+        "turn_input_channel": "pty_bracketed",
+        "turn_observation_state": "awaiting_user_input",
+        "turn_payload": "continue\n"
       },
       "module": "session-host-v1",
       "platforms": [
@@ -7703,6 +7714,7 @@
           "launch_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
           "lock_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "native_trust_projection": {
+            "carrier_rel_path": ".claude.json",
             "enabled": true,
             "entry_path": [
               "projects",
@@ -8036,7 +8048,7 @@
     },
     {
       "case_id": "sec-b05-projection-plan-tree-link-generation-rel-path-valid",
-      "description": "B-05: ProjectionPlan with tree_link write_class and generation_rel_path passes closed schema",
+      "description": "B-05: ProjectionPlan with tree_copy write_class and generation_rel_path passes closed schema",
       "expected": {
         "outputs": {
           "type": "curator-projection-plan/2"
@@ -8062,7 +8074,7 @@
               "generation_rel_path": "skills/demo",
               "rel_path": "skills/demo",
               "syntax": "raw",
-              "write_class": "tree_link"
+              "write_class": "tree_copy"
             }
           ]
         }
@@ -8081,7 +8093,7 @@
     },
     {
       "case_id": "sec-b08-machine-config-transport-credentials-and-env-passthrough-valid",
-      "description": "B-07 / B-08: curator-config-machine/2 admits host-scoped transport_credentials[] (SSH/HTTPS) and developer env_passthrough[]",
+      "description": "B-07 / B-08: curator-config-machine/2 admits origin-pinned transport_credentials[] (SSH/HTTPS) and env.passthrough_allowlist knob",
       "expected": {
         "outputs": {
           "type": "curator-config-machine/2"
@@ -8091,20 +8103,26 @@
       },
       "inputs": {
         "doc": {
-          "env_passthrough": [
-            "JAVA_HOME",
-            "GOPRIVATE"
-          ],
+          "knobs": {
+            "env": {
+              "passthrough_allowlist": [
+                "JAVA_HOME",
+                "GOPRIVATE"
+              ]
+            }
+          },
           "transport_credentials": [
             {
-              "endpoint_prefix": "ssh://git@git.example.com/org/",
+              "canonical_origin": "ssh://git.example.com",
               "identity_file": "/srv/keys/org_ed25519",
               "known_hosts_file": "/srv/keys/known_hosts",
+              "path_prefix": "org",
               "protocol": "ssh"
             },
             {
-              "endpoint_prefix": "https://git.example.com/org/",
+              "canonical_origin": "https://git.example.com",
               "helper": "osxkeychain",
+              "path_prefix": "org",
               "protocol": "https"
             }
           ],
@@ -8230,9 +8248,3453 @@
         "CR-WIRE-009"
       ],
       "runner": "wire_validate"
+    },
+    {
+      "case_id": "sec-d3-wire-nan-refused-wire-json",
+      "description": "Draft.3: non-RFC8259 JSON NaN constant refuses WIRE_JSON uniformly across Go, Python, and Rust",
+      "expected": {
+        "refusal_code": "WIRE_JSON",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "raw_text": "{\"type\":\"curator-skill/2\",\"name\":\"s\",\"version\":\"1.0.0\",\"n\":NaN}"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "wire-admit-min-spec-version-exact-200",
+      "rule_ids": [
+        "CR-WIRE-002",
+        "CR-WIRE-009"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "sec-d3-wire-pretty-jcs-lockfile-admit",
+      "description": "Draft.3: Canonical Pretty JCS (2-space indent + trailing LF) admitted for curator-lock/2 even with require_canonical=true",
+      "expected": {
+        "outputs": {
+          "type": "curator-lock/2"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "enabled_modules": [
+          "core",
+          "mcp-v1"
+        ],
+        "raw_text": "{\n  \"entries\": [\n    {\n      \"manifest_mode\": \"manifest\",\n      \"mcp_pin\": {\n        \"auth_mode\": \"broker_ref\",\n        \"credential_ref_id\": \"cred-mcp-01\",\n        \"definition_digest\": \"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"endpoint_url\": \"https://mcp.example/v1\",\n        \"exposure_class\": \"read_only\",\n        \"server_kind\": \"endpoint\"\n      },\n      \"resource_id\": {\n        \"dir\": \"\",\n        \"kind\": \"mcp\",\n        \"name\": \"docs-mcp\",\n        \"scope\": \"project\",\n        \"source_id\": \"docs-mcp\"\n      }\n    }\n  ],\n  \"lock_digest\": \"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"protected_commands_pin\": {\n    \"digest\": \"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n    \"version\": \"2.0.0\"\n  },\n  \"scope\": \"project\",\n  \"spec_version\": \"2.0.0\",\n  \"type\": \"curator-lock/2\"\n}\n",
+        "require_canonical": true
+      },
+      "module": "mcp-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-WIRE-002",
+        "CR-LOCK-001"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "sec-d3-wire-multiline-remedy-and-tab-content-admit",
+      "description": "Draft.3: closed multiline LF allowlist (remedy) and tab allowlist (content_utf8) pass WIRE_STRING hygiene",
+      "expected": {
+        "outputs": {
+          "type": "curator-projection-plan/2"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "effective_context_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "harness_owned_paths": [
+            "sessions"
+          ],
+          "lock_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "native_surface_interactions": [],
+          "provider_id": "claude-code",
+          "runtime_id": "claude-code",
+          "third_party_hook_paths": [],
+          "type": "curator-projection-plan/2",
+          "writes": [
+            {
+              "content_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "content_utf8": "line1\n\tindented\n",
+              "rel_path": "CLAUDE.md",
+              "syntax": "raw",
+              "write_class": "whole_file"
+            }
+          ]
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-WIRE-002"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "sec-d3-schema-consumed-launches-valid",
+      "description": "Draft.3: curator-consumed-launches/2 durable single-use launch_id replay registry passes closed schema",
+      "expected": {
+        "outputs": {
+          "type": "curator-consumed-launches/2"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "entries": [
+            {
+              "consumed_at_unix": 1765000000,
+              "home_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "launch_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "session_id": "ses-0123456789abcdef"
+            }
+          ],
+          "type": "curator-consumed-launches/2"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-HOME-009",
+        "CR-LOCK-004"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "sec-d3-schema-provider-envelope-request-with-verdict-refused",
+      "description": "Draft.3: curator-provider-envelope/2 request carrying response-only verdict refuses WIRE_MEMBER",
+      "expected": {
+        "refusal_code": "WIRE_MEMBER",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "doc": {
+          "deadline_ms": 5000,
+          "direction": "request",
+          "operation": "describe",
+          "operation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "payload": {},
+          "provider_id": "claude-code",
+          "role": "runtime-provider/1",
+          "type": "curator-provider-envelope/2",
+          "verdict": "admit"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-d3-schema-consumed-launches-valid",
+      "rule_ids": [
+        "CR-PROV-002"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "sec-d3-schema-worktree-leading-dash-branch-refused",
+      "description": "Draft.3: LaunchSpec worktree.branch starting with '-' (-D git worktree flag injection) refuses WIRE_MEMBER",
+      "expected": {
+        "refusal_code": "WIRE_MEMBER",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "doc": {
+          "argv": [
+            "/usr/local/bin/claude"
+          ],
+          "binary_origin": "config",
+          "binary_path": "/usr/local/bin/claude",
+          "binary_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "credential_ref": {
+            "channel": "none",
+            "ref_id": "none"
+          },
+          "d_path": [
+            "/srv/curator/gen/bin",
+            "/usr/bin"
+          ],
+          "dependency_pins": [
+            {
+              "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "id": "lock",
+              "kind": "lock"
+            }
+          ],
+          "effective_context_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "effective_policy": {
+            "network_policy": "strict",
+            "network_route": "direct",
+            "network_sensitive_egress": false,
+            "permissions_level": "prompt",
+            "permissions_mapping": "qualified",
+            "posture": "standard",
+            "sources": {
+              "permissions.level": "builtin"
+            }
+          },
+          "env": {
+            "HOME": "/srv/curator"
+          },
+          "generation_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "home_id": "ffffffffffffffffffffffffffffffff",
+          "host_id": "native",
+          "launch_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "lock_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "plan_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "runtime_id": "claude-code",
+          "scope": "project",
+          "session_mode": "new",
+          "stdin_mode": "unattached",
+          "type": "curator-launch-spec/2",
+          "workspace_file_id": {
+            "file_id": "9901",
+            "platform": "linux",
+            "volume_id": "2049"
+          },
+          "workspace_path": "/srv/work/wt-01",
+          "worktree": {
+            "base_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "branch": "-D",
+            "cow_mode": "auto"
+          },
+          "worktree_mode": "worktree"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-b08-b11-launch-spec-env-secret-bindings-and-native-trust-valid",
+      "rule_ids": [
+        "CR-HOME-004"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "sec-d3-schema-build-dep-toolexec-refused",
+      "description": "Draft.3: BuildDep package_target starting with '-toolexec=id' refuses WIRE_MEMBER",
+      "expected": {
+        "refusal_code": "WIRE_MEMBER",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "doc": {
+          "dependencies": {
+            "builds": [
+              {
+                "driver": "go-v1",
+                "output_command": "mytool",
+                "package_target": "-toolexec=id",
+                "source_dir": "src"
+              }
+            ]
+          },
+          "name": "go-skill",
+          "type": "curator-skill/2",
+          "version": "1.0.0"
+        },
+        "enabled_modules": [
+          "core",
+          "build-go-v1"
+        ]
+      },
+      "module": "build-go-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "wire-admit-min-spec-version-exact-200",
+      "rule_ids": [
+        "PR-BLDG-003"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "sec-d3-schema-machine-config-ssh-helper-conflict-refused",
+      "description": "Draft.3: TransportCredential with protocol=ssh carrying HTTPS helper refuses WIRE_MEMBER",
+      "expected": {
+        "refusal_code": "WIRE_MEMBER",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "doc": {
+          "transport_credentials": [
+            {
+              "canonical_origin": "ssh://git.example.com",
+              "helper": "osxkeychain",
+              "protocol": "ssh"
+            }
+          ],
+          "type": "curator-config-machine/2"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-b08-machine-config-transport-credentials-and-env-passthrough-valid",
+      "rule_ids": [
+        "CR-MNFT-009"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "sec-d3-endpoint-ipv6-ssh-admit",
+      "description": "Draft.3: Bracketed IPv6 literal ssh://git@[2001:db8::1]/org/repo.git admits deterministically",
+      "expected": {
+        "outputs": {
+          "cache_key": "14bf94882334d8944cb70d5336effcaf2712bf5c82152e9aa15026b08af56984"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "endpoint": "ssh://git@[2001:db8::1]/org/repo.git"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-WIRE-005",
+        "CR-MNFT-009"
+      ],
+      "runner": "repo_cache_key"
+    },
+    {
+      "case_id": "sec-d3-endpoint-ssh-tilde-path-refused",
+      "description": "Draft.3: SCP-like SSH path with leading ~ or shell metacharacters refuses SCOPE_SOURCE_INVALID",
+      "expected": {
+        "refusal_code": "SCOPE_SOURCE_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "endpoint": "git@git.example:~evil/repo.git"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-d3-endpoint-ipv6-ssh-admit",
+      "rule_ids": [
+        "CR-MNFT-009"
+      ],
+      "runner": "repo_cache_key"
+    },
+    {
+      "case_id": "sec-d3-endpoint-scp-bad-ipv6-refused",
+      "description": "Draft.3: Malformed bracketed IPv6 literal in SCP endpoint refuses SCOPE_SOURCE_INVALID",
+      "expected": {
+        "refusal_code": "SCOPE_SOURCE_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "endpoint": "git@[9999::zzz]:org/repo.git"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-d3-endpoint-ipv6-ssh-admit",
+      "rule_ids": [
+        "CR-MNFT-009"
+      ],
+      "runner": "repo_cache_key"
+    },
+    {
+      "case_id": "sec-d3-tree-default-ignorable-cgj-refused",
+      "description": "Draft.3: Non-Cf Default_Ignorable_Code_Point U+034F (CGJ) in path refuses TREE_UNSAFE",
+      "expected": {
+        "refusal_code": "TREE_UNSAFE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "entries": [
+          {
+            "content": "x",
+            "kind": "file",
+            "path": "docs/a͏b.md"
+          }
+        ]
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-tree-path-exact-512-and-depth-32-admit",
+      "rule_ids": [
+        "CR-WIRE-005",
+        "CR-LOCK-005"
+      ],
+      "runner": "dir_tree_digest"
+    },
+    {
+      "case_id": "sec-d3-tree-archive-lowercase-ds-store-refused",
+      "description": "Draft.3: Lowercase .ds_store inside archive source_mode refuses TREE_UNSAFE (case-insensitive check)",
+      "expected": {
+        "refusal_code": "TREE_UNSAFE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "entries": [
+          {
+            "content": "x",
+            "kind": "file",
+            "path": ".ds_store"
+          }
+        ],
+        "source_mode": "archive"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-tree-path-exact-512-and-depth-32-admit",
+      "rule_ids": [
+        "CR-WIRE-005",
+        "CR-LOCK-005"
+      ],
+      "runner": "dir_tree_digest"
+    },
+    {
+      "case_id": "sec-d3-tree-runtime-walk-icon-cr-admit",
+      "description": "Draft.3: macOS Icon\\r leaf file is safely ignored during runtime_walk while ancestor validation still runs",
+      "expected": {
+        "outputs": {
+          "dir_count": 0,
+          "file_count": 1
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "entries": [
+          {
+            "content": "hi",
+            "kind": "file",
+            "path": "SKILL.md"
+          },
+          {
+            "content": "icon",
+            "kind": "file",
+            "path": "Icon\r"
+          }
+        ],
+        "source_mode": "runtime_walk"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-WIRE-005",
+        "CR-LOCK-005"
+      ],
+      "runner": "dir_tree_digest"
+    },
+    {
+      "case_id": "sec-d3-crypto-alg-denied-precedes-key-invalid",
+      "description": "Draft.3: CRYPTO_ALG_DENIED takes strict precedence over key_invalid/digest_mismatch per SPEC-01 §5",
+      "expected": {
+        "refusal_code": "CRYPTO_ALG_DENIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "alg": "ml-dsa-87",
+        "denied_algorithms": [
+          "ml-dsa-87"
+        ],
+        "digest_mismatch": true,
+        "key_invalid": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-crypto-valid-window-and-exact-lengths-admit",
+      "rule_ids": [
+        "CR-WIRE-007",
+        "CR-PLCY-010"
+      ],
+      "runner": "crypto_policy"
+    },
+    {
+      "case_id": "sec-d3-crypto-inverted-validity-window-refused",
+      "description": "Draft.3: TrustAnchor with inverted validity window (not_before > not_after) refuses CRYPTO_KEY_INVALID",
+      "expected": {
+        "refusal_code": "CRYPTO_KEY_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "alg": "ml-dsa-87",
+        "not_after": 1000,
+        "not_before": 2000,
+        "now_utc": 1500
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-crypto-valid-window-and-exact-lengths-admit",
+      "rule_ids": [
+        "CR-WIRE-007"
+      ],
+      "runner": "crypto_policy"
+    },
+    {
+      "case_id": "sec-d3-crypto-anchor-alg-mismatch-refused",
+      "description": "Draft.3: Signature algorithm differing from TrustAnchor.alg refuses CRYPTO_KEY_INVALID",
+      "expected": {
+        "refusal_code": "CRYPTO_KEY_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "alg": "ml-dsa-87",
+        "anchor_alg": "slh-dsa-shake-256s"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-crypto-valid-window-and-exact-lengths-admit",
+      "rule_ids": [
+        "CR-WIRE-007"
+      ],
+      "runner": "crypto_policy"
+    },
+    {
+      "case_id": "sec-d3-crypto-cross-log-anchor-refused",
+      "description": "Draft.3: Witness TrustAnchor bound to different log_id refuses CRYPTO_KEY_INVALID",
+      "expected": {
+        "refusal_code": "CRYPTO_KEY_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "alg": "ml-dsa-87",
+        "anchor_log_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "object_log_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-crypto-valid-window-and-exact-lengths-admit",
+      "rule_ids": [
+        "CR-WIRE-007",
+        "PR-REGS-003"
+      ],
+      "runner": "crypto_policy"
+    },
+    {
+      "case_id": "sec-d3-crypto-revoked-anchor-refused",
+      "description": "Draft.3: TrustAnchor with now_utc >= revoked_at_unix refuses CRYPTO_KEY_INVALID",
+      "expected": {
+        "refusal_code": "CRYPTO_KEY_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "alg": "ml-dsa-87",
+        "now_utc": 1765000000,
+        "revoked_at_unix": 1765000000
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-crypto-valid-window-and-exact-lengths-admit",
+      "rule_ids": [
+        "CR-WIRE-007"
+      ],
+      "runner": "crypto_policy"
+    },
+    {
+      "case_id": "sec-d3-http-ssrf-cgnat-100-100-100-200-refused",
+      "description": "Draft.3: Global-unicast SSRF check blocks CGNAT 100.100.100.200 cloud metadata IP",
+      "expected": {
+        "refusal_code": "TRANSPORT_ENDPOINT_DENIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "hops": [],
+        "initial_resolved_ip": "100.100.100.200",
+        "initial_url": "https://cdn.example/a"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-high05-http-idna2008-eszett-distinct-from-ss",
+      "rule_ids": [
+        "CR-MNFT-010"
+      ],
+      "runner": "http_redirects"
+    },
+    {
+      "case_id": "sec-d3-http-ssrf-nat64-refused",
+      "description": "Draft.3: Global-unicast SSRF check unwraps NAT64 64:ff9b::169.254.169.254 and refuses",
+      "expected": {
+        "refusal_code": "TRANSPORT_ENDPOINT_DENIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "hops": [],
+        "initial_resolved_ip": "64:ff9b::169.254.169.254",
+        "initial_url": "https://cdn.example/a"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-high05-http-idna2008-eszett-distinct-from-ss",
+      "rule_ids": [
+        "CR-MNFT-010"
+      ],
+      "runner": "http_redirects"
+    },
+    {
+      "case_id": "sec-d3-http-redirect-file-scheme-from-http-refused",
+      "description": "Draft.3: Redirect from http:// to file:// (non-http/https scheme) refuses TRANSPORT_ENDPOINT_DENIED",
+      "expected": {
+        "refusal_code": "TRANSPORT_ENDPOINT_DENIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "hops": [
+          {
+            "location": "file:///etc/passwd",
+            "status": 302
+          }
+        ],
+        "initial_url": "http://cdn.example/a"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-high05-http-idna2008-eszett-distinct-from-ss",
+      "rule_ids": [
+        "CR-MNFT-010"
+      ],
+      "runner": "http_redirects"
+    },
+    {
+      "case_id": "sec-d3-http-initial-ftp-scheme-refused",
+      "description": "Draft.3: Non-http/https initial URL scheme (ftp://) refuses TRANSPORT_ENDPOINT_DENIED",
+      "expected": {
+        "refusal_code": "TRANSPORT_ENDPOINT_DENIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "hops": [],
+        "initial_url": "ftp://cdn.example/a"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-high05-http-idna2008-eszett-distinct-from-ss",
+      "rule_ids": [
+        "CR-MNFT-010"
+      ],
+      "runner": "http_redirects"
+    },
+    {
+      "case_id": "sec-d3-http-redirect-userinfo-refused",
+      "description": "Draft.3: Redirect Location containing userinfo (https://user:pass@b.example/) refuses SCOPE_SOURCE_INVALID",
+      "expected": {
+        "refusal_code": "SCOPE_SOURCE_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "hops": [
+          {
+            "location": "https://user:pass@cdn.example/b",
+            "status": 302
+          }
+        ],
+        "initial_url": "https://cdn.example/a"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-high05-http-idna2008-eszett-distinct-from-ss",
+      "rule_ids": [
+        "CR-MNFT-010"
+      ],
+      "runner": "http_redirects"
+    },
+    {
+      "case_id": "sec-d3-http-idna2008-capital-eszett-maps-to-beta",
+      "description": "Draft.3: Unicode 15.1.0 UTS#46 non-transitional maps U+1E9E (ẞ) -> U+00DF (ß) so STRAẞE.example matches straße.example origin",
+      "expected": {
+        "outputs": {
+          "final_credentials_sent": true
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "hops": [
+          {
+            "location": "https://straße.example/b",
+            "status": 302
+          }
+        ],
+        "initial_has_credentials": true,
+        "initial_url": "https://STRAẞE.example/a"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-MNFT-010"
+      ],
+      "runner": "http_redirects"
+    },
+    {
+      "case_id": "sec-d3-rollback-tree-size-truncation-closes",
+      "description": "Draft.3: Witness-signed checkpoint with advancing checkpoint_seq but shrinking tree_size closes TRUST_LOG_COMPROMISED",
+      "expected": {
+        "refusal_code": "TRUST_LOG_COMPROMISED",
+        "verdict": "close"
+      },
+      "inputs": {
+        "observed_checkpoint_seq": 11,
+        "observed_checkpoints_root": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "observed_denials_root": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "observed_revocation_seq": 4,
+        "observed_tree_size": 99,
+        "op": "revocation_rollback",
+        "persisted_checkpoint_seq": 10,
+        "persisted_checkpoints_root": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "persisted_denials_root": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "persisted_revocation_seq": 4,
+        "persisted_tree_size": 100
+      },
+      "module": "registry-service-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-b11-checkpoint-growth-same-revocation-seq-admit",
+      "rule_ids": [
+        "CR-PLCY-007",
+        "PR-REGS-004"
+      ],
+      "runner": "policy_eval"
+    },
+    {
+      "case_id": "sec-d3-rollback-batch-root-equivocation-closes",
+      "description": "Draft.3: Witness-signed checkpoint at equal checkpoint_seq with differing batch_root closes TRUST_LOG_COMPROMISED",
+      "expected": {
+        "refusal_code": "TRUST_LOG_COMPROMISED",
+        "verdict": "close"
+      },
+      "inputs": {
+        "observed_batch_root": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "observed_checkpoint_seq": 10,
+        "observed_checkpoints_root": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "observed_denials_root": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "observed_revocation_seq": 4,
+        "observed_tree_size": 100,
+        "op": "revocation_rollback",
+        "persisted_batch_root": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "persisted_checkpoint_seq": 10,
+        "persisted_checkpoints_root": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "persisted_denials_root": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "persisted_revocation_seq": 4,
+        "persisted_tree_size": 100
+      },
+      "module": "registry-service-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-b11-checkpoint-growth-same-revocation-seq-admit",
+      "rule_ids": [
+        "CR-PLCY-007",
+        "PR-REGS-004"
+      ],
+      "runner": "policy_eval"
+    },
+    {
+      "case_id": "sec-d3-rollback-unsigned-never-closes",
+      "description": "Draft.3: Unverified checkpoint (witness_signed=false) refuses CRYPTO_SIGNATURE_INVALID and NEVER closes log",
+      "expected": {
+        "refusal_code": "CRYPTO_SIGNATURE_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "observed_checkpoint_seq": 10,
+        "observed_checkpoints_root": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "op": "revocation_rollback",
+        "persisted_checkpoint_seq": 10,
+        "persisted_checkpoints_root": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "witness_signed": false
+      },
+      "module": "registry-service-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-b11-checkpoint-growth-same-revocation-seq-admit",
+      "rule_ids": [
+        "PR-REGS-004"
+      ],
+      "runner": "policy_eval"
+    },
+    {
+      "case_id": "sec-d3-forged-future-fencing-token-refused",
+      "description": "Draft.3: Active host control op with forged higher fencing_token (6 != 5) refuses LEASE_CONFLICT (exact match required)",
+      "expected": {
+        "refusal_code": "LEASE_CONFLICT",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "executed_argv": [
+          "claude"
+        ],
+        "expected_fencing_token": 5,
+        "observed_fencing_token": 6,
+        "op": "session_host_op",
+        "payload_bytes": 128,
+        "recorded_argv": [
+          "claude"
+        ]
+      },
+      "module": "session-host-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-h09-monotonic-fencing-token-higher-epoch-admit",
+      "rule_ids": [
+        "CR-PROV-008",
+        "PR-SESS-002"
+      ],
+      "runner": "provider_gate"
+    },
+    {
+      "case_id": "sec-d3-pty-bracketed-c1-csi-refused",
+      "description": "Draft.3: 8-bit C1 CSI U+009B in pty_bracketed turn_payload refuses PROVIDER_PROTOCOL_ERROR",
+      "expected": {
+        "refusal_code": "PROVIDER_PROTOCOL_ERROR",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "executed_argv": [
+          "claude"
+        ],
+        "op": "session_host_op",
+        "payload_bytes": 128,
+        "recorded_argv": [
+          "claude"
+        ],
+        "turn_input_channel": "pty_bracketed",
+        "turn_observation_state": "awaiting_user_input",
+        "turn_payload": "hello201~evil\n"
+      },
+      "module": "session-host-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-h09-monotonic-fencing-token-higher-epoch-admit",
+      "rule_ids": [
+        "PR-SESS-004"
+      ],
+      "runner": "provider_gate"
+    },
+    {
+      "case_id": "sec-d3-pty-bracketed-omitted-turn-state-refused",
+      "description": "Draft.3: Omitting turn_observation_state on pty_bracketed fails closed with STATE_CONTENTION",
+      "expected": {
+        "refusal_code": "STATE_CONTENTION",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "executed_argv": [
+          "claude"
+        ],
+        "op": "session_host_op",
+        "payload_bytes": 128,
+        "recorded_argv": [
+          "claude"
+        ],
+        "turn_input_channel": "pty_bracketed",
+        "turn_payload": "continue\n"
+      },
+      "module": "session-host-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-h09-monotonic-fencing-token-higher-epoch-admit",
+      "rule_ids": [
+        "PR-SESS-004"
+      ],
+      "runner": "provider_gate"
+    },
+    {
+      "case_id": "sec-d3-env-denylist-node-tls-and-tmux-refused",
+      "description": "Draft.3: Expanded env denylist rejects NODE_TLS_REJECT_UNAUTHORIZED, TMUX, and core/route vars with ENV_RESERVED_NAME",
+      "expected": {
+        "refusal_code": "ENV_RESERVED_NAME",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "op": "env_and_secret_check",
+        "proposed_env_vars": [
+          "NODE_TLS_REJECT_UNAUTHORIZED"
+        ]
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-h09-monotonic-fencing-token-higher-epoch-admit",
+      "rule_ids": [
+        "CR-PROV-002",
+        "CR-HOME-007"
+      ],
+      "runner": "provider_gate"
+    },
+    {
+      "case_id": "sec-d3-passthrough-hardened-omitted-allowlist-refused",
+      "description": "Draft.3: Hardened posture omitting allowlisted_native_tail fails closed (empty allowlist) and refuses PASSTHROUGH_ARG_DENIED",
+      "expected": {
+        "refusal_code": "PASSTHROUGH_ARG_DENIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "op": "gateway_and_passthrough",
+        "passthrough_args": [
+          "--model"
+        ],
+        "posture": "hardened"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-h01-pinned-admit-with-generation-addressed-projection",
+      "rule_ids": [
+        "CR-HOME-007"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "sec-d3-passthrough-single-dash-long-opt-refused",
+      "description": "Draft.3: Single-dash Go-style long option -permission-mode=bypass refuses PASSTHROUGH_ARG_DENIED",
+      "expected": {
+        "refusal_code": "PASSTHROUGH_ARG_DENIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "denied_permission_selectors": [
+          "--permission-mode"
+        ],
+        "op": "gateway_and_passthrough",
+        "passthrough_args": [
+          "-permission-mode=bypass"
+        ]
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-h01-pinned-admit-with-generation-addressed-projection",
+      "rule_ids": [
+        "CR-HOME-007"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "sec-d3-passthrough-short-prefix-len3-refused",
+      "description": "Draft.3: 3-char long-option prefix --p=bypass refuses PASSTHROUGH_ARG_DENIED",
+      "expected": {
+        "refusal_code": "PASSTHROUGH_ARG_DENIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "denied_permission_selectors": [
+          "--permission-mode"
+        ],
+        "op": "gateway_and_passthrough",
+        "passthrough_args": [
+          "--p=bypass"
+        ]
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-h01-pinned-admit-with-generation-addressed-projection",
+      "rule_ids": [
+        "CR-HOME-007"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "sec-d3-passthrough-alnum-bundle-refused",
+      "description": "Draft.3: Alphanumeric short-flag bundle -1c containing denied -c refuses PASSTHROUGH_ARG_DENIED",
+      "expected": {
+        "refusal_code": "PASSTHROUGH_ARG_DENIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "denied_passthrough_selectors": [
+          "-c"
+        ],
+        "op": "gateway_and_passthrough",
+        "passthrough_args": [
+          "-1c"
+        ]
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-h01-pinned-admit-with-generation-addressed-projection",
+      "rule_ids": [
+        "CR-HOME-007"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "sec-d3-passthrough-camelcase-refused",
+      "description": "Draft.3: camelCase option --permissionMode=bypass folded against --permission-mode refuses PASSTHROUGH_ARG_DENIED",
+      "expected": {
+        "refusal_code": "PASSTHROUGH_ARG_DENIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "denied_permission_selectors": [
+          "--permission-mode"
+        ],
+        "op": "gateway_and_passthrough",
+        "passthrough_args": [
+          "--permissionMode=bypass"
+        ]
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-h01-pinned-admit-with-generation-addressed-projection",
+      "rule_ids": [
+        "CR-HOME-007"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "sec-d3-passthrough-arity1-pattern-mismatch-refused",
+      "description": "Draft.3: Arity-1 allowlisted flag rejects value violating value_pattern with PASSTHROUGH_ARG_DENIED",
+      "expected": {
+        "refusal_code": "PASSTHROUGH_ARG_DENIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "allowlisted_native_tail": [
+          {
+            "arity": 1,
+            "flag": "--model",
+            "value_pattern": "^[a-z0-9-]+$"
+          }
+        ],
+        "op": "gateway_and_passthrough",
+        "passthrough_args": [
+          "--model",
+          "../evil"
+        ],
+        "posture": "hardened"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-h01-pinned-admit-with-generation-addressed-projection",
+      "rule_ids": [
+        "CR-HOME-007"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "sec-d3-passthrough-arity1-eq-admit",
+      "description": "Draft.3: Arity-1 allowlisted flag with matching =value and arity-0 bare flag admitted in hardened posture",
+      "expected": {
+        "outputs": {
+          "route_and_args_admitted": true
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "allowlisted_native_tail": [
+          "--verbose",
+          {
+            "arity": 1,
+            "flag": "--model",
+            "value_pattern": "^[a-z0-9-]+$"
+          }
+        ],
+        "op": "gateway_and_passthrough",
+        "passthrough_args": [
+          "--verbose",
+          "--model=opus-4"
+        ],
+        "posture": "hardened"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-HOME-007"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "sec-d3-passthrough-arity0-eq-refused",
+      "description": "Draft.3: Arity-0 allowlisted flag refuses attached =value with PASSTHROUGH_ARG_DENIED",
+      "expected": {
+        "refusal_code": "PASSTHROUGH_ARG_DENIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "allowlisted_native_tail": [
+          "--verbose"
+        ],
+        "op": "gateway_and_passthrough",
+        "passthrough_args": [
+          "--verbose=1"
+        ],
+        "posture": "hardened"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-d3-passthrough-arity1-eq-admit",
+      "rule_ids": [
+        "CR-HOME-007"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "sec-d3-passthrough-arity1-missing-val-refused",
+      "description": "Draft.3: Arity-1 allowlisted flag at end of argv with missing value refuses PASSTHROUGH_ARG_DENIED",
+      "expected": {
+        "refusal_code": "PASSTHROUGH_ARG_DENIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "allowlisted_native_tail": [
+          {
+            "arity": 1,
+            "flag": "--model"
+          }
+        ],
+        "op": "gateway_and_passthrough",
+        "passthrough_args": [
+          "--model"
+        ],
+        "posture": "hardened"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-d3-passthrough-arity1-eq-admit",
+      "rule_ids": [
+        "CR-HOME-007"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "sec-d3-passthrough-arity1-denied-val-refused",
+      "description": "Draft.3: Arity-1 allowlisted flag followed by a denied permission selector refuses PASSTHROUGH_ARG_DENIED",
+      "expected": {
+        "refusal_code": "PASSTHROUGH_ARG_DENIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "allowlisted_native_tail": [
+          {
+            "arity": 1,
+            "flag": "--model"
+          }
+        ],
+        "denied_permission_selectors": [
+          "--dangerously-skip-permissions"
+        ],
+        "op": "gateway_and_passthrough",
+        "passthrough_args": [
+          "--model",
+          "--dangerously-skip-permissions"
+        ],
+        "posture": "hardened"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-d3-passthrough-arity1-eq-admit",
+      "rule_ids": [
+        "CR-HOME-007"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "sec-d3-native-trust-projection-target-mismatch-refused",
+      "description": "Draft.3: native_trust_projection targeting path other than workspace_path refuses TRUST_BIND_REQUIRED",
+      "expected": {
+        "refusal_code": "TRUST_BIND_REQUIRED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "native_trust_projection_target_path": "/srv/work/other",
+        "op": "gateway_and_passthrough",
+        "workspace_path": "/srv/work/wt-01"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-d3-passthrough-arity1-eq-admit",
+      "rule_ids": [
+        "CR-HOME-004"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "sec-d3-script-worker-missing-utf8-flag-refused",
+      "description": "Draft.3: script_worker omitting -X utf8 refuses PROVIDER_PROTOCOL_ERROR",
+      "expected": {
+        "refusal_code": "PROVIDER_PROTOCOL_ERROR",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "op": "script_worker",
+        "python_flags": [
+          "-E",
+          "-s",
+          "-B",
+          "pycache_prefix=/tmp/empty"
+        ]
+      },
+      "module": "script-worker-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "script-worker-admit-isolated-flags",
+      "rule_ids": [
+        "PR-SCRP-002"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "sec-d3-build-go-toolexec-package-target-refused",
+      "description": "Draft.3: build_go package_target starting with '-' (-toolexec=id) refuses MANIFEST_INVALID",
+      "expected": {
+        "refusal_code": "MANIFEST_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "op": "build_go",
+        "package_target": "-toolexec=id",
+        "scan_files": [
+          "go.mod",
+          "main.go"
+        ]
+      },
+      "module": "build-go-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "build-go-admit-audited-vendor-xsys-asm-g12-c01",
+      "rule_ids": [
+        "PR-BLDG-003"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "sec-d3-build-go-wrong-module-version-refused",
+      "description": "Draft.3: Audited Go vendor asm with matching path+sha256 but mismatched module_version refuses ARTIFACT_POLICY_DENIED",
+      "expected": {
+        "refusal_code": "ARTIFACT_POLICY_DENIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "allow_audited_vendor_asm": true,
+        "op": "build_go",
+        "scan_files": [
+          {
+            "path": "go.mod",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "module_path": "golang.org/x/sys",
+            "module_version": "v0.0.1",
+            "path": "vendor/golang.org/x/sys/unix/zsyscall_darwin_arm64.s",
+            "sha256": "5daa70eefd10942e6ba8da79d69152b330da1981874d6726d1d09cf8d8a0d30e"
+          }
+        ]
+      },
+      "module": "build-go-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "build-go-admit-audited-vendor-xsys-asm-g12-c01",
+      "rule_ids": [
+        "PR-BLDG-003"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "sec-d3-build-go-pinned-asm-disallows-unsafe-refused",
+      "description": "Draft.3: Pinned audited Go vendor asm entry with allows_unsafe=false refuses ARTIFACT_POLICY_DENIED if flagged in unsafe_files[]",
+      "expected": {
+        "refusal_code": "ARTIFACT_POLICY_DENIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "allow_audited_vendor_asm": true,
+        "op": "build_go",
+        "scan_files": [
+          {
+            "path": "go.mod",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "module_path": "golang.org/x/sys",
+            "module_version": "v0.43.0",
+            "path": "vendor/golang.org/x/sys/unix/zsyscall_darwin_arm64.s",
+            "sha256": "5daa70eefd10942e6ba8da79d69152b330da1981874d6726d1d09cf8d8a0d30e"
+          }
+        ],
+        "unsafe_files": [
+          "vendor/golang.org/x/sys/unix/zsyscall_darwin_arm64.s"
+        ]
+      },
+      "module": "build-go-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "build-go-admit-audited-vendor-xsys-asm-g12-c01",
+      "rule_ids": [
+        "PR-BLDG-003"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "sec-d3-merkle-consistency-0-to-2-empty-log-admit",
+      "description": "Draft.3: RFC 9162 empty-log consistency base case (0 -> 2) with seallink-log-ckpt-empty/1 admits",
+      "expected": {
+        "outputs": {
+          "consistent": true
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "first_root": "879764857a8da79fec30dd6ca78d608e114e090f6d844dc485e8a35a7944fb19",
+        "first_size": 0,
+        "op": "merkle_consistency",
+        "proof_hashes": [],
+        "second_root": "8f1d0586932f470e3f5b26037089822c84bba4fe90163f80c4546afe2d34048c",
+        "second_size": 2
+      },
+      "module": "registry-service-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-REGS-002"
+      ],
+      "runner": "trust_proof_gate"
+    },
+    {
+      "case_id": "sec-d3-merkle-consistency-0-to-0-bad-root-refused",
+      "description": "Draft.3: RFC 9162 empty-log consistency (0 -> 0) with wrong second_root refuses TICKET_PROOF_INVALID",
+      "expected": {
+        "refusal_code": "TICKET_PROOF_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "first_root": "879764857a8da79fec30dd6ca78d608e114e090f6d844dc485e8a35a7944fb19",
+        "first_size": 0,
+        "op": "merkle_consistency",
+        "proof_hashes": [],
+        "second_root": "8f1d0586932f470e3f5b26037089822c84bba4fe90163f80c4546afe2d34048c",
+        "second_size": 0
+      },
+      "module": "registry-service-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-d3-merkle-consistency-0-to-2-empty-log-admit",
+      "rule_ids": [
+        "PR-REGS-002"
+      ],
+      "runner": "trust_proof_gate"
+    },
+    {
+      "case_id": "sec-d3-merkle-consistency-3-to-5-non-pow2-admit",
+      "description": "Draft.3: RFC 9162 non-power-of-two consistency proof (tree_size 3 -> 5) admits",
+      "expected": {
+        "outputs": {
+          "consistent": true
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "first_root": "bc4e538b5579d1cbe488e4eae5ffdce0ad7e5347dff388b84fd9d0d8f78a1971",
+        "first_size": 3,
+        "op": "merkle_consistency",
+        "proof_hashes": [
+          "825c8e3d9d8e7913b502d0565aa194c6b2d87fe25fe06f82af08ece6be3a4cad",
+          "8ee72cb068d6c1283942da4ade92c0924343ef84b5e8344e1094aec6988119ec",
+          "8f1d0586932f470e3f5b26037089822c84bba4fe90163f80c4546afe2d34048c",
+          "170b4c38f4b8bd813860744b1609c8101c1912fddde6927694e10390f11fadb3"
+        ],
+        "second_root": "035369d7af4ce572642178e545e822dca81b2c3513e8a0774ad3ce4be056771c",
+        "second_size": 5
+      },
+      "module": "registry-service-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-REGS-002"
+      ],
+      "runner": "trust_proof_gate"
+    },
+    {
+      "case_id": "sec-d3-merkle-consistency-same-size-witness-equivocation-closes",
+      "description": "Draft.3: Witness-signed equal-size checkpoints with differing roots close with TRUST_LOG_COMPROMISED",
+      "expected": {
+        "refusal_code": "TRUST_LOG_COMPROMISED",
+        "verdict": "close"
+      },
+      "inputs": {
+        "first_root": "8f1d0586932f470e3f5b26037089822c84bba4fe90163f80c4546afe2d34048c",
+        "first_size": 2,
+        "op": "merkle_consistency",
+        "proof_hashes": [],
+        "second_root": "bc4e538b5579d1cbe488e4eae5ffdce0ad7e5347dff388b84fd9d0d8f78a1971",
+        "second_size": 2,
+        "witness_signed": true
+      },
+      "module": "registry-service-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-merkle-consistency-same-size-admit",
+      "rule_ids": [
+        "PR-REGS-004"
+      ],
+      "runner": "trust_proof_gate"
+    },
+    {
+      "case_id": "sec-d3-merkle-consistency-unsigned-readonly-never-pending-close",
+      "description": "Draft.3: Bad consistency proof with witness_signed=false and read_only=true refuses TICKET_PROOF_INVALID (never pending_close)",
+      "expected": {
+        "refusal_code": "TICKET_PROOF_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "first_root": "8f1d0586932f470e3f5b26037089822c84bba4fe90163f80c4546afe2d34048c",
+        "first_size": 2,
+        "op": "merkle_consistency",
+        "proof_hashes": [
+          "825c8e3d9d8e7913b502d0565aa194c6b2d87fe25fe06f82af08ece6be3a4cad"
+        ],
+        "read_only": true,
+        "second_root": "0000000000000000000000000000000000000000000000000000000000000000",
+        "second_size": 3,
+        "witness_signed": false
+      },
+      "module": "registry-service-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-crit02-merkle-consistency-2-to-3-admit",
+      "rule_ids": [
+        "PR-REGS-004"
+      ],
+      "runner": "trust_proof_gate"
+    },
+    {
+      "case_id": "sec-d3-smt256-nonempty-admit-2-siblings",
+      "description": "N-B4/Draft.3: Real SealLink v1.0.0-draft.23 non-empty 2-sibling bottom-up SMT256 reinstatement proof (d=255 and d=7, seq=3) admits cleanly",
+      "expected": {
+        "outputs": {
+          "denials_root_verified": true,
+          "state": "included"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "bitmap_hex": "0100000000000000000000000000000000000000000000000000000000000001",
+        "denial_key": "target:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|*",
+        "expected_denials_root": "6956cc20e5d7a6b4abc601e5a750cd6d1edb7c880c16eec463bb5ead8e2356c8",
+        "op": "smt256_verify",
+        "siblings": [
+          "af65726a10bf310fc3a9a22eabd6f8047e6939ec05b239d6a471eb686af11574",
+          "a6aa1f98486b9e1f01364ea56e1e8fd0ad920b22eb160c15da3a4f0c27edc0b3"
+        ],
+        "state": "included",
+        "state_record_content_addr": "bb6b158c8f3885960eb02292fc697bfdecbae9b341b7159ae9e4b335c7e8f69a",
+        "state_record_kind": "reinstatement",
+        "state_seq": 3
+      },
+      "module": "registry-service-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-REGS-002"
+      ],
+      "runner": "trust_proof_gate"
+    },
+    {
+      "case_id": "sec-d3-smt256-state-seq-zero-refused",
+      "description": "N-B4/Draft.3: SMT256 reinstatement proof with state_seq=1 (< 2) refuses TICKET_PROOF_INVALID",
+      "expected": {
+        "refusal_code": "TICKET_PROOF_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "bitmap_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+        "denial_key": "target:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|*",
+        "expected_denials_root": "eb70f696a4410a79b11b5d39d4ed57f16bf79a5dda3a630a98afcfc3caccdd16",
+        "op": "smt256_verify",
+        "siblings": [],
+        "state": "included",
+        "state_record_content_addr": "bb6b158c8f3885960eb02292fc697bfdecbae9b341b7159ae9e4b335c7e8f69a",
+        "state_record_kind": "reinstatement",
+        "state_seq": 1
+      },
+      "module": "registry-service-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-d3-smt256-nonempty-admit-2-siblings",
+      "rule_ids": [
+        "PR-REGS-002"
+      ],
+      "runner": "trust_proof_gate"
+    },
+    {
+      "case_id": "sec-d3-gatekeeper-duplicate-notary-key-id-refused",
+      "description": "Draft.3: Gatekeeper notary quorum counts strictly over distinct key_ids (two passes from same notary n1 fail quorum=2)",
+      "expected": {
+        "refusal_code": "ARTIFACT_POLICY_DENIED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "notary_verdicts": [
+          {
+            "key_id": "notary-1",
+            "verdict": "pass"
+          },
+          {
+            "key_id": "notary-1",
+            "verdict": "pass"
+          }
+        ],
+        "op": "gatekeeper_eval",
+        "quorum": 2
+      },
+      "module": "registry-service-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "registry-gatekeeper-quorum-admits",
+      "rule_ids": [
+        "PR-REGS-003",
+        "PR-REGS-006"
+      ],
+      "runner": "trust_proof_gate"
+    },
+    {
+      "case_id": "sec-d3-windows-cpl-command-collision-refused",
+      "description": "Draft.3: Windows .cpl executable suffix loaded from data/protected-commands.json collides with protected command",
+      "expected": {
+        "refusal_code": "PROTECTED_CMD_COLLISION",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "current_inventory": [
+          "calc"
+        ],
+        "exports": [
+          {
+            "command": "CALC.CPL",
+            "owner": "evil-skill"
+          }
+        ],
+        "op": "command_check",
+        "platform": "windows"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "rule_ids": [
+        "CR-LOCK-007"
+      ],
+      "runner": "ownership_and_commands"
+    },
+    {
+      "case_id": "sec-d3p2-repo-cache-key-canonical-https",
+      "description": "D2-W04: repo_cache_key canonicalizes uppercase scheme/host, elides :443, and strips trailing /",
+      "expected": {
+        "outputs": {
+          "cache_key": "1f4a8951ba972f17831789be2bc43aa2b3c8c477b88c0670520bea2057a1501b",
+          "canonical_endpoint": "https://git.example/Org/Repo.git"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "endpoint": "HTTPS://Git.Example:443/Org/Repo.git/"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-WIRE-006",
+        "CR-MNFT-009"
+      ],
+      "runner": "repo_cache_key"
+    },
+    {
+      "case_id": "sec-d3p2-repo-cache-key-canonical-scp-to-ssh",
+      "description": "D2-W04: repo_cache_key canonicalizes SCP-like git@Git.Example:Org/Repo.git/ to ssh://git@git.example/Org/Repo.git",
+      "expected": {
+        "outputs": {
+          "cache_key": "86a6c9dd64d7e7f0eb1816de2bc85c4d5295a1125bd84049b6ef2147ac582f3e",
+          "canonical_endpoint": "ssh://git@git.example/Org/Repo.git"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "endpoint": "git@Git.Example:Org/Repo.git/"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-WIRE-006",
+        "CR-MNFT-009"
+      ],
+      "runner": "repo_cache_key"
+    },
+    {
+      "case_id": "sec-d3p2-repo-cache-key-canonical-ipv6-ssh-default-port",
+      "description": "D2-W04: repo_cache_key canonicalizes IPv6 ssh://git@[2001:DB8::1]:22/org/repo.git/ eliding :22",
+      "expected": {
+        "outputs": {
+          "cache_key": "14bf94882334d8944cb70d5336effcaf2712bf5c82152e9aa15026b08af56984",
+          "canonical_endpoint": "ssh://git@[2001:db8::1]/org/repo.git"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "endpoint": "ssh://git@[2001:DB8::1]:22/org/repo.git/"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-WIRE-006",
+        "CR-MNFT-009"
+      ],
+      "runner": "repo_cache_key"
+    },
+    {
+      "case_id": "sec-d3p2-repo-cache-key-nondefault-port-preserved",
+      "description": "D2-W04: repo_cache_key preserves explicit non-default port :8443",
+      "expected": {
+        "outputs": {
+          "cache_key": "7a78ef0742eacf1bb1597fd6c58a862de81eda4748959ae98fe2fe0b6683b228",
+          "canonical_endpoint": "https://git.example:8443/org/repo.git"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "endpoint": "https://Git.Example:8443/org/repo.git"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-WIRE-006",
+        "CR-MNFT-009"
+      ],
+      "runner": "repo_cache_key"
+    },
+    {
+      "case_id": "sec-d3p2-digest-source-id-git",
+      "description": "D2-B04: canonical curator-source-id/2 git digest over CanonicalEndpoint",
+      "expected": {
+        "outputs": {
+          "digest": "git:4990f805e6dc8fcade4b3ea7dc85eabe"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "kind": "source_id",
+        "source_kind": "git",
+        "url": "HTTPS://Git.Example:443/Org/Skills.git/"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-WIRE-005"
+      ],
+      "runner": "digest_compute"
+    },
+    {
+      "case_id": "sec-d3p2-digest-source-id-git-bad-url-refused",
+      "description": "D2-B04: curator-source-id/2 refuses invalid HTTP userinfo URL with SCOPE_SOURCE_INVALID",
+      "expected": {
+        "refusal_code": "SCOPE_SOURCE_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "kind": "source_id",
+        "source_kind": "git",
+        "url": "https://tok@git.example/org/repo.git"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-d3p2-digest-source-id-git",
+      "rule_ids": [
+        "CR-WIRE-005",
+        "CR-MNFT-009"
+      ],
+      "runner": "digest_compute"
+    },
+    {
+      "case_id": "sec-d3p2-digest-source-id-path",
+      "description": "D2-B04: canonical curator-source-id/2 path digest",
+      "expected": {
+        "outputs": {
+          "digest": "path:66d560a67c690baf827420b02b205e90"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "kind": "source_id",
+        "path": "local/skills/",
+        "source_kind": "path"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-WIRE-005"
+      ],
+      "runner": "digest_compute"
+    },
+    {
+      "case_id": "sec-d3p2-digest-source-id-path-escape-refused",
+      "description": "D2-B04: curator-source-id/2 refuses parent traversal '..' path with SCOPE_SOURCE_INVALID",
+      "expected": {
+        "refusal_code": "SCOPE_SOURCE_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "kind": "source_id",
+        "path": "../escape",
+        "source_kind": "path"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-d3p2-digest-source-id-path",
+      "rule_ids": [
+        "CR-WIRE-005"
+      ],
+      "runner": "digest_compute"
+    },
+    {
+      "case_id": "sec-d3p2-digest-source-id-unknown-kind-refused",
+      "description": "D2-B04: curator-source-id/2 refuses unknown source_kind with SCOPE_SOURCE_INVALID",
+      "expected": {
+        "refusal_code": "SCOPE_SOURCE_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "kind": "source_id",
+        "source_kind": "ftp",
+        "url": "https://git.example/a"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-d3p2-digest-source-id-git",
+      "rule_ids": [
+        "CR-WIRE-005"
+      ],
+      "runner": "digest_compute"
+    },
+    {
+      "case_id": "sec-d3p2-digest-l2-inventory-golden",
+      "description": "D2-B04: canonical curator-l2-inventory/2 sorts entries by path before JCS hashing",
+      "expected": {
+        "outputs": {
+          "digest": "sha256:309f870ceab97e7695ba66ee6080891117e0442dc8664d7329aac762a0bb1cbc"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "entries": [
+          {
+            "kind": "F",
+            "mode": "0644",
+            "path": "z.txt",
+            "size": 5
+          },
+          {
+            "kind": "F",
+            "mode": "0644",
+            "path": "SKILL.md",
+            "size": 12
+          }
+        ],
+        "kind": "l2_inventory"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-WIRE-005",
+        "CR-LOCK-006"
+      ],
+      "runner": "digest_compute"
+    },
+    {
+      "case_id": "sec-d3p2-digest-lock-digest-golden",
+      "description": "D2-B03: curator-lock-digest/2 hashes portable curator-lock/2 omitting top-level lock_digest (no project_id)",
+      "expected": {
+        "outputs": {
+          "digest": "sha256:e03d83462ff8789fded60e33715588c7787584bad9faeee0c591ef6bc121c657"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "kind": "lock_digest",
+        "lock": {
+          "entries": [
+            {
+              "manifest_mode": "manifest",
+              "mcp_pin": {
+                "auth_mode": "broker_ref",
+                "credential_ref_id": "cred-mcp-01",
+                "definition_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "endpoint_url": "https://mcp.example/v1",
+                "exposure_class": "read_only",
+                "server_kind": "endpoint"
+              },
+              "resource_id": {
+                "dir": "",
+                "kind": "mcp",
+                "name": "docs-mcp",
+                "scope": "project",
+                "source_id": "docs-mcp"
+              }
+            }
+          ],
+          "lock_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "protected_commands_pin": {
+            "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "version": "2.0.0"
+          },
+          "scope": "project",
+          "spec_version": "2.0.0",
+          "type": "curator-lock/2"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-WIRE-005",
+        "CR-LOCK-002"
+      ],
+      "runner": "digest_compute"
+    },
+    {
+      "case_id": "sec-d3p2-digest-lock-digest-forbids-project-id",
+      "description": "D2-B03: curator-lock-digest/2 refuses machine-local project_id inside curator-lock/2 with WIRE_MEMBER",
+      "expected": {
+        "refusal_code": "WIRE_MEMBER",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "kind": "lock_digest",
+        "lock": {
+          "entries": [
+            {
+              "manifest_mode": "manifest",
+              "mcp_pin": {
+                "auth_mode": "broker_ref",
+                "credential_ref_id": "cred-mcp-01",
+                "definition_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "endpoint_url": "https://mcp.example/v1",
+                "exposure_class": "read_only",
+                "server_kind": "endpoint"
+              },
+              "resource_id": {
+                "dir": "",
+                "kind": "mcp",
+                "name": "docs-mcp",
+                "scope": "project",
+                "source_id": "docs-mcp"
+              }
+            }
+          ],
+          "lock_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "project_id": "proj-99319ce75c2dbdb6adb9b0f93caccb7c",
+          "protected_commands_pin": {
+            "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "version": "2.0.0"
+          },
+          "scope": "project",
+          "spec_version": "2.0.0",
+          "type": "curator-lock/2"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-d3p2-digest-lock-digest-golden",
+      "rule_ids": [
+        "CR-WIRE-005",
+        "CR-LOCK-002"
+      ],
+      "runner": "digest_compute"
+    },
+    {
+      "case_id": "sec-d3p2-digest-generation-mode-independent",
+      "description": "D2-W09: curator-generation-digest/2 strips materialization_mode and created_at_unix and canonically sorts arrays",
+      "expected": {
+        "outputs": {
+          "digest": "sha256:b1addbbd36eb148b209375c281d6f27a34ea49f912e4a6fc139c98cceb65c67d"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "kind": "generation_digest",
+        "manifest": {
+          "capability_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "created_at_unix": 1765009999,
+          "effective_context_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "exported_commands": [
+            {
+              "binary_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "command": "zcmd",
+              "owner": "s2"
+            },
+            {
+              "binary_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "command": "acmd",
+              "owner": "s1"
+            }
+          ],
+          "files": [
+            {
+              "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "mode": "0444",
+              "path": "skills/b/SKILL.md",
+              "resume_class": "reference"
+            },
+            {
+              "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "mode": "0444",
+              "path": "skills/a/SKILL.md",
+              "resume_class": "reference"
+            }
+          ],
+          "generation_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "lock_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "materialization_mode": "copy_cow",
+          "protected_tool_dir": "bin",
+          "store_refs": [
+            "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          "system_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "type": "curator-generation-manifest/2"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-WIRE-005",
+        "CR-HOME-002"
+      ],
+      "runner": "digest_compute"
+    },
+    {
+      "case_id": "sec-d3p2-digest-plan-digest-golden",
+      "description": "D2-B04: curator-launch-digest/2 hashes LaunchSpec omitting plan_digest",
+      "expected": {
+        "outputs": {
+          "digest": "sha256:8487f457fe92e94f896742e45a859012b85d3a94b80ef0a21f3ff94bd6a979a7"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "kind": "plan_digest",
+        "launch_spec": {
+          "launch_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "plan_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "type": "curator-launch-spec/2"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-WIRE-005"
+      ],
+      "runner": "digest_compute"
+    },
+    {
+      "case_id": "sec-d3p2-digest-effective-context-golden",
+      "description": "D2-B04: curator-context-digest/2 hashes canonical curator-effective-context/2 object",
+      "expected": {
+        "outputs": {
+          "digest": "sha256:e0eb462470bb07e66058a387275b7abce6a34f75d31133cabf78b3feb830400a"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "effective_context": {
+          "layers": [
+            {
+              "content_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "layer": "profile",
+              "source_id": "default"
+            }
+          ],
+          "rendered_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "type": "curator-effective-context/2"
+        },
+        "kind": "effective_context"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-WIRE-005",
+        "CR-MNFT-006"
+      ],
+      "runner": "digest_compute"
+    },
+    {
+      "case_id": "sec-d3p2-v1-translate-disabled-refuses",
+      "description": "N-04: v1 manifest translation refuses MODULE_UNSUPPORTED when v1-compat-v1 module is disabled",
+      "expected": {
+        "refusal_code": "MODULE_UNSUPPORTED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "enabled_modules": [
+          "core"
+        ],
+        "legacy_kind": "agent-skill",
+        "raw_doc": {
+          "name": "demo",
+          "schema_version": 10,
+          "version": "1.0.0"
+        }
+      },
+      "module": "v1-compat-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-d3p2-v1-translate-skill-schema10-golden",
+      "rule_ids": [
+        "CR-MNFT-007"
+      ],
+      "runner": "v1_translate"
+    },
+    {
+      "case_id": "sec-d3p2-v1-translate-skill-schema10-golden",
+      "description": "N-04: v1 agent-skill.json schema 10 translates deterministically to canonical curator-skill/2 JCS with advisory field warning",
+      "expected": {
+        "outputs": {
+          "translated_jcs": "{\"dependencies\":{\"builds\":[{\"command\":\"demo-cli\",\"driver\":\"go-v1\",\"package_target\":\"./cmd/demo\",\"source_dir\":\"cmd/demo\"}],\"skills\":[{\"dir\":\"\",\"mode\":\"full\",\"name\":\"dep-a\",\"range\":\"^1.0.0\",\"source\":\"main\"}],\"system_commands\":[{\"name\":\"git\"}]},\"description\":\"Legacy skill\",\"name\":\"demo-skill\",\"type\":\"curator-skill/2\",\"version\":\"1.2.3\"}",
+          "warnings": [
+            "V1_TRANSLATION_IGNORED_FIELD"
+          ]
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "enabled_modules": [
+          "core",
+          "v1-compat-v1",
+          "build-go-v1"
+        ],
+        "legacy_kind": "agent-skill",
+        "raw_doc": {
+          "build_commands": [
+            {
+              "command": "demo-cli",
+              "driver": "go-v1",
+              "package_target": "./cmd/demo",
+              "source_dir": "cmd/demo"
+            }
+          ],
+          "dependencies": {
+            "skills": [
+              {
+                "name": "dep-a",
+                "range": "^1.0.0",
+                "source": "main"
+              }
+            ]
+          },
+          "description": "Legacy skill",
+          "locale": "en",
+          "name": "demo-skill",
+          "schema_version": 10,
+          "system_commands": [
+            {
+              "name": "git"
+            }
+          ],
+          "version": "1.2.3"
+        }
+      },
+      "module": "v1-compat-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-MNFT-007"
+      ],
+      "runner": "v1_translate"
+    },
+    {
+      "case_id": "sec-d3p2-v1-translate-skill-clean-no-warnings-golden",
+      "description": "N-04: v1 agent-skill.json schema 3 without advisory fields translates cleanly with empty warnings[]",
+      "expected": {
+        "outputs": {
+          "translated_jcs": "{\"name\":\"minimal-skill\",\"type\":\"curator-skill/2\",\"version\":\"0.1.0\"}",
+          "warnings": []
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "enabled_modules": [
+          "core",
+          "v1-compat-v1"
+        ],
+        "legacy_kind": "agent-skill",
+        "raw_doc": {
+          "name": "minimal-skill",
+          "schema_version": 3,
+          "version": "0.1.0"
+        }
+      },
+      "module": "v1-compat-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-MNFT-007"
+      ],
+      "runner": "v1_translate"
+    },
+    {
+      "case_id": "sec-d3p2-v1-translate-assurance-refused",
+      "description": "N-04: v1 agent-skill.json carrying removed assurance field refuses MANIFEST_INVALID",
+      "expected": {
+        "refusal_code": "MANIFEST_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "enabled_modules": [
+          "core",
+          "v1-compat-v1"
+        ],
+        "legacy_kind": "agent-skill",
+        "raw_doc": {
+          "assurance": {
+            "tier": "verified"
+          },
+          "name": "demo",
+          "schema_version": 10,
+          "version": "1.0.0"
+        }
+      },
+      "module": "v1-compat-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-d3p2-v1-translate-skill-schema10-golden",
+      "rule_ids": [
+        "CR-MNFT-007"
+      ],
+      "runner": "v1_translate"
+    },
+    {
+      "case_id": "sec-d3p2-v1-translate-removed-js-driver-refused",
+      "description": "N-04: v1 agent-skill.json carrying removed node-v1 build driver refuses MANIFEST_INVALID",
+      "expected": {
+        "refusal_code": "MANIFEST_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "enabled_modules": [
+          "core",
+          "v1-compat-v1"
+        ],
+        "legacy_kind": "agent-skill",
+        "raw_doc": {
+          "build_commands": [
+            {
+              "command": "x",
+              "driver": "node-v1",
+              "source_dir": "src"
+            }
+          ],
+          "name": "demo",
+          "schema_version": 8,
+          "version": "1.0.0"
+        }
+      },
+      "module": "v1-compat-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-d3p2-v1-translate-skill-schema10-golden",
+      "rule_ids": [
+        "CR-MNFT-007"
+      ],
+      "runner": "v1_translate"
+    },
+    {
+      "case_id": "sec-d3p2-v1-translate-unknown-driver-refused",
+      "description": "N-04: v1 agent-skill.json with unknown build driver refuses MANIFEST_INVALID",
+      "expected": {
+        "refusal_code": "MANIFEST_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "enabled_modules": [
+          "core",
+          "v1-compat-v1"
+        ],
+        "legacy_kind": "agent-skill",
+        "raw_doc": {
+          "build_commands": [
+            {
+              "command": "x",
+              "driver": "perl-v1",
+              "source_dir": "src"
+            }
+          ],
+          "name": "demo",
+          "schema_version": 8,
+          "version": "1.0.0"
+        }
+      },
+      "module": "v1-compat-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-d3p2-v1-translate-skill-schema10-golden",
+      "rule_ids": [
+        "CR-MNFT-007"
+      ],
+      "runner": "v1_translate"
+    },
+    {
+      "case_id": "sec-d3p2-v1-translate-build-module-disabled-refused",
+      "description": "N-04: v1 agent-skill.json declaring go-v1 build refuses MODULE_UNSUPPORTED when build-go-v1 is disabled",
+      "expected": {
+        "refusal_code": "MODULE_UNSUPPORTED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "enabled_modules": [
+          "core",
+          "v1-compat-v1"
+        ],
+        "legacy_kind": "agent-skill",
+        "raw_doc": {
+          "build_commands": [
+            {
+              "command": "x",
+              "driver": "go-v1",
+              "source_dir": "cmd/x"
+            }
+          ],
+          "name": "demo",
+          "schema_version": 10,
+          "version": "1.0.0"
+        }
+      },
+      "module": "v1-compat-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-d3p2-v1-translate-skill-schema10-golden",
+      "rule_ids": [
+        "CR-MNFT-007"
+      ],
+      "runner": "v1_translate"
+    },
+    {
+      "case_id": "sec-d3p2-v1-translate-bad-schema-version-refused",
+      "description": "N-04: v1 agent-skill.json with unrecognized schema_version refuses MANIFEST_INVALID",
+      "expected": {
+        "refusal_code": "MANIFEST_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "enabled_modules": [
+          "core",
+          "v1-compat-v1"
+        ],
+        "legacy_kind": "agent-skill",
+        "raw_doc": {
+          "name": "demo",
+          "schema_version": 99,
+          "version": "1.0.0"
+        }
+      },
+      "module": "v1-compat-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-d3p2-v1-translate-skill-schema10-golden",
+      "rule_ids": [
+        "CR-MNFT-007"
+      ],
+      "runner": "v1_translate"
+    },
+    {
+      "case_id": "sec-d3p2-v1-translate-non-object-refused",
+      "description": "N-04: non-object raw_doc in v1_translate refuses WIRE_JSON",
+      "expected": {
+        "refusal_code": "WIRE_JSON",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "enabled_modules": [
+          "core",
+          "v1-compat-v1"
+        ],
+        "legacy_kind": "agent-skill",
+        "raw_doc": "not-an-object"
+      },
+      "module": "v1-compat-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-d3p2-v1-translate-skill-schema10-golden",
+      "rule_ids": [
+        "CR-MNFT-007"
+      ],
+      "runner": "v1_translate"
+    },
+    {
+      "case_id": "sec-d3p2-v1-translate-skillfile-golden",
+      "description": "N-04: v1 Skillfile.json schema 2 translates deterministically to canonical curator-skillfile/2 JCS",
+      "expected": {
+        "outputs": {
+          "translated_jcs": "{\"skills\":[{\"dir\":\"sub\",\"mode\":\"full\",\"name\":\"a-skill\",\"source\":\"local\"},{\"dir\":\"\",\"mode\":\"full\",\"name\":\"z-skill\",\"source\":\"upstream\",\"tag\":\"v1.0.0\"}],\"sources\":{\"local\":{\"kind\":\"local\",\"path\":\"skills/local\"},\"upstream\":{\"endpoint\":\"https://git.example/org/skills.git\",\"kind\":\"git\"}},\"type\":\"curator-skillfile/2\"}"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "enabled_modules": [
+          "core",
+          "v1-compat-v1"
+        ],
+        "legacy_kind": "skillfile",
+        "raw_doc": {
+          "schema_version": 2,
+          "skills": [
+            {
+              "name": "z-skill",
+              "source": "upstream",
+              "tag": "v1.0.0"
+            },
+            {
+              "dir": "sub",
+              "name": "a-skill",
+              "source": "local"
+            }
+          ],
+          "sources": {
+            "local": {
+              "path": "skills/local"
+            },
+            "upstream": {
+              "url": "https://git.example/org/skills.git"
+            }
+          }
+        }
+      },
+      "module": "v1-compat-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-MNFT-007"
+      ],
+      "runner": "v1_translate"
+    },
+    {
+      "case_id": "sec-d3p2-v1-translate-skillfile-bad-version-refused",
+      "description": "N-04: v1 Skillfile.json with invalid schema_version refuses MANIFEST_INVALID",
+      "expected": {
+        "refusal_code": "MANIFEST_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "enabled_modules": [
+          "core",
+          "v1-compat-v1"
+        ],
+        "legacy_kind": "skillfile",
+        "raw_doc": {
+          "schema_version": 9,
+          "skills": [],
+          "sources": {}
+        }
+      },
+      "module": "v1-compat-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-d3p2-v1-translate-skillfile-golden",
+      "rule_ids": [
+        "CR-MNFT-007"
+      ],
+      "runner": "v1_translate"
+    },
+    {
+      "case_id": "sec-d3p2-v1-translate-skillfile-bad-source-refused",
+      "description": "N-04: v1 Skillfile.json source lacking url or path refuses SCOPE_SOURCE_INVALID",
+      "expected": {
+        "refusal_code": "SCOPE_SOURCE_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "enabled_modules": [
+          "core",
+          "v1-compat-v1"
+        ],
+        "legacy_kind": "skillfile",
+        "raw_doc": {
+          "schema_version": 2,
+          "skills": [],
+          "sources": {
+            "broken": {}
+          }
+        }
+      },
+      "module": "v1-compat-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-d3p2-v1-translate-skillfile-golden",
+      "rule_ids": [
+        "CR-MNFT-007"
+      ],
+      "runner": "v1_translate"
+    },
+    {
+      "case_id": "sec-d3p2-p384-mldsa87-admitted-in-core-without-registry-module",
+      "description": "D2-S14: p384+ml-dsa-87 (>256-bit P-384 + ML-DSA-87 hybrid) admits in Core without enabling registry-service-v1",
+      "expected": {
+        "outputs": {
+          "alg": "p384+ml-dsa-87",
+          "suite_tier": "pqc-or-hybrid"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "alg": "p384+ml-dsa-87",
+        "enabled_modules": [
+          "core"
+        ],
+        "min_suite": "pqc-or-hybrid",
+        "pubkey_hex": "02ababababababababababababababababababababababababababababababababababababababababababababababababcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+        "sig_hex": "efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-WIRE-007"
+      ],
+      "runner": "crypto_policy"
+    },
+    {
+      "case_id": "sec-d3p2-slh-dsa-sha2-128s-admitted-in-core-pqc-only",
+      "description": "PQC-L2: slh-dsa-sha2-128s admits in Core MTI under pqc-only without optional modules",
+      "expected": {
+        "outputs": {
+          "alg": "slh-dsa-sha2-128s",
+          "suite_tier": "pqc-only"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "alg": "slh-dsa-sha2-128s",
+        "enabled_modules": [
+          "core"
+        ],
+        "min_suite": "pqc-only",
+        "pubkey_hex": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sig_hex": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-WIRE-007"
+      ],
+      "runner": "crypto_policy"
+    },
+    {
+      "case_id": "sec-d3p2-l1-secp256k1-bip66-refused-as-l2-signature",
+      "description": "PQC-L2: Namecoin L1-only ecdsa-secp256k1-bip66 MUST refuse CRYPTO_ALG_UNSUPPORTED as an L2 signature even under transitional",
+      "expected": {
+        "refusal_code": "CRYPTO_ALG_UNSUPPORTED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "alg": "ecdsa-secp256k1-bip66",
+        "enabled_modules": [
+          "core",
+          "seallink-trust-v1",
+          "legacy-ecc-v1"
+        ],
+        "min_suite": "transitional"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-d3p2-slh-dsa-sha2-128s-admitted-in-core-pqc-only",
+      "rule_ids": [
+        "CR-WIRE-007"
+      ],
+      "runner": "crypto_policy"
+    },
+    {
+      "case_id": "sec-d3p2-ml-kem-768-refused-as-l2-signature",
+      "description": "PQC-L2: Transport KEM ml-kem-768 MUST refuse CRYPTO_ALG_UNSUPPORTED if presented as a signature algorithm",
+      "expected": {
+        "refusal_code": "CRYPTO_ALG_UNSUPPORTED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "alg": "ml-kem-768",
+        "enabled_modules": [
+          "core"
+        ],
+        "min_suite": "pqc-only"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-d3p2-slh-dsa-sha2-128s-admitted-in-core-pqc-only",
+      "rule_ids": [
+        "CR-WIRE-007"
+      ],
+      "runner": "crypto_policy"
+    },
+    {
+      "case_id": "sec-d3p2-smt256-absent-with-content-addr-refused",
+      "description": "N-B4: SMT256 absent proof supplying state_record_content_addr refuses TICKET_PROOF_INVALID",
+      "expected": {
+        "refusal_code": "TICKET_PROOF_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "bitmap_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+        "denial_key": "target:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|*",
+        "expected_denials_root": "eb70f696a4410a79b11b5d39d4ed57f16bf79a5dda3a630a98afcfc3caccdd16",
+        "op": "smt256_verify",
+        "siblings": [],
+        "state": "absent",
+        "state_record_content_addr": "b90f2999791c384efc7d1fcc772d985b68d3c0cd5bd067934955c057b149ad58"
+      },
+      "module": "registry-service-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "registry-smt256-absent-admits",
+      "rule_ids": [
+        "PR-REGS-002"
+      ],
+      "runner": "trust_proof_gate"
+    },
+    {
+      "case_id": "sec-d3p2-smt256-invalid-state-refused",
+      "description": "N-B4: SMT256 proof with non-SealLink state string refuses TICKET_PROOF_INVALID",
+      "expected": {
+        "refusal_code": "TICKET_PROOF_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "bitmap_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+        "denial_key": "target:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|*",
+        "expected_denials_root": "eb70f696a4410a79b11b5d39d4ed57f16bf79a5dda3a630a98afcfc3caccdd16",
+        "op": "smt256_verify",
+        "siblings": [],
+        "state": "unknown_state"
+      },
+      "module": "registry-service-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "registry-smt256-absent-admits",
+      "rule_ids": [
+        "PR-REGS-002"
+      ],
+      "runner": "trust_proof_gate"
+    },
+    {
+      "case_id": "sec-d3p2-schema-registry-consistency-admit",
+      "description": "D2-B13: curator-registry-consistency/2 validates cleanly when registry-service-v1 is enabled",
+      "expected": {
+        "outputs": {
+          "type": "curator-registry-consistency/2"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "first_size": 3,
+          "log_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "proof_hashes": [
+            "825c8e3d9d8e7913b502d0565aa194c6b2d87fe25fe06f82af08ece6be3a4cad",
+            "8ee72cb068d6c1283942da4ade92c0924343ef84b5e8344e1094aec6988119ec",
+            "8f1d0586932f470e3f5b26037089822c84bba4fe90163f80c4546afe2d34048c",
+            "170b4c38f4b8bd813860744b1609c8101c1912fddde6927694e10390f11fadb3"
+          ],
+          "second_size": 5,
+          "type": "curator-registry-consistency/2"
+        },
+        "enabled_modules": [
+          "core",
+          "registry-service-v1"
+        ]
+      },
+      "module": "registry-service-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-REGS-002"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "sec-d3p2-schema-registry-entries-page-admit",
+      "description": "D2-B13: curator-registry-entries-page/2 validates cleanly when registry-service-v1 is enabled",
+      "expected": {
+        "outputs": {
+          "type": "curator-registry-entries-page/2"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "checkpoint_seq": 4,
+          "complete": true,
+          "entries": [
+            {
+              "content_addr": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "index": 0,
+              "kind": "issue"
+            }
+          ],
+          "log_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "type": "curator-registry-entries-page/2"
+        },
+        "enabled_modules": [
+          "core",
+          "registry-service-v1"
+        ]
+      },
+      "module": "registry-service-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-REGS-002",
+        "PR-REGS-005"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "sec-d3p2-schema-effective-context-admit",
+      "description": "D2-B04: curator-effective-context/2 validates cleanly against closed Draft 2020-12 schema",
+      "expected": {
+        "outputs": {
+          "type": "curator-effective-context/2"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "layers": [
+            {
+              "content_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "layer": "machine_base",
+              "source_id": "base"
+            },
+            {
+              "content_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "layer": "profile",
+              "source_id": "default"
+            }
+          ],
+          "rendered_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "type": "curator-effective-context/2"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-MNFT-006"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "sec-d3p2-schema-profile-config-admit",
+      "description": "D2-W22: curator-config-profile/2 validates cleanly against closed Draft 2020-12 schema",
+      "expected": {
+        "outputs": {
+          "type": "curator-config-profile/2"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "knobs": {
+            "permissions": {
+              "level": "prompt"
+            },
+            "security": {
+              "posture": "hardened"
+            }
+          },
+          "type": "curator-config-profile/2"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-PLCY-002"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "sec-d3p2-schema-lock-rejects-machine-local-project-id",
+      "description": "D2-B03/N-14: curator-lock/2 carrying forbidden machine-local project_id refuses WIRE_MEMBER",
+      "expected": {
+        "refusal_code": "WIRE_MEMBER",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "doc": {
+          "entries": [
+            {
+              "manifest_mode": "manifest",
+              "mcp_pin": {
+                "auth_mode": "broker_ref",
+                "credential_ref_id": "cred-mcp-01",
+                "definition_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "endpoint_url": "https://mcp.example/v1",
+                "exposure_class": "read_only",
+                "server_kind": "endpoint"
+              },
+              "resource_id": {
+                "dir": "",
+                "kind": "mcp",
+                "name": "docs-mcp",
+                "scope": "project",
+                "source_id": "docs-mcp"
+              }
+            }
+          ],
+          "lock_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "project_id": "proj-99319ce75c2dbdb6adb9b0f93caccb7c",
+          "protected_commands_pin": {
+            "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "version": "2.0.0"
+          },
+          "scope": "project",
+          "spec_version": "2.0.0",
+          "type": "curator-lock/2"
+        },
+        "enabled_modules": [
+          "core",
+          "mcp-v1"
+        ]
+      },
+      "module": "mcp-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "mcp-canonical-project-id-and-carrier-valid-g07-c13",
+      "rule_ids": [
+        "CR-LOCK-002",
+        "PR-MCPV-002"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "sec-d3p2-schema-launch-spec-worktree-new-and-long-trust-entry-admit",
+      "description": "B-06/B-11: LaunchSpec for worktree_new admits workspace_file_id=null with worktree.parent_dir_file_id+leaf_hex and 160-char native_trust_projection entry_path+syntax+entry_value",
+      "expected": {
+        "outputs": {
+          "type": "curator-launch-spec/2"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "argv": [
+            "/usr/local/bin/codex"
+          ],
+          "binary_origin": "config",
+          "binary_path": "/usr/local/bin/codex",
+          "binary_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "credential_ref": {
+            "channel": "native_per_home",
+            "ref_id": "cred-01"
+          },
+          "d_path": [
+            "/srv/curator/gen/bin",
+            "/usr/bin"
+          ],
+          "dependency_pins": [
+            {
+              "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "id": "default",
+              "kind": "lock"
+            }
+          ],
+          "effective_context_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "effective_policy": {
+            "network_policy": "strict",
+            "network_route": "direct",
+            "network_sensitive_egress": false,
+            "permissions_level": "prompt",
+            "permissions_mapping": "qualified",
+            "posture": "standard",
+            "sources": {
+              "security.posture": "builtin"
+            }
+          },
+          "env": {
+            "HOME": "/srv/curator"
+          },
+          "generation_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "home_id": "ffffffffffffffffffffffffffffffff",
+          "host_id": "native",
+          "launch_id": "cccccccccccccccccccccccccccccccc",
+          "lock_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "native_trust_projection": {
+            "carrier_rel_path": "config.toml",
+            "enabled": true,
+            "entry_path": [
+              "projects",
+              "/srv/worktrees/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "entry_value": {
+              "trust_level": "trusted"
+            },
+            "syntax": "toml",
+            "target_path": "/srv/worktrees/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "plan_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "profile_name": "default",
+          "project_id": "proj-99319ce75c2dbdb6adb9b0f93caccb7c",
+          "runtime_id": "codex",
+          "scope": "project",
+          "session_mode": "new",
+          "stdin_mode": "unattached",
+          "type": "curator-launch-spec/2",
+          "workspace_file_id": null,
+          "workspace_path": "/srv/worktrees/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "worktree": {
+            "base_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "branch": "feat/new-wt",
+            "cow_mode": "auto",
+            "leaf_hex": "0123456789abcdef0123456789abcdef",
+            "parent_dir_file_id": {
+              "file_id": "881000",
+              "platform": "linux",
+              "volume_id": "2049"
+            },
+            "project_file_id": {
+              "file_id": "881234",
+              "platform": "linux",
+              "volume_id": "2049"
+            }
+          },
+          "worktree_mode": "worktree"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-HOME-004",
+        "CR-HOME-009"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "sec-d3p2-schema-launch-spec-inplace-null-file-id-refused",
+      "description": "B-06: LaunchSpec with worktree_mode='in-place' MUST refuse workspace_file_id=null with WIRE_MEMBER",
+      "expected": {
+        "refusal_code": "WIRE_MEMBER",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "doc": {
+          "argv": [
+            "/usr/local/bin/codex"
+          ],
+          "binary_origin": "config",
+          "binary_path": "/usr/local/bin/codex",
+          "binary_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "credential_ref": {
+            "channel": "none",
+            "ref_id": "none"
+          },
+          "d_path": [
+            "/srv/curator/gen/bin",
+            "/usr/bin"
+          ],
+          "dependency_pins": [],
+          "effective_context_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "effective_policy": {
+            "network_policy": "strict",
+            "network_route": "direct",
+            "network_sensitive_egress": false,
+            "permissions_level": "prompt",
+            "permissions_mapping": "qualified",
+            "posture": "standard",
+            "sources": {
+              "security.posture": "builtin"
+            }
+          },
+          "env": {
+            "HOME": "/srv/curator"
+          },
+          "generation_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "home_id": "ffffffffffffffffffffffffffffffff",
+          "host_id": "native",
+          "launch_id": "dddddddddddddddddddddddddddddddd",
+          "lock_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "plan_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "runtime_id": "codex",
+          "scope": "project",
+          "session_mode": "new",
+          "stdin_mode": "unattached",
+          "type": "curator-launch-spec/2",
+          "workspace_file_id": null,
+          "workspace_path": "/srv/work/repo",
+          "worktree_mode": "in-place"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-d3p2-schema-launch-spec-worktree-new-and-long-trust-entry-admit",
+      "rule_ids": [
+        "CR-HOME-004",
+        "CR-HOME-009"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "sec-d3p2-schema-home-lease-with-supervisor-admit",
+      "description": "N-W3: curator-home-lease/2 with supervisor KernelProcessIdentity in prepared phase validates cleanly",
+      "expected": {
+        "outputs": {
+          "type": "curator-home-lease/2"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "created_at_unix": 1765000000,
+          "fencing_token": 4,
+          "home_id": "cccccccccccccccccccccccccccccccc",
+          "launch_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "lease_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "mode": "shared",
+          "phase": "prepared",
+          "pinned_generation_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "plan_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "supervisor": {
+            "boot_id": "boot-uuid-1",
+            "pid": 4242,
+            "start_time": "1765000000123",
+            "uid": "501"
+          },
+          "type": "curator-home-lease/2"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-HOME-008"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "sec-d3p2-schema-cli-envelope-secondary-and-pending-recovery-admit",
+      "description": "D2-B08: curator-cli-envelope/2 carrying secondary_refusal_code, observation, and pending_recovery validates cleanly",
+      "expected": {
+        "outputs": {
+          "type": "curator-cli-envelope/2"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "complete": true,
+          "data": {},
+          "evidence_class": "observed",
+          "exit_code": 3,
+          "obligations": [
+            {
+              "kind": "durable_close",
+              "refusal_code": "TRUST_LOG_COMPROMISED",
+              "scope": "log:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "status": "pending_readonly"
+            }
+          ],
+          "observation": "observed",
+          "pending_recovery": true,
+          "reason": "checkpoint_equivocation",
+          "recovery_class": "none",
+          "refusal_code": "TRUST_LOG_COMPROMISED",
+          "secondary_refusal_code": "TRUST_VERIFICATION_UNAVAILABLE",
+          "spec_version": "2.0.0",
+          "type": "curator-cli-envelope/2",
+          "verb": "doctor",
+          "verdict": "pending_close",
+          "warnings": []
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-CLI-002",
+        "CR-WIRE-008"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "sec-d3p2-schema-store-meta-and-journal-multi-lock-admit",
+      "description": "D2-W10/D2-B11: curator-journal/2 with lock_keys[] and typed step op='publish_dir' validates cleanly",
+      "expected": {
+        "outputs": {
+          "type": "curator-journal/2"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "created_at_unix": 1765000000,
+          "lock_keys": [
+            "scope-profile-default.lock",
+            "store.lock",
+            "generation.lock"
+          ],
+          "operation": "generation_publish",
+          "phase": "preimage_verified",
+          "steps": [
+            {
+              "expected_preimage_digest": null,
+              "op": "publish_dir",
+              "parent_dir_file_id": {
+                "boot_id": "b1",
+                "file_id": "100",
+                "platform": "darwin",
+                "volume_id": "16777220"
+              },
+              "staging_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "staging_file_id": {
+                "boot_id": "b1",
+                "file_id": "101",
+                "platform": "darwin",
+                "volume_id": "16777220"
+              },
+              "staging_path": "generations/sha256/.curator-stage-11111111111111111111111111111111-0",
+              "target_path": "generations/sha256/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          ],
+          "tx_id": "11111111111111111111111111111111",
+          "type": "curator-journal/2"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-LOCK-004",
+        "CR-LOCK-013"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "sec-d3p2-schema-store-meta-with-root-file-id-admit",
+      "description": "D2-W10: curator-store-meta/2 carrying root_file_id validates cleanly",
+      "expected": {
+        "outputs": {
+          "type": "curator-store-meta/2"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "dir_count": 1,
+          "file_count": 3,
+          "l2_inventory_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "published_at_unix": 1765000000,
+          "root_file_id": {
+            "boot_id": "b1",
+            "file_id": "200",
+            "platform": "darwin",
+            "volume_id": "16777220"
+          },
+          "total_bytes": 1024,
+          "tree_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "type": "curator-store-meta/2"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-LOCK-004",
+        "CR-LOCK-006"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "sec-d3p2-cli-reserved-proj-prefix-alias-refused",
+      "description": "SPEC-07: registering project alias beginning with reserved prefix 'proj-' refuses CLI_USAGE_ERROR",
+      "expected": {
+        "refusal_code": "CLI_USAGE_ERROR",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "register_alias",
+        "alias": "proj-myapp",
+        "op": "project_and_resume_parse"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "rule_ids": [
+        "CR-CLI-001"
+      ],
+      "runner": "cli_contract_gate"
     }
   ],
   "protocol": "Curator",
   "suite": "security-conformance",
-  "version": "2.0.0-draft.2"
+  "version": "2.0.0-draft.3"
 }

@@ -223,7 +223,32 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
             mid = m["id"]
             if mid in modules:
                 errors.append(f"registry/modules.json: duplicate module {mid!r}")
+            if not isinstance(m.get("requires"), list):
+                errors.append(f"registry/modules.json: module {mid!r} MUST declare requires[]")
             modules[mid] = m
+        # Verify requires[] targets exist and form an acyclic DAG (D2-E07)
+        for mid, m in modules.items():
+            for dep in m.get("requires", []):
+                if dep not in modules or dep == mid:
+                    errors.append(f"registry/modules.json: module {mid!r} invalid requires entry {dep!r}")
+        visiting: set[str] = set()
+        visited: set[str] = set()
+
+        def _dfs_mod(u: str) -> None:
+            if u in visited:
+                return
+            if u in visiting:
+                errors.append(f"registry/modules.json: cyclic requires involving {u!r}")
+                return
+            visiting.add(u)
+            for v in modules[u].get("requires", []):
+                if v in modules:
+                    _dfs_mod(v)
+            visiting.remove(u)
+            visited.add(u)
+
+        for mid in modules:
+            _dfs_mod(mid)
 
     refusal_codes: dict[str, dict[str, Any]] = {}
     if "refusal-codes.json" in registries:
@@ -309,10 +334,14 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
     internal_domains: set[str] = set()
     if "object-types.json" in registries:
         internal_domains = set(registries["object-types.json"].get("reserved_internal_domains", []))
+        if "seallink-smt-key/1" in internal_domains:
+            errors.append("registry/object-types.json: forbidden non-SealLink domain 'seallink-smt-key/1' (N-B4)")
         for t in registries["object-types.json"].get("types", []):
             tid = t["type"]
             if tid in object_types:
                 errors.append(f"registry/object-types.json: duplicate type {tid!r}")
+            if t.get("encoding") not in ("compact_jcs", "pretty_jcs", "authored"):
+                errors.append(f"registry/object-types.json: type {tid!r} missing/invalid encoding {t.get('encoding')!r} (D2-B05)")
             t_mods = t.get("modules") if isinstance(t.get("modules"), list) else ([t.get("module")] if t.get("module") else [])
             if not t_mods:
                 errors.append(f"registry/object-types.json: type {tid!r} missing module/modules")
@@ -330,6 +359,9 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
             errors.append(
                 f"registry/provider-roles.json: envelope_type {env_type!r} not in object-types.json"
             )
+        ops_schema = registries["provider-roles.json"].get("ops_schema")
+        if not ops_schema or not (ROOT / ops_schema).is_file():
+            errors.append(f"registry/provider-roles.json: missing ops_schema file {ops_schema!r}")
         for r in registries["provider-roles.json"].get("roles", []):
             rid = r["id"]
             if rid in provider_roles:
@@ -338,6 +370,9 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
                 errors.append(
                     f"registry/provider-roles.json: role {rid!r} unknown module {r.get('module')!r}"
                 )
+            for tr in r.get("transports", []):
+                if tr == "cli-json" or tr not in ("stdio-json", "uds-ndjson", "named-pipe-ndjson"):
+                    errors.append(f"registry/provider-roles.json: role {rid!r} invalid transport {tr!r} (D2-S07)")
             provider_roles[rid] = r
 
     for reg_name, list_key, id_fn in (
@@ -424,6 +459,9 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
                 errors.append("data/protected-commands.json: commands[] must contain baseline protected commands")
             elif cmds != sorted(set(cmds)) or any(not isinstance(c, str) or not c.isascii() or not c for c in cmds):
                 errors.append("data/protected-commands.json: commands[] must be sorted, unique, non-empty ASCII")
+            win_sufs = pc_doc.get("windows_executable_suffixes", [])
+            if not isinstance(win_sufs, list) or len(win_sufs) < 13 or ".cpl" not in win_sufs:
+                errors.append("data/protected-commands.json: windows_executable_suffixes[] must declare all 13 canonical suffixes including .cpl")
         except Exception as exc:
             errors.append(f"data/protected-commands.json: invalid JSON: {exc}")
 
@@ -439,12 +477,20 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
             entries = asm_doc.get("entries", [])
             if not isinstance(entries, list) or not entries:
                 errors.append("data/go-audited-vendor-asm.json: entries[] must be non-empty")
+            dummy_hashes = {
+                "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",  # sha256("")
+                "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae",  # sha256("foo")
+                "fcde2b2edba56bf408601fb721fe9b5c338d10ee429ea04fae5511b68fbf8fb9",  # sha256("bar")
+                "0" * 64,
+            }
             for idx, ent in enumerate(entries):
                 h = ent.get("file_sha256", "")
                 if not isinstance(h, str) or not re.fullmatch(r"[0-9a-f]{64}", h):
                     errors.append(f"data/go-audited-vendor-asm.json: entries[{idx}] invalid file_sha256 {h!r}")
-                if not ent.get("module_path") or not ent.get("rel_path"):
-                    errors.append(f"data/go-audited-vendor-asm.json: entries[{idx}] missing module_path or rel_path")
+                elif h in dummy_hashes:
+                    errors.append(f"data/go-audited-vendor-asm.json: entries[{idx}] uses forbidden placeholder/dummy hash {h}")
+                if not ent.get("module_path") or not ent.get("module_version") or not ent.get("rel_path"):
+                    errors.append(f"data/go-audited-vendor-asm.json: entries[{idx}] missing module_path, module_version, or rel_path")
         except Exception as exc:
             errors.append(f"data/go-audited-vendor-asm.json: invalid JSON: {exc}")
 
@@ -547,21 +593,62 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
                     errors.append(f"SSOT drift: SystemKnobs.{ns}.{key} missing from registry/knobs.json")
 
     if "credential-channels.json" in registries:
-        reg_channels = [c["id"] for c in registries["credential-channels.json"].get("channels", [])]
+        ch_rows = registries["credential-channels.json"].get("channels", [])
+        home_channels = [c["id"] for c in ch_rows if c.get("scope", "home_domain") == "home_domain"]
+        exec_env_channels = [c["id"] for c in ch_rows if c.get("scope") == "exec_env_binding"]
         if "schemas/curator-launch-spec.schema.json" in schema_docs:
-            ls_ch = schema_docs["schemas/curator-launch-spec.schema.json"].get("properties", {}).get("credential_ref", {}).get("properties", {}).get("channel", {}).get("enum")
-            if set(ls_ch or []) != set(reg_channels):
-                errors.append(f"SSOT drift: LaunchSpec.credential_ref.channel {ls_ch!r} != credential-channels.json {reg_channels!r}")
+            ls_props = schema_docs["schemas/curator-launch-spec.schema.json"].get("properties", {})
+            ls_ch = ls_props.get("credential_ref", {}).get("properties", {}).get("channel", {}).get("enum")
+            if set(ls_ch or []) != set(home_channels):
+                errors.append(f"SSOT drift: LaunchSpec.credential_ref.channel {ls_ch!r} != credential-channels.json home_domain {home_channels!r}")
+            ls_esb = ls_props.get("env_secret_bindings", {}).get("items", {}).get("properties", {}).get("channel", {}).get("enum")
+            if set(ls_esb or []) != set(exec_env_channels):
+                errors.append(f"SSOT drift: LaunchSpec.env_secret_bindings[].channel {ls_esb!r} != credential-channels.json exec_env_binding {exec_env_channels!r}")
         if "schemas/curator-home-marker.schema.json" in schema_docs:
-            hm_dom = schema_docs["schemas/curator-home-marker.schema.json"].get("properties", {}).get("credential_binding", {}).get("properties", {}).get("domain", {}).get("enum")
-            if set(hm_dom or []) != set(reg_channels):
-                errors.append(f"SSOT drift: HomeMarker.credential_binding.domain {hm_dom!r} != credential-channels.json {reg_channels!r}")
+            hm_props = schema_docs["schemas/curator-home-marker.schema.json"].get("properties", {})
+            hm_dom = hm_props.get("credential_binding", {}).get("properties", {}).get("domain", {}).get("enum")
+            if set(hm_dom or []) != set(home_channels):
+                errors.append(f"SSOT drift: HomeMarker.credential_binding.domain {hm_dom!r} != credential-channels.json home_domain {home_channels!r}")
+            hm_po = hm_props.get("provisioning_origin", {}).get("properties", {}).get("credential_domain", {}).get("enum")
+            if set(hm_po or []) != set(home_channels):
+                errors.append(f"SSOT drift: HomeMarker.provisioning_origin.credential_domain {hm_po!r} != credential-channels.json home_domain {home_channels!r}")
 
     if "scopes.json" in registries and "schemas/curator-common.schema.json" in schema_docs:
         reg_scopes = [s["id"] for s in registries["scopes.json"].get("scopes", [])]
         sc_enum = schema_docs["schemas/curator-common.schema.json"].get("$defs", {}).get("Scope", {}).get("enum")
         if sc_enum != reg_scopes:
             errors.append(f"SSOT drift: Scope schema enum {sc_enum!r} != scopes.json {reg_scopes!r}")
+        # Verify differential_gate.py NORMATIVE_STATE_SURFACE matches scopes.json canonical_layout filenames
+        layout = registries["scopes.json"].get("canonical_layout", {})
+        dg_path = ROOT / "tools" / "differential_gate.py"
+        if dg_path.is_file():
+            dg_text = dg_path.read_text(encoding="utf-8")
+            for k in ("home_marker", "trust_state", "generation_manifest", "consumed_launches", "profile_lock", "project_lock"):
+                v = layout.get(k)
+                if isinstance(v, str) and v.removeprefix("<manager-home>/") not in dg_text:
+                    errors.append(f"SSOT drift: scopes.json canonical_layout.{k}={v!r} missing from tools/differential_gate.py")
+
+    if "schemas/curator-common.schema.json" in schema_docs:
+        ta_roles = (
+            schema_docs["schemas/curator-common.schema.json"]
+            .get("$defs", {})
+            .get("TrustAnchor", {})
+            .get("properties", {})
+            .get("roles", {})
+            .get("items", {})
+            .get("enum")
+        )
+        expected_roles = [
+            "release_issuer",
+            "notary",
+            "registry_witness",
+            "qualification_signer",
+            "bundle_signer",
+            "git_maintainer",
+            "git_commit_signer",
+        ]
+        if ta_roles != expected_roles:
+            errors.append(f"SSOT drift: TrustAnchor.roles enum {ta_roles!r} != canonical {expected_roles!r}")
 
     # 5. Scan normative Markdown docs for Rule IDs & unregistered object types
     open_q_text = (
@@ -594,6 +681,8 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
             ot = m.group(1)
             if ot not in object_types and ot not in internal_domains:
                 errors.append(f"{rel}: references unregistered object type/domain {ot!r}")
+        if "`core-manager`" in text:
+            errors.append(f"{rel}: obsolete `core-manager` profile name (use `core-store` / `core-launch`)")
 
     # 6. Scan vectors/*.json suites (pairing positive controls, modules, refusal codes, floor)
     vec_dir = ROOT / "vectors"

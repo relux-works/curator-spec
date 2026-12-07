@@ -2,13 +2,13 @@
 
 - **Status:** `decided`
 - **Module ID:** `seallink-trust-v1` (registered in [`registry/modules.json`](../registry/modules.json))
-- **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md), [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md), [`PROFILE-registry-service-v1`](PROFILE-registry-service-v1.md), SealLink `1.0.0-draft.22` (pinned in [`spec-config.json`](../spec-config.json))
+- **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md), [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md), [`PROFILE-registry-service-v1`](PROFILE-registry-service-v1.md), SealLink `1.0.0-draft.23` (pinned in [`spec-config.json`](../spec-config.json))
 
 ---
 
 ## 1. Scope, Module Tag & Explicit Non-Goals
 
-This profile specifies decentralized artifact verification via `trust-verifier/1` against SealLink `PROFILE-artifact-v1` (`1.0.0-draft.22`), supporting both **Tier-1 ChainView** (authenticated local/federated node chainview) and **Tier-2 SPV** (self-contained block-header chain + Merkle inclusion proof) over `seallink-ledger`.
+This profile specifies decentralized artifact verification via `trust-verifier/1` against SealLink `PROFILE-artifact-v1` (`1.0.0-draft.23`), supporting both **Tier-1 ChainView** (authenticated local/federated node chainview) and **Tier-2 SPV** (self-contained block-header chain + Merkle inclusion proof) over `seallink-ledger`.
 
 - `PR-SLNK-001` (`decided`) **Fail-Closed Module Gate:** If `seallink-trust-v1` is disabled, `seallink-ticket/1` and `seallink-ledger` verification requests MUST refuse `MODULE_UNSUPPORTED`.
 - **Explicit Non-Goals:** Curator Core NEVER embeds a blockchain P2P node or miner; all ledger header validation and SPV proof checking executes behind the `trust-verifier/1` out-of-process provider boundary (`SPEC-05` `CR-PROV-007`).
@@ -19,7 +19,7 @@ This profile specifies decentralized artifact verification via `trust-verifier/1
 
 - **Three-Level SealLink Interop (`SPEC-04` `CR-PLCY-006`):**
   1. **Level 1 (Data Isomorphism):** `ArtifactIdentity`, `seallink-artifact-id/1` (`target_sha256`), `seallink-release/1`, `seallink-notary/1`, `seallink-log-revocation/1`, and `seallink-log-reinstatement/1` are byte-identical between `PROFILE-registry-service-v1` and `PROFILE-seallink-trust-v1`.
-  2. **Level 2 (Crypto Suite Compatibility):** SealLink draft.22 supports hybrid `bip340+ml-dsa-65` and pure PQC (`ml-dsa-87`, `ml-dsa-65`, `slh-dsa-shake-256s`). Classical-only `bip340` or `ed25519` acts follow `PROFILE-legacy-ecc-v1` precedence: when `legacy-ecc-v1` is disabled they refuse `MODULE_UNSUPPORTED`; when `legacy-ecc-v1` is enabled under default `crypto.min_suite = "pqc-or-hybrid"` they refuse `CRYPTO_SUITE_POLICY_DENIED` unless `transitional` is explicitly permitted.
+  2. **Level 2 (PQC-by-Default L2 Architecture & Strict L1 `secp256k1` Isolation):** ALL L2 roles (`grant`, `cred`, `notary`, `release`, `receipt_key`, `auth`, `devices`, SSH, and L2 transport) are **post-quantum by default**: **`ml-dsa-65`**, **`slh-dsa-sha2-128s`**, **`ssh-mldsa44-ed25519`** (OpenSSH `>= 10.6`), **`ml-kem-768`** (TLS 1.3 `X25519MLKEM768` & Tailscale), and target **YubiKey PQC ML-DSA** hardware keys (plus Curator Core's `ml-dsa-87`, `slh-dsa-shake-256s`, `p384+ml-dsa-87`). In Namecoin L1, L2 role public keys MUST be published strictly as compact SHA-256 hash commitments **`{"p": "<sha256>"}`** (never placing raw multi-kilobyte PQC public keys in Namecoin L1 values). Classical `secp256k1` (`ecdsa-secp256k1-bip66`, `family: "l1_consensus_signature"`) is **strictly isolated inside the Namecoin L1 consensus layer (`name_owner` + UTXO seals)** until PQ-L1 / Namecoin upgrade and MUST NEVER be accepted for L2 artifact, release, notary, or checkpoint signatures (`CRYPTO_ALG_UNSUPPORTED`). `bip340` and `ssh-ed25519` are NEVER target deployment standards; `p256` (`fido2-es256`) exists strictly as a temporary fallback for legacy hardware keys inside opt-in `PROFILE-legacy-ecc-v1` (refusing `MODULE_UNSUPPORTED` when disabled, or `CRYPTO_SUITE_POLICY_DENIED` under default `crypto.min_suite = "pqc-or-hybrid"`, emitting `CRYPTO_CLASSICAL_LEGACY_WARNING` when explicitly enabled under `transitional`).
   3. **Level 3 (Tiered Ledger Finality):** Tier-1 ChainView trusts a pinned ChainView endpoint; Tier-2 SPV independently verifies PoW/finality header chains and Merkle inclusion without trusting any single HTTP witness.
 
 ---

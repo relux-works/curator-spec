@@ -15,7 +15,14 @@
         "profile": { "oneOf": [{ "$ref": "curator-common.schema.json#/$defs/SafeName" }, { "type": "null" }] },
         "harness": { "oneOf": [{ "$ref": "curator-common.schema.json#/$defs/SafeName" }, { "type": "null" }] },
         "workspace": { "type": "string", "enum": ["in-place", "worktree"] },
-        "worktree_cow": { "type": "string", "enum": ["auto", "never"] }
+        "worktree_cow": { "type": "string", "enum": ["auto", "never"] },
+        "worktree_cow_seed_dirs": {
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
+          "description": "Allowlisted relative dependency/build cache subdirectories (e.g. 'node_modules', '.venv') cloned via reflink/CoW when creating worktrees."
+        }
       }
     },
     "projects": {
@@ -42,18 +49,17 @@
       "items": { "$ref": "curator-config-system.schema.json#/$defs/PinnedProvider" }
     },
     "known_hosts_file": { "type": "string", "minLength": 1, "maxLength": 1024 },
+    "trust_anchors": {
+      "type": "array",
+      "maxItems": 32,
+      "items": { "$ref": "curator-common.schema.json#/$defs/TrustAnchor" },
+      "description": "Optional operator trust anchors admitted ONLY in standard posture (e.g. local qualification signers per PR-QUAL-002; ignored in hardened, MED-03)."
+    },
     "transport_credentials": {
       "type": "array",
       "maxItems": 64,
       "items": { "$ref": "#/$defs/TransportCredential" },
-      "description": "Host-scoped declarative Git/HTTPS transport credentials for private sources (B-08; in hardened posture restricted to broker_ref)."
-    },
-    "env_passthrough": {
-      "type": "array",
-      "maxItems": 64,
-      "uniqueItems": true,
-      "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_*]{0,63}$" },
-      "description": "Optional non-secret developer environment variable names/patterns passed to launched harnesses in standard posture (never overrides explicit denylist or reserved credential vars; B-07)."
+      "description": "Origin- and path-segment-scoped declarative Git/HTTPS transport credentials for private sources (B-08, CRIT-05, HIGH-05; in hardened posture restricted strictly to broker_ref)."
     },
     "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
   },
@@ -61,17 +67,33 @@
     "TransportCredential": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["endpoint_prefix", "protocol"],
+      "required": ["canonical_origin", "protocol"],
       "properties": {
-        "endpoint_prefix": { "type": "string", "minLength": 4, "maxLength": 512 },
+        "canonical_origin": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 256,
+          "pattern": "^(https|ssh)://([A-Za-z0-9][A-Za-z0-9.-]*|\\[[0-9a-fA-F:]+\\])(:[0-9]{1,5})?$"
+        },
+        "path_prefix": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
         "protocol": { "type": "string", "enum": ["ssh", "https"] },
         "identity_file": { "type": "string", "minLength": 1, "maxLength": 1024 },
         "agent_socket": { "type": "string", "minLength": 1, "maxLength": 1024 },
         "known_hosts_file": { "type": "string", "minLength": 1, "maxLength": 1024 },
-        "helper": { "type": "string", "enum": ["osxkeychain", "manager", "libsecret", "wincred", "store"] },
+        "helper": { "type": "string", "enum": ["osxkeychain", "manager", "libsecret", "wincred"] },
         "token_env": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$" },
         "broker_ref": { "type": "string", "minLength": 1, "maxLength": 128 }
-      }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["protocol"], "properties": { "protocol": { "const": "ssh" } } },
+          "then": { "not": { "anyOf": [{ "required": ["helper"] }, { "required": ["token_env"] }] } }
+        },
+        {
+          "if": { "required": ["protocol"], "properties": { "protocol": { "const": "https" } } },
+          "then": { "not": { "anyOf": [{ "required": ["identity_file"] }, { "required": ["agent_socket"] }, { "required": ["known_hosts_file"] }] } }
+        }
+      ]
     },
     "ProjectBinding": {
       "type": "object",
@@ -104,6 +126,17 @@
       "properties": {
         "binary_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
         "binary_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" }
+      }
+    },
+    "ProfileConfig": {
+      "description": "Named profile policy narrowing config at <manager-home>/scopes/profiles/<name>/config.json (SPEC-04).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "const": "curator-config-profile/2" },
+        "knobs": { "$ref": "curator-config-system.schema.json#/$defs/SystemKnobs" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     }
   }

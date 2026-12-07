@@ -44,5 +44,18 @@
       "additionalProperties": {}
     },
     "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
-  }
+  },
+  "allOf": [
+    {
+      "if": { "required": ["direction"], "properties": { "direction": { "const": "request" } } },
+      "then": {
+        "required": ["deadline_ms"],
+        "not": { "anyOf": [{ "required": ["verdict"] }, { "required": ["refusal_code"] }] }
+      }
+    },
+    {
+      "if": { "required": ["direction"], "properties": { "direction": { "const": "response" } } },
+      "then": { "required": ["verdict"] }
+    }
+  ]
 }

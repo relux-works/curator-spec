@@ -32,7 +32,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 MAX_UINT53 = (1 << 53) - 1
 MAX_UINT128 = (1 << 128) - 1
-MAX_INGRESS_BYTES = 4 * 1024 * 1024
+MAX_INGRESS_BYTES = 16 * 1024 * 1024
 MAX_JSON_DEPTH = 64
 
 WINDOWS_RESERVED_DEVICES = {
@@ -42,17 +42,31 @@ WINDOWS_RESERVED_DEVICES = {
     "com¹", "com²", "com³", "lpt¹", "lpt²", "lpt³",
 }
 ILLEGAL_PORTABLE_CHARS = set('\\:*?"<>|\x00')
-WINDOWS_EXEC_SUFFIXES = (".exe", ".cmd", ".bat", ".com", ".ps1", ".js", ".vbs", ".wsf")
+WINDOWS_EXEC_SUFFIXES = tuple(
+    json.loads((ROOT / "data" / "protected-commands.json").read_text(encoding="utf-8"))[
+        "windows_executable_suffixes"
+    ]
+)
 WINDOWS_83_RE = re.compile(r"~[0-9]+$")
 SEMVER_RE = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-([0-9A-Za-z.-]+))?(?:\+([0-9A-Za-z.-]+))?$")
 REMOTE_HELPER_RE = re.compile(r"^[A-Za-z0-9+.-]+::")
-SCP_LIKE_RE = re.compile(r"^(?:([^/@:\s]+)@)?([^/@:\s]+):(.+)$")
+SCP_LIKE_RE = re.compile(r"^(?:([^/@:\s]+)@)?(\[[0-9A-Fa-f:]+\]|[^/@:\s]+):(.+)$")
 SCHEME_RE = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]*)://")
+SSH_PATH_FORBIDDEN_CHARS = set("%~;|`$()?#")
+MULTILINE_LF_KEYS = frozenset({
+    "description", "summary", "content_utf8", "text",
+    "remedy", "message", "exact_prompt", "arguments_json",
+})
+TAB_ALLOWED_KEYS = frozenset({"content_utf8", "text"})
+GO_BANNED_EXTS = (
+    ".c", ".h", ".cc", ".cpp", ".cxx", ".hh", ".hpp", ".hxx",
+    ".m", ".mm", ".f", ".for", ".f90", ".swig", ".swigcxx", ".sx", ".syso",
+)
 RAW_NUM_TOKEN_RE = re.compile(r'(?:"(?:\\.|[^"\\])*")|(-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)')
 MANAGER_NAMESPACE_PREFIXES = ("curator-", "csk-", "git-", "pip3.", "python3.", "ssh-")
 PROXY_ENV_LOWER = {"http_proxy", "https_proxy", "all_proxy", "no_proxy"}
 OSC_7501_RE = re.compile(r"^\x1b\]7501;([^;\x07\x1b]+)(?:\x1b\\|\x07)$")
-OSC_7577_RE = re.compile(r"^\x1b\]7577;(0|[1-9][0-9]*);([^;\x07\x1b]+);([0-9a-f]{64})(?:\x1b\\|\x07)$")
+OSC_7577_RE = re.compile(r"^\x1b\]7577;([1-9][0-9]*);([^;\x07\x1b]+);([0-9a-f]{64})(?:\x1b\\|\x07)$")
 
 
 def load_json(path: Path) -> Any:
@@ -105,6 +119,7 @@ class SpecContext:
             else:
                 ig_names.add(f["name"])
         self.ignorable_os_files = ig_names
+        self.ignorable_os_files_lower = {n.lower() for n in ig_names}
         self.ignorable_os_prefixes = tuple(p["prefix"] for p in ig_doc.get("prefixes", []))
         self.toolchain_floors = {
             f["tool"]: f for f in load_json(root / "registry" / "toolchain-floors.json")["floors"]
@@ -115,7 +130,8 @@ class SpecContext:
         }
         asm_doc = load_json(root / "data" / "go-audited-vendor-asm.json")
         self.audited_go_asm = {
-            (e["rel_path"], e["file_sha256"]): e for e in asm_doc.get("entries", [])
+            (e["module_path"], e["module_version"], e["rel_path"], e["file_sha256"]): e
+            for e in asm_doc.get("entries", [])
         }
         self.schemas: dict[str, dict[str, Any]] = {}
         self.schema_registry = Registry()
@@ -159,11 +175,34 @@ def jcs_encode(val: Any) -> str:
     raise ValueError("WIRE_JSON")
 
 
-def _check_string_hygiene(s: str, *, allow_lf: bool = False) -> bool:
+def jcs_pretty_encode(val: Any, indent: int = 0) -> str:
+    """Canonical Pretty JCS for human-diffed curator-lock/2 files (SPEC-01 CR-WIRE-002)."""
+    if isinstance(val, dict):
+        if not val:
+            return "{}"
+        pad = " " * (indent + 2)
+        end_pad = " " * indent
+        lines = []
+        for k in sorted(val.keys()):
+            if not isinstance(k, str) or not k.isascii():
+                raise ValueError("WIRE_STRING")
+            lines.append(f"{pad}{jcs_encode(k)}: {jcs_pretty_encode(val[k], indent + 2)}")
+        return "{\n" + ",\n".join(lines) + f"\n{end_pad}}}"
+    if isinstance(val, list):
+        if not val:
+            return "[]"
+        pad = " " * (indent + 2)
+        end_pad = " " * indent
+        lines = [f"{pad}{jcs_pretty_encode(x, indent + 2)}" for x in val]
+        return "[\n" + ",\n".join(lines) + f"\n{end_pad}]"
+    return jcs_encode(val)
+
+
+def _check_string_hygiene(s: str, *, allow_lf: bool = False, allow_tab: bool = False) -> bool:
     for ch in s:
         cp = ord(ch)
         if cp < 0x20:
-            if allow_lf and cp == 0x0A:
+            if (allow_lf and cp == 0x0A) or (allow_tab and cp == 0x09):
                 continue
             return False
         if cp == 0x7F or (0x80 <= cp <= 0x9F):
@@ -269,8 +308,9 @@ def _check_depth_and_values(val: Any, depth: int = 1, *, key_name: str | None = 
         if val < 0 or val > MAX_UINT53:
             return "WIRE_NUMBER"
     elif isinstance(val, str):
-        allow_lf = key_name in {"description", "summary", "content_utf8", "text"}
-        if not _check_string_hygiene(val, allow_lf=allow_lf):
+        allow_lf = key_name in MULTILINE_LF_KEYS
+        allow_tab = key_name in TAB_ALLOWED_KEYS
+        if not _check_string_hygiene(val, allow_lf=allow_lf, allow_tab=allow_tab):
             return "WIRE_STRING"
     return None
 
@@ -354,12 +394,15 @@ def run_wire_validate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
         bad_float = True
         return float(s)
 
+    def reject_constant(s: str) -> Any:
+        raise ValueError(f"non-RFC8259 JSON constant: {s}")
+
     try:
         obj = json.loads(
             text,
             object_pairs_hook=pairs_hook,
             parse_float=reject_float,
-            parse_constant=reject_float,
+            parse_constant=reject_constant,
         )
     except Exception:
         return _refuse("WIRE_JSON")
@@ -386,15 +429,19 @@ def run_wire_validate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             return _refuse("LEGACY_STATE_MIGRATION_REQUIRED")
         return _refuse("WIRE_TYPE")
 
-    # Step 5: Canonical JCS & signed-object null ban (SPEC-01 CR-WIRE-002, MED-05)
+    # Step 5: Canonical JCS & signed-object null ban (SPEC-01 CR-WIRE-002, MED-05, D2-B05)
+    # Per-type encoding ('compact_jcs' | 'pretty_jcs' | 'authored') is driven by registry/object-types.json.
     obj_type_peek = obj.get("type")
-    is_signed_type = isinstance(obj_type_peek, str) and bool(ctx.object_types.get(obj_type_peek, {}).get("signed"))
+    meta_peek = ctx.object_types.get(obj_type_peek, {}) if isinstance(obj_type_peek, str) else {}
+    is_signed_type = bool(meta_peek.get("signed"))
+    encoding_peek = meta_peek.get("encoding", "compact_jcs")
     if inp.get("require_canonical") or is_signed_type:
         try:
             canon = jcs_encode(obj).encode("utf-8")
+            pretty = (jcs_pretty_encode(obj) + "\n").encode("utf-8") if encoding_peek == "pretty_jcs" else None
         except ValueError as exc:
             return _refuse(str(exc))
-        if canon != raw:
+        if canon != raw and (pretty is None or pretty != raw):
             return _refuse("WIRE_NOT_CANONICAL")
     if is_signed_type:
         def _has_null(node: Any) -> bool:
@@ -571,25 +618,31 @@ def _validate_endpoint(ctx: SpecContext, ep: str) -> tuple[str | None, str | Non
             not hostport
             or hostport.startswith("-")
             or ("[" in hostport and not hostport.startswith("["))
-            or (scheme == "ssh" and path_tail.startswith("-"))
+            or (scheme == "ssh" and (path_tail.startswith("-") or any(c in SSH_PATH_FORBIDDEN_CHARS for c in path_tail)))
             or not host
             or host.startswith("-")
         ):
             return "SCOPE_SOURCE_INVALID", None
         return None, host
 
-    # Check scp-like SSH form: [user@]host:path (reject user:pass@, leading-dash user/host/path, single-letter host)
+    # Check scp-like SSH form: [user@]host:path (supports [ipv6]:path; bans user:pass@, leading '-', shell metachars, ~, %, ?/#, single-letter host)
     if ":" in ep:
         m_scp = SCP_LIKE_RE.match(ep) if not ("@" in ep and ep.index(":") < ep.index("@")) else None
         if not m_scp:
             return "SCOPE_SOURCE_INVALID", None
         user, host, path_part = m_scp.group(1), m_scp.group(2), m_scp.group(3)
+        if host.startswith("["):
+            try:
+                ipaddress.ip_address(host[1:-1])
+            except ValueError:
+                return "SCOPE_SOURCE_INVALID", None
         if (
             "%" in host
             or (user and "%" in user)
             or (user and user.startswith("-"))
             or host.startswith("-")
             or path_part.startswith("-")
+            or any(c in SSH_PATH_FORBIDDEN_CHARS for c in path_part)
             or (len(host) == 1 and host.isalpha())
             or not path_part
         ):
@@ -599,24 +652,254 @@ def _validate_endpoint(ctx: SpecContext, ep: str) -> tuple[str | None, str | Non
     return "SCOPE_SOURCE_INVALID", None
 
 
+def _canonical_endpoint(ep: str) -> str:
+    """CanonicalEndpoint() normalizer (SPEC-02 CR-MNFT-009, D2-W04).
+
+    Lowercases scheme & IDNA 2008 host, elides default port (:443/:80/:22),
+    normalizes scp-like [user@]host:path -> ssh://[user@]host/path, and strips trailing '/'.
+    """
+    m_scheme = SCHEME_RE.match(ep)
+    if m_scheme:
+        scheme = m_scheme.group(1).lower()
+        rest = ep[len(m_scheme.group(0)):]
+        authority, *path_parts = rest.split("/", 1)
+        path_tail = path_parts[0].rstrip("/") if path_parts else ""
+        userinfo = ""
+        if "@" in authority:
+            userinfo, hostport = authority.rsplit("@", 1)
+            userinfo = userinfo + "@"
+        else:
+            hostport = authority
+        if hostport.startswith("["):
+            end_br = hostport.index("]")
+            host_canon = hostport[: end_br + 1].lower()
+            port_part = hostport[end_br + 1 :]
+        elif ":" in hostport:
+            h_raw, p_raw = hostport.rsplit(":", 1)
+            host_canon = _idna2008_normalize_host(h_raw) or h_raw.lower()
+            port_part = ":" + p_raw
+        else:
+            host_canon = _idna2008_normalize_host(hostport) or hostport.lower()
+            port_part = ""
+        default_port = {"https": ":443", "http": ":80", "ssh": ":22"}.get(scheme, "")
+        if port_part == default_port:
+            port_part = ""
+        return f"{scheme}://{userinfo}{host_canon}{port_part}" + (f"/{path_tail}" if path_tail else "")
+
+    m_scp = SCP_LIKE_RE.match(ep)
+    if m_scp:
+        user, host, path_part = m_scp.group(1), m_scp.group(2), m_scp.group(3)
+        u_prefix = f"{user}@" if user else ""
+        host_canon = host.lower() if host.startswith("[") else (_idna2008_normalize_host(host) or host.lower())
+        path_clean = path_part.lstrip("/").rstrip("/")
+        return f"ssh://{u_prefix}{host_canon}/{path_clean}"
+    return ep
+
+
 def run_repo_cache_key(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
     ep = inp["endpoint"]
     err, _ = _validate_endpoint(ctx, ep)
     if err:
         return _refuse(err)
-    digest = hashlib.sha256(b"curator-repo-cache-key/2\x00" + ep.encode("utf-8")).hexdigest()
-    return _ok({"cache_key": digest})
+    canon = _canonical_endpoint(ep)
+    digest = hashlib.sha256(b"curator-repo-cache-key/2\x00" + canon.encode("utf-8")).hexdigest()
+    return _ok({"canonical_endpoint": canon, "cache_key": digest})
 
 
-def _validate_rel_path_segments(path: str) -> str | None:
+def run_digest_compute(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
+    """Compute exact domain-separated Curator v2 digests (SPEC-01 §3.4.3, D2-B04, D2-W09)."""
+    kind = inp.get("kind")
+    if kind == "source_id":
+        sk = inp.get("source_kind")
+        if sk == "git":
+            url = inp.get("url", "")
+            err, _ = _validate_endpoint(ctx, url)
+            if err:
+                return _refuse(err)
+            canon = _canonical_endpoint(url)
+            h = hashlib.sha256(b"curator-source-id/2\x00git\x00" + canon.encode("utf-8")).hexdigest()[:32]
+            return _ok({"digest": f"git:{h}"})
+        if sk == "path":
+            raw_path = inp.get("path", "")
+            if not isinstance(raw_path, str) or not raw_path or "\x00" in raw_path or ".." in raw_path.split("/"):
+                return _refuse("SCOPE_SOURCE_INVALID")
+            norm = raw_path.rstrip("/") or "/"
+            h = hashlib.sha256(b"curator-source-id/2\x00path\x00" + norm.encode("utf-8")).hexdigest()[:32]
+            return _ok({"digest": f"path:{h}"})
+        return _refuse("SCOPE_SOURCE_INVALID")
+
+    if kind == "l2_inventory":
+        raw_entries = inp.get("entries", [])
+        canon_entries = sorted(
+            [
+                {"kind": e["kind"], "mode": e["mode"], "path": e["path"], "size": e["size"]}
+                for e in raw_entries
+            ],
+            key=lambda x: x["path"].encode("utf-8"),
+        )
+        h = hashlib.sha256(b"curator-l2-inventory/2\x00" + jcs_encode(canon_entries).encode("utf-8")).hexdigest()
+        return _ok({"digest": f"sha256:{h}"})
+
+    if kind == "lock_digest":
+        lock_doc = dict(inp["lock"])
+        if "project_id" in lock_doc:
+            return _refuse("WIRE_MEMBER")
+        lock_doc.pop("lock_digest", None)
+        h = hashlib.sha256(b"curator-lock-digest/2\x00" + jcs_encode(lock_doc).encode("utf-8")).hexdigest()
+        return _ok({"digest": f"sha256:{h}"})
+
+    if kind == "generation_digest":
+        man = dict(inp["manifest"])
+        man.pop("generation_digest", None)
+        man.pop("created_at_unix", None)
+        man.pop("materialization_mode", None)
+        if "store_refs" in man:
+            man["store_refs"] = sorted(man["store_refs"])
+        if "exported_commands" in man:
+            man["exported_commands"] = sorted(man["exported_commands"], key=lambda x: x["command"])
+        if "files" in man:
+            man["files"] = sorted(man["files"], key=lambda x: x["path"].encode("utf-8"))
+        h = hashlib.sha256(b"curator-generation-digest/2\x00" + jcs_encode(man).encode("utf-8")).hexdigest()
+        return _ok({"digest": f"sha256:{h}"})
+
+    if kind == "plan_digest":
+        spec_doc = dict(inp["launch_spec"])
+        spec_doc.pop("plan_digest", None)
+        h = hashlib.sha256(b"curator-launch-digest/2\x00" + jcs_encode(spec_doc).encode("utf-8")).hexdigest()
+        return _ok({"digest": f"sha256:{h}"})
+
+    if kind == "effective_context":
+        ec = dict(inp["effective_context"])
+        h = hashlib.sha256(b"curator-context-digest/2\x00" + jcs_encode(ec).encode("utf-8")).hexdigest()
+        return _ok({"digest": f"sha256:{h}"})
+
+    return _refuse("WIRE_MEMBER")
+
+
+def run_v1_translate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
+    """Optional deterministic legacy v1 manifest translator (SPEC-02 CR-MNFT-007, module v1-compat-v1)."""
+    enabled = set(inp.get("enabled_modules", ["core", "v1-compat-v1"]))
+    if "v1-compat-v1" not in enabled:
+        return _refuse("MODULE_UNSUPPORTED")
+
+    legacy_kind = inp.get("legacy_kind")
+    raw_doc = inp.get("raw_doc")
+    if not isinstance(raw_doc, dict):
+        return _refuse("WIRE_JSON")
+
+    warnings: list[str] = []
+    if legacy_kind == "agent-skill":
+        if "assurance" in raw_doc:
+            return _refuse("MANIFEST_INVALID")
+        sv = raw_doc.get("schema_version")
+        if sv not in (3, 8, 10):
+            return _refuse("MANIFEST_INVALID")
+        out: dict[str, Any] = {
+            "type": "curator-skill/2",
+            "name": raw_doc["name"],
+            "version": raw_doc["version"],
+        }
+        if "description" in raw_doc:
+            out["description"] = raw_doc["description"]
+        for adv in ("locale", "author", "homepage"):
+            if adv in raw_doc:
+                warnings.append("V1_TRANSLATION_IGNORED_FIELD")
+        deps: dict[str, Any] = {}
+        raw_skills = raw_doc.get("dependencies", {}).get("skills") if isinstance(raw_doc.get("dependencies"), dict) else raw_doc.get("skills")
+        if raw_skills:
+            deps["skills"] = [
+                {
+                    "name": s["name"],
+                    "source": s["source"],
+                    "dir": s.get("dir", ""),
+                    "mode": s.get("mode", "full"),
+                    **({"range": s["range"]} if "range" in s else {}),
+                    **({"tag": s["tag"]} if "tag" in s else {}),
+                    **({"revision": s["revision"]} if "revision" in s else {}),
+                }
+                for s in raw_skills
+            ]
+        if raw_doc.get("system_commands"):
+            deps["system_commands"] = list(raw_doc["system_commands"])
+        if raw_doc.get("build_commands"):
+            builds: list[dict[str, Any]] = []
+            for b in raw_doc["build_commands"]:
+                drv = b.get("driver")
+                if drv in ("node-v1", "npm-v1", "pnpm-v1", "yarn-v1"):
+                    return _refuse("MANIFEST_INVALID")
+                mod_map = {"go-v1": "build-go-v1", "go-repository-v1": "build-go-v1", "swiftpm-v1": "build-swiftpm-v1", "rust-v1": "build-rust-v1"}
+                req_mod = mod_map.get(drv)
+                if not req_mod:
+                    return _refuse("MANIFEST_INVALID")
+                if req_mod not in enabled:
+                    return _refuse("MODULE_UNSUPPORTED")
+                builds.append({k: b[k] for k in ("driver", "command", "source_dir", "package_target") if k in b})
+            deps["builds"] = builds
+        if deps:
+            out["dependencies"] = deps
+        jcs_str = jcs_encode(out)
+        return _ok({"translated_jcs": jcs_str, "translated_sha256": hashlib.sha256(jcs_str.encode("utf-8")).hexdigest(), "warnings": sorted(set(warnings))})
+
+    if legacy_kind == "skillfile":
+        sv = raw_doc.get("schema_version")
+        if sv not in (1, 2):
+            return _refuse("MANIFEST_INVALID")
+        sources_out: dict[str, Any] = {}
+        for sname, sdef in sorted(raw_doc.get("sources", {}).items()):
+            if "url" in sdef:
+                sources_out[sname] = {"kind": "git", "endpoint": sdef["url"]}
+            elif "path" in sdef:
+                sources_out[sname] = {"kind": "local", "path": sdef["path"]}
+            else:
+                return _refuse("SCOPE_SOURCE_INVALID")
+        skills_out = sorted(
+            [
+                {
+                    "name": s["name"],
+                    "source": s["source"],
+                    "dir": s.get("dir", ""),
+                    "mode": s.get("mode", "full"),
+                    **({"range": s["range"]} if "range" in s else {}),
+                    **({"tag": s["tag"]} if "tag" in s else {}),
+                    **({"revision": s["revision"]} if "revision" in s else {}),
+                }
+                for s in raw_doc.get("skills", [])
+            ],
+            key=lambda x: (x["source"], x["dir"], x["name"]),
+        )
+        out = {
+            "type": "curator-skillfile/2",
+            "sources": sources_out,
+            "skills": skills_out,
+        }
+        jcs_str = jcs_encode(out)
+        return _ok({"translated_jcs": jcs_str, "translated_sha256": hashlib.sha256(jcs_str.encode("utf-8")).hexdigest(), "warnings": warnings})
+
+    return _refuse("WIRE_MEMBER")
+
+
+def _is_default_ignorable(ch: str) -> bool:
+    cp = ord(ch)
+    if unicodedata.category(ch) == "Cf":
+        return True
+    return (
+        cp in (0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x180F, 0x3164, 0xFFA0)
+        or (0x180B <= cp <= 0x180D)
+        or (0xFE00 <= cp <= 0xFE0F)
+        or (0xE0100 <= cp <= 0xE01EF)
+    )
+
+
+def _validate_rel_path_segments(path: str, *, allow_icon_cr_leaf: bool = False) -> str | None:
     if not path or path.startswith("/") or path.endswith("/"):
         return "TREE_UNSAFE"
+    check_str = path[:-1] if (allow_icon_cr_leaf and (path == "Icon\r" or path.endswith("/Icon\r"))) else path
     if any(
         ch in ILLEGAL_PORTABLE_CHARS
         or ord(ch) < 0x20
         or (0x7F <= ord(ch) <= 0x9F)
-        or unicodedata.category(ch) == "Cf"
-        for ch in path
+        or _is_default_ignorable(ch)
+        for ch in check_str
     ):
         return "TREE_UNSAFE"
     if len(path.encode("utf-8")) > 512:
@@ -639,8 +922,11 @@ def _validate_rel_path_segments(path: str) -> str | None:
     return None
 
 
-def _is_ignorable_os_file(ctx: SpecContext, name: str) -> bool:
-    if name in ctx.ignorable_os_files:
+def _is_ignorable_os_file(ctx: SpecContext, name: str, *, case_insensitive: bool = False) -> bool:
+    if case_insensitive:
+        if name.lower() in ctx.ignorable_os_files_lower:
+            return True
+    elif name in ctx.ignorable_os_files:
         return True
     return any(name.startswith(pref) for pref in ctx.ignorable_os_prefixes)
 
@@ -697,18 +983,17 @@ def run_dir_tree_digest(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]
             if walked_bytes > max_total_bytes:
                 return _refuse("RESOURCE_LIMIT_EXCEEDED")
 
-        is_ig = _is_ignorable_os_file(ctx, name)
+        is_ig = _is_ignorable_os_file(ctx, name, case_insensitive=(source_mode in ("archive", "git")))
         if is_ig:
             if source_mode in ("archive", "git"):
                 return _refuse("TREE_UNSAFE")
             if kind == "dir":
                 return _refuse("TREE_UNSAFE")
             if path not in declared_paths:
-                # Validate ancestor segments (forbid ../.DS_Store, .git/.DS_Store, etc.) before ignoring
-                if "/" in path:
-                    aerr = _validate_rel_path_segments(path.rsplit("/", 1)[0])
-                    if aerr:
-                        return _refuse(aerr)
+                # Validate full path length, depth, ancestor & segment hygiene (exempting literal Icon\r leaf 0x0D only!)
+                aerr = _validate_rel_path_segments(path, allow_icon_cr_leaf=True)
+                if aerr:
+                    return _refuse(aerr)
                 continue
 
         perr = _validate_rel_path_segments(path)
@@ -787,26 +1072,29 @@ def run_crypto_policy(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
     enabled.add("core")
     read_only = bool(inp.get("read_only", False))
 
-    if inp.get("simulated_log_compromised"):
-        return _refuse("TRUST_LOG_COMPROMISED", verdict="pending_close" if read_only else "close")
-    if inp.get("key_invalid"):
-        return _refuse("CRYPTO_KEY_INVALID")
-    if inp.get("digest_mismatch"):
-        return _refuse("CRYPTO_DIGEST_MISMATCH")
-
+    # Exact SPEC-01 §5 / SPEC-04 CR-PLCY-010 precedence: ALG_DENIED -> ALG_UNSUPPORTED -> MODULE_UNSUPPORTED -> SUITE -> KEY -> SIG -> DIGEST -> LOG_COMPROMISED
     if alg in denied:
         return _refuse("CRYPTO_ALG_DENIED")
     meta = ctx.crypto_algs.get(alg)
-    if not meta or meta.get("not_yet_available") or meta.get("status") == "reserved_open":
+    if not meta or meta.get("family") != "signature" or meta.get("not_yet_available") or meta.get("status") == "reserved_open":
         return _refuse("CRYPTO_ALG_UNSUPPORTED")
     if meta["module"] not in enabled:
         return _refuse("MODULE_UNSUPPORTED")
     if ctx.suite_order[meta["suite_tier"]] < ctx.suite_order[min_suite]:
         return _refuse("CRYPTO_SUITE_POLICY_DENIED")
 
-    # Key role, validity window, and exact pubkey/signature byte lengths (B-06, CR-WIRE-007)
+    if inp.get("key_invalid"):
+        return _refuse("CRYPTO_KEY_INVALID")
+    if inp.get("anchor_alg") is not None and inp["anchor_alg"] != alg:
+        return _refuse("CRYPTO_KEY_INVALID")
+    if inp.get("anchor_log_id") is not None and inp.get("object_log_id") is not None and inp["anchor_log_id"] != inp["object_log_id"]:
+        return _refuse("CRYPTO_KEY_INVALID")
+
+    # Key role, validity window (incl. inverted window & revoked_at_unix), and exact pubkey/signature byte lengths (B-06, CR-WIRE-007)
     req_role = inp.get("required_role")
     if req_role is not None and req_role not in set(inp.get("anchor_roles", [])):
+        return _refuse("CRYPTO_KEY_INVALID")
+    if inp.get("not_before") is not None and inp.get("not_after") is not None and int(inp["not_before"]) > int(inp["not_after"]):
         return _refuse("CRYPTO_KEY_INVALID")
     if "now_utc" in inp:
         skew = int(inp.get("clock_skew_seconds", 300))
@@ -814,6 +1102,8 @@ def run_crypto_policy(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
         if inp.get("not_before") is not None and now + skew < int(inp["not_before"]):
             return _refuse("CRYPTO_KEY_INVALID")
         if inp.get("not_after") is not None and now - skew > int(inp["not_after"]):
+            return _refuse("CRYPTO_KEY_INVALID")
+        if inp.get("revoked_at_unix") is not None and now >= int(inp["revoked_at_unix"]):
             return _refuse("CRYPTO_KEY_INVALID")
     if "pubkey_hex" in inp and isinstance(meta.get("pubkey_bytes"), int):
         if _decode_hex_exact(inp["pubkey_hex"], meta["pubkey_bytes"]) is None:
@@ -828,12 +1118,17 @@ def run_crypto_policy(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
         if not obs_ver or _parse_ver_tuple(obs_ver) < _parse_ver_tuple(req_ver):
             return _refuse("CRYPTO_SIGNATURE_INVALID")
 
+    if inp.get("digest_mismatch"):
+        return _refuse("CRYPTO_DIGEST_MISMATCH")
+    if inp.get("simulated_log_compromised"):
+        return _refuse("TRUST_LOG_COMPROMISED", verdict="pending_close" if read_only else "close")
+
     warnings = ["CRYPTO_CLASSICAL_LEGACY_WARNING"] if meta["suite_tier"] == "transitional" else []
     return _ok({"alg": alg, "suite_tier": meta["suite_tier"], "warnings": warnings})
 
 
 def _idna2008_normalize_host(host: str) -> str | None:
-    """UTS#46 non-transitional IDNA 2008 host normalization (preserves U+00DF ß != ss, HIGH-05)."""
+    """Unicode 15.1.0 UTS#46 non-transitional IDNA 2008 host normalization (U+1E9E -> U+00DF, preserves ß != ss, HIGH-05)."""
     if not host:
         return None
     trailing_dot = host.endswith(".")
@@ -848,7 +1143,7 @@ def _idna2008_normalize_host(host: str) -> str | None:
         if lbl.isascii():
             albl = lbl.lower()
         else:
-            # Lowercase WITHOUT transitional ß->ss / ς->σ folding!
+            # Unicode 15.1.0 UTS#46 non-transitional: U+1E9E -> U+00DF via .lower(), preserving ß != ss & ς != σ
             mapped = "".join(ch if ch in ("\u00df", "\u03c2") else ch.lower() for ch in lbl)
             try:
                 puny = mapped.encode("punycode").decode("ascii")
@@ -867,7 +1162,7 @@ def _origin(url: str) -> tuple[str, str, int] | None:
     p = urlsplit(url)
     scheme = p.scheme.lower()
     raw_host = p.hostname or ""
-    if not scheme or not raw_host:
+    if not scheme or not raw_host or p.username is not None or p.password is not None or "@" in p.netloc:
         return None
     # IP literals pass through directly; domain names undergo IDNA 2008 normalization
     try:
@@ -882,13 +1177,19 @@ def _origin(url: str) -> tuple[str, str, int] | None:
 
 
 def _is_ssrf_blocked_ip(ip_str: str) -> bool:
+    """Global-unicast-only SSRF guard unwrapping IPv4-mapped, NAT64 (64:ff9b::/96), 6to4, and Teredo."""
     try:
         ip = ipaddress.ip_address(ip_str)
     except ValueError:
         return True
-    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
-        ip = ip.ipv4_mapped
-    return bool(ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified)
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped is not None:
+            ip = ip.ipv4_mapped
+        elif ip.sixtofour is not None:
+            ip = ip.sixtofour
+        elif (int(ip) >> 32) == 0x0064FF9B0000000000000000:
+            ip = ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+    return bool(not ip.is_global or ip.is_multicast)
 
 
 def run_http_redirects(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
@@ -898,6 +1199,9 @@ def run_http_redirects(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
         return _refuse("CONFIG_KNOB_UNKNOWN")
 
     orig_url = inp["initial_url"]
+    orig_scheme = urlsplit(orig_url).scheme.lower()
+    if orig_scheme and orig_scheme not in ("http", "https"):
+        return _refuse("TRANSPORT_ENDPOINT_DENIED")
     orig_origin = _origin(orig_url)
     if orig_origin is None:
         return _refuse("SCOPE_SOURCE_INVALID")
@@ -918,10 +1222,13 @@ def run_http_redirects(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
     for hop in hops:
         status = hop["status"]
         target = hop["location"]
+        target_scheme = urlsplit(target).scheme.lower()
+        if target_scheme and target_scheme not in ("http", "https"):
+            return _refuse("TRANSPORT_ENDPOINT_DENIED")
         target_origin = _origin(target)
         if target_origin is None:
             return _refuse("SCOPE_SOURCE_INVALID")
-        # HIGH-05: refuse https -> http downgrade or non-https redirect scheme
+        # Forbid https -> http downgrade
         if orig_origin[0] == "https" and target_origin[0] != "https":
             return _refuse("TRANSPORT_ENDPOINT_DENIED")
         if hop.get("resolved_ip") and not inp.get("allow_private_ip"):
@@ -1435,7 +1742,9 @@ def run_policy_eval(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
         return _ok({"consent_verified": True})
 
     if op == "revocation_rollback":
-        # B-11: Two-axis equivocation check — never closes healthy checkpoint growth when denials_root is unchanged!
+        # Multi-axis equivocation & rollback check (never closes unsigned input or healthy checkpoint growth!)
+        if not inp.get("witness_signed", True):
+            return _refuse("CRYPTO_SIGNATURE_INVALID")
         p_rev = int(inp.get("persisted_revocation_seq", inp.get("persisted_seq", 0)))
         o_rev = int(inp.get("observed_revocation_seq", inp.get("observed_seq", 0)))
         p_ckpt = int(inp.get("persisted_checkpoint_seq", p_rev))
@@ -1446,9 +1755,16 @@ def run_policy_eval(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
         o_den = inp.get("observed_denials_root", inp.get("observed_root"))
         p_croot = inp.get("persisted_checkpoints_root", p_den)
         o_croot = inp.get("observed_checkpoints_root", o_den)
-        same_ckpt_diff = (o_ckpt == p_ckpt) and (o_croot != p_croot or o_den != p_den)
+        p_ts = inp.get("persisted_tree_size")
+        o_ts = inp.get("observed_tree_size")
+        p_br = inp.get("persisted_batch_root")
+        o_br = inp.get("observed_batch_root")
+        ts_diff = p_ts is not None and o_ts is not None and int(o_ts) != int(p_ts)
+        ts_trunc = p_ts is not None and o_ts is not None and int(o_ts) < int(p_ts)
+        br_diff = p_br is not None and o_br is not None and o_br != p_br
+        same_ckpt_diff = (o_ckpt == p_ckpt) and (o_croot != p_croot or o_den != p_den or o_rev != p_rev or ts_diff or br_diff)
         same_rev_diff_denials = (o_rev == p_rev) and (o_den != p_den)
-        if same_ckpt_diff or same_rev_diff_denials:
+        if same_ckpt_diff or same_rev_diff_denials or ts_trunc:
             verdict = "pending_close" if inp.get("read_only") else "close"
             return _refuse("TRUST_LOG_COMPROMISED", verdict=verdict)
         return _ok({"new_hwm_seq": max(p_rev, o_rev), "new_checkpoint_seq": max(p_ckpt, o_ckpt)})
@@ -1522,7 +1838,7 @@ def run_provider_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             return _refuse("WIRE_SIZE")
         if inp.get("expected_fencing_token") is not None:
             obs_ft = inp.get("observed_fencing_token")
-            if obs_ft is None or int(obs_ft) < int(inp["expected_fencing_token"]):
+            if obs_ft is None or int(obs_ft) != int(inp["expected_fencing_token"]):
                 return _refuse("LEASE_CONFLICT")
         req_cap = inp.get("required_capability")
         if req_cap and req_cap not in set(inp.get("frozen_capabilities", [])):
@@ -1534,20 +1850,27 @@ def run_provider_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                 return _refuse("SESSION_OPERATION_CONFLICT")
             return _ok({"idempotent_replay": True})
         if inp.get("turn_input_channel") == "pty_bracketed":
-            if "\x1b" in str(inp.get("turn_payload", "")):
+            payload_str = str(inp.get("turn_payload", ""))
+            if any(
+                (ord(ch) < 0x20 and ch not in ("\n", "\t")) or ord(ch) == 0x7F or (0x80 <= ord(ch) <= 0x9F)
+                for ch in payload_str
+            ):
                 return _refuse("PROVIDER_PROTOCOL_ERROR")
-            # B-10: Never send Enter into an open modal/permission dialog; require confirmed awaiting_user_input!
-            obs_state = inp.get("turn_observation_state")
-            if obs_state is not None and obs_state != "awaiting_user_input":
+            # Fail closed unless turn_observation_state is explicitly confirmed "awaiting_user_input"!
+            if inp.get("turn_observation_state") != "awaiting_user_input":
                 return _refuse("STATE_CONTENTION")
         if inp.get("recorded_argv") != inp.get("executed_argv"):
             return _refuse("PROVIDER_PROTOCOL_ERROR")
         return _ok({"idempotent_replay": False, "argv_exact": True})
 
     if op == "env_and_secret_check":
-        reserved = set(ctx.env_allowlist["reserved_model_credential_vars"]) | set(
-            inp.get("provider_reserved_vars", [])
-        ) | set(ctx.env_allowlist.get("core_never_exports_to_child", []))
+        reserved = (
+            set(ctx.env_allowlist["reserved_model_credential_vars"])
+            | set(inp.get("provider_reserved_vars", []))
+            | set(ctx.env_allowlist.get("core_never_exports_to_child", []))
+            | set(ctx.env_allowlist.get("core_synthesized_vars", []))
+            | set(ctx.env_allowlist.get("network_route_managed_vars", []))
+        )
         suffixes = tuple(ctx.env_allowlist["reserved_model_credential_suffixes"])
         deny_patterns = tuple(ctx.env_allowlist.get("explicit_denylist_patterns", []))
         if inp.get("raw_secret_in_carrier"):
@@ -1555,7 +1878,7 @@ def run_provider_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
         for var in inp.get("proposed_env_vars", []):
             if var in reserved or any(var.endswith(s) for s in suffixes):
                 return _refuse("ENV_RESERVED_NAME")
-            # CRIT-03: Enforce explicit_denylist_patterns (SSL_CERT_*, LD_*, DYLD_*, PYTHON*, NODE_OPTIONS, BASH_ENV, etc.)
+            # CRIT-03: Enforce explicit_denylist_patterns (SSL_CERT_*, LD_*, DYLD_*, PYTHON*, NODE_OPTIONS, BASH_ENV, TMUX*, etc.)
             if any(fnmatch.fnmatchcase(var, pat) or fnmatch.fnmatchcase(var.upper(), pat.upper()) for pat in deny_patterns):
                 return _refuse("ENV_RESERVED_NAME")
         return _ok({"env_admitted": True})
@@ -1600,20 +1923,30 @@ def run_provider_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
 
 
 def _matches_denied_selector(arg: str, denied: set[str]) -> bool:
-    """HIGH-03: detect exact, `=`, bundled short flags (`-vc`), attached short-flag values (`-C/etc`), and long-flag prefix abbreviations (`--permission-mo`)."""
+    """HIGH-03: detect exact, `=`, single-dash long opts, camelCase/underscore folding, alphanumeric short bundles (`-1c`), attached values (`-C/etc`), and >=3-char prefix abbreviations (`--p=`)."""
     key = arg.split("=", 1)[0]
     if arg in denied or key in denied:
         return True
     short_denied = {d[1] for d in denied if len(d) == 2 and d.startswith("-") and not d.startswith("--")}
+    long_denied = {d for d in denied if d.startswith("--")}
     if key.startswith("-") and not key.startswith("--") and len(key) > 2:
-        # Attached value (`-C/etc` starts with `-C`) OR bundled short flags (`-vc` contains `c`)
+        # Single-dash long option (Go/standard flag style: -permission-mode=bypass)
+        if ("-" + key) in long_denied or any(d.startswith("-" + key) for d in long_denied):
+            return True
+        # Attached value (`-C/etc` starts with `-C`) OR alphanumeric bundled short flags (`-vc`, `-1c`)
         if key[1] in short_denied:
             return True
-        if key[1:].isalpha() and any(ch in short_denied for ch in key[1:]):
+        if key[1:].isalnum() and any(ch in short_denied for ch in key[1:]):
             return True
-    if key.startswith("--") and len(key) >= 4:
-        for d in denied:
-            if d.startswith("--") and d.startswith(key):
+    if key.startswith("--") and len(key) >= 3:
+        for d in long_denied:
+            if d.startswith(key):
+                return True
+    # Case-insensitive & camelCase/hyphen/underscore folded match for option flags (--permissionMode)
+    if key.startswith("-") and len(key.lstrip("-")) >= 4:
+        folded = key.lstrip("-").lower().replace("-", "").replace("_", "")
+        for d in long_denied:
+            if d.lstrip("-").lower().replace("-", "").replace("_", "") == folded:
                 return True
     return False
 
@@ -1670,28 +2003,62 @@ def run_home_launch_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
             return _refuse("QUALIFICATION_REQUIRED")
         if inp.get("mcp_suppression_required") and not inp.get("mcp_suppression_qualified"):
             return _refuse("QUALIFICATION_REQUIRED")
+        if inp.get("native_trust_projection_target_path") is not None and inp["native_trust_projection_target_path"] != inp.get("workspace_path"):
+            return _refuse("TRUST_BIND_REQUIRED")
         denied_perm = set(inp.get("denied_permission_selectors", []))
         denied_pass = set(inp.get("denied_passthrough_selectors", [])) | set(inp.get("forbidden_args", []))
         allowlisted = inp.get("allowlisted_native_tail")
-        require_allowlist = (posture == "hardened" or route == "gateway") and allowlisted is not None
-        allow_set = set(allowlisted or [])
-        for arg in inp.get("passthrough_args", []):
+        # Fail closed: in hardened or gateway mode, omitted/None allowlisted_native_tail is treated as []!
+        require_allowlist = (posture == "hardened" or route == "gateway")
+        allow_map: dict[str, tuple[int, str | None]] = {}
+        for item in (allowlisted or []):
+            if isinstance(item, dict):
+                allow_map[item["flag"]] = (int(item.get("arity", 0)), item.get("value_pattern"))
+            else:
+                allow_map[str(item)] = (0, None)
+        args_list = list(inp.get("passthrough_args", []))
+        idx = 0
+        while idx < len(args_list):
+            arg = args_list[idx]
             if _matches_denied_selector(arg, denied_perm):
                 return _refuse("PASSTHROUGH_ARG_DENIED")
             if _matches_denied_selector(arg, denied_pass):
                 return _refuse("PASSTHROUGH_ARG_DENIED")
             if require_allowlist:
-                key = arg.split("=", 1)[0]
-                if arg not in allow_set and key not in allow_set:
+                has_eq = "=" in arg
+                key, eq_val = arg.split("=", 1) if has_eq else (arg, None)
+                spec = allow_map.get(key)
+                if spec is None:
                     return _refuse("PASSTHROUGH_ARG_DENIED")
+                arity, val_pat = spec
+                if arity == 0:
+                    if has_eq:
+                        return _refuse("PASSTHROUGH_ARG_DENIED")
+                    idx += 1
+                    continue
+                # arity == 1
+                if has_eq:
+                    val = eq_val
+                    idx += 1
+                else:
+                    if idx + 1 >= len(args_list):
+                        return _refuse("PASSTHROUGH_ARG_DENIED")
+                    val = args_list[idx + 1]
+                    if _matches_denied_selector(val, denied_perm) or _matches_denied_selector(val, denied_pass):
+                        return _refuse("PASSTHROUGH_ARG_DENIED")
+                    idx += 2
+                if val_pat is not None and not re.fullmatch(val_pat, str(val)):
+                    return _refuse("PASSTHROUGH_ARG_DENIED")
+                continue
+            idx += 1
         return _ok({"route_and_args_admitted": True})
 
     if op == "lease_and_exec":
         phase = inp.get("existing_lease_phase")
         if phase == "start_requested":
             return _refuse("LEASE_RECONCILE_REQUIRED")
-        if inp.get("existing_start_receipt"):
-            return _refuse("LAUNCH_DIGEST_MISMATCH")
+        if inp.get("existing_start_receipt") or inp.get("launch_id_already_used"):
+            return _refuse("SESSION_OPERATION_CONFLICT")
         if inp.get("session_key_held"):
             return _refuse("LEASE_CONFLICT")
         if inp.get("workspace_branch_in_use"):
@@ -1747,7 +2114,7 @@ def run_home_launch_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
         for mod in modules:
             if mod.startswith("\ufeff") or "\r\n" in mod or not mod.endswith("\n") or mod.endswith("\n\n"):
                 return _refuse("MANIFEST_INVALID")
-        rendered = "# Curator Root Context\n\n" + "\n".join(modules)
+        rendered = "# Curator Root Context v2\n\n" + "\n".join(modules)
         return _ok({"rendered_sha256": hashlib.sha256(rendered.encode("utf-8")).hexdigest()})
 
     return _refuse("WIRE_MEMBER")
@@ -1821,7 +2188,7 @@ def run_cli_contract_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, An
         action = inp["action"]
         if action == "register_alias":
             alias = inp["alias"]
-            if alias in reserved_runtimes or alias in reserved_verbs or uuid_re.match(alias.lower()):
+            if alias in reserved_runtimes or alias in reserved_verbs or alias.startswith(("ses-", "proj-")) or uuid_re.match(alias.lower()):
                 return _refuse("CLI_USAGE_ERROR")
             return _ok({"alias_admitted": alias})
         if action == "resolve_run_target":
@@ -1835,7 +2202,7 @@ def run_cli_contract_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, An
                     return _refuse("PROJECT_NOT_REGISTERED")
                 if inp.get("root_file_id_changed"):
                     return _refuse("IDENTITY_CHANGED")
-                return _ok({"resolution_kind": "alias", "project_id": tok})
+                return _ok({"resolution_kind": "alias", "project_alias": tok})
             return _ok({"resolution_kind": "path", "path": tok})
         if action == "resolve_resume":
             if inp.get("outcome_unknown"):
@@ -1874,12 +2241,13 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
         return _ok({"tool_admitted": True, "builtin_catalog": builtin_catalog})
 
     if op == "script_worker":
-        # PROFILE-script-worker-v1 (CSK-1 Layer 2 + B10: require -E -s -B -X pycache_prefix=...)
+        # PROFILE-script-worker-v1 (CSK-1 Layer 2 + PR-SCRP-002: require -E -s -B -X utf8 -X pycache_prefix=...)
         enabled = set(inp.get("enabled_modules", ["core", "script-worker-v1"]))
         if "script-worker-v1" not in enabled:
             return _refuse("MODULE_UNSUPPORTED")
         flags = list(inp.get("python_flags", []))
-        if not ("-E" in flags and "-s" in flags and "-B" in flags and any(f.startswith("pycache_prefix=") for f in flags)):
+        has_utf8 = ("utf8" in flags) or ("-Xutf8" in flags) or ("-X utf8" in flags)
+        if not ("-E" in flags and "-s" in flags and "-B" in flags and has_utf8 and any(f.startswith("pycache_prefix=") for f in flags)):
             return _refuse("PROVIDER_PROTOCOL_ERROR")
         if inp.get("containment_required") and not inp.get("containment_available"):
             return _refuse("CONTAINMENT_UNAVAILABLE")
@@ -1890,6 +2258,10 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
         enabled = set(inp.get("enabled_modules", ["core", "build-go-v1"]))
         if "build-go-v1" not in enabled:
             return _refuse("MODULE_UNSUPPORTED")
+        pkg_target = inp.get("package_target")
+        if isinstance(pkg_target, str):
+            if not pkg_target or pkg_target.startswith("-") or any(c.isspace() for c in pkg_target) or ".." in pkg_target.split("/"):
+                return _refuse("MANIFEST_INVALID")
         for rep in inp.get("go_mod_replaces", []):
             if rep.startswith("/") or "\\" in rep or ".." in rep.split("/"):
                 return _refuse("SCOPE_SOURCE_INVALID")
@@ -1897,17 +2269,17 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             if emb.startswith("/") or "\\" in emb or ".." in emb.split("/"):
                 return _refuse("SCOPE_SOURCE_INVALID")
         raw_files = inp.get("scan_files", [])
-        # Normalize scan_files: accept list of {path, sha256} dicts (preferred) or strings
-        file_entries: list[tuple[str, str]] = []
+        # Normalize scan_files: accept list of {path, sha256, module_path?, module_version?} dicts or strings
+        file_entries: list[tuple[str, str, str | None, str | None]] = []
         for f in raw_files:
             if isinstance(f, dict):
-                file_entries.append((f["path"], f["sha256"]))
+                file_entries.append((f["path"], f["sha256"], f.get("module_path"), f.get("module_version")))
             else:
-                file_entries.append((f, hashlib.sha256(f.encode("utf-8")).hexdigest()))
-        paths = [p for p, _ in file_entries]
+                file_entries.append((f, hashlib.sha256(f.encode("utf-8")).hexdigest(), None, None))
+        paths = [p for p, _, _, _ in file_entries]
         if "go.mod" not in paths:
             return _refuse("MANIFEST_INVALID")
-        if any(p.endswith((".c", ".h", ".cc", ".cpp", ".m", ".mm", ".sx", ".syso")) for p in paths) or inp.get("uses_cgo"):
+        if any(p.lower().endswith(GO_BANNED_EXTS) for p in paths) or inp.get("uses_cgo"):
             return _refuse("MANIFEST_INVALID")
         posture = inp.get("posture", "standard")
         allow_audited = bool(inp.get("allow_audited_vendor_asm", posture != "hardened"))
@@ -1916,14 +2288,14 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
         if isinstance(build_env, dict):
             if build_env.get("GOWORK") != "off" or build_env.get("GOFLAGS", "") != "" or build_env.get("GOENV") != "off":
                 return _refuse("ARTIFACT_POLICY_DENIED")
-        # CRIT-08: Exact (rel_path, file_sha256) pin check against data/go-audited-vendor-asm.json!
+        # CRIT-08: Exact 4-tuple (module_path, module_version, rel_path, file_sha256) pin check against data/go-audited-vendor-asm.json!
         unsafe_set = set(inp.get("unsafe_files", []))
         linkname_set = set(inp.get("linkname_files", []))
-        for p, fsha in file_entries:
-            needs_asm = p.endswith((".s", ".S")) or p in linkname_set
+        for p, fsha, mod_p, mod_v in file_entries:
+            needs_asm = p.lower().endswith(".s") or p in linkname_set
             needs_unsafe = p in unsafe_set
             if needs_asm or needs_unsafe:
-                pin = ctx.audited_go_asm.get((p, fsha))
+                pin = ctx.audited_go_asm.get((mod_p or "", mod_v or "", p, fsha))
                 if not allow_audited or pin is None:
                     return _refuse("ARTIFACT_POLICY_DENIED")
                 if needs_unsafe and not pin.get("allows_unsafe", False):
@@ -1931,7 +2303,7 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
         if inp.get("containment_required") and not inp.get("containment_available"):
             return _refuse("CONTAINMENT_UNAVAILABLE")
         # CRIT-08: Hash sorted (rel_path, file_sha256) pairs for scan_surface_digest!
-        surf_payload = "\n".join(f"{p}:{h}" for p, h in sorted(file_entries)).encode("utf-8")
+        surf_payload = "\n".join(f"{p}:{h}" for p, h, _, _ in sorted(file_entries, key=lambda x: (x[0], x[1]))).encode("utf-8")
         scan_digest = hashlib.sha256(surf_payload).hexdigest()
         return _ok({"build_admitted": True, "scan_surface_digest": f"sha256:{scan_digest}"})
 
@@ -2133,19 +2505,27 @@ def run_trust_proof_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
         return _ok({"verified_root": cur.hex()})
 
     if op == "merkle_consistency":
-        # CRIT-02: RFC 9162 §2.1.4.2 consistency proof over seallink-log-ckpt-node/1
+        # CRIT-02: RFC 9162 §2.1.4.2 consistency proof over seallink-log-ckpt-{empty,node}/1
         first = int(inp["first_size"])
         second = int(inp["second_size"])
         first_root = _decode_hex_exact(inp.get("first_root"), 32)
         second_root = _decode_hex_exact(inp.get("second_root"), 32)
-        raw_proof = inp.get("proof", [])
+        raw_proof = inp.get("proof_hashes", inp.get("proof", []))
         proof = [_decode_hex_exact(h, 32) for h in raw_proof]
-        if first <= 0 or second < first or first_root is None or second_root is None or any(p is None for p in proof):
+        if first < 0 or second < first or first_root is None or second_root is None or any(p is None for p in proof):
             return _refuse("TICKET_PROOF_INVALID")
         proof_bytes: list[bytes] = [p for p in proof if p is not None]
+        # Empty-log base case (first_size == 0)
+        if first == 0:
+            empty_root = h_tag("seallink-log-ckpt-empty/1", b"")
+            if not proof_bytes and first_root == empty_root and (second > 0 or second_root == empty_root):
+                return _ok({"consistent": True})
+            return _refuse("TICKET_PROOF_INVALID")
         if first == second:
             if not proof_bytes and first_root == second_root:
                 return _ok({"consistent": True})
+            if inp.get("witness_signed") and first_root != second_root:
+                return _refuse("TRUST_LOG_COMPROMISED", verdict="pending_close" if inp.get("read_only") else "close")
             return _refuse("TICKET_PROOF_INVALID")
         if not proof_bytes:
             return _refuse("TICKET_PROOF_INVALID")
@@ -2172,38 +2552,53 @@ def run_trust_proof_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
             fn >>= 1
             sn >>= 1
         if sn != 0 or fr != first_root or sr != second_root:
-            verdict = "pending_close" if inp.get("read_only") else ("close" if inp.get("witness_signed") else "refuse")
-            code = "TRUST_LOG_COMPROMISED" if inp.get("witness_signed") else "TICKET_PROOF_INVALID"
-            return _refuse(code, verdict=verdict)
+            if inp.get("witness_signed"):
+                return _refuse("TRUST_LOG_COMPROMISED", verdict="pending_close" if inp.get("read_only") else "close")
+            return _refuse("TICKET_PROOF_INVALID")
         return _ok({"consistent": True})
 
     if op == "smt256_verify":
-        # CRIT-01: Strict Fixed-Depth-256 SMT verification with seallink-smt-key/1, bitmap_hex, state_seq & completeness!
-        key_prefix = inp.get("key_prefix")
-        key_id_bytes = _decode_hex_exact(inp.get("key_id"), 32)
+        # SealLink v1.0.0-draft.23 byte-compatible Fixed-Depth-256 SMT verification (N-B4, CRIT-01):
+        # denial_key = (act|rel|cred|target):<hex64>|* ; k = SHA256(UTF8(denial_key))
+        # absent: cur = SMT_EMPTY[256] (D[0])
+        # included: cur = H_tag("seallink-smt-leaf/1", k || state_record_content_addr_32B)
+        denial_key = inp.get("denial_key")
         bitmap_bytes = _decode_hex_exact(inp.get("bitmap_hex"), 32)
-        non_empty_hex = inp.get("non_empty_siblings", [])
-        if key_prefix not in ("target:", "rel:", "act:") or key_id_bytes is None or bitmap_bytes is None:
+        siblings_hex = inp.get("siblings", [])
+        if not isinstance(denial_key, str) or not re.fullmatch(r"(act|rel|cred|target):[0-9a-f]{64}\|\*", denial_key) or bitmap_bytes is None:
             return _refuse("TICKET_PROOF_INVALID")
-        smt_key = h_tag("seallink-smt-key/1", key_prefix.encode("utf-8") + key_id_bytes)
+        smt_key = hashlib.sha256(denial_key.encode("utf-8")).digest()
         state = inp.get("state")
+        content_addr_hex = inp.get("state_record_content_addr")
+        record_kind = inp.get("state_record_kind", "revocation")
         state_seq = inp.get("state_seq")
-        if state == "absent" and state_seq is None:
+        if state == "absent":
+            if content_addr_hex is not None or state_seq is not None:
+                return _refuse("TICKET_PROOF_INVALID")
             cur = SMT_EMPTY[256]
-        elif state in ("revoked", "reinstated") and isinstance(state_seq, int) and not isinstance(state_seq, bool) and state_seq >= 0:
-            sbyte = b"\x01" if state == "revoked" else b"\x02"
-            cur = h_tag("seallink-smt-leaf/1", smt_key + sbyte + struct.pack(">Q", state_seq))
+        elif state == "included":
+            content_addr = _decode_hex_exact(content_addr_hex, 32)
+            min_seq = 2 if record_kind == "reinstatement" else 1
+            if (
+                content_addr is None
+                or record_kind not in ("revocation", "reinstatement")
+                or not isinstance(state_seq, int)
+                or isinstance(state_seq, bool)
+                or state_seq < min_seq
+            ):
+                return _refuse("TICKET_PROOF_INVALID")
+            cur = h_tag("seallink-smt-leaf/1", smt_key + content_addr)
         else:
             return _refuse("TICKET_PROOF_INVALID")
 
         popcount = sum(b.bit_count() for b in bitmap_bytes)
-        if popcount != len(non_empty_hex):
+        if popcount != len(siblings_hex):
             return _refuse("TICKET_PROOF_INVALID")
         sib_idx = 0
         for level in range(255, -1, -1):
             b_bit = (bitmap_bytes[level >> 3] >> (7 - (level & 7))) & 1
             if b_bit == 1:
-                sib = _decode_hex_exact(non_empty_hex[sib_idx], 32)
+                sib = _decode_hex_exact(siblings_hex[sib_idx], 32)
                 sib_idx += 1
                 if sib is None or sib == SMT_EMPTY[level + 1]:
                     # Reject malformed hex, wrong length, OR non-canonical explicit empty sibling!
@@ -2222,7 +2617,7 @@ def run_trust_proof_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
         prov_keys = set(inp.get("ticket_provided_keys", []))
         if req_keys and not req_keys.issubset(prov_keys):
             return _refuse("TICKET_PROOF_INVALID")
-        if state == "revoked":
+        if state == "included" and record_kind == "revocation":
             verdict = "pending_close" if inp.get("read_only") else "close"
             return _refuse("TRUST_REVOKED_PERMANENT", verdict=verdict)
         return _ok({"denials_root_verified": True, "state": state})
@@ -2240,9 +2635,20 @@ def run_trust_proof_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
         if inp.get("min_verification_tier") == "tier2_spv" and inp.get("observed_verification_tier") != "tier2_spv":
             return _refuse("ARTIFACT_POLICY_DENIED")
         verdicts = list(inp.get("notary_verdicts", []))
-        if "fail" in verdicts:
-            return _refuse("ARTIFACT_POLICY_DENIED")
-        passes = sum(1 for v in verdicts if v == "pass")
+        seen_pass_keys: set[str] = set()
+        passes = 0
+        for idx_v, v in enumerate(verdicts):
+            if isinstance(v, dict):
+                vv = v.get("verdict")
+                kid = str(v.get("key_id", f"k{idx_v}"))
+            else:
+                vv = v
+                kid = f"pos{idx_v}"
+            if vv == "fail":
+                return _refuse("ARTIFACT_POLICY_DENIED")
+            if vv == "pass" and kid not in seen_pass_keys:
+                seen_pass_keys.add(kid)
+                passes += 1
         if passes < int(inp.get("quorum", 1)):
             return _refuse("ARTIFACT_POLICY_DENIED")
         return _ok({"passes": passes, "gatekeeper_admitted": True})
@@ -2256,6 +2662,8 @@ RUNNERS = {
     "artifact_target_id": run_artifact_target_id,
     "repo_cache_key": run_repo_cache_key,
     "dir_tree_digest": run_dir_tree_digest,
+    "digest_compute": run_digest_compute,
+    "v1_translate": run_v1_translate,
     "crypto_policy": run_crypto_policy,
     "http_redirects": run_http_redirects,
     "git_resolve_and_delta": run_git_resolve_and_delta,
@@ -2270,8 +2678,44 @@ RUNNERS = {
     "trust_proof_gate": run_trust_proof_gate,
 }
 
+CORE_STORE_RUNNERS = frozenset({
+    "wire_validate",
+    "jcs_canonical",
+    "artifact_target_id",
+    "repo_cache_key",
+    "dir_tree_digest",
+    "digest_compute",
+    "crypto_policy",
+    "http_redirects",
+    "git_resolve_and_delta",
+    "ownership_and_commands",
+    "crash_recover",
+    "verdict_compose",
+    "policy_eval",
+})
 
-def execute_suites(ctx: SpecContext, vector_paths: list[Path], emit_ndjson: bool = False) -> int:
+
+def _case_matches_class(case: dict[str, Any], target_class: str | None) -> bool:
+    if target_class is None:
+        return True
+    explicit = case.get("conformance_class")
+    if target_class == "core-store":
+        if explicit is not None:
+            return explicit == "core-store"
+        return case.get("module") == "core" and case.get("runner") in CORE_STORE_RUNNERS
+    if target_class == "core-launch":
+        if explicit is not None:
+            return explicit in ("core-store", "core-launch")
+        return case.get("module") == "core"
+    return True
+
+
+def execute_suites(
+    ctx: SpecContext,
+    vector_paths: list[Path],
+    emit_ndjson: bool = False,
+    conformance_class: str | None = None,
+) -> int:
     contract_validator = jsonschema.Draft202012Validator(
         ctx.schemas["runner-contract.schema.json"], registry=ctx.schema_registry
     )
@@ -2286,6 +2730,8 @@ def execute_suites(ctx: SpecContext, vector_paths: list[Path], emit_ndjson: bool
             return 1
         suite = doc["suite"]
         for case in doc["cases"]:
+            if not _case_matches_class(case, conformance_class):
+                continue
             cid = case["case_id"]
             fn = RUNNERS[case["runner"]]
             got = fn(ctx, case["inputs"])
@@ -2329,8 +2775,9 @@ def execute_suites(ctx: SpecContext, vector_paths: list[Path], emit_ndjson: bool
         sys.stdout.write(ndjson_bytes.decode("utf-8"))
     else:
         status = "OK" if failures == 0 else "FAILED"
+        cls_tag = f", class={conformance_class}" if conformance_class else ""
         print(
-            f"curator_verifier {status}: suites={len(vector_paths)}, cases={len(rows)}, "
+            f"curator_verifier {status}: suites={len(vector_paths)}, cases={len(rows)}{cls_tag}, "
             f"failures={failures}, canonical_ndjson_sha256={ndjson_sha}"
         )
     return 0 if failures == 0 else 1
@@ -2339,6 +2786,13 @@ def execute_suites(ctx: SpecContext, vector_paths: list[Path], emit_ndjson: bool
 def main() -> int:
     parser = argparse.ArgumentParser(description="Curator v2 Pure-Function Reference Verifier")
     parser.add_argument("--emit-ndjson", action="store_true", help="Emit canonical JCS NDJSON stream to stdout")
+    parser.add_argument(
+        "--class",
+        dest="conformance_class",
+        choices=("core-store", "core-launch"),
+        default=None,
+        help="Filter vectors by conformance class for per-class NDJSON parity (CONFORMANCE.md §1, D2-W23)",
+    )
     parser.add_argument("suites", nargs="*", help="Optional specific vector JSON files")
     args = parser.parse_args()
 
@@ -2350,7 +2804,7 @@ def main() -> int:
     if not paths:
         print("ERROR: no vector suites found under vectors/", file=sys.stderr)
         return 1
-    return execute_suites(ctx, paths, emit_ndjson=args.emit_ndjson)
+    return execute_suites(ctx, paths, emit_ndjson=args.emit_ndjson, conformance_class=args.conformance_class)
 
 
 if __name__ == "__main__":

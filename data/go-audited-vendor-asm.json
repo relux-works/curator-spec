@@ -1,32 +1,40 @@
 {
   "$comment": "Curator v2 Authoritative Audited Go Vendored Assembly & Unsafe Pin Inventory (PROFILE-build-go-v1 PR-BLDG-003, CRIT-08). A .s/.S assembly file or //go:linkname exception in a Go build is admitted ONLY when build.allow_audited_vendor_asm=true AND the exact (module_path, rel_path, file_sha256) matches a pinned entry below.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.2",
+  "version": "2.0.0-draft.3",
   "inventory_version": "2.0.0",
   "entries": [
     {
       "module_path": "golang.org/x/sys",
-      "module_version": "v0.30.0",
-      "rel_path": "vendor/golang.org/x/sys/unix/asm_darwin_arm64.s",
-      "file_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "module_version": "v0.43.0",
+      "rel_path": "vendor/golang.org/x/sys/unix/zsyscall_darwin_arm64.s",
+      "file_sha256": "5daa70eefd10942e6ba8da79d69152b330da1981874d6726d1d09cf8d8a0d30e",
       "allows_unsafe": false,
-      "rationale": "Audited stdlib-mirror Darwin arm64 syscall trampoline reference entry (exact content SHA-256 required; path-prefix matching is forbidden)."
+      "rationale": "Audited upstream golang.org/x/sys@v0.43.0 Darwin arm64 syscall trampoline (exact SHA-256 verified from proxy.golang.org; path-prefix matching is forbidden)."
     },
     {
       "module_path": "golang.org/x/sys",
-      "module_version": "v0.30.0",
+      "module_version": "v0.43.0",
       "rel_path": "vendor/golang.org/x/sys/unix/asm_linux_amd64.s",
-      "file_sha256": "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae",
+      "file_sha256": "14c826e5d2db337e49c32e0b5a66317b58da198874a0eb950c33aac571e9573c",
       "allows_unsafe": false,
-      "rationale": "Audited stdlib-mirror Linux amd64 syscall trampoline reference entry (exact content SHA-256 required)."
+      "rationale": "Audited upstream golang.org/x/sys@v0.43.0 Linux amd64 syscall trampoline (exact SHA-256 verified from proxy.golang.org)."
+    },
+    {
+      "module_path": "golang.org/x/sys",
+      "module_version": "v0.43.0",
+      "rel_path": "vendor/golang.org/x/sys/unix/asm_linux_arm64.s",
+      "file_sha256": "9d1514c08da093cd38b77f03ff5fe265c16500a42295b32c66509dc828a34045",
+      "allows_unsafe": false,
+      "rationale": "Audited upstream golang.org/x/sys@v0.43.0 Linux arm64 syscall trampoline (exact SHA-256 verified from proxy.golang.org)."
     },
     {
       "module_path": "golang.org/x/crypto",
-      "module_version": "v0.33.0",
+      "module_version": "v0.38.0",
       "rel_path": "vendor/golang.org/x/crypto/sha3/keccakf_amd64.s",
-      "file_sha256": "fcde2b2edba56bf408601fb721fe9b5c338d10ee429ea04fae5511b68fbf8fb9",
+      "file_sha256": "7f05809c7daf01303e37c9f838a06c40471e20a3be1902d4b996acc0d3fcaee6",
       "allows_unsafe": false,
-      "rationale": "Audited x/crypto Keccak-f[1600] constant-time assembly reference entry (exact content SHA-256 required)."
+      "rationale": "Audited upstream golang.org/x/crypto@v0.38.0 Keccak-f[1600] constant-time assembly (exact SHA-256 verified from proxy.golang.org)."
     }
   ]
 }

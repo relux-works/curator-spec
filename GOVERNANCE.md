@@ -1,6 +1,6 @@
 # Curator Specification v2 Governance
 
-- **Version:** `2.0.0-draft.2`
+- **Version:** `2.0.0-draft.3`
 - **Status:** `decided`
 - **Normative Language:** RFC 2119 and RFC 8174
 
@@ -24,7 +24,7 @@ Every normative rule carries a unique identifier `CR-<AREA>-<NNN>` and one of tw
 Each normative document tracks empirical maturity:
 1. **`prose`** — normative prose, registries, and closed Draft 2020-12 schemas pass `tools/speclint.py`.
 2. **`vectors`** — deterministic positive/negative and adversarial vectors execute with 100% refusal-code coverage, hash-seed determinism (`PYTHONHASHSEED=1` vs `42`), and 4-mode AST mutation audit meeting `conformance/floor.json`.
-3. **`dual-impl`** (`v2.0.0-rc1` gate) — at least two independent implementations (**Go `curator`** and **Python `cocoaskills`**) pass 100% of `vectors/*.json` with byte-identical canonical NDJSON (`canonical_ndjson_sha256`) AND pass live black-box differential scenarios (`tools/differential_gate.py`), attested by independent keys in `conformance/implementer-signers`.
+3. **`multi-impl`** (`v2.0.0-rc1` gate) — independent implementations (**Go `curator`**, **Python `cocoaskills`**, and **Rust Core**) pass 100% of their claimed conformance class `vectors/*.json` with byte-identical canonical NDJSON (`canonical_ndjson_sha256`) AND pass live black-box differential scenarios (`tools/differential_gate.py`), attested by independent keys in `conformance/implementer-signers`.
 4. **`live-qualified`** — real-world end-to-end verification across supported OS targets (macOS and Linux) and external providers (`runtime-provider/1`, `build-driver/1`, `session-host/1`, `trust-verifier/1`).
 
 ---
@@ -37,7 +37,7 @@ Once `v2.0.0-rc1` is tagged:
 - Strictly editorial changes outside those trees may land before `v2.0.0` only if all normative and vector digests remain byte-identical.
 
 ### 3.2 Three-Tier Post-Freeze Governance (After `v2.0.0`)
-1. **Lightweight `Registry Update`:** Additive, non-breaking entries in `registry/capabilities.json`, `registry/protected-commands.json` (data additions), or `reserved_optional_module` slots in `registry/crypto-algorithms.json` / `registry/artifact-schemes.json` MAY land via a reviewed PR + vectors without opening a Core CIP.
+1. **Lightweight `Registry Update`:** Additive, non-breaking entries in `registry/capabilities.json`, `data/protected-commands.json` (data additions), or `reserved_optional_module` slots in `registry/crypto-algorithms.json` / `registry/artifact-schemes.json` MAY land via a reviewed PR + vectors without opening a Core CIP.
 2. **Optional Module CIP:** Adding a new Standard Profile (`profiles/PROFILE-<name>-vN.md`), activating a new wire signature algorithm, or adding a new optional provider role requires a numbered CIP (`CIP-TEMPLATE.md`) shipping prose, closed schemas, registry entries, and vectors synchronously. Implementations without the module enabled MUST fail closed (`MODULE_UNSUPPORTED`).
 3. **Core CIP:** Breaking wire-format changes, Core MTI cryptography changes, new Core refusal codes, or changes to Core `SPEC-00..07` invariants require a numbered Core CIP, a major/minor specification version bump, and dual-implementation re-qualification.
 

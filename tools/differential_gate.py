@@ -32,16 +32,22 @@ PINNED_AMBIENT_ENV = {
 }
 
 NORMATIVE_STATE_SURFACE = (
-    "curator.lock",
-    "ownership.json",
-    "homes/<home_id>/marker.json",
-    "leases/<lease_id>.json",
+    ".agents/curator-lock.json",
+    ".agents/ownership.json",
+    "scopes/profiles/<name>/Skillfile.json",
+    "scopes/profiles/<name>/curator-lock.json",
+    "scopes/profiles/<name>/ownership.json",
+    "homes/<home_id>/home-marker.json",
+    "homes/<home_id>/ownership.json",
+    "homes/<home_id>/active-generation.json",
+    "homes/<home_id>/leases/<lease_id>.json",
     "sessions/<session_id>.json",
-    "journals/<tx_id>.json",
-    "consumers.json",
-    "trust/state.json",
+    "state/journals/<tx_id>.json",
+    "state/consumers.json",
+    "state/consumed-launches.json",
+    "trust/trust-state.json",
     "trust/qualifications/*.json",
-    "generations/<alg>/<hex>/manifest.json",
+    "generations/<alg>/<hex>/generation-manifest.json",
 )
 
 TEST_DOUBLES = (

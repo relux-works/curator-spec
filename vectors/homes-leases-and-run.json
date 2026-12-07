@@ -33,7 +33,7 @@
           "generation_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "lock_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "materialization_mode": "generation",
-          "protected_tool_dir": "/srv/curator/generations/sha256/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bin",
+          "protected_tool_dir": "bin",
           "store_refs": [
             "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
           ],
@@ -546,7 +546,7 @@
     },
     {
       "case_id": "gateway-admit-qualified-and-clean-args",
-      "description": "Qualified gateway with runtime witness, canary passed, and benign passthrough args admitted",
+      "description": "Qualified gateway with runtime witness, canary passed, and allowlisted arity-1 passthrough args admitted",
       "expected": {
         "outputs": {
           "route_and_args_admitted": true
@@ -555,6 +555,13 @@
         "verdict": "admit"
       },
       "inputs": {
+        "allowlisted_native_tail": [
+          {
+            "arity": 1,
+            "flag": "--model",
+            "value_pattern": "^[a-z0-9._-]+$"
+          }
+        ],
         "denied_permission_selectors": [
           "--dangerously-skip-permissions"
         ],
@@ -769,7 +776,7 @@
       "description": "UTF-8 LF root context modules render byte-identically across all platforms (D-43)",
       "expected": {
         "outputs": {
-          "rendered_sha256": "6caebb16b528adbd372e177ace19513d25856aef7fd3a32c08104fe0aa2e14b7"
+          "rendered_sha256": "83fea45a42eaa0d52cb66a88c70ff788e5da88feba9bfa63985ec0136de298ce"
         },
         "refusal_code": null,
         "verdict": "admit"
@@ -1081,5 +1088,5 @@
   ],
   "protocol": "Curator",
   "suite": "homes-leases-and-run",
-  "version": "2.0.0-draft.2"
+  "version": "2.0.0-draft.3"
 }

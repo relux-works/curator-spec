@@ -49,6 +49,38 @@
       "uniqueItems": true,
       "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_*]{0,63}$" }
     },
+    "passthrough_env_ceiling": {
+      "type": "array",
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$" },
+      "description": "Optional System Policy exact-name ceiling governing env.passthrough_allowlist (H-04 / HIGH-03)."
+    },
+    "disposable_patterns_ceiling": {
+      "type": "array",
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[A-Za-z0-9._/-][A-Za-z0-9._/*-]{0,127}$" },
+      "description": "Optional System Policy ceiling for workspace.disposable_patterns (forbids bare '*' / '**' wildcards, M-07 / HIGH-03)."
+    },
+    "witness_threshold": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 16,
+      "description": "Minimum distinct verified registry_witness key_id signatures required per checkpoint (CRIT-03 / PR-REGS-003)."
+    },
+    "registry_endpoints": {
+      "type": "array",
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 10,
+        "maxLength": 512,
+        "pattern": "^https://([A-Za-z0-9][A-Za-z0-9.-]*|\\[[0-9a-fA-F:]+\\])(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$"
+      },
+      "description": "Configured HTTPS endpoints for PROFILE-registry-service-v1 transparency & revocation services (strictly https://, no userinfo)."
+    },
     "providers": {
       "type": "array",
       "maxItems": 64,
@@ -119,7 +151,8 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "integration_allowlist": { "type": "array", "maxItems": 64, "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$" } }
+            "integration_allowlist": { "type": "array", "maxItems": 64, "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$" } },
+            "passthrough_allowlist": { "type": "array", "maxItems": 64, "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$" } }
           }
         },
         "defaults": {

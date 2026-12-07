@@ -43,10 +43,15 @@
         "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" }
       }
     },
+    "supervisor": {
+      "$ref": "curator-common.schema.json#/$defs/KernelProcessIdentity",
+      "description": "Core/supervisor process identity recorded from 'prepared' phase onward so orphaned prepared leases can be classified deterministically without waiting for a timeout."
+    },
     "holder": { "$ref": "curator-common.schema.json#/$defs/KernelProcessIdentity" },
     "host_operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
     "created_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
-    "updated_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" }
+    "updated_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+    "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
   },
   "allOf": [
     {

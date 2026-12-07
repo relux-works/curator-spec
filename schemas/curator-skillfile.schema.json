@@ -24,8 +24,8 @@
       "type": "string",
       "minLength": 5,
       "maxLength": 2048,
-      "pattern": "^(https://[A-Za-z0-9][A-Za-z0-9._:\\[\\]-]*/[A-Za-z0-9._~:/-]+|ssh://([A-Za-z0-9][A-Za-z0-9._-]{0,63}@)?[A-Za-z0-9][A-Za-z0-9._:\\[\\]-]*/[A-Za-z0-9._~/-]+|([A-Za-z0-9][A-Za-z0-9._-]{0,63}@)?[A-Za-z0-9][A-Za-z0-9.-]+:[A-Za-z0-9._~/-]+)$",
-      "description": "Closed Git endpoint grammar forbidding shell metacharacters, HTTP userinfo, SSH passwords, single-letter scp hosts, and leading-dash user/host/path components (CRIT-05)."
+      "pattern": "^(https://([A-Za-z0-9][A-Za-z0-9.-]*|\\[[0-9a-fA-F:]+\\])(:[0-9]{1,5})?/[A-Za-z0-9._][A-Za-z0-9._/-]*|ssh://([A-Za-z0-9][A-Za-z0-9._-]{0,63}@)?([A-Za-z0-9][A-Za-z0-9.-]*|\\[[0-9a-fA-F:]+\\])(:[0-9]{1,5})?/[A-Za-z0-9._][A-Za-z0-9._/-]*|([A-Za-z0-9][A-Za-z0-9._-]{0,63}@)?[A-Za-z0-9][A-Za-z0-9.-]+:[A-Za-z0-9._][A-Za-z0-9._/-]*)$",
+      "description": "Closed Git endpoint grammar supporting bracketed IPv6 literals while forbidding shell metacharacters, ~, %, ?, #, HTTP userinfo, SSH passwords, single-letter scp hosts, and leading-dash user/host/path components (CRIT-05, CRIT-06, M-02, HIGH-05)."
     },
     "SourceDecl": {
       "oneOf": [
@@ -104,7 +104,7 @@
               "required": ["kind", "endpoint"],
               "properties": {
                 "kind": { "const": "endpoint" },
-                "endpoint": { "type": "string", "minLength": 10, "maxLength": 512, "pattern": "^https://[A-Za-z0-9][A-Za-z0-9._:\\[\\]-]*/[A-Za-z0-9._~/-]*$" }
+                "endpoint": { "type": "string", "minLength": 10, "maxLength": 512, "pattern": "^https://([A-Za-z0-9][A-Za-z0-9._-]*|\\[[0-9a-fA-F:]+\\])(:[0-9]{1,5})?/[A-Za-z0-9._~/-]*$" }
               }
             },
             {

@@ -24,7 +24,7 @@ Standard Profiles extend Curator Core (`spec/SPEC-00..07`) with optional, domain
 | Profile | Module ID | Status | Summary |
 | --- | --- | --- | --- |
 | [`PROFILE-tool-provisioning-v1.md`](PROFILE-tool-provisioning-v1.md) | `tool-provisioning-v1` | `decided` | Declarative `dependencies.tools` (`name@version`), 4-tier trust ladder, availability-only Aqua & curated PyPI (`uv`) providers, `tools.builtin_catalog` hardened switch (closes `G12-C35`) |
-| [`PROFILE-script-worker-v1.md`](PROFILE-script-worker-v1.md) | `script-worker-v1` | `decided` | `python3-v1` white-box scripts: `python -I -B -S -X pycache_prefix=<empty-dir> -- <script>`, read-only skill trees, stripped inherited PATH, OS containment |
+| [`PROFILE-script-worker-v1.md`](PROFILE-script-worker-v1.md) | `script-worker-v1` | `decided` | `python3-v1` white-box scripts: `python -E -s -B -X utf8 -X pycache_prefix=<empty-dir> -- <script>`, read-only skill trees, stripped inherited PATH, OS containment |
 | [`PROFILE-build-go-v1.md`](PROFILE-build-go-v1.md) | `build-go-v1` | `decided` | `go-v1` / `go-repository-v1` over `build-driver/1`, toolchain-floors pinning, hash-pinned `data/go-audited-vendor-asm.json`, closed scan surface (closes `G12-C01`, `G12-C17`) |
 | [`PROFILE-build-swiftpm-v1.md`](PROFILE-build-swiftpm-v1.md) | `build-swiftpm-v1` | `decided` | `swiftpm-v1` macOS tool builds over `build-driver/1`, explicit opt-in `Package.swift` evaluation containment & signed-source policy |
 | [`PROFILE-build-rust-v1.md`](PROFILE-build-rust-v1.md) | `build-rust-v1` | `decided` | Offline `cargo --locked --offline` over `build-driver/1` with `.cargo/config*` ban and honest `build.rs`/proc-macro OS containment |

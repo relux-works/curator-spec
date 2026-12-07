@@ -12,6 +12,19 @@
     "phase": { "type": "string", "enum": ["prepared", "staging_written", "preimage_verified", "committed", "cleaned"] },
     "store_publish_phase": { "type": "string", "enum": ["staged_sealed", "thawed_for_rename", "renamed_unsealed", "sealed"] },
     "created_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+    "lock_key": {
+      "type": "string",
+      "pattern": "^[a-z0-9._-]{1,128}$",
+      "description": "Single owning lock filename under <manager-home>/locks/ (or '.agents/.curator.lock' via 'project-scope-<project_id>.lock'); auto-recovery may recover ONLY journals whose lock_key (and every entry in lock_keys[]) is currently held exclusively by the caller (N2)."
+    },
+    "lock_keys": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z0-9._-]{1,128}$" },
+      "description": "Complete ordered set of lock keys held for multi-lock transactions (e.g. scope + store + generation); supersedes single lock_key when multiple locks are held."
+    },
     "holder": { "$ref": "curator-common.schema.json#/$defs/KernelProcessIdentity" },
     "linearization_step_index": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
     "steps": {
@@ -19,7 +32,8 @@
       "minItems": 1,
       "maxItems": 256,
       "items": { "$ref": "#/$defs/JournalStep" }
-    }
+    },
+    "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
   },
   "$defs": {
     "JournalStep": {
@@ -27,9 +41,19 @@
       "additionalProperties": false,
       "required": ["parent_dir_file_id", "target_path", "expected_preimage_digest"],
       "properties": {
+        "op": {
+          "type": "string",
+          "enum": ["replace", "create", "delete_file", "delete_tree", "publish_dir"],
+          "description": "Atomic step mutation kind (defaults to 'replace' when omitted)."
+        },
         "parent_dir_file_id": { "$ref": "curator-common.schema.json#/$defs/KernelFileID" },
         "target_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
-        "target_file_id": { "$ref": "curator-common.schema.json#/$defs/KernelFileID" },
+        "target_file_id": {
+          "oneOf": [
+            { "$ref": "curator-common.schema.json#/$defs/KernelFileID" },
+            { "type": "null" }
+          ]
+        },
         "staging_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
         "staging_file_id": { "$ref": "curator-common.schema.json#/$defs/KernelFileID" },
         "staging_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
