@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Authoritative Cryptographic Algorithm Registry (SPEC-01) aligned 100% bit-for-bit with SealLink v1.0.0-draft.25. Exact 7 Core mti_pq algorithms (ml-dsa-44, ml-dsa-65, ml-dsa-87, slh-dsa-sha2-128s, slh-dsa-sha2-192s, p256+ml-dsa-65, ssh-mldsa44-ed25519) encoded strictly as unpadded RFC 4648 §5 base64url with canonical zero trailing bits. ALL L2 roles (grant/cred/notary/release, checkpoints, qualifications) are 100% Post-Quantum ONLY by default. bip340 is completely removed from ALL L2 signatures. Classical secp256k1 (ecdsa-secp256k1-bip66) is strictly isolated inside Namecoin L1 rolling_owner + hashlocked_* UTXO scripts where L2 role policies publish strictly as {'p': '<sha256_of_JCS(ThresholdPolicy)>'}. Transport KEM uses ml-kem-768 / x25519+ml-kem-768.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.4",
+  "version": "2.0.0-draft.5",
   "suite_tier_order": ["transitional", "pqc-or-hybrid", "pqc-only"],
   "algorithms": [
     {
@@ -136,7 +136,7 @@
       "pq_category": 2,
       "encoding": "base64url",
       "min_client_version": "openssh>=10.6",
-      "standard": "OpenSSH >= 10.6 PROTOCOL.sshsig + draft-ietf-sshm-composite-sigs (COMPSIG-MLDSA44-Ed25519-SHA512): pk = mldsa44_pk_1312B || ed25519_pk_32B (1344B); sig = mldsa44_sig_2420B || ed25519_sig_64B (2484B). M' = 'CompositeAlgorithmSignatures2025' || 'COMPSIG-MLDSA44-Ed25519-SHA512' || 0x00 || SHA512(M_sshsig); BOTH ML-DSA-44(ctx='COMPSIG-MLDSA44-Ed25519-SHA512') and strict cofactorless Ed25519 MUST verify.",
+      "standard": "OpenSSH >= 10.6 PROTOCOL.sshsig + draft-miller-sshm-mldsa44-ed25519-composite-sigs-00 (COMPSIG-MLDSA44-Ed25519-SHA512): pk = mldsa44_pk_1312B || ed25519_pk_32B (1344B); sig = mldsa44_sig_2420B || ed25519_sig_64B (2484B). M' = 'CompositeAlgorithmSignatures2025' || 'COMPSIG-MLDSA44-Ed25519-SHA512' || 0x00 || SHA512(M_sshsig); BOTH ML-DSA-44(ctx='COMPSIG-MLDSA44-Ed25519-SHA512') and strict cofactorless Ed25519 MUST verify.",
       "hash": "sha512",
       "pubkey_bytes": 1344,
       "pubkey_b64url_len": 1792,
@@ -410,7 +410,7 @@
     },
     {
       "id": "hkdf-sha256",
-      "family": "hash",
+      "family": "kdf",
       "crypto_family": "hash",
       "status": "mti_v2",
       "seallink_status": "mti_pq",
@@ -426,7 +426,7 @@
     },
     {
       "id": "hash160",
-      "family": "hash",
+      "family": "l1_hash",
       "crypto_family": "hash",
       "status": "optional_module",
       "seallink_status": "l1_ledger_binding",

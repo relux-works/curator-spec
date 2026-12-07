@@ -53,7 +53,7 @@
     "DenialKey": {
       "type": "string",
       "pattern": "^(act|rel|cred|target):[0-9a-f]{64}\\|\\*$",
-      "description": "SealLink v1.0.0-draft.25 canonical 4-key denial universe: act:<object_id>|*, rel:<object_id>|*, cred:<cred_id>|*, or target:<target_sha256>|*."
+      "description": "SealLink v1.0.0-draft.25 canonical 4-key denial universe: target:<target_sha256>|* (seallink-artifact-id/1), rel:<release_id>|* (release.payload.release_id), act:<act_id>|* (notary.payload.act_id), or cred:<cred_id>|* (SHA256(JCS(signatures.policy)).hex())."
     },
     "Smt256Proof": {
       "description": "SealLink v1.0.0-draft.25 Fixed-Depth-256 Sparse Merkle Tree proof: k = SHA256(UTF8(denial_key)); empty D[0]=H_tag('seallink-smt-empty/1',''); included leaf L(k,v)=H_tag('seallink-smt-leaf/1', k || state_record_content_addr_32B); bitmap_hex (32 B, MSB-first bit d=0..255) paired 1-to-1 with bottom-up siblings[] (non-canonical empty sibling forbidden).",
@@ -79,7 +79,7 @@
       ]
     },
     "RegistryCheckpoint": {
-      "description": "PQC-signed https-witness transparency/denial log checkpoint; checkpoint_state_id = SHA256(JCS(checkpoint without witness_signatures)).",
+      "description": "PQC-signed https-witness transparency/denial log checkpoint; checkpoint_state_id = H_tag('curator-checkpoint-state-id/2', JCS({'batch_root', 'batch_size', 'checkpoint_seq', 'denials_root', 'issued_at_unix', 'log_id', 'revocation_state_seq', 'tree_size'})).hex() (strictly excluding checkpoints_root and witness_signatures).",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "log_id", "checkpoint_seq", "tree_size", "batch_size", "batch_root", "denials_root", "checkpoints_root", "revocation_state_seq", "issued_at_unix", "witness_signatures"],
@@ -238,7 +238,7 @@
       }
     },
     "LogReinstatement": {
-      "description": "SealLink v1.0.0-draft.25 wrapped envelope {payload, signatures} for seallink-log-reinstatement/1 (state_seq >= 2 and prev_record_id mandatory; authorized strictly by revocation_authority / registry_witness role).",
+      "description": "SealLink v1.0.0-draft.25 wrapped envelope {payload, signatures} for seallink-log-reinstatement/1 (state_seq >= 2 and prev_record_id mandatory; authorized strictly by revocation_authority role).",
       "type": "object",
       "additionalProperties": false,
       "required": ["payload", "signatures"],
@@ -260,21 +260,15 @@
       }
     },
     "RecordInclusionBinding": {
-      "description": "Complete cryptographic log-inclusion binding for a release or notarization record: batch_proof proves entry inside entry_checkpoint.batch_root; when entry_checkpoint is historical (< head checkpoint_seq), checkpoint_proof proves entry_checkpoint inside head checkpoint.checkpoints_root.",
+      "description": "Complete cryptographic log-inclusion binding for a release or notarization record: both batch_proof and checkpoint_proof are unconditionally required. When entry_checkpoint is present, batch_proof proves the record inside entry_checkpoint.batch_root (batch_proof.tree_size == entry_checkpoint.batch_size) and checkpoint_proof proves entry_checkpoint inside head checkpoint.checkpoints_root; when entry_checkpoint is absent, batch_proof proves the record inside head checkpoint.batch_root (batch_proof.tree_size == checkpoint.batch_size) and checkpoint_proof proves head checkpoint at index checkpoint.tree_size - 1 inside checkpoint.checkpoints_root.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["batch_proof"],
+      "required": ["batch_proof", "checkpoint_proof"],
       "properties": {
         "batch_proof": { "$ref": "#/$defs/BatchMerkleProof" },
         "entry_checkpoint": { "$ref": "#/$defs/RegistryCheckpoint" },
         "checkpoint_proof": { "$ref": "#/$defs/CheckpointsInclusionProof" }
-      },
-      "allOf": [
-        {
-          "if": { "required": ["entry_checkpoint"] },
-          "then": { "required": ["checkpoint_proof"] }
-        }
-      ]
+      }
     },
     "TrustTicket": {
       "type": "object",
@@ -300,7 +294,7 @@
           "minItems": 3,
           "maxItems": 96,
           "items": { "$ref": "#/$defs/Smt256Proof" },
-          "description": "MUST cover target:<target_sha256>|*, rel:<object_id(release.payload)>|*, every act:<object_id(notary.payload)>|*, AND cred:<cred_id>|* for publisher and every notary policy hash."
+          "description": "MUST cover target:<target_sha256>|*, rel:<release.payload.release_id>|*, every act:<notary.payload.act_id>|*, AND cred:<SHA256(JCS(signatures.policy)).hex()>|* for release issuer and every counted notary."
         },
         "state_records": {
           "type": "array",

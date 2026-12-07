@@ -503,7 +503,8 @@
       "description": "Repository cache key hashes canonical endpoint with curator-repo-cache-key/2 domain",
       "expected": {
         "outputs": {
-          "cache_key": "0a681cfdcbd42124af774411404bb02ebc300a50fe688590e1ead106e396fe57"
+          "cache_key": "0a681cfdcbd42124af774411404bb02ebc300a50fe688590e1ead106e396fe57",
+          "canonical_endpoint": "https://git.example/org/skills.git"
         },
         "refusal_code": null,
         "verdict": "admit"
@@ -528,6 +529,7 @@
       "description": "Canonical curator-dir-tree-sha256/2 ignores regular .DS_Store and hashes sorted entries",
       "expected": {
         "outputs": {
+          "dir_count": 0,
           "file_count": 2,
           "tree_digest": "sha256:82b44c753ec04b7b5b190fe60e094e6ae2bdb8d2696c79e34f050d93d183aa4d"
         },
@@ -1005,6 +1007,7 @@
       "description": "FIPS 204 ml-dsa-87 admitted under strict pqc-only policy with zero warnings",
       "expected": {
         "outputs": {
+          "alg": "ml-dsa-87",
           "suite_tier": "pqc-only",
           "warnings": []
         },
@@ -1032,6 +1035,7 @@
       "description": "OpenSSH 10.6+ ssh-mldsa44-ed25519 admitted under pqc-or-hybrid",
       "expected": {
         "outputs": {
+          "alg": "ssh-mldsa44-ed25519",
           "suite_tier": "pqc-or-hybrid",
           "warnings": []
         },
@@ -1191,6 +1195,8 @@
       "description": "ssh-ed25519 admitted strictly under transitional + legacy-ecc-v1 with structured doctor warning",
       "expected": {
         "outputs": {
+          "alg": "ssh-ed25519",
+          "suite_tier": "transitional",
           "warnings": [
             "CRYPTO_CLASSICAL_LEGACY_WARNING"
           ]
@@ -1290,7 +1296,8 @@
         "outputs": {
           "exit_code": 6,
           "obligation_status": "commit_failed",
-          "obligations_count": 1
+          "obligations_count": 1,
+          "secondary_refusal_code": "TRUST_REVOKED_PERMANENT"
         },
         "refusal_code": "OUTCOME_UNKNOWN",
         "verdict": "refuse"
@@ -1350,9 +1357,224 @@
         "CR-WIRE-008"
       ],
       "runner": "verdict_compose"
+    },
+    {
+      "case_id": "wire-d5-jcs-pretty-empty-obj-golden",
+      "conformance_class": "core-store",
+      "description": "Draft.5 jcs_pretty: empty object renders inline as {}\\n",
+      "expected": {
+        "outputs": {
+          "jcs_pretty": "{}\n",
+          "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {}
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-WIRE-002"
+      ],
+      "runner": "jcs_pretty"
+    },
+    {
+      "case_id": "wire-d5-jcs-pretty-empty-arr-golden",
+      "conformance_class": "core-store",
+      "description": "Draft.5 jcs_pretty: empty array renders inline as []\\n",
+      "expected": {
+        "outputs": {
+          "jcs_pretty": "[]\n",
+          "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": []
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-WIRE-002"
+      ],
+      "runner": "jcs_pretty"
+    },
+    {
+      "case_id": "wire-d5-jcs-pretty-ascii-key-sort-golden",
+      "conformance_class": "core-store",
+      "description": "Draft.5 jcs_pretty: ASCII key order, 2-space indent, ': ' colon spacing, trailing LF",
+      "expected": {
+        "outputs": {
+          "jcs_pretty": "{\n  \"0\": true,\n  \"a\": 2,\n  \"empty_arr\": [],\n  \"empty_obj\": {},\n  \"z\": 1\n}\n",
+          "sha256": "6994288de0067a85c6fb688c6542f6108d0aa614a860977e30bba0157c28eeac"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "0": true,
+          "a": 2,
+          "empty_arr": [],
+          "empty_obj": {},
+          "z": 1
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-WIRE-002"
+      ],
+      "runner": "jcs_pretty"
+    },
+    {
+      "case_id": "wire-d5-jcs-pretty-html-unescaped-golden",
+      "conformance_class": "core-store",
+      "description": "Draft.5 jcs_pretty: <, >, & remain unescaped (SetEscapeHTML(false))",
+      "expected": {
+        "outputs": {
+          "jcs_pretty": "{\n  \"expr\": \"a < b && c > d\",\n  \"tag\": \"<script>&</script>\"\n}\n",
+          "sha256": "f0e72f0089a485ef924657a8b253648acd7e65cef07f36ce47d2fd40485db452"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "expr": "a < b && c > d",
+          "tag": "<script>&</script>"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-WIRE-002"
+      ],
+      "runner": "jcs_pretty"
+    },
+    {
+      "case_id": "wire-d5-jcs-pretty-utf8-and-escapes-golden",
+      "conformance_class": "core-store",
+      "description": "Draft.5 jcs_pretty: non-ASCII UTF-8 strings preserved verbatim with canonical quote/backslash escapes",
+      "expected": {
+        "outputs": {
+          "jcs_pretty": "{\n  \"msg\": \"привет \\\"café\\\" \\\\ ok\",\n  \"nested\": [\n    {\n      \"k\": \"v\"\n    }\n  ]\n}\n",
+          "sha256": "e1b335521f4946e65cb737721411591c1f8c73b304ff711c07c91c5b51100a79"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "msg": "привет \"café\" \\ ok",
+          "nested": [
+            {
+              "k": "v"
+            }
+          ]
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-WIRE-002"
+      ],
+      "runner": "jcs_pretty"
+    },
+    {
+      "case_id": "wire-d5-jcs-pretty-lockfile-nested-golden",
+      "conformance_class": "core-store",
+      "description": "Draft.5 jcs_pretty: portable curator-lock/2 nested objects and arrays golden",
+      "expected": {
+        "outputs": {
+          "jcs_pretty": "{\n  \"entries\": [\n    {\n      \"manifest_mode\": \"manifest\",\n      \"resource_id\": {\n        \"dir\": \"skills/demo\",\n        \"kind\": \"skill\",\n        \"name\": \"demo\",\n        \"scope\": \"project\",\n        \"source_id\": \"git:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"\n      },\n      \"tree_digest\": \"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"\n    }\n  ],\n  \"lock_digest\": \"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"scope\": \"project\",\n  \"spec_version\": \"2.0.0\",\n  \"type\": \"curator-lock/2\"\n}\n",
+          "sha256": "129b3bc89f30444f39462345a5d1a712118bbc57218026fe37a2bd2b2f717d54"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "entries": [
+            {
+              "manifest_mode": "manifest",
+              "resource_id": {
+                "dir": "skills/demo",
+                "kind": "skill",
+                "name": "demo",
+                "scope": "project",
+                "source_id": "git:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+              },
+              "tree_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+            }
+          ],
+          "lock_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "scope": "project",
+          "spec_version": "2.0.0",
+          "type": "curator-lock/2"
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-WIRE-002"
+      ],
+      "runner": "jcs_pretty"
+    },
+    {
+      "case_id": "wire-d5-jcs-pretty-nonascii-key-refused",
+      "conformance_class": "core-store",
+      "description": "Draft.5 jcs_pretty: non-ASCII object member key refuses WIRE_STRING",
+      "expected": {
+        "refusal_code": "WIRE_STRING",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "doc": {
+          "café": 1
+        }
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "wire-d5-jcs-pretty-empty-obj-golden",
+      "rule_ids": [
+        "CR-WIRE-002"
+      ],
+      "runner": "jcs_pretty"
     }
   ],
   "protocol": "Curator",
   "suite": "wire-jcs-and-hashes",
-  "version": "2.0.0-draft.4"
+  "version": "2.0.0-draft.5"
 }

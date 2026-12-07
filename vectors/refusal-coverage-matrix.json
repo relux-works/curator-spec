@@ -318,6 +318,8 @@
       "description": "ssh-ed25519 admitted strictly under transitional + legacy-ecc-v1 with structured doctor warning",
       "expected": {
         "outputs": {
+          "alg": "ssh-ed25519",
+          "suite_tier": "transitional",
           "warnings": [
             "CRYPTO_CLASSICAL_LEGACY_WARNING"
           ]
@@ -425,6 +427,7 @@
       "description": "OpenSSH 10.6+ ssh-mldsa44-ed25519 admitted under pqc-or-hybrid",
       "expected": {
         "outputs": {
+          "alg": "ssh-mldsa44-ed25519",
           "suite_tier": "pqc-or-hybrid",
           "warnings": []
         },
@@ -477,6 +480,7 @@
       "description": "FIPS 204 ml-dsa-87 admitted under strict pqc-only policy with zero warnings",
       "expected": {
         "outputs": {
+          "alg": "ml-dsa-87",
           "suite_tier": "pqc-only",
           "warnings": []
         },
@@ -780,6 +784,8 @@
       "description": "Pure-context manifestless skill (SKILL.md only, no agent-skill.json) is first-class in Core (closes G06-C16)",
       "expected": {
         "outputs": {
+          "confirm_triggered": false,
+          "delta_status": "unchanged",
           "manifest_mode": "manifestless",
           "resolved_commit": "1111111111111111111111111111111111111111"
         },
@@ -874,6 +880,9 @@
       "description": "Exact revision succeeds on a tagless repository (closes G01-C01)",
       "expected": {
         "outputs": {
+          "confirm_triggered": false,
+          "delta_status": "unchanged",
+          "manifest_mode": "manifest",
           "resolved_commit": "1111111111111111111111111111111111111111"
         },
         "refusal_code": null,
@@ -962,6 +971,9 @@
       "description": "Explicit port and alias endpoint admitted uniformly across all Git lanes (closes G06-C24)",
       "expected": {
         "outputs": {
+          "confirm_triggered": false,
+          "delta_status": "unchanged",
+          "manifest_mode": "manifest",
           "resolved_commit": "1111111111111111111111111111111111111111"
         },
         "refusal_code": null,
@@ -1080,6 +1092,7 @@
       "description": "Canonical curator-dir-tree-sha256/2 ignores regular .DS_Store and hashes sorted entries",
       "expected": {
         "outputs": {
+          "dir_count": 0,
           "file_count": 2,
           "tree_digest": "sha256:82b44c753ec04b7b5b190fe60e094e6ae2bdb8d2696c79e34f050d93d183aa4d"
         },
@@ -1282,7 +1295,8 @@
       "description": "CP-8 store_publish crash in renamed_unsealed with L3 mismatch refuses STORE_INTEGRITY_FAILED and quarantines (X7/L09)",
       "expected": {
         "outputs": {
-          "action": "quarantine"
+          "action": "quarantine",
+          "journal_retained": false
         },
         "refusal_code": "STORE_INTEGRITY_FAILED",
         "verdict": "refuse"
@@ -1603,7 +1617,8 @@
       "expected": {
         "outputs": {
           "effective_permissions_level": "prompt",
-          "origin": "builtin"
+          "origin": "builtin",
+          "overridden_layers": []
         },
         "refusal_code": null,
         "verdict": "admit"
@@ -1971,7 +1986,8 @@
         "outputs": {
           "exit_code": 6,
           "obligation_status": "commit_failed",
-          "obligations_count": 1
+          "obligations_count": 1,
+          "secondary_refusal_code": "TRUST_REVOKED_PERMANENT"
         },
         "refusal_code": "OUTCOME_UNKNOWN",
         "verdict": "refuse"
@@ -2031,6 +2047,7 @@
       "description": "Higher revocation_state_seq advances high-water mark cleanly",
       "expected": {
         "outputs": {
+          "new_checkpoint_seq": 43,
           "new_hwm_seq": 43
         },
         "refusal_code": null,
@@ -2763,7 +2780,8 @@
       "description": "Home with intact provisioning_origin and present exported commands admitted",
       "expected": {
         "outputs": {
-          "origin_verified": true
+          "origin_verified": true,
+          "profile_name": "relux"
         },
         "refusal_code": null,
         "verdict": "admit"
@@ -3400,5 +3418,5 @@
   ],
   "protocol": "Curator",
   "suite": "refusal-coverage-matrix",
-  "version": "2.0.0-draft.4"
+  "version": "2.0.0-draft.5"
 }

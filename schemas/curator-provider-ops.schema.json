@@ -12,9 +12,21 @@
         "min_pq_category": { "type": "integer", "enum": [0, 1, 2, 3, 5] },
         "denied_algorithms": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "$ref": "curator-common.schema.json#/$defs/SignatureAlgorithm" } },
         "witness_threshold": { "type": "integer", "minimum": 1, "maximum": 16 },
+        "notary_quorum": { "type": "integer", "minimum": 1, "maximum": 16 },
         "clock_skew_seconds": { "type": "integer", "minimum": 1, "maximum": 3600 },
         "checkpoint_max_age_seconds": { "type": "integer", "minimum": 60, "maximum": 2592000 },
         "min_verification_tier": { "type": "string", "enum": ["tier1_chainview", "tier2_spv"] }
+      }
+    },
+    "ProviderRefusalPayload": {
+      "description": "Closed payload schema for curator-provider-envelope/2 responses with verdict == 'refuse' (empty {} or structured refusal diagnostics).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "details": { "type": "string", "maxLength": 1024 },
+        "retry_after_ms": { "type": "integer", "minimum": 1, "maximum": 3600000 },
+        "missing_commands": { "type": "array", "maxItems": 64, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 128 } },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     },
     "ProviderDescribeRequest": {
@@ -171,7 +183,7 @@
       "additionalProperties": false,
       "required": ["readiness", "session_kind"],
       "properties": {
-        "readiness": { "type": "string", "enum": ["present", "absent", "unknown"] },
+        "readiness": { "$ref": "curator-common.schema.json#/$defs/ObservationKind" },
         "session_kind": { "type": "string", "minLength": 1, "maxLength": 64 },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
@@ -400,7 +412,7 @@
       "required": ["version", "download_url"],
       "properties": {
         "version": { "type": "string", "minLength": 1, "maxLength": 64 },
-        "download_url": { "type": "string", "pattern": "^https://([A-Za-z0-9][A-Za-z0-9.-]*|\\[[0-9a-fA-F:]+\\])(:[0-9]{1,5})?/[A-Za-z0-9._~/-]*$" },
+        "download_url": { "type": "string", "pattern": "^https://([A-Za-z0-9][A-Za-z0-9.-]*|\\[[0-9a-fA-F:]+\\])(:[1-9][0-9]{0,4})?/[A-Za-z0-9._~/-]*$" },
         "expected_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
         "artifact_identity": { "$ref": "curator-common.schema.json#/$defs/ArtifactIdentity" },
         "catalog": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
@@ -412,7 +424,7 @@
       "additionalProperties": false,
       "required": ["download_url", "staging_dir", "timeouts", "allowed_hosts"],
       "properties": {
-        "download_url": { "type": "string", "pattern": "^https://([A-Za-z0-9][A-Za-z0-9.-]*|\\[[0-9a-fA-F:]+\\])(:[0-9]{1,5})?/[A-Za-z0-9._~/-]*$" },
+        "download_url": { "type": "string", "pattern": "^https://([A-Za-z0-9][A-Za-z0-9.-]*|\\[[0-9a-fA-F:]+\\])(:[1-9][0-9]{0,4})?/[A-Za-z0-9._~/-]*$" },
         "staging_dir": { "type": "string", "minLength": 1, "maxLength": 1024 },
         "timeouts": {
           "type": "object",
@@ -439,19 +451,48 @@
       }
     },
     "TrustVerifierVerifySignatureRequest": {
+      "description": "Signature verification request for trust-verifier/1 supporting either a single SignatureEntry OR a SealLinkSignatureSet (mutually exclusive) over exact 32-byte digest_32B encoded in unpadded base64url (43 chars) or strict padded base64 (44 chars).",
       "type": "object",
       "additionalProperties": false,
-      "required": ["domain_tag", "message_bytes_b64", "signature", "anchor", "crypto_policy", "now_utc"],
+      "required": ["domain_tag", "domain_prefix", "required_role", "message_bytes_b64", "anchor", "crypto_policy", "now_utc"],
       "properties": {
         "domain_tag": { "type": "string", "minLength": 1, "maxLength": 128 },
         "domain_prefix": { "type": "string", "enum": ["seallink-v1", "curator-v2"] },
-        "message_bytes_b64": { "type": "string", "pattern": "^[A-Za-z0-9+/]*={0,2}$", "maxLength": 2796204 },
+        "required_role": {
+          "type": "string",
+          "enum": ["release_issuer", "notary", "registry_witness", "revocation_authority", "qualification_signer", "bundle_signer", "git_maintainer", "git_commit_signer"]
+        },
+        "object_log_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "message_bytes_b64": {
+          "type": "string",
+          "minLength": 43,
+          "maxLength": 44,
+          "pattern": "^([A-Za-z0-9_-]{43}|[A-Za-z0-9+/]{43}=)$",
+          "description": "Exact 32-byte digest_32B encoded as unpadded base64url (43 chars) or strict padded base64 (44 chars)."
+        },
         "signature": { "$ref": "curator-common.schema.json#/$defs/SignatureEntry" },
+        "signature_set": { "$ref": "curator-common.schema.json#/$defs/SealLinkSignatureSet" },
+        "pinned_policy_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
         "anchor": { "$ref": "curator-common.schema.json#/$defs/TrustAnchor" },
         "crypto_policy": { "$ref": "#/$defs/CryptoPolicyParam" },
         "now_utc": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
-      }
+      },
+      "oneOf": [
+        {
+          "required": ["signature"],
+          "not": {
+            "anyOf": [
+              { "required": ["signature_set"] },
+              { "required": ["pinned_policy_sha256"] }
+            ]
+          }
+        },
+        {
+          "required": ["signature_set"],
+          "not": { "required": ["signature"] }
+        }
+      ]
     },
     "TrustVerifierVerifySignatureResponse": {
       "type": "object",
@@ -469,24 +510,18 @@
       }
     },
     "TrustVerifierResultBody": {
+      "description": "Role-attributed trust-verifier/1 verification result body; transparency-log fields (log_id, checkpoint_seq, tree_size, checkpoints_root, batch_root, denials_root, revocation_state_seq, checkpoint_digest, checkpoint_age_seconds) are required whenever anchor_type != 'signed-git-registry'.",
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "log_id",
         "observation",
         "admission",
         "obligations",
         "anchor_type",
-        "checkpoint_seq",
-        "tree_size",
-        "checkpoints_root",
-        "batch_root",
-        "denials_root",
-        "revocation_state_seq",
-        "checkpoint_digest",
-        "checkpoint_age_seconds",
         "algorithms_used",
-        "signer_key_ids"
+        "witness_key_ids",
+        "notary_key_ids",
+        "witness_verified"
       ],
       "properties": {
         "log_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
@@ -517,11 +552,37 @@
         "checkpoint_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
         "checkpoint_age_seconds": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
         "algorithms_used": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "$ref": "curator-common.schema.json#/$defs/SignatureAlgorithm" } },
-        "signer_key_ids": { "type": "array", "maxItems": 64, "uniqueItems": true, "items": { "$ref": "curator-common.schema.json#/$defs/SafeName" } },
+        "witness_key_ids": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "$ref": "curator-common.schema.json#/$defs/SafeName" } },
+        "notary_key_ids": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "$ref": "curator-common.schema.json#/$defs/SafeName" } },
+        "release_issuer_key_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "witness_verified": { "type": "boolean" },
         "verification_tier": { "type": "string", "enum": ["tier1_chainview", "tier2_spv"] },
         "anchor_height": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["anchor_type"],
+            "properties": {
+              "anchor_type": { "enum": ["https-witness", "offline-bundle", "seallink-ledger"] }
+            }
+          },
+          "then": {
+            "required": [
+              "log_id",
+              "checkpoint_seq",
+              "tree_size",
+              "checkpoints_root",
+              "batch_root",
+              "denials_root",
+              "revocation_state_seq",
+              "checkpoint_digest",
+              "checkpoint_age_seconds"
+            ]
+          }
+        }
+      ]
     },
     "TrustVerifierVerifyArtifactRequest": {
       "type": "object",
@@ -572,7 +633,7 @@
       "additionalProperties": false,
       "required": ["endpoint", "trust_anchors", "trust_state", "now_utc"],
       "properties": {
-        "endpoint": { "type": "string", "pattern": "^https://([A-Za-z0-9][A-Za-z0-9.-]*|\\[[0-9a-fA-F:]+\\])(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$" },
+        "endpoint": { "type": "string", "pattern": "^https://([A-Za-z0-9][A-Za-z0-9.-]*|\\[[0-9a-fA-F:]+\\])(:[1-9][0-9]{0,4})?(/[A-Za-z0-9._~/-]*)?$" },
         "trust_anchors": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "$ref": "curator-common.schema.json#/$defs/TrustAnchor" } },
         "trust_state": { "$ref": "curator-state-internal.schema.json#/$defs/TrustState" },
         "crypto_policy": { "$ref": "#/$defs/CryptoPolicyParam" },
@@ -592,14 +653,45 @@
         "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
         "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
         "launch_spec": { "$ref": "curator-launch-spec.schema.json" },
+        "env_secret_channel": {
+          "type": "string",
+          "enum": ["inherited_fd", "scm_rights", "duplicate_handle"],
+          "description": "Transport-aware exec-time env-secret channel carrying compact JCS {\"env_secrets\": {...}} (<= 64 KiB): 'inherited_fd' (+ env_secret_fd 5..64) for stdio-json, 'scm_rights' (1 read-only pipe FD via Unix SCM_RIGHTS) for uds-ndjson, or 'duplicate_handle' (+ env_secret_handle) for Windows named-pipe-ndjson."
+        },
         "env_secret_fd": { "type": "integer", "minimum": 5, "maximum": 64 },
+        "env_secret_handle": {
+          "$ref": "curator-common.schema.json#/$defs/UnsignedDecimal128",
+          "description": "Windows duplicated GENERIC_READ pipe handle transferred into the host PID verified by GetNamedPipeServerProcessId when env_secret_channel == 'duplicate_handle'."
+        },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
-      }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["env_secret_channel"], "properties": { "env_secret_channel": { "const": "inherited_fd" } } },
+          "then": { "required": ["env_secret_fd"], "not": { "required": ["env_secret_handle"] } }
+        },
+        {
+          "if": { "required": ["env_secret_channel"], "properties": { "env_secret_channel": { "const": "scm_rights" } } },
+          "then": { "not": { "anyOf": [{ "required": ["env_secret_fd"] }, { "required": ["env_secret_handle"] }] } }
+        },
+        {
+          "if": { "required": ["env_secret_channel"], "properties": { "env_secret_channel": { "const": "duplicate_handle" } } },
+          "then": { "required": ["env_secret_handle"], "not": { "required": ["env_secret_fd"] } }
+        },
+        {
+          "if": { "required": ["env_secret_fd"] },
+          "then": { "required": ["env_secret_channel"], "properties": { "env_secret_channel": { "const": "inherited_fd" } } }
+        },
+        {
+          "if": { "required": ["env_secret_handle"] },
+          "then": { "required": ["env_secret_channel"], "properties": { "env_secret_channel": { "const": "duplicate_handle" } } }
+        }
+      ]
     },
     "SessionHostSpawnResponse": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["session_id", "launch_id", "fencing_token", "kernel_identity", "frozen_capabilities"],
+      "required": ["session_id", "launch_id", "fencing_token", "kernel_identity", "frozen_capabilities", "read_capability_token", "control_capability_token"],
       "properties": {
         "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
         "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
@@ -607,18 +699,20 @@
         "kernel_identity": { "$ref": "curator-common.schema.json#/$defs/KernelProcessIdentity" },
         "frozen_capabilities": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z0-9_/-]{1,64}$" } },
         "effective_env_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
-        "capability_token": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "read_capability_token": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "control_capability_token": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     },
     "SessionHostStatusRequest": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["session_id"],
+      "required": ["session_id", "read_capability_token"],
       "properties": {
         "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
         "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
         "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "read_capability_token": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     },
@@ -697,11 +791,12 @@
     "SessionHostReadTailRequest": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["session_id", "max_bytes"],
+      "required": ["session_id", "max_bytes", "read_capability_token"],
       "properties": {
         "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
         "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
-        "max_bytes": { "type": "integer", "minimum": 1, "maximum": 262144 },
+        "max_bytes": { "type": "integer", "minimum": 1, "maximum": 48000 },
+        "read_capability_token": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     },
@@ -710,7 +805,7 @@
       "additionalProperties": false,
       "required": ["tail_b64", "truncated"],
       "properties": {
-        "tail_b64": { "type": "string", "pattern": "^[A-Za-z0-9+/]*={0,2}$", "maxLength": 349528 },
+        "tail_b64": { "type": "string", "pattern": "^[A-Za-z0-9+/]*={0,2}$", "maxLength": 64000 },
         "truncated": { "type": "boolean" },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
@@ -718,16 +813,17 @@
     "SessionHostDeliverRequest": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["session_id", "launch_id", "fencing_token", "operation_id", "mode", "turn_id"],
+      "required": ["session_id", "launch_id", "fencing_token", "operation_id", "mode", "turn_id", "control_capability_token"],
       "properties": {
         "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
         "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
         "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
         "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "control_capability_token": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
         "mode": { "type": "string", "enum": ["next_turn", "steer", "interrupt"] },
         "turn_id": { "type": "string", "minLength": 1, "maxLength": 128 },
         "correlation_id": { "type": "string", "minLength": 1, "maxLength": 128 },
-        "text": { "type": "string", "maxLength": 65536 },
+        "text": { "type": "string", "maxLength": 60000 },
         "payload_file_ref": {
           "type": "object",
           "additionalProperties": false,
@@ -736,7 +832,7 @@
             "path": { "type": "string", "minLength": 1, "maxLength": 1024 },
             "file_id": { "$ref": "curator-common.schema.json#/$defs/KernelFileID" },
             "content_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
-            "byte_size": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" }
+            "byte_size": { "type": "integer", "minimum": 1, "maximum": 1048576 }
           }
         },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
@@ -759,13 +855,14 @@
     "SessionHostSendRequest": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["session_id", "launch_id", "fencing_token", "operation_id", "bytes_b64"],
+      "required": ["session_id", "launch_id", "fencing_token", "operation_id", "bytes_b64", "control_capability_token"],
       "properties": {
         "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
         "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
         "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
         "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
-        "bytes_b64": { "type": "string", "pattern": "^[A-Za-z0-9+/]*={0,2}$", "maxLength": 87384 },
+        "control_capability_token": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "bytes_b64": { "type": "string", "pattern": "^[A-Za-z0-9+/]*={0,2}$", "maxLength": 60000 },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     },
@@ -781,12 +878,13 @@
     "SessionHostKeysRequest": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["session_id", "launch_id", "fencing_token", "operation_id", "keys"],
+      "required": ["session_id", "launch_id", "fencing_token", "operation_id", "keys", "control_capability_token"],
       "properties": {
         "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
         "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
         "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
         "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "control_capability_token": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
         "keys": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "type": "string", "minLength": 1, "maxLength": 64 } },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
@@ -803,12 +901,13 @@
     "SessionHostStopRequest": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["session_id", "launch_id", "fencing_token", "operation_id", "grace_ms"],
+      "required": ["session_id", "launch_id", "fencing_token", "operation_id", "grace_ms", "control_capability_token"],
       "properties": {
         "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
         "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
         "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
         "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "control_capability_token": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
         "grace_ms": { "type": "integer", "minimum": 0, "maximum": 60000 },
         "force": { "type": "boolean" },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
@@ -828,11 +927,13 @@
     "SessionHostReconcileRequest": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["session_id", "operation_id"],
+      "required": ["session_id", "operation_id", "fencing_token", "control_capability_token"],
       "properties": {
         "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
         "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
         "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+        "control_capability_token": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     },
@@ -867,12 +968,13 @@
     "CredentialBrokerRevokeLeaseRequest": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["session_id", "launch_id", "home_id", "credential_ref"],
+      "required": ["session_id", "launch_id", "home_id", "credential_ref", "capability_token"],
       "properties": {
         "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
         "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
         "home_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
         "credential_ref": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "capability_token": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     },

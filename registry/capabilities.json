@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Authoritative Runtime, Session, Trust, and GUI Capability Registry (SPEC-05, SPEC-06, Profiles; reconciled per H-01, B-05, CRIT-07).",
   "protocol": "Curator",
-  "version": "2.0.0-draft.4",
+  "version": "2.0.0-draft.5",
   "capabilities": [
     {"id": "managed_home", "category": "runtime", "module": "core", "description": "Harness supports redirected isolated managed home directory."},
     {"id": "concurrent_home_safe", "category": "runtime", "module": "core", "description": "Harness credential and session storage is safe under concurrent shared managed-home leases across worktrees (H-01)."},
@@ -9,7 +9,7 @@
     {"id": "root_context_exclusive", "category": "runtime", "module": "core", "description": "Harness build is qualified to suppress foreign ancestor instruction files when exclusive root context is required."},
     {"id": "network_route_gateway", "category": "runtime", "module": "core", "description": "Harness build is qualified for gateway/proxy HTTP(S) egress routing with verified side-channel env closures."},
     {"id": "highest_precedence_settings", "category": "runtime", "module": "core", "description": "Harness exposes a highest-precedence deny/hook settings channel outside the agent's writable area."},
-    {"id": "readiness_probe", "category": "runtime", "module": "core", "description": "Runtime provider supports model-free login readiness probing returning present | absent | unknown with session_kind."},
+    {"id": "readiness_probe", "category": "runtime", "module": "core", "description": "Runtime provider supports model-free login readiness probing returning present | absent | unavailable with session_kind."},
     {"id": "mcp_file", "category": "runtime", "module": "mcp-v1", "description": "Harness consumes a declared MCP configuration file surface."},
     {"id": "mcp_suppression", "category": "runtime", "module": "core", "description": "Harness build is qualified to suppress/neutralize ambient workspace .mcp.json files for Safe Absence when mcp-v1 is disabled (HIGH-08)."},
     {"id": "repo_hook_suppression", "category": "runtime", "module": "core", "description": "Harness build is qualified to suppress/neutralize ambient repository-local hook/settings files on untrusted branches before native_trust_projection."},

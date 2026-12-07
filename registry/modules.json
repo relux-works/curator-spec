@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Authoritative Conformance Module Registry (CONFORMANCE.md §1.1). Every optional profile maps 1-to-1 to a module ID here with explicit dependency graph (`requires`). Disabled modules MUST fail closed with MODULE_UNSUPPORTED and preserve safe absence.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.4",
+  "version": "2.0.0-draft.5",
   "disabled_refusal_code": "MODULE_UNSUPPORTED",
   "modules": [
     {
@@ -9,7 +9,7 @@
       "kind": "core",
       "requires": [],
       "owning_doc": "spec/SPEC-00-architecture.md",
-      "description": "Mandatory Curator v2 Core (SPEC-00..07): Restricted JCS, PQC-first crypto (incl. p384+ml-dsa-87), 2-scope algebra (project + profile with reserved 'default'), byte-compatible locks/ownership/journals/store GC, immutable generations + leased-live homes + CoW worktrees, typed monotone config, 7 provider contracts, plan/exec/run/resume, and CLI contract."
+      "description": "Mandatory Curator v2 Core (SPEC-00..07): Restricted JCS, PQC-first crypto (7 Core MTI PQC algorithms aligned with SealLink v1.0.0-draft.25), 2-scope algebra (project + profile with reserved 'default'), byte-compatible locks/ownership/journals/store GC, immutable generations + leased-live homes + CoW worktrees, typed monotone config, 7 provider contracts, plan/exec/run/resume, and CLI contract."
     },
     {
       "id": "v1-compat-v1",
@@ -93,14 +93,14 @@
       "kind": "optional",
       "requires": [],
       "owning_doc": "profiles/PROFILE-registry-service-v1.md",
-      "description": "Centralized/federated PQC-native HTTPS transparency & revocation registry byte-compatible with SealLink v1.0.0-draft.23 canonical log/SMT256 proofs and https-witness checkpoints."
+      "description": "Centralized/federated PQC-native HTTPS transparency & revocation registry byte-compatible with SealLink v1.0.0-draft.25 canonical log/SMT256 proofs and https-witness checkpoints."
     },
     {
       "id": "seallink-trust-v1",
       "kind": "optional",
       "requires": ["registry-service-v1"],
       "owning_doc": "profiles/PROFILE-seallink-trust-v1.md",
-      "description": "Decentralized SealLink v1.0.0-draft.23 PROFILE-artifact-v1 verification (seallink-ledger anchor, Tier-1 ChainView & Tier-2 SPV) behind trust-verifier/1."
+      "description": "Decentralized SealLink v1.0.0-draft.25 PROFILE-artifact-v1 verification (seallink-ledger anchor, Tier-1 ChainView & Tier-2 SPV) behind trust-verifier/1."
     },
     {
       "id": "attended-ssh-v1",
@@ -121,7 +121,7 @@
       "kind": "optional",
       "requires": [],
       "owning_doc": "profiles/PROFILE-legacy-ecc-v1.md",
-      "description": "Transitional verification of classical algorithms (p384, rsa-pss-3072, ssh-ed25519, ed25519, bip340, p256) strictly under crypto.min_suite='transitional'."
+      "description": "Transitional verification of classical algorithms (p384, rsa-pss-3072, ssh-ed25519, ed25519, p256) strictly under crypto.min_suite='transitional'."
     }
   ]
 }

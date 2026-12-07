@@ -55,6 +55,33 @@
         ]
       }
     },
+    "qualified_provider_flags": {
+      "description": "Closed allowlist of harness CLI flags that runtime-provider/1 may synthesize in LaunchSpec.provider_argv[1:] (independently verified by exec --plan-fd).",
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "oneOf": [
+          { "type": "string", "minLength": 1, "maxLength": 128 },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["flag", "arity"],
+            "properties": {
+              "flag": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "arity": { "type": "integer", "enum": [0, 1] },
+              "value_pattern": { "type": "string", "minLength": 1, "maxLength": 256 }
+            }
+          }
+        ]
+      }
+    },
+    "allowlisted_env_secret_vars": {
+      "description": "Closed list of runtime credential environment variable names authorized for Core exec-time env_secret_bindings[] resolution for this harness build.",
+      "type": "array",
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$" }
+    },
     "network_routes": {
       "type": "array",
       "maxItems": 4,

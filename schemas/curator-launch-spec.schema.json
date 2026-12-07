@@ -93,8 +93,9 @@
     "gui": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["user_data_dir"],
+      "required": ["lease_mode", "user_data_dir", "bundle_path", "bundle_cdhash_sha256", "isolated_instance_precondition"],
       "properties": {
+        "lease_mode": { "const": "exclusive" },
         "user_data_dir": { "type": "string", "minLength": 1, "maxLength": 1024 },
         "bundle_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
         "bundle_cdhash_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
@@ -120,12 +121,18 @@
       "description": "Caller-supplied native passthrough tail after `--`, unconditionally re-scanned by `exec --plan-fd` under CR-HOME-007 (executed verbatim as provider_argv + passthrough_argv)."
     },
     "d_path": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "type": "string", "minLength": 1, "maxLength": 1024 } },
-    "env": { "type": "object", "maxProperties": 128, "additionalProperties": { "type": "string", "maxLength": 4096 } },
+    "env": {
+      "type": "object",
+      "maxProperties": 128,
+      "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$" },
+      "additionalProperties": { "type": "string", "maxLength": 4096 }
+    },
     "integration_env": {
       "type": "object",
       "maxProperties": 32,
+      "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$" },
       "additionalProperties": { "type": "string", "maxLength": 1024 },
-      "description": "Explicitly separated non-secret integration env vars (never inherited from ambient shell)."
+      "description": "Explicitly separated non-secret integration env vars (never inherited from ambient shell or set by runtime-provider/1)."
     },
     "stdin_mode": { "type": "string", "enum": ["unattached", "attached_empty", "attached_bytes"] },
     "turn_input_channel": {
@@ -184,11 +191,18 @@
       "required": ["channel", "ref_id"],
       "properties": {
         "channel": { "type": "string", "enum": ["none", "native_per_home", "inherited_fd", "file_0600", "credential_broker_ipc"] },
-        "ref_id": { "type": "string", "minLength": 1, "maxLength": 128 }
-      }
+        "ref_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "fd": { "type": "integer", "minimum": 5, "maximum": 64 }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["channel"], "properties": { "channel": { "const": "inherited_fd" } } },
+          "then": { "required": ["fd"] }
+        }
+      ]
     },
     "env_secret_bindings": {
-      "description": "Opaque exec-time env-var secret bindings (zero raw secrets in LaunchSpec!); fd >= 5 avoids colliding with fd 3 (--plan-fd) and fd 4 (refusal channel).",
+      "description": "Opaque exec-time env-var secret bindings (zero raw secrets in LaunchSpec!); every FD carried in LaunchSpec (turn_input_channel.fd, env_secret_bindings[].fd, credential_ref.fd) MUST lie in 5..64 and be pairwise disjoint from each other and from 0..2, plan_fd, refusal_fd, and request_fd.",
       "type": "array",
       "maxItems": 16,
       "items": {
@@ -268,6 +282,18 @@
             "required": ["branch", "base_commit", "project_file_id", "parent_dir_file_id", "leaf_hex"]
           }
         }
+      }
+    },
+    {
+      "if": {
+        "required": ["worktree_mode", "session_mode"],
+        "properties": {
+          "worktree_mode": { "const": "worktree" },
+          "session_mode": { "const": "new" }
+        }
+      },
+      "then": {
+        "required": ["session_id"]
       }
     }
   ]

@@ -216,20 +216,30 @@
       }
     },
     "TrustAnchor": {
-      "description": "Role-scoped, rotatable cryptographic trust anchor (SealLink v1.0.0-draft.25 base64url for mti_pq, hex for opt-in legacy-ecc-v1; includes explicit revocation_authority role).",
+      "description": "Role-scoped, rotatable cryptographic trust anchor supporting mutually exclusive single-key (alg + pubkey) OR SealLink threshold-policy (policy_sha256 + optional PQRoleAlgorithm alg) forms, with D-06 role separation forbidding git_maintainer + git_commit_signer on the same anchor.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["key_id", "alg", "pubkey", "roles"],
+      "required": ["key_id", "roles"],
       "properties": {
         "key_id": { "$ref": "#/$defs/SafeName" },
         "alg": { "$ref": "#/$defs/SignatureAlgorithm" },
         "pubkey": { "$ref": "#/$defs/EncodedKeyOrSig" },
+        "policy_sha256": {
+          "$ref": "#/$defs/Hex64",
+          "description": "Pinned SHA256(JCS(SealLinkThresholdPolicy)).hex() matching Namecoin L1 {'p': '<sha256>'} for threshold-policy anchors (mutually exclusive with pubkey)."
+        },
         "roles": {
           "type": "array",
           "minItems": 1,
           "maxItems": 8,
           "uniqueItems": true,
-          "items": { "type": "string", "enum": ["release_issuer", "notary", "registry_witness", "revocation_authority", "qualification_signer", "bundle_signer", "git_maintainer", "git_commit_signer"] }
+          "items": { "type": "string", "enum": ["release_issuer", "notary", "registry_witness", "revocation_authority", "qualification_signer", "bundle_signer", "git_maintainer", "git_commit_signer"] },
+          "not": {
+            "allOf": [
+              { "contains": { "const": "git_maintainer" } },
+              { "contains": { "const": "git_commit_signer" } }
+            ]
+          }
         },
         "log_id": { "$ref": "#/$defs/Hex64" },
         "scope_filter": { "type": "string", "minLength": 1, "maxLength": 256 },
@@ -237,7 +247,20 @@
         "not_after_unix": { "$ref": "#/$defs/Uint53" },
         "revoked_at_unix": { "$ref": "#/$defs/Uint53" },
         "supersedes_key_id": { "$ref": "#/$defs/SafeName" }
-      }
+      },
+      "oneOf": [
+        {
+          "required": ["key_id", "alg", "pubkey", "roles"],
+          "not": { "required": ["policy_sha256"] }
+        },
+        {
+          "required": ["key_id", "policy_sha256", "roles"],
+          "properties": {
+            "alg": { "$ref": "#/$defs/PQRoleAlgorithm" }
+          },
+          "not": { "required": ["pubkey"] }
+        }
+      ]
     },
     "SignatureEntry": {
       "type": "object",

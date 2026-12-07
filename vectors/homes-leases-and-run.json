@@ -338,7 +338,8 @@
       "description": "Home with intact provisioning_origin and present exported commands admitted",
       "expected": {
         "outputs": {
-          "origin_verified": true
+          "origin_verified": true,
+          "profile_name": "relux"
         },
         "refusal_code": null,
         "verdict": "admit"
@@ -1129,5 +1130,5 @@
   ],
   "protocol": "Curator",
   "suite": "homes-leases-and-run",
-  "version": "2.0.0-draft.4"
+  "version": "2.0.0-draft.5"
 }

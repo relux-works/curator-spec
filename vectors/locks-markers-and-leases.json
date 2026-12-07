@@ -907,7 +907,8 @@
       "description": "CP-8 store_publish crash in renamed_unsealed with L3 mismatch refuses STORE_INTEGRITY_FAILED and quarantines (X7/L09)",
       "expected": {
         "outputs": {
-          "action": "quarantine"
+          "action": "quarantine",
+          "journal_retained": false
         },
         "refusal_code": "STORE_INTEGRITY_FAILED",
         "verdict": "refuse"
@@ -933,5 +934,5 @@
   ],
   "protocol": "Curator",
   "suite": "locks-markers-and-leases",
-  "version": "2.0.0-draft.4"
+  "version": "2.0.0-draft.5"
 }

@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Unified Out-of-Process Provider Role Registry (SPEC-05). Every single operation across all 7 roles declares explicit request_schema and response_schema $ref pointers into schemas/curator-provider-ops.schema.json (enforced 100% by tools/speclint.py).",
   "protocol": "Curator",
-  "version": "2.0.0-draft.4",
+  "version": "2.0.0-draft.5",
   "envelope_type": "curator-provider-envelope/2",
   "ops_schema": "schemas/curator-provider-ops.schema.json",
   "max_payload_bytes": 4194304,

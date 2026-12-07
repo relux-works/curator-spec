@@ -1,7 +1,7 @@
 {
-  "$comment": "Curator v2 Authoritative Audited Go Vendored Package & Assembly Pin Inventory (PROFILE-build-go-v1 PR-BLDG-003). Both whole-package tree pins (packages[], defeating stray .go stub injection and covering all .s + unsafe wrappers in x/sys/unix) and per-file pins (entries[]) are verified against proxy.golang.org.",
+  "$comment": "Curator v2 Authoritative Audited Go Vendored Package Tree Pin Inventory (PROFILE-build-go-v1 PR-BLDG-003). packages[] whole-package curator-dir-tree-sha256/2 pins (computed directly over live `go mod vendor` package directories) are the SOLE normative gate. entries[] is strictly non-normative audit provenance for individual assembly files and MUST NEVER be used as a per-file fallback.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.4",
+  "version": "2.0.0-draft.5",
   "inventory_version": "2.0.0",
   "entries": [
     {
@@ -10,7 +10,7 @@
       "rel_path": "vendor/golang.org/x/sys/unix/zsyscall_darwin_arm64.s",
       "file_sha256": "5daa70eefd10942e6ba8da79d69152b330da1981874d6726d1d09cf8d8a0d30e",
       "allows_unsafe": false,
-      "rationale": "Audited upstream golang.org/x/sys@v0.43.0 Darwin arm64 syscall trampoline (exact SHA-256 verified from proxy.golang.org; path-prefix matching is forbidden)."
+      "rationale": "Non-normative audit provenance: upstream golang.org/x/sys@v0.43.0 Darwin arm64 syscall trampoline (verified against live go mod vendor; normative admission is strictly whole-package packages[])."
     },
     {
       "module_path": "golang.org/x/sys",
@@ -18,7 +18,7 @@
       "rel_path": "vendor/golang.org/x/sys/unix/asm_linux_amd64.s",
       "file_sha256": "14c826e5d2db337e49c32e0b5a66317b58da198874a0eb950c33aac571e9573c",
       "allows_unsafe": false,
-      "rationale": "Audited upstream golang.org/x/sys@v0.43.0 Linux amd64 syscall trampoline (exact SHA-256 verified from proxy.golang.org)."
+      "rationale": "Non-normative audit provenance: upstream golang.org/x/sys@v0.43.0 Linux amd64 syscall trampoline (verified against live go mod vendor; normative admission is strictly whole-package packages[])."
     },
     {
       "module_path": "golang.org/x/sys",
@@ -26,7 +26,7 @@
       "rel_path": "vendor/golang.org/x/sys/unix/asm_linux_arm64.s",
       "file_sha256": "9d1514c08da093cd38b77f03ff5fe265c16500a42295b32c66509dc828a34045",
       "allows_unsafe": false,
-      "rationale": "Audited upstream golang.org/x/sys@v0.43.0 Linux arm64 syscall trampoline (exact SHA-256 verified from proxy.golang.org)."
+      "rationale": "Non-normative audit provenance: upstream golang.org/x/sys@v0.43.0 Linux arm64 syscall trampoline (verified against live go mod vendor; normative admission is strictly whole-package packages[])."
     },
     {
       "module_path": "golang.org/x/crypto",
@@ -34,7 +34,7 @@
       "rel_path": "vendor/golang.org/x/crypto/sha3/keccakf_amd64.s",
       "file_sha256": "7f05809c7daf01303e37c9f838a06c40471e20a3be1902d4b996acc0d3fcaee6",
       "allows_unsafe": false,
-      "rationale": "Audited upstream golang.org/x/crypto@v0.38.0 Keccak-f[1600] constant-time assembly (exact SHA-256 verified from proxy.golang.org)."
+      "rationale": "Non-normative audit provenance: upstream golang.org/x/crypto@v0.38.0 Keccak-f[1600] constant-time assembly (verified against live go mod vendor; normative admission is strictly whole-package packages[])."
     }
   ],
   "packages": [
@@ -42,21 +42,34 @@
       "module_path": "golang.org/x/sys",
       "module_version": "v0.43.0",
       "package_rel_dir": "vendor/golang.org/x/sys/unix",
-      "package_tree_sha256": "sha256:938c8fe6ee56bd7ab68e377a838e986eebdf87681b28d1c521fb817682c405ce",
-      "file_count": 379,
+      "package_tree_sha256": "sha256:7b3dfd3ca2fad23fe4ae14edd5b0a07fb4c61311801a0905a09ef87b56a5ad88",
+      "file_count": 319,
       "allows_asm": true,
       "allows_unsafe": true,
-      "rationale": "Audited upstream golang.org/x/sys@v0.43.0/unix full package tree (32 .s assembly trampolines + syscall unsafe wrappers, verified against proxy.golang.org; prevents stray .go stub injection inside vendored package)."
+      "allows_gccgo_c": true,
+      "rationale": "Audited live `go mod vendor` package tree for golang.org/x/sys@v0.43.0/unix (319 files: 32 .s assembly trampolines, syscall unsafe wrappers, and //go:build gccgo-tagged gccgo_c.c ignored by gc under CGO_ENABLED=0; whole-package pin defeats stray .go stub injection)."
     },
     {
       "module_path": "golang.org/x/crypto",
       "module_version": "v0.38.0",
       "package_rel_dir": "vendor/golang.org/x/crypto/sha3",
-      "package_tree_sha256": "sha256:738114dd13a3ddd9d71bd4f50f6a9147b27e717f3add45a8b658a63b37a0e538",
-      "file_count": 13,
+      "package_tree_sha256": "sha256:2db233f82ccbeb191fa40e26a30e392f9647241371d6d5ca3c5bfa2ca2020b87",
+      "file_count": 11,
       "allows_asm": true,
-      "allows_unsafe": false,
-      "rationale": "Audited upstream golang.org/x/crypto@v0.38.0/sha3 full package tree (Keccak-f[1600] constant-time assembly, verified against proxy.golang.org)."
+      "allows_unsafe": true,
+      "allows_gccgo_c": false,
+      "rationale": "Audited live `go mod vendor` package tree for golang.org/x/crypto@v0.38.0/sha3 (11 files: Keccak-f[1600] constant-time assembly and sha3.go unsafe sponge state pointer cast)."
+    },
+    {
+      "module_path": "golang.org/x/sys",
+      "module_version": "v0.43.0",
+      "package_rel_dir": "vendor/golang.org/x/sys/cpu",
+      "package_tree_sha256": "sha256:6efb5cea67d38c4470232fa2737ead2a967ee16eb401ce1f6efb33880bf94aae",
+      "file_count": 61,
+      "allows_asm": true,
+      "allows_unsafe": true,
+      "allows_gccgo_c": true,
+      "rationale": "Audited live `go mod vendor` package tree for golang.org/x/sys@v0.43.0/cpu (61 files, transitive dependency of x/crypto/sha3: CPU feature detection assembly, unsafe/linkname auxv helpers, and //go:build gccgo-tagged cpu_gccgo_x86.c ignored by gc under CGO_ENABLED=0)."
     }
   ]
 }

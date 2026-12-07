@@ -1,6 +1,6 @@
 # PROFILE-mcp-v1: Unified Profile & Project MCP Server Provisioning and Ownership
 
-- **Version:** `2.0.0-draft.4`
+- **Version:** `2.0.0-draft.5`
 - **Status:** `decided`
 - **Module ID:** `mcp-v1` (registered in [`registry/modules.json`](../registry/modules.json))
 - **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-02`](../spec/SPEC-02-manifests-and-scopes.md), [`SPEC-03`](../spec/SPEC-03-state-locks-and-store.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md), [`SPEC-06`](../spec/SPEC-06-homes-generations-and-run.md)
@@ -13,7 +13,7 @@
 This profile specifies unified, digest-bound MCP server governance across both profile scope (`requires.mcp`) and project scope (`Skillfile.json` `mcp[]`), eliminating the v1 split between profile and project MCP lifecycles.
 
 - `PR-MCPV-001` (`decided`) **Fail-Closed Module & Safe Absence:** If `mcp-v1` is disabled, any manifest declaring `mcp[]` MUST refuse `MODULE_UNSUPPORTED`, AND Core MUST instruct `runtime-provider/1` to suppress/neutralize ambient workspace `.mcp.json` files (verifying `curator-qualification-record/2#mcp_suppression_qualified == true` in `hardened`, refusing `QUALIFICATION_REQUIRED` with `reason: "mcp_suppression_unqualified"` otherwise) so disabling `mcp-v1` NEVER silently activates unapproved project MCP servers (`CONFORMANCE.md §1.1`).
-- **Explicit Non-Goals:** Inline arbitrary command/shell MCP servers in project `Skillfile.json` are UNCONDITIONALLY FORBIDDEN (`OWNERSHIP_CONFLICT`, `reason: "inline_project_server_forbidden"`). The legacy `runners-evaluators` ad-hoc execution model is removed permanently.
+- **Explicit Non-Goals:** Inline arbitrary command/shell MCP servers in project `Skillfile.json` are UNCONDITIONALLY FORBIDDEN (`OWNERSHIP_CONFLICT`, `reason: "inline_project_mcp_forbidden"`). The legacy `runners-evaluators` ad-hoc execution model is removed permanently.
 
 ---
 
@@ -37,16 +37,16 @@ This profile specifies unified, digest-bound MCP server governance across both p
 
 - `PR-MCPV-002` (`decided`) **Canonical Machine-Local `project_id` & Carrier Location (`G07-C13`, `D2-B03`):**
   1. Each registered project checkout binds a stable machine-local opaque `project_id` (`proj-<32-hex>`, minted once at `curator project init`/`add` via `curator-project-id/2` in `SPEC-01 §3.4.3`, and mapped to `KernelFileID` in `curator-config-machine/2` & `curator-consumer-registry/2` — NEVER written into portable `.agents/curator-lock.json` — so moving/rebinding a checkout never forks MCP ownership state and Git locks remain byte-identical across machines).
-  2. Machine-private project ownership & projection state lives at `<manager-home>/projects/<project_id>/ownership.json` (NEVER inside portable `.agents/` or user-editable repo `.mcp.json`!), and `mcp_pin` records `carrier_rel_path` explicitly.
+  2. Machine-private per-root project ownership & projection state lives at `<manager-home>/projects/<project_id>/roots/<root_hash32>/ownership.json` (where `<root_hash32>` is the exact 32-hex `curator-scope-lock/2` hash of that checkout/worktree's canonical root, guarded 1-to-1 by `<manager-home>/locks/scope-project-<root_hash32>.lock` — NEVER inside portable `.agents/` or user-editable repo `.mcp.json`!), and `mcp_pin` records `carrier_rel_path` explicitly.
 - `PR-MCPV-003` (`decided`) **Closed Server Kinds & No Inline Project Servers:**
   1. Every MCP declaration MUST specify `server_kind` in `{"package", "endpoint"}` (zero inline `command`/`args` or `npx`).
   2. `package` servers resolve exclusively from pinned store/catalog packages verified under `SPEC-03`/`PROFILE-tool-provisioning-v1`.
   3. `endpoint` servers MUST use `https://` (including bare origin `https://host[:port]`) with zero embedded userinfo (`SPEC-02` `CR-MNFT-009`), satisfy `allowed_endpoints`, and authenticate strictly via `auth.mode ∈ {"none", "broker_ref", "browser_sso_mediated"}` — raw tokens are NEVER written into projected MCP configs (`SECRET_CARRIER_FORBIDDEN`).
-  4. Any project declaration supplying an inline command/args server MUST refuse **`OWNERSHIP_CONFLICT`** (`reason: "inline_project_server_forbidden"`).
+  4. Any project declaration supplying an inline command/args server MUST refuse **`OWNERSHIP_CONFLICT`** (`reason: "inline_project_mcp_forbidden"`).
 - `PR-MCPV-004` (`decided`) **Subject-Scoped Digest-Bound Cumulative Consent (`W7`):** Before projecting any MCP entry, Core sorts `mcp_entries[]` strictly in ascending UTF-8 byte order of each entry's canonical server `name` and computes `cumulative_approval_digest = "sha256:" || hex(SHA256("curator-mcp-approval/2\x00" || JCS(sorted_by_name(mcp_entries[]))))` (`SPEC-01 §3.4.3`). If the operator has not explicitly consented to `(subject_kind: "project" | "profile", subject_id: project_id | profile_name, scope_kind: "mcp_delta", target_digest: cumulative_approval_digest)` in `curator-workspace-trust/2`, Core refuses `INTERACTION_REQUIRED` (or `OWNERSHIP_CONFLICT`, `reason: "approval_digest_mismatch"` on digest tamper).
 - `PR-MCPV-005` (`decided`) **Complete Owned-Entry Lifecycle: Create, Drift, Remove & Restore (`G07-C05`):**
   1. **Create/Update:** Core checks `curator-ownership/2` (`write_class: "entry_owned"`, `entry_path[]`) before editing co-owned runtime config files (e.g. `.mcp.json`, `settings.json`). If `entry_path[]` already exists and is NOT recorded as Curator-owned (or if the target file has duplicate keys), Core refuses **`OWNERSHIP_CONFLICT`** (`reason: "entry_ownership_conflict"` / `"duplicate_key_in_coowned_file"`) even when bytes are identical (`SPEC-03` `CR-LOCK-003`).
-  2. **Drift Detection:** Before update, launch, or removal, Core hashes the live projected entry at `entry_path[]` and compares it against `curator-ownership/2#last_written_digest`. Any mismatch transitions the observed state to `drifted` and refuses **`OWNERSHIP_CONFLICT`** (`reason: "owned_mcp_entry_drifted"`) without overwriting user edits.
+  2. **Drift Detection:** Before update, launch, or removal, Core hashes the live projected entry at `entry_path[]` and compares it against `curator-ownership/2#last_written_digest`. Any mismatch transitions the observed state to `drifted` and refuses **`OWNERSHIP_CONFLICT`** (`reason: "owned_entry_drifted"`) without overwriting user edits.
   3. **Removal:** Removing an MCP server from `Skillfile.json` deletes ONLY Curator-owned entries whose live digest matches `last_written_digest`, removes their ownership record atomically, and leaves all foreign entries untouched.
   4. **Explicit Restore:** Only explicit `curator mcp restore --force` (with operator confirmation or `--yes`) re-projects a `drifted` entry from the locked `definition_digest` and refreshes `curator-ownership/2` atomically via `curator-journal/2`.
 
@@ -57,10 +57,10 @@ This profile specifies unified, digest-bound MCP server governance across both p
 1. `MODULE_UNSUPPORTED` — `mcp-v1` disabled.
 2. `QUALIFICATION_REQUIRED` — harness lacks `mcp_suppression_qualified` when safe absence is required in `hardened`.
 3. `WIRE_MEMBER` / `MANIFEST_INVALID` — schema failure on `curator-lock/2` `mcp_pin` or `curator-ownership/2`.
-4. `OWNERSHIP_CONFLICT` (`inline_project_server_forbidden`) — inline project MCP server attempted.
+4. `OWNERSHIP_CONFLICT` (`inline_project_mcp_forbidden`) — inline project MCP server attempted.
 5. `SECRET_CARRIER_FORBIDDEN` — raw credential in MCP declaration or projected file.
 6. `TRUST_BIND_REQUIRED` / `INTERACTION_REQUIRED` — missing workspace trust or unapproved subject-scoped `cumulative_approval_digest`.
-7. `OWNERSHIP_CONFLICT` (`entry_ownership_conflict` / `duplicate_key_in_coowned_file` / `owned_mcp_entry_drifted` / `approval_digest_mismatch`) — foreign same-name MCP entry, unpreservable syntax, or out-of-band edit (`G07-C05`).
+7. `OWNERSHIP_CONFLICT` (`entry_ownership_conflict` / `duplicate_key_in_coowned_file` / `owned_entry_drifted` / `approval_digest_mismatch`) — foreign same-name MCP entry, unpreservable syntax, or out-of-band edit (`G07-C05`).
 
 ---
 

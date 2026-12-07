@@ -21,7 +21,18 @@ RULE_DECL_RE = re.compile(
     r"`((?:CR|PR)-[A-Z0-9]{2,6}-[0-9]{3})`[^\n`]*?`(decided|open)`"
 )
 REASON_TOKEN_RE = re.compile(r"^[a-z0-9_]+$")
-OBJ_TYPE_RE = re.compile(r"`(curator-[a-z0-9-]+/2)`")
+OBJ_TYPE_RE = re.compile(r"`(curator-[a-z0-9-]+/2)(?:#[^`]+)?`")
+HEX40_RE = re.compile(r"^[0-9a-f]{40}\Z")
+STALE_TOKENS = (
+    "trust/trust.lock",
+    ".agents/.curator.lock",
+    "project-scope-<project_id>.lock",
+    "equivocation_detected",
+    "1.0.0-draft.23",
+    "p384+ml-dsa-87",
+    "bip340+ml-dsa-65",
+    "projects/<project_id>/ownership.json",
+)
 MD_LINK_RE = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
 LOCAL_PATH_RE = re.compile(r"(/Users/[A-Za-z0-9._-]+|/home/[A-Za-z0-9._-]+|C:\\Users\\[A-Za-z0-9._-]+)")
 NON_RE2_RE = re.compile(r"\(\?[=!<]|\\[1-9]")
@@ -194,6 +205,25 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
     seallink_pin = cfg.get("seallink_pin", {})
     if not seallink_pin.get("version"):
         errors.append("spec-config.json: missing seallink_pin.version")
+    sl_status = seallink_pin.get("status")
+    sl_commit = seallink_pin.get("commit")
+    spec_status = cfg.get("status")
+    if spec_status == "draft":
+        if sl_status == "pending-upstream-draft25":
+            if sl_commit is not None:
+                errors.append("spec-config.json: seallink_pin.commit must be null when status is 'pending-upstream-draft25'")
+        elif sl_status == "pinned":
+            if not isinstance(sl_commit, str) or not HEX40_RE.match(sl_commit):
+                errors.append("spec-config.json: seallink_pin.commit must be a 40-hex SHA when status is 'pinned'")
+        else:
+            errors.append(
+                f"spec-config.json: seallink_pin.status must be 'pending-upstream-draft25' or 'pinned' during draft (got {sl_status!r})"
+            )
+    else:
+        if sl_status != "pinned" or not isinstance(sl_commit, str) or not HEX40_RE.match(sl_commit):
+            errors.append(
+                f"spec-config.json: non-draft release ({spec_status!r}) requires seallink_pin.status='pinned' with valid 40-hex commit (DEC-01)"
+            )
 
     # 1. Load & validate all 16 registries
     reg_dir = ROOT / "registry"
@@ -210,6 +240,12 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
             continue
         registries[name] = data
         check_wire_string_hygiene(data, f"registry/{name}", errors)
+        raw_reg_text = (reg_dir / name).read_text(encoding="utf-8")
+        for stale_tok in STALE_TOKENS:
+            if stale_tok in raw_reg_text:
+                errors.append(f"registry/{name}: contains stale/removed reference {stale_tok!r}")
+        if name == "modules.json" and "bip340" in raw_reg_text:
+            errors.append("registry/modules.json: contains stale 'bip340' reference")
         if data.get("protocol") != cfg["protocol"]:
             errors.append(f"registry/{name}: protocol mismatch ({data.get('protocol')!r})")
         if data.get("version") != version:
@@ -473,7 +509,17 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
             u151 = load_json(u151_path)
             if u151.get("unicode_version") != "15.1.0":
                 errors.append("data/unicode-15.1-fold.json: unicode_version must be '15.1.0'")
-            for req_k in ("assigned_ranges", "default_ignorable_ranges", "full_case_folding", "simple_uppercase"):
+            for req_k in (
+                "assigned_ranges",
+                "default_ignorable_ranges",
+                "format_cf_ranges",
+                "line_separator_ranges",
+                "full_case_folding",
+                "simple_uppercase",
+                "ccc",
+                "canonical_decomp",
+                "canonical_comp",
+            ):
                 if not u151.get(req_k):
                     errors.append(f"data/unicode-15.1-fold.json: missing/empty {req_k!r}")
         except Exception as exc:
@@ -643,8 +689,19 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
         sc_enum = schema_docs["schemas/curator-common.schema.json"].get("$defs", {}).get("Scope", {}).get("enum")
         if sc_enum != reg_scopes:
             errors.append(f"SSOT drift: Scope schema enum {sc_enum!r} != scopes.json {reg_scopes!r}")
-        # Verify differential_gate.py NORMATIVE_STATE_SURFACE matches scopes.json canonical_layout filenames
+        # Verify per-root project ownership path consistency across scopes.json <-> differential_gate.py (W3.2)
+        expected_proj_own = "<manager-home>/projects/<project_id>/roots/<root_hash32>/ownership.json"
         layout = registries["scopes.json"].get("canonical_layout", {})
+        if layout.get("project_ownership") != expected_proj_own:
+            errors.append(
+                f"SSOT drift: scopes.json canonical_layout.project_ownership={layout.get('project_ownership')!r} != {expected_proj_own!r}"
+            )
+        proj_scope = next((s for s in registries["scopes.json"].get("scopes", []) if s.get("id") == "project"), None)
+        if not proj_scope or proj_scope.get("ownership_file") != expected_proj_own:
+            errors.append(
+                f"SSOT drift: scopes.json project scope ownership_file={proj_scope.get('ownership_file') if proj_scope else None!r} != {expected_proj_own!r}"
+            )
+        # Verify differential_gate.py NORMATIVE_STATE_SURFACE matches scopes.json canonical_layout filenames
         dg_path = ROOT / "tools" / "differential_gate.py"
         if dg_path.is_file():
             dg_text = dg_path.read_text(encoding="utf-8")
@@ -719,6 +776,28 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
     if (ROOT / "profiles").is_dir():
         normative_mds.extend(sorted((ROOT / "profiles").glob("PROFILE-*.md")))
 
+    refusal_reason_map: dict[str, set[str]] = {
+        code: set(meta.get("reasons", [])) for code, meta in refusal_codes.items()
+    }
+    all_registered_reasons: set[str] = set().union(*refusal_reason_map.values()) if refusal_reason_map else set()
+    code_alt = "|".join(sorted(refusal_reason_map.keys(), key=len, reverse=True))
+    reason_eq_re = re.compile(r'reason\s*[:=]\s*"([a-z0-9_]+)"')
+    code_direct_reason_re = (
+        re.compile(rf'`?({code_alt})`?\*?\*?\s*\(\s*`?reason\s*[:=]\s*"([a-z0-9_]+)"`?')
+        if code_alt
+        else None
+    )
+    code_comma_reason_re = (
+        re.compile(rf'`?({code_alt})`?\*?\*?\s*,\s*`?reason\s*[:=]\s*"([a-z0-9_]+)"`?')
+        if code_alt
+        else None
+    )
+    code_parens_toks_re = (
+        re.compile(rf'`?({code_alt})`?\*?\*?\s*\((`[a-z][a-z0-9_]+`(?:\s*[/,]\s*`[a-z][a-z0-9_]+`)*)\)')
+        if code_alt
+        else None
+    )
+
     for md in normative_mds:
         rel = md.relative_to(ROOT).as_posix()
         text = md.read_text(encoding="utf-8")
@@ -738,17 +817,30 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
                 errors.append(f"{rel}: references unregistered object type/domain {ot!r}")
         if "`core-manager`" in text:
             errors.append(f"{rel}: obsolete `core-manager` profile name (use `core-store` / `core-launch`)")
-        for stale_tok in (
-            "trust/trust.lock",
-            ".agents/.curator.lock",
-            "project-scope-<project_id>.lock",
-            "equivocation_detected",
-            "1.0.0-draft.23",
-            "p384+ml-dsa-87",
-            "bip340+ml-dsa-65",
-        ):
+        for stale_tok in STALE_TOKENS:
             if stale_tok in text:
-                errors.append(f"{rel}: contains stale/removed draft.3 reference {stale_tok!r}")
+                errors.append(f"{rel}: contains stale/removed reference {stale_tok!r}")
+        for lineno, line in enumerate(text.splitlines(), 1):
+            for m in reason_eq_re.finditer(line):
+                rtok = m.group(1)
+                if rtok not in all_registered_reasons:
+                    errors.append(f"{rel}:{lineno}: cites unregistered refusal reason {rtok!r}")
+            if code_direct_reason_re is not None:
+                for m in code_direct_reason_re.finditer(line):
+                    c, rtok = m.group(1), m.group(2)
+                    if rtok not in refusal_reason_map[c]:
+                        errors.append(f"{rel}:{lineno}: refusal code {c} does not register reason {rtok!r}")
+            if code_comma_reason_re is not None:
+                for m in code_comma_reason_re.finditer(line):
+                    c, rtok = m.group(1), m.group(2)
+                    if rtok not in refusal_reason_map[c]:
+                        errors.append(f"{rel}:{lineno}: refusal code {c} does not register reason {rtok!r}")
+            if code_parens_toks_re is not None:
+                for m in code_parens_toks_re.finditer(line):
+                    c, grp = m.group(1), m.group(2)
+                    for rtok in re.findall(r"`([a-z][a-z0-9_]+)`", grp):
+                        if rtok not in refusal_reason_map[c]:
+                            errors.append(f"{rel}:{lineno}: refusal code {c} does not register reason {rtok!r}")
 
     registered_warnings: set[str] = set()
     if "refusal-codes.json" in registries:

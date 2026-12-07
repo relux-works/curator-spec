@@ -1,6 +1,6 @@
 # PROFILE-legacy-ecc-v1: Transitional Verification of Classical Signature Algorithms
 
-- **Version:** `2.0.0-draft.4`
+- **Version:** `2.0.0-draft.5`
 - **Status:** `decided`
 - **Module ID:** `legacy-ecc-v1` (registered in [`registry/modules.json`](../registry/modules.json))
 - **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md)
@@ -26,7 +26,8 @@ This profile specifies bounded, opt-in verification of legacy classical signatur
 
 ## 3. Canonical Data Model & Schema References
 
-- **Algorithm Registry:** Every transitional algorithm ID (`p384`, `rsa-pss-3072`, `ssh-ed25519`, `ed25519`, `p256`) is registered in [`registry/crypto-algorithms.json`](../registry/crypto-algorithms.json) with `"module": "legacy-ecc-v1"`, `"suite_tier": "transitional"`, `"pq_category": 0`, and `"quantum_safe": false`.
+- **Algorithm Registry:** Every transitional algorithm ID (`p384`, `rsa-pss-3072`, `ssh-ed25519`, `ed25519`, `p256`) is registered in [`registry/crypto-algorithms.json`](../registry/crypto-algorithms.json) with `"module": "legacy-ecc-v1"`, `"suite_tier": "transitional"`, `"pq_category": 0`, `"encoding": "hex"` (strict lowercase hex), and `"quantum_safe": false`.
+- **Exact Signing Preimages (`SPEC-01 §3.5.3`):** `p256` verifies strict low-S ECDSA directly over `digest_32B` (preserving cross-protocol domain separation from `p256+ml-dsa-65`'s `SHA256(ctx || digest_32B)`); `p384` verifies strict low-S ECDSA over `SHA-384(digest_32B)`; `rsa-pss-3072` verifies RSASSA-PSS (`SHA-384`, `MGF1-SHA-384`, `salt_len=48`, `e=65537`, 384 B BE modulus) over `digest_32B`; `ed25519` verifies strict cofactorless RFC 8032 over `digest_32B`; `ssh-ed25519` verifies strict cofactorless RFC 8032 over OpenSSH `M_sshsig`. Every registered `legacy-ecc-v1` algorithm MUST be fully implemented with zero unimplemented stubs when the module is enabled.
 
 ---
 

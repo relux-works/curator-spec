@@ -105,7 +105,8 @@
       "description": "Piped 'y' without controlling TTY or --yes refuses INTERACTION_REQUIRED (CLI-1)",
       "expected": {
         "outputs": {
-          "confirmed": false
+          "confirmed": false,
+          "headless": true
         },
         "refusal_code": "INTERACTION_REQUIRED",
         "verdict": "refuse"
@@ -134,7 +135,8 @@
       "description": "Interactive TTY answer 'yep' (not exact y/yes) aborts with zero side effects (CLI-1)",
       "expected": {
         "outputs": {
-          "confirmed": false
+          "confirmed": false,
+          "headless": false
         },
         "refusal_code": "INTERACTION_REQUIRED",
         "verdict": "refuse"
@@ -679,5 +681,5 @@
   ],
   "protocol": "Curator",
   "suite": "cli-and-exit-contracts",
-  "version": "2.0.0-draft.4"
+  "version": "2.0.0-draft.5"
 }

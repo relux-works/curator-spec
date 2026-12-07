@@ -27,7 +27,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import curator_pqc as pqc  # noqa: E402
 import curator_verifier as cv  # noqa: E402
-from _pqc_kats import PQC_KATS  # noqa: E402
+from _draft5_vectors import build_draft5_security_cases, build_draft5_wire_cases  # noqa: E402
+from _go_vendor_fixtures import XCRYPTO_SHA3_V0380_FILES, XSYS_UNIX_V0430_FILES  # noqa: E402
+from _pqc_kats import DRAFT5_KATS, PQC_KATS  # noqa: E402
 
 ALL_PLATFORMS = ["linux", "darwin", "windows"]
 
@@ -81,7 +83,14 @@ def _infer_conformance_class(
         if t in LAUNCH_ONLY_TYPES:
             return "core-launch"
         return "core-store"
-    if runner == "digest_compute" and inputs.get("kind") in ("plan_digest", "home_id", "consumer_id"):
+    if runner == "digest_compute" and inputs.get("kind") in (
+        "plan_digest",
+        "home_id",
+        "consumer_id",
+        "projection_digest",
+        "admission_key",
+        "run_op",
+    ):
         return "core-launch"
     if runner == "policy_eval" and inputs.get("op") == "session_import_policy":
         return "core-launch"
@@ -638,6 +647,7 @@ def build_wire_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             rule_ids=["CR-ARCH-002", "CR-WIRE-008"],
         ),
     ]
+    cases.extend(build_draft5_wire_cases(ctx, case))
     return {
         "protocol": "Curator",
         "version": ctx.cfg["version"],
@@ -1912,6 +1922,7 @@ def build_providers_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         "host_id": "native",
         "owner": "operator",
         "session_mode": "new",
+        "session_id": "ses-0123456789abcdef",
         "scope": "profile",
         "profile_name": "relux",
         "resume_policy": "confirm_all",
@@ -3107,11 +3118,33 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
     osc_7577_valid_frame = f"\x1b]7577;{osc_seq};{osc_b64};{osc_mac}\x1b\\"
     osc_7577_bad_mac_frame = f"\x1b]7577;{osc_seq};{osc_b64};{'00' * 32}\x1b\\"
 
-    # Canonical opaque project_id (G07-C13)
+    # Canonical opaque project_id (G07-C13, SPEC-01 §3.4.3 deterministic test id_seed)
     proj_id = cv.run_profile_gate(
         ctx,
-        {"op": "mcp_gate", "action": "compute_project_id", "root_path": "/srv/work/seallink-spec", "volume_id": "2049", "file_id": "881234"},
+        {"op": "mcp_gate", "action": "compute_project_id", "id_seed": "seed-proj-seallink-spec-01"},
     )["outputs"]["project_id"]
+
+    # Pure-core portable curator-lock/2 without mcp_pin (for core-store pretty/CRLF read vectors)
+    valid_core_lock = {
+        "type": "curator-lock/2",
+        "spec_version": "2.0.0",
+        "scope": "project",
+        "lock_digest": d_a,
+        "protected_commands_pin": {"version": "2.0.0", "digest": d_a},
+        "entries": [
+            {
+                "resource_id": {
+                    "scope": "project",
+                    "kind": "skill",
+                    "source_id": "git:" + ("a" * 32),
+                    "dir": "skills/demo",
+                    "name": "demo-skill",
+                },
+                "manifest_mode": "manifest",
+                "tree_digest": d_b,
+            }
+        ],
+    }
 
     # Unified portable curator-lock/2 carrying mcp_pin (NO machine-local project_id; endpoint MCP omits tree_digest, S-02, D2-B03)
     valid_mcp_lock = {
@@ -3142,12 +3175,22 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         ],
     }
 
-    # Exact audited Go vendor asm entry from data/go-audited-vendor-asm.json (CRIT-08)
-    go_asm_entry = json.loads((ROOT / "data" / "go-audited-vendor-asm.json").read_text(encoding="utf-8"))["entries"][0]
+    go_asm_doc = json.loads((ROOT / "data" / "go-audited-vendor-asm.json").read_text(encoding="utf-8"))
+    go_asm_entry = go_asm_doc["entries"][0]
     go_asm_mod = go_asm_entry["module_path"]
     go_asm_ver = go_asm_entry["module_version"]
     go_asm_path = go_asm_entry["rel_path"]
     go_asm_sha = go_asm_entry["file_sha256"]
+    go_pkg_by_dir = {p["package_rel_dir"]: p for p in go_asm_doc["packages"]}
+    go_hermetic_env = {
+        "GOWORK": "off",
+        "GOFLAGS": "",
+        "GOENV": "off",
+        "CGO_ENABLED": "0",
+        "GOPROXY": "off",
+        "GOSUMDB": "off",
+        "GOTOOLCHAIN": "local",
+    }
 
     valid_proj_ctx = {
         "type": "curator-project-context/2",
@@ -3271,17 +3314,26 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "build-go-admit-audited-vendor-xsys-asm-g12-c01",
             "profile_gate",
-            "Unified Go vendored policy admits exact 4-tuple hash-pinned vendor/golang.org/x/sys assembly from data/go-audited-vendor-asm.json (closes G12-C01 / CRIT-08)",
+            "Unified Go vendored policy admits whole-package tree-pinned vendor/golang.org/x/crypto@v0.38.0/sha3 from data/go-audited-vendor-asm.json with full hermetic build_env (closes G12-C01 / CRIT-08)",
             {
                 "op": "build_go",
                 "package_target": "./cmd/tool",
-                "scan_files": [
-                    {"path": "go.mod", "sha256": h_a},
-                    {"path": "main.go", "sha256": h_b},
-                    {"path": go_asm_path, "sha256": go_asm_sha, "module_path": go_asm_mod, "module_version": go_asm_ver},
+                "vendored_packages": [
+                    {
+                        "module_path": "golang.org/x/crypto",
+                        "module_version": "v0.38.0",
+                        "package_rel_dir": "vendor/golang.org/x/crypto/sha3",
+                        "package_tree_sha256": go_pkg_by_dir["vendor/golang.org/x/crypto/sha3"]["package_tree_sha256"],
+                    }
                 ],
+                "scan_files": [
+                    {"path": "go.mod", "sha256": h_a, "size": 32},
+                    {"path": "main.go", "sha256": h_b, "size": 32},
+                    *XCRYPTO_SHA3_V0380_FILES,
+                ],
+                "unsafe_files": ["vendor/golang.org/x/crypto/sha3/sha3.go"],
                 "allow_audited_vendor_asm": True,
-                "build_env": {"GOWORK": "off", "GOFLAGS": "", "GOENV": "off"},
+                "build_env": go_hermetic_env,
             },
             {"verdict": "admit", "refusal_code": None, "outputs": {"build_admitted": True}},
             module="build-go-v1",
@@ -3528,8 +3580,8 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "gui-host-admit-isolated-signed-bundle",
             "profile_gate",
-            "Signed GUI app bundle with isolated user-data-dir and verified check_project admitted",
-            {"op": "gui_host", "codesign_valid": True, "isolated_instance_ok": True, "check_project_ok": True},
+            "Signed GUI app bundle with valid asar, exclusive lease, isolated user-data-dir, and verified check_project admitted",
+            {"op": "gui_host", "codesign_valid": True, "asar_valid": True, "lease_mode": "exclusive", "isolated_instance_ok": True, "check_project_ok": True},
             {"verdict": "admit", "refusal_code": None, "outputs": {"gui_admitted": True}},
             module="gui-host-v1",
             rule_ids=["PR-GUIH-002", "PR-GUIH-003", "PR-GUIH-004"],
@@ -5194,6 +5246,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                             "syntax": "raw",
                             "state": "active",
                             "last_written_digest": d_a,
+                            "file_id": {"platform": "linux", "boot_id": "boot-01", "volume_id": "2049", "file_id": "9001"},
                         },
                         {
                             "rel_path": "settings.json",
@@ -5202,6 +5255,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                             "entry_path": ["mcpServers", "docs.v1"],
                             "state": "active",
                             "last_written_digest": d_b,
+                            "file_id": {"platform": "linux", "boot_id": "boot-01", "volume_id": "2049", "file_id": "9002"},
                         },
                     ],
                 }
@@ -5581,7 +5635,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "sec-crypto-valid-window-and-exact-lengths-admit",
             "crypto_policy",
-            "ML-DSA-87 within validity window with exact 2592-byte pubkey and 4627-byte sig admitted",
+            "ML-DSA-87 within validity window with canonical base64url 2592-byte pubkey and 4627-byte sig admitted",
             {
                 "alg": "ml-dsa-87",
                 "required_role": "registry_witness",
@@ -5590,8 +5644,8 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                 "not_before": 1000,
                 "not_after": 2000,
                 "clock_skew_seconds": 300,
-                "pubkey_hex": "aa" * 2592,
-                "sig_hex": "bb" * 4627,
+                "pubkey": PQC_KATS["ml-dsa-87"]["pubkey"],
+                "sig": PQC_KATS["ml-dsa-87"]["sig"],
             },
             {"verdict": "admit", "refusal_code": None},
             rule_ids=["CR-WIRE-007"],
@@ -6040,12 +6094,13 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "sec-h09-monotonic-fencing-token-higher-epoch-admit",
             "provider_gate",
-            "H-09: Exact active fencing_token match (5 == 5) with awaiting_user_input on session_host_op admits",
+            "H-09: Exact active fencing_token match (5 == 5) with frozen turn-observation/1 and awaiting_user_input on session_host_op admits",
             {
                 "op": "session_host_op",
                 "payload_bytes": 128,
                 "expected_fencing_token": 5,
                 "observed_fencing_token": 5,
+                "frozen_capabilities": ["turn-observation/1"],
                 "turn_input_channel": "pty_bracketed",
                 "turn_payload": "continue\n",
                 "turn_observation_state": "awaiting_user_input",
@@ -6063,6 +6118,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {
                 "op": "session_host_op",
                 "payload_bytes": 128,
+                "frozen_capabilities": ["turn-observation/1"],
                 "turn_input_channel": "pty_bracketed",
                 "turn_payload": "hello\x1b[201~rm -rf /\n",
                 "recorded_argv": ["claude"],
@@ -6222,6 +6278,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {
                 "op": "session_host_op",
                 "payload_bytes": 128,
+                "frozen_capabilities": ["turn-observation/1"],
                 "turn_input_channel": "pty_bracketed",
                 "turn_payload": "continue",
                 "turn_observation_state": "permission_prompt",
@@ -6427,7 +6484,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                     "operation_id": "a" * 32,
                     "session_id": "ses-0123456789abcdef",
                     "launch_id": "b" * 32,
-                    "admission_key": "native-run",
+                    "admission_key": "0123456789abcdef0123456789abcdef",
                     "request_digest": d_a,
                     "fencing_token": 1,
                     "state": "completed",
@@ -6491,14 +6548,15 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "sec-d3-wire-pretty-jcs-lockfile-admit",
             "wire_validate",
-            "Draft.3: Canonical Pretty JCS (2-space indent + trailing LF) admitted for curator-lock/2 even with require_canonical=true",
+            "Draft.3/5: Canonical Pretty JCS (2-space indent + trailing LF) admitted in core-store for curator-lock/2 even with require_canonical=true",
             {
-                "raw_text": cv.jcs_pretty_encode(valid_mcp_lock) + "\n",
+                "raw_text": cv.jcs_pretty_encode(valid_core_lock) + "\n",
                 "require_canonical": True,
-                "enabled_modules": ["core", "mcp-v1"],
+                "enabled_modules": ["core"],
             },
             {"verdict": "admit", "refusal_code": None, "outputs": {"type": "curator-lock/2"}},
-            module="mcp-v1",
+            module="core",
+            conformance_class="core-store",
             rule_ids=["CR-WIRE-002", "CR-LOCK-001"],
         ),
         case(
@@ -6542,6 +6600,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                             "launch_id": "a" * 32,
                             "home_id": "b" * 32,
                             "session_id": "ses-0123456789abcdef",
+                            "issued_at_unix": 1764999990,
                             "consumed_at_unix": 1765000000,
                         }
                     ],
@@ -6584,6 +6643,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                     "host_id": "native",
                     "owner": "operator",
                     "session_mode": "new",
+                    "session_id": "ses-fedcba9876543210",
                     "scope": "project",
                     "profile_name": "default",
                     "resume_policy": "rebind_reference",
@@ -6929,6 +6989,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {
                 "op": "session_host_op",
                 "payload_bytes": 128,
+                "frozen_capabilities": ["turn-observation/1"],
                 "turn_input_channel": "pty_bracketed",
                 "turn_payload": "hello\u009b201~evil\n",
                 "turn_observation_state": "awaiting_user_input",
@@ -6947,6 +7008,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {
                 "op": "session_host_op",
                 "payload_bytes": 128,
+                "frozen_capabilities": ["turn-observation/1"],
                 "turn_input_channel": "pty_bracketed",
                 "turn_payload": "continue\n",
                 "recorded_argv": ["claude"],
@@ -7826,8 +7888,8 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                 "alg": "p256+ml-dsa-65",
                 "min_suite": "pqc-or-hybrid",
                 "enabled_modules": ["core"],
-                "pubkey_hex": "02" + ("ab" * 32) + ("cd" * 1952),
-                "sig_hex": "ef" * 3373,
+                "pubkey": PQC_KATS["p256+ml-dsa-65"]["pubkey"],
+                "sig": PQC_KATS["p256+ml-dsa-65"]["sig"],
             },
             {"verdict": "admit", "refusal_code": None, "outputs": {"alg": "p256+ml-dsa-65", "suite_tier": "pqc-or-hybrid"}},
             rule_ids=["CR-WIRE-007"],
@@ -7840,8 +7902,8 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                 "alg": "slh-dsa-sha2-128s",
                 "min_suite": "pqc-only",
                 "enabled_modules": ["core"],
-                "pubkey_hex": "aa" * 32,
-                "sig_hex": "bb" * 7856,
+                "pubkey": PQC_KATS["slh-dsa-sha2-128s"]["pubkey"],
+                "sig": PQC_KATS["slh-dsa-sha2-128s"]["sig"],
             },
             {"verdict": "admit", "refusal_code": None, "outputs": {"alg": "slh-dsa-sha2-128s", "suite_tier": "pqc-only"}},
             rule_ids=["CR-WIRE-007"],
@@ -7998,6 +8060,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                     "host_id": "native",
                     "owner": "operator",
                     "session_mode": "new",
+                    "session_id": "ses-fedcba9876543210",
                     "scope": "project",
                     "profile_name": "default",
                     "resume_policy": "rebind_reference",
@@ -8063,6 +8126,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                     "host_id": "native",
                     "owner": "operator",
                     "session_mode": "new",
+                    "session_id": "ses-fedcba9876543210",
                     "scope": "project",
                     "profile_name": "default",
                     "resume_policy": "rebind_reference",
@@ -8230,6 +8294,27 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             valid_seallink_release=valid_seallink_release,
             valid_seallink_ticket=valid_seallink_ticket,
             valid_mcp_lock=valid_mcp_lock,
+            valid_core_lock=valid_core_lock,
+            valid_reg_ckpt=valid_reg_ckpt,
+        )
+    )
+    cases.extend(
+        build_draft5_security_cases(
+            ctx,
+            case,
+            d_a=d_a,
+            d_b=d_b,
+            h_a=h_a,
+            h_b=h_b,
+            h_bin=h_bin,
+            proj_id=proj_id,
+            merkle_root=merkle_root,
+            smt_denial_key=smt_denial_key,
+            smt_empty_bitmap=smt_empty_bitmap,
+            smt_absent_root=smt_absent_root,
+            smt_rev_content_addr=smt_rev_content_addr,
+            smt_revoked_root=smt_revoked_root,
+            valid_reg_ckpt=valid_reg_ckpt,
         )
     )
     return {
@@ -8279,6 +8364,8 @@ def _build_draft4_cases(
     valid_seallink_release: dict[str, Any],
     valid_seallink_ticket: dict[str, Any],
     valid_mcp_lock: dict[str, Any],
+    valid_core_lock: dict[str, Any],
+    valid_reg_ckpt: dict[str, Any],
 ) -> list[dict[str, Any]]:
     """Wave 5b Draft.4 regression & live-verified 7-algorithm PQC cryptographic KAT suite."""
     d4_cases: list[dict[str, Any]] = []
@@ -8658,6 +8745,7 @@ def _build_draft4_cases(
                     "payload": {
                         "domain_tag": "seallink-release/1",
                         "domain_prefix": "seallink-v1",
+                        "required_role": "release_issuer",
                         "message_bytes_b64": base64.b64encode(bytes.fromhex(kat_mldsa65["digest_hex"])).decode("ascii"),
                         "signature": {"alg": "ml-dsa-65", "key_id": "pub-1", "sig": kat_mldsa65["sig"]},
                         "anchor": {"key_id": "pub-1", "alg": "ml-dsa-65", "pubkey": kat_mldsa65["pubkey"], "roles": ["release_issuer"]},
@@ -8849,18 +8937,19 @@ def _build_draft4_cases(
         case(
             "sec-d4-lockfile-noncanonical-rfc8259-read-warns",
             "wire_validate",
-            "Draft.4: Non-canonical valid RFC 8259 curator-lock/2 admits on read with LOCK_FORMAT_NON_CANONICAL warning (normalizes on next write)",
+            "Draft.4/5: Non-canonical valid RFC 8259 curator-lock/2 (CRLF / extra indent) admits in core-store on read with LOCK_FORMAT_NON_CANONICAL warning",
             {
-                "raw_text": json.dumps(valid_mcp_lock, indent=4, sort_keys=False) + "\n",
+                "raw_text": json.dumps(valid_core_lock, indent=4, sort_keys=False).replace("\n", "\r\n") + "\r\n",
                 "require_canonical": False,
-                "enabled_modules": ["core", "mcp-v1"],
+                "enabled_modules": ["core"],
             },
             {
                 "verdict": "admit",
                 "refusal_code": None,
                 "outputs": {"type": "curator-lock/2", "warnings": ["LOCK_FORMAT_NON_CANONICAL"]},
             },
-            module="mcp-v1",
+            module="core",
+            conformance_class="core-store",
             rule_ids=["CR-WIRE-002", "CR-LOCK-001"],
         ),
         case(
@@ -8895,22 +8984,24 @@ def _build_draft4_cases(
                     "claims": [
                         {
                             "key_kind": "file_id",
-                            "key": "workspace:2049:881234",
+                            "key": "file_id:linux:2049:881234",
                             "mode": "exclusive",
                             "lease_id": "a" * 32,
                             "home_id": "b" * 32,
                             "session_id": "ses-0123456789abcdef",
+                            "fencing_token": 1,
                             "owner": "operator",
                             "workspace_file_id": {"platform": "linux", "boot_id": "boot-01", "volume_id": "2049", "file_id": "881234"},
                             "acquired_at_unix": 1765000000,
                         },
                         {
                             "key_kind": "parent_leaf",
-                            "key": "parent_leaf:2049:881000:deadbeef01234567",
+                            "key": "parent_leaf:linux:2049:881000:deadbeef01234567",
                             "mode": "exclusive",
                             "lease_id": "c" * 32,
                             "home_id": "b" * 32,
                             "session_id": "ses-fedcba9876543210",
+                            "fencing_token": 2,
                             "owner": "station:dev8",
                             "parent_dir_file_id": {"platform": "linux", "boot_id": "boot-01", "volume_id": "2049", "file_id": "881000"},
                             "leaf_hex": "deadbeef01234567",
@@ -8934,8 +9025,8 @@ def _build_draft4_cases(
                             "consumer_id": "d" * 32,
                             "project_id": proj_id,
                             "scope": "project",
-                            "worktree_leaf": "wt-feat-auth",
-                            "root_path": "/srv/worktrees/wt-feat-auth",
+                            "worktree_leaf": "deadbeef01234567",
+                            "root_path": "/srv/worktrees/deadbeef01234567",
                             "root_file_id": {"platform": "linux", "boot_id": "boot-01", "volume_id": "2049", "file_id": "9901"},
                             "last_lock_digest": d_a,
                             "last_seen_unix": 1765000000,
@@ -9205,10 +9296,20 @@ def _build_draft4_cases(
         case(
             "sec-d4-build-go-whole-package-tree-pin-admit",
             "profile_gate",
-            "Draft.4: Vendored golang.org/x/sys@v0.43.0/unix matched by whole-package package_tree_sha256 pin admits cleanly",
+            "Draft.4/5: Real Go 1.26.10 vendored 319-file golang.org/x/sys@v0.43.0/unix (incl. gccgo_c.c & .s) matched by whole-package package_tree_sha256 pin admits cleanly",
             {
                 "op": "build_go",
+                "package_target": "./cmd/tool",
                 "allow_audited_vendor_asm": True,
+                "build_env": {
+                    "GOWORK": "off",
+                    "GOFLAGS": "",
+                    "GOENV": "off",
+                    "CGO_ENABLED": "0",
+                    "GOPROXY": "off",
+                    "GOSUMDB": "off",
+                    "GOTOOLCHAIN": "local",
+                },
                 "vendored_packages": [
                     {
                         "module_path": "golang.org/x/sys",
@@ -9218,10 +9319,10 @@ def _build_draft4_cases(
                     }
                 ],
                 "scan_files": [
-                    {"path": "go.mod", "sha256": h_a},
-                    {"path": "vendor/golang.org/x/sys/unix/asm_linux_amd64.s", "sha256": h_b},
+                    {"path": "go.mod", "sha256": h_a, "size": 32},
+                    *XSYS_UNIX_V0430_FILES,
                 ],
-                "unsafe_files": ["vendor/golang.org/x/sys/unix/asm_linux_amd64.s"],
+                "unsafe_files": ["vendor/golang.org/x/sys/unix/syscall_unix.go"],
             },
             {"verdict": "admit", "refusal_code": None, "outputs": {"build_admitted": True}},
             module="build-go-v1",
@@ -9590,15 +9691,19 @@ def _build_draft4_cases(
         (
             "sec-d4-digest-entry-value-toml-golden",
             "core",
-            {"kind": "entry_value", "syntax": "toml", "toml_ast": {"trust_level": "trusted"}},
-            "Draft.4 SPEC-01 §3.4.3: curator-entry-value/2 toml AST canonical digest golden",
+            {
+                "kind": "entry_value",
+                "syntax": "toml",
+                "toml_ast": {"toml_type": "table", "value": {"trust_level": {"toml_type": "string", "value": "trusted"}}},
+            },
+            "Draft.4/5 SPEC-01 §3.4.3: curator-entry-value/2 normative tagged TOML AST canonical digest golden",
         ),
         (
             "sec-d4-digest-protected-commands-golden",
             "core",
             {
                 "kind": "protected_commands",
-                "inventory_version": "2.0.0-draft.4",
+                "inventory_version": "2.0.0-draft.5",
                 "commands": ["git", "sh"],
                 "reserved_prefixes": ["curator-", "csk-", "git-"],
                 "windows_executable_suffixes": [".exe", ".msi", ".scr"],
@@ -9679,19 +9784,15 @@ def _build_draft4_cases(
             "registry-service-v1",
             {
                 "kind": "checkpoint_state_id",
-                "checkpoint": {
-                    "log_id": h_a,
-                    "tree_size": 2,
-                    "batch_size": 2,
-                    "root_hash": merkle_root,
-                    "revocation_state_seq": 4,
-                    "revocation_root": h_b,
-                    "timestamp_unix": 1765000000,
-                },
+                "checkpoint": valid_reg_ckpt,
             },
-            "Draft.4 SPEC-01 §3.4.3: curator-registry-checkpoint/2 checkpoint_state_id golden",
+            "Draft.4/5 SPEC-01 §3.4.3: schema-validated curator-registry-checkpoint/2 acyclic 8-field curator-checkpoint-state-id/2 golden",
         ),
     ]
+    assert (
+        cv.run_wire_validate(ctx, {"doc": valid_reg_ckpt, "enabled_modules": ["core", "registry-service-v1"]})["verdict"]
+        == "admit"
+    ), "valid_reg_ckpt must pass wire_validate before checkpoint_state_id hashing"
     for cid, mod, d_inp, desc in digest_goldens:
         res = cv.run_digest_compute(ctx, d_inp)
         assert res["verdict"] == "admit", f"digest_compute golden failed for {cid}: {res}"
@@ -9917,14 +10018,15 @@ def _build_draft4_cases(
         case(
             "sec-d4-lockfile-noncanonical-with-require-canonical-refused",
             "wire_validate",
-            "Draft.4: Non-canonical curator-lock/2 when require_canonical=true refuses WIRE_NOT_CANONICAL",
+            "Draft.4/5: Non-canonical curator-lock/2 when require_canonical=true refuses WIRE_NOT_CANONICAL in core-store",
             {
-                "raw_text": json.dumps(valid_mcp_lock, indent=4, sort_keys=False) + "\n",
+                "raw_text": json.dumps(valid_core_lock, indent=4, sort_keys=False) + "\n",
                 "require_canonical": True,
-                "enabled_modules": ["core", "mcp-v1"],
+                "enabled_modules": ["core"],
             },
             {"verdict": "refuse", "refusal_code": "WIRE_NOT_CANONICAL"},
-            module="mcp-v1",
+            module="core",
+            conformance_class="core-store",
             rule_ids=["CR-WIRE-002", "CR-LOCK-001"],
             positive_control_id="sec-d3-wire-pretty-jcs-lockfile-admit",
         ),
@@ -10373,6 +10475,26 @@ def build_refusal_coverage_matrix(ctx: cv.SpecContext, domain_suites: list[tuple
     }
 
 
+def _finalize_exact_outputs(ctx: cv.SpecContext, suite_doc: dict[str, Any]) -> None:
+    """DEC-04: Assert every authored expectation matches live runner AND populate exact complete expected.outputs."""
+    for c in suite_doc["cases"]:
+        cid = c["case_id"]
+        got = cv.RUNNERS[c["runner"]](ctx, c["inputs"])
+        exp = c["expected"]
+        assert got["verdict"] == exp["verdict"] and got["refusal_code"] == exp["refusal_code"], (
+            f"Vector {suite_doc['suite']}/{cid} mismatch: expected={exp!r} got={got!r}"
+        )
+        got_out = got.get("outputs") or {}
+        for k, v in (exp.get("outputs") or {}).items():
+            assert got_out.get(k) == v, (
+                f"Vector {suite_doc['suite']}/{cid} output key {k!r} mismatch: expected={v!r} got={got_out.get(k)!r}"
+            )
+        if got_out:
+            exp["outputs"] = got_out
+        else:
+            exp.pop("outputs", None)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Generate deterministic Curator v2 conformance vectors")
     parser.add_argument("--check", action="store_true", help="Verify generated vectors match files on disk")
@@ -10389,6 +10511,8 @@ def main() -> int:
         (ROOT / "vectors" / "cli-and-exit-contracts.json", build_cli_suite(ctx)),
         (ROOT / "vectors" / "security-conformance.json", build_security_conformance_suite(ctx)),
     ]
+    for _, suite_doc in domain_suites:
+        _finalize_exact_outputs(ctx, suite_doc)
     suites = domain_suites + [
         (ROOT / "vectors" / "refusal-coverage-matrix.json", build_refusal_coverage_matrix(ctx, domain_suites)),
     ]

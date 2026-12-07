@@ -1,6 +1,6 @@
 # PROFILE-gui-host-v1: Managed GUI Application Sessions & Surface Projection
 
-- **Version:** `2.0.0-draft.4`
+- **Version:** `2.0.0-draft.5`
 - **Status:** `decided`
 - **Module ID:** `gui-host-v1` (registered in [`registry/modules.json`](../registry/modules.json))
 - **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md), [`SPEC-06`](../spec/SPEC-06-homes-generations-and-run.md), [`SPEC-07`](../spec/SPEC-07-cli-contract.md)
@@ -26,17 +26,17 @@ This profile specifies managed execution of desktop/GUI agent harnesses (Electro
 
 ## 3. Canonical Data Model & Schema References
 
-- **Launch Plan:** `curator-launch-spec/2` (`schemas/curator-launch-spec.schema.json`), binding `host_id`, `gui` (`bundle_path`, `user_data_dir`, `isolated_instance_precondition`), `binary_path`, `binary_sha256` (or bundle `apple-cdhash-sha256`), and `exclusive_claims[]`.
+- **Launch Plan:** `curator-launch-spec/2` (`schemas/curator-launch-spec.schema.json`), binding `host_id`, `gui` (ALL required: `lease_mode: "exclusive"`, `user_data_dir`, `bundle_path`, `bundle_cdhash_sha256`, `isolated_instance_precondition`), `binary_path`, `binary_sha256`, and `exclusive_claims[]`.
 - **Qualification Record:** Signed `curator-qualification-record/2` (`schemas/curator-qualification.schema.json`, `subject_kind: "gui_bundle"`) certifying `gui_bundle` (`bundle_path`, `designated_requirement`, `cdhash_sha256`, `asar_sha256`, `isolated_user_data_flag`, `check_project_supported`, `cap_order[]`) and GUI surface isolation flags.
 
 ---
 
 ## 4. Deterministic GUI Launch & Surface Projection Rules
 
-- `PR-GUIH-002` (`decided`) **Bundle Integrity, ASAR & Direct Spawn Verification:** Before launch on `darwin` (or signed Authenticode bundles on `windows`), Core MUST verify the application bundle signature, designated requirement / `apple-cdhash-sha256` pin (`codesign --verify --deep --strict` via qualified fixed path or native Security framework), AND any declared `asar_sha256` / resource digest pin. Verification failure MUST refuse **`QUALIFICATION_REQUIRED`** (`reason: "gui_codesign_or_guard_failed"`). On `darwin`, the `session-host/1` (`gui_host`) MUST spawn the bundle's `Contents/MacOS/<executable>` directly via `posix_spawn` under `env_clear()` — NEVER via `open(1)` or LaunchServices.
-- `PR-GUIH-003` (`decided`) **Isolated Instance Preconditions & Exclusive Lease:**
+- `PR-GUIH-002` (`decided`) **Fail-Closed Bundle Integrity, ASAR & Direct Spawn Verification:** Before launch on `darwin` (or signed Authenticode bundles on `windows`), Core MUST verify the application bundle signature, designated requirement / `apple-cdhash-sha256` pin (`codesign --verify --deep --strict` via qualified fixed path or native Security framework), AND any declared `asar_sha256` / resource digest pin. All GUI verification predicates (`codesign_valid`, `asar_valid`, `isolated_instance_ok`, `check_project_ok`) MUST default fail-closed (`false`); omission or failure MUST refuse **`QUALIFICATION_REQUIRED`** (`reason: "gui_codesign_or_guard_failed"`). On `darwin`, the `session-host/1` (`gui_host`) MUST spawn the bundle's `Contents/MacOS/<executable>` directly via `posix_spawn` under `env_clear()` (inheriting `DISPLAY`/`WAYLAND_DISPLAY` ONLY when `gui-host-v1` is enabled per `registry/env-allowlist.json#allowlist_gui_host`) — NEVER via `open(1)` or LaunchServices.
+- `PR-GUIH-003` (`decided`) **Isolated Instance Preconditions & Mandatory Exclusive Lease:**
   1. Every GUI managed home MUST configure a dedicated isolated `--user-data-dir` (and isolated cache/session directory) strictly inside the managed home root.
-  2. Before spawning, Core acquires an exclusive `curator-home-lease/2` (`mode: "exclusive"`) and checks `isolated_instance_precondition`: if an existing singleton lock/socket belongs to an unowned or mismatched PID, Core MUST refuse **`QUALIFICATION_REQUIRED`** (`reason: "gui_codesign_or_guard_failed"`).
+  2. Before spawning, Core MUST acquire an exclusive `curator-home-lease/2` (`lease_mode == "exclusive"`, refusing `LEASE_CONFLICT` if missing or `shared`) and verify `isolated_instance_precondition`: if an existing singleton lock/socket belongs to an unowned or mismatched PID, Core MUST refuse **`QUALIFICATION_REQUIRED`** (`reason: "gui_codesign_or_guard_failed"`).
 - `PR-GUIH-004` (`decided`) **`check_project` Guard & `CAP_ORDER` Delivery:**
   1. GUI hosts projecting workspace sessions MUST enforce the `check_project` guard confirming the target workspace matches the bound `workspace_file_id` before projecting session surfaces (`QUALIFICATION_REQUIRED`, `reason: "gui_codesign_or_guard_failed"` on mismatch).
   2. Surface projection and turn delivery follow deterministic `CAP_ORDER` capability precedence registered in [`registry/capabilities.json`](../registry/capabilities.json): **`deliver_mcp_push -> deliver_turn_boundary -> deliver_notify_human`**, refusing `SESSION_CAPABILITY_MISSING` if no declared delivery capability is present.

@@ -10,7 +10,7 @@
     "registries": 16,
     "rules": 153,
     "schemas": 26,
-    "vector_cases": 870,
+    "vector_cases": 1166,
     "vector_suites": 9
   },
   "legacy_p1_obligations": {
@@ -38,7 +38,7 @@
     "tool-provisioning-v1",
     "v1-compat-v1"
   ],
-  "normative_tree_sha256": "44a9ba6e80800c4fc8fba2605c7adca726472548a0c6641fbcf62c1d5cdb5fa8",
+  "normative_tree_sha256": "cff36f4f6a2861689d8dbb243a9e8dea8d74d8b9dde32e9e04d878168fa4f6a7",
   "protocol": "Curator",
   "rules": {
     "CR-ARCH-001": {
@@ -656,5 +656,5 @@
   },
   "seallink_pin": "1.0.0-draft.25",
   "spec_base_url": "https://curator.example/spec/v2",
-  "version": "2.0.0-draft.4"
+  "version": "2.0.0-draft.5"
 }

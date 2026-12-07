@@ -421,7 +421,8 @@
       "expected": {
         "outputs": {
           "effective_permissions_level": "prompt",
-          "origin": "builtin"
+          "origin": "builtin",
+          "overridden_layers": []
         },
         "refusal_code": null,
         "verdict": "admit"
@@ -745,6 +746,7 @@
       "description": "Higher revocation_state_seq advances high-water mark cleanly",
       "expected": {
         "outputs": {
+          "new_checkpoint_seq": 43,
           "new_hwm_seq": 43
         },
         "refusal_code": null,
@@ -968,5 +970,5 @@
   ],
   "protocol": "Curator",
   "suite": "config-policy-and-trust",
-  "version": "2.0.0-draft.4"
+  "version": "2.0.0-draft.5"
 }

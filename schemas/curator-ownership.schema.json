@@ -44,6 +44,16 @@
         {
           "if": { "required": ["write_class"], "properties": { "write_class": { "const": "entry_owned" } } },
           "then": { "required": ["entry_path"] }
+        },
+        {
+          "if": {
+            "required": ["write_class", "state"],
+            "properties": {
+              "write_class": { "enum": ["whole_file", "tree_copy", "entry_owned"] },
+              "state": { "enum": ["active", "drifted"] }
+            }
+          },
+          "then": { "required": ["file_id"] }
         }
       ]
     }

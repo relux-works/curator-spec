@@ -88,6 +88,9 @@
       "conformance_class": "core-store",
       "description": "Unknown reverse-DNS extensions.non_critical key is safely ignored",
       "expected": {
+        "outputs": {
+          "type": "curator-skillfile/2"
+        },
         "refusal_code": null,
         "verdict": "admit"
       },
@@ -271,6 +274,9 @@
       "conformance_class": "optional-module",
       "description": "Skillfile tools[] admitted when tool-provisioning-v1 is enabled",
       "expected": {
+        "outputs": {
+          "type": "curator-skillfile/2"
+        },
         "refusal_code": null,
         "verdict": "admit"
       },
@@ -376,6 +382,8 @@
       "description": "Pure-context manifestless skill (SKILL.md only, no agent-skill.json) is first-class in Core (closes G06-C16)",
       "expected": {
         "outputs": {
+          "confirm_triggered": false,
+          "delta_status": "unchanged",
           "manifest_mode": "manifestless",
           "resolved_commit": "1111111111111111111111111111111111111111"
         },
@@ -411,7 +419,9 @@
       "expected": {
         "outputs": {
           "confirm_triggered": true,
-          "delta_status": "moved"
+          "delta_status": "moved",
+          "manifest_mode": "manifest",
+          "resolved_commit": "1111111111111111111111111111111111111111"
         },
         "refusal_code": null,
         "verdict": "admit"
@@ -450,6 +460,9 @@
       "description": "Explicit port and alias endpoint admitted uniformly across all Git lanes (closes G06-C24)",
       "expected": {
         "outputs": {
+          "confirm_triggered": false,
+          "delta_status": "unchanged",
+          "manifest_mode": "manifest",
           "resolved_commit": "1111111111111111111111111111111111111111"
         },
         "refusal_code": null,
@@ -489,6 +502,9 @@
       "description": "Exact revision succeeds on a tagless repository (closes G01-C01)",
       "expected": {
         "outputs": {
+          "confirm_triggered": false,
+          "delta_status": "unchanged",
+          "manifest_mode": "manifest",
           "resolved_commit": "1111111111111111111111111111111111111111"
         },
         "refusal_code": null,
@@ -660,6 +676,9 @@
       "description": "SSH scp-like username git@host:org/repo.git is admitted under closed endpoint grammar (X5)",
       "expected": {
         "outputs": {
+          "confirm_triggered": false,
+          "delta_status": "unchanged",
+          "manifest_mode": "manifest",
           "resolved_commit": "1111111111111111111111111111111111111111"
         },
         "refusal_code": null,
@@ -1116,7 +1135,10 @@
       "description": "ASCII Punycode A-label case equivalence and explicit :443 default port keep credentials (XP-5, Decision 2A)",
       "expected": {
         "outputs": {
-          "final_credentials_sent": true
+          "final_credentials_sent": true,
+          "hop_credentials_sent": [
+            true
+          ]
         },
         "refusal_code": null,
         "verdict": "admit"
@@ -1148,7 +1170,10 @@
       "description": "Trailing dot host a.example. is a distinct origin from a.example and strips credentials (XP-5)",
       "expected": {
         "outputs": {
-          "final_credentials_sent": false
+          "final_credentials_sent": false,
+          "hop_credentials_sent": [
+            false
+          ]
         },
         "refusal_code": null,
         "verdict": "admit"
@@ -1266,5 +1291,5 @@
   ],
   "protocol": "Curator",
   "suite": "manifests-scopes-and-transport",
-  "version": "2.0.0-draft.4"
+  "version": "2.0.0-draft.5"
 }

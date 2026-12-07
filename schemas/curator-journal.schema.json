@@ -33,6 +33,12 @@
     },
     "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
   },
+  "allOf": [
+    {
+      "if": { "required": ["steps"], "properties": { "steps": { "minItems": 2 } } },
+      "then": { "required": ["linearization_step_index"] }
+    }
+  ],
   "$defs": {
     "JournalStep": {
       "type": "object",

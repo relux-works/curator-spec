@@ -9,7 +9,9 @@ v1.0.0-draft.25 §2–§3:
   - Hybrid hardware+PQ: p256+ml-dsa-65 (low-S P-256 over SHA256(ctx||digest) AND ML-DSA-65)
   - Hybrid OpenSSH 10.6: ssh-mldsa44-ed25519 (SSHSIG + COMPSIG-MLDSA44-Ed25519-SHA512)
 Plus transitional classical read-only verification (legacy-ecc-v1):
-  - p256 (SEC 1 compressed 33B, strict low-S raw r||s 64B)
+  - p256 (SEC 1 compressed 33B, strict low-S raw r||s 64B over digest_32B)
+  - p384 (SEC 1 compressed 49B, strict low-S raw r||s 96B over SHA-384(digest_32B))
+  - rsa-pss-3072 (384B BE modulus, e=65537, RSASSA-PSS SHA-384 + MGF1-SHA-384 + 48B salt over digest_32B)
   - ed25519 / ssh-ed25519 (RFC 8032 strict cofactorless, non-small-order rejection)
 Plus strict unpadded RFC 4648 §5 base64url canonical decoding (zero trailing bits).
 """
@@ -26,8 +28,8 @@ from typing import Any
 # Strict unpadded RFC 4648 §5 base64url (SealLink draft.25 SL-WIRE-012)
 # ---------------------------------------------------------------------------
 
-B64URL_RE = re.compile(r"^[A-Za-z0-9_-]+$")
-HEX_LOWER_RE = re.compile(r"^[0-9a-f]+$")
+B64URL_RE = re.compile(r"^[A-Za-z0-9_-]+\Z")
+HEX_LOWER_RE = re.compile(r"^[0-9a-f]+\Z")
 
 
 def b64url_encode(data: bytes) -> str:
@@ -144,6 +146,230 @@ def p256_verify_prehash(pk: bytes, digest_32b: bytes, sig: bytes) -> bool:
     if pt is None:
         return False
     return (pt[0] % P256_N) == r
+
+
+# ---------------------------------------------------------------------------
+# NIST P-384 (secp384r1) — SEC 1 compressed 49B + strict low-S 96B ECDSA
+# ---------------------------------------------------------------------------
+
+P384_P = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFFFF0000000000000000FFFFFFFF
+P384_A = P384_P - 3
+P384_B = 0xB3312FA7E23EE7E4988E056BE3F82D19181D9C6EFE8141120314088F5013875AC656398D8A2ED19D2A85C8EDD3EC2AEF
+P384_N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFC7634D81F4372DDF581A0DB248B0A77AECEC196ACCC52973
+P384_GX = 0xAA87CA22BE8B05378EB1C71EF320AD746E1D3B628BA79B9859F741E082542A385502F25DBF55296C3A545E3872760AB7
+P384_GY = 0x3617DE4A96262C6F5D9E98BF9292DC29F8F41DBD289A147CE9DA3113B5F0B8C00A60B1CE1D7E819D7A431D7C90EA0E5F
+
+
+def _p384_add(p1: tuple[int, int] | None, p2: tuple[int, int] | None) -> tuple[int, int] | None:
+    if p1 is None:
+        return p2
+    if p2 is None:
+        return p1
+    x1, y1 = p1
+    x2, y2 = p2
+    if x1 == x2:
+        if (y1 + y2) % P384_P == 0:
+            return None
+        lam = ((3 * x1 * x1 + P384_A) * pow((2 * y1) % P384_P, P384_P - 2, P384_P)) % P384_P
+    else:
+        lam = ((y2 - y1) * pow((x2 - x1) % P384_P, P384_P - 2, P384_P)) % P384_P
+    x3 = (lam * lam - x1 - x2) % P384_P
+    y3 = (lam * (x1 - x3) - y1) % P384_P
+    return (x3, y3)
+
+
+def _p384_mul(k: int, pt: tuple[int, int]) -> tuple[int, int] | None:
+    res = None
+    cur: tuple[int, int] | None = pt
+    k %= P384_N
+    while k > 0:
+        if k & 1:
+            res = _p384_add(res, cur)
+        cur = _p384_add(cur, cur)
+        k >>= 1
+    return res
+
+
+def p384_decompress(pk: bytes) -> tuple[int, int] | None:
+    if len(pk) != 49 or pk[0] not in (0x02, 0x03):
+        return None
+    x = int.from_bytes(pk[1:], "big")
+    if x >= P384_P:
+        return None
+    rhs = (pow(x, 3, P384_P) + P384_A * x + P384_B) % P384_P
+    # P384_P % 4 == 3 -> sqrt(rhs) = rhs^((P+1)//4) mod P
+    y = pow(rhs, (P384_P + 1) // 4, P384_P)
+    if (y * y) % P384_P != rhs:
+        return None
+    if (y & 1) != (pk[0] & 1):
+        y = P384_P - y
+    return (x, y)
+
+
+def p384_compress(pt: tuple[int, int]) -> bytes:
+    x, y = pt
+    return bytes([0x02 | (y & 1)]) + x.to_bytes(48, "big")
+
+
+def p384_pubkey_from_priv(d: int) -> bytes:
+    if not (1 <= d < P384_N):
+        raise ValueError("invalid P-384 private scalar")
+    pt = _p384_mul(d, (P384_GX, P384_GY))
+    if pt is None:
+        raise ValueError("point at infinity")
+    return p384_compress(pt)
+
+
+def _rfc6979_p384_k(d: int, digest_48b: bytes) -> int:
+    """RFC 6979 §3.2 deterministic ECDSA nonce generation for P-384 / SHA-384."""
+    qlen = P384_N.bit_length()
+    rlen = (qlen + 7) // 8
+    x_oct = d.to_bytes(rlen, "big")
+    z = int.from_bytes(digest_48b, "big") % P384_N
+    h1_oct = z.to_bytes(rlen, "big")
+    v = b"\x01" * 48
+    k_mac = b"\x00" * 48
+    k_mac = hmac.new(k_mac, v + b"\x00" + x_oct + h1_oct, hashlib.sha384).digest()
+    v = hmac.new(k_mac, v, hashlib.sha384).digest()
+    k_mac = hmac.new(k_mac, v + b"\x01" + x_oct + h1_oct, hashlib.sha384).digest()
+    v = hmac.new(k_mac, v, hashlib.sha384).digest()
+    while True:
+        v = hmac.new(k_mac, v, hashlib.sha384).digest()
+        cand = int.from_bytes(v, "big")
+        if 1 <= cand < P384_N:
+            return cand
+        k_mac = hmac.new(k_mac, v + b"\x00", hashlib.sha384).digest()
+        v = hmac.new(k_mac, v, hashlib.sha384).digest()
+
+
+def p384_sign_prehash(d: int, digest_48b: bytes, k: int | None = None) -> bytes:
+    """Sign a 48-byte SHA-384 digest with P-384, returning canonical low-S 96B raw r||s."""
+    if not (1 <= d < P384_N) or len(digest_48b) != 48:
+        raise ValueError("invalid P-384 signing input")
+    z = int.from_bytes(digest_48b, "big")
+    nonce = _rfc6979_p384_k(d, digest_48b) if k is None else k
+    if not (1 <= nonce < P384_N):
+        raise ValueError("invalid P-384 nonce")
+    pt = _p384_mul(nonce, (P384_GX, P384_GY))
+    if pt is None:
+        raise ValueError("nonce produced infinity")
+    r = pt[0] % P384_N
+    if r == 0:
+        raise ValueError("nonce produced r == 0")
+    s = (pow(nonce, P384_N - 2, P384_N) * (z + r * d)) % P384_N
+    if s == 0:
+        raise ValueError("nonce produced s == 0")
+    if s > P384_N // 2:
+        s = P384_N - s
+    return r.to_bytes(48, "big") + s.to_bytes(48, "big")
+
+
+def p384_verify_prehash(pk: bytes, digest_48b: bytes, sig: bytes) -> bool:
+    """Verify strict low-S raw r||s (96B) ECDSA-P384 over a 48-byte SHA-384 digest."""
+    if len(sig) != 96 or len(digest_48b) != 48:
+        return False
+    Q = p384_decompress(pk)
+    if Q is None:
+        return False
+    r = int.from_bytes(sig[:48], "big")
+    s = int.from_bytes(sig[48:], "big")
+    if not (1 <= r < P384_N and 1 <= s <= P384_N // 2):
+        return False
+    z = int.from_bytes(digest_48b, "big")
+    w = pow(s, P384_N - 2, P384_N)
+    u1 = (z * w) % P384_N
+    u2 = (r * w) % P384_N
+    pt = _p384_add(_p384_mul(u1, (P384_GX, P384_GY)), _p384_mul(u2, Q))
+    if pt is None:
+        return False
+    return (pt[0] % P384_N) == r
+
+
+# ---------------------------------------------------------------------------
+# RFC 8017 RSASSA-PSS-3072 (SHA-384, MGF1-SHA-384, salt_len=48, e=65537)
+# ---------------------------------------------------------------------------
+
+RSA_PSS_3072_E = 65537
+RSA_PSS_3072_MOD_BYTES = 384
+RSA_PSS_3072_HASH_LEN = 48
+RSA_PSS_3072_SALT_LEN = 48
+
+
+def _mgf1_sha384(seed: bytes, length: int) -> bytes:
+    out = bytearray()
+    ctr = 0
+    while len(out) < length:
+        out.extend(hashlib.sha384(seed + struct.pack(">I", ctr)).digest())
+        ctr += 1
+    return bytes(out[:length])
+
+
+def rsa_pss_3072_pubkey_n(pk: bytes) -> int | None:
+    """Validate 384-byte big-endian 3072-bit RSA modulus for e = 65537."""
+    if len(pk) != RSA_PSS_3072_MOD_BYTES:
+        return None
+    n = int.from_bytes(pk, "big")
+    if n.bit_length() != 3072:
+        return None
+    if (n & 1) == 0 or n % RSA_PSS_3072_E == 0:
+        return None
+    return n
+
+
+def rsa_pss_3072_sign(n: int, d: int, msg: bytes, salt: bytes) -> bytes:
+    """RFC 8017 §8.1.1 RSASSA-PSS-SIGN (3072-bit, SHA-384, MGF1-SHA-384, salt_len=48)."""
+    if n.bit_length() != 3072 or (n & 1) == 0 or len(salt) != RSA_PSS_3072_SALT_LEN:
+        raise ValueError("invalid RSA-PSS-3072 signing input")
+    em_len = RSA_PSS_3072_MOD_BYTES
+    h_len = RSA_PSS_3072_HASH_LEN
+    s_len = RSA_PSS_3072_SALT_LEN
+    m_hash = hashlib.sha384(msg).digest()
+    m_prime = (b"\x00" * 8) + m_hash + salt
+    h = hashlib.sha384(m_prime).digest()
+    ps = b"\x00" * (em_len - s_len - h_len - 2)
+    db = ps + b"\x01" + salt
+    db_mask = _mgf1_sha384(h, em_len - h_len - 1)
+    masked_db = bytearray(a ^ b for a, b in zip(db, db_mask))
+    # emBits = modBits - 1 = 3071 -> clear leftmost 1 bit
+    masked_db[0] &= 0x7F
+    em = bytes(masked_db) + h + b"\xbc"
+    m = int.from_bytes(em, "big")
+    s = pow(m, d, n)
+    return s.to_bytes(RSA_PSS_3072_MOD_BYTES, "big")
+
+
+def rsa_pss_3072_verify(pk: bytes, msg: bytes, sig: bytes) -> bool:
+    """RFC 8017 §8.1.2 RSASSA-PSS-VERIFY (3072-bit, SHA-384, MGF1-SHA-384, salt_len=48, e=65537)."""
+    n = rsa_pss_3072_pubkey_n(pk)
+    if n is None or len(sig) != RSA_PSS_3072_MOD_BYTES:
+        return False
+    s = int.from_bytes(sig, "big")
+    if not (0 <= s < n):
+        return False
+    em_len = RSA_PSS_3072_MOD_BYTES
+    h_len = RSA_PSS_3072_HASH_LEN
+    s_len = RSA_PSS_3072_SALT_LEN
+    m = pow(s, RSA_PSS_3072_E, n)
+    em = m.to_bytes(em_len, "big")
+    if em[-1] != 0xBC:
+        return False
+    db_len = em_len - h_len - 1
+    masked_db = em[:db_len]
+    h = em[db_len : em_len - 1]
+    # emBits = 3071 -> leftmost 1 bit of maskedDB MUST be 0
+    if (masked_db[0] & 0x80) != 0:
+        return False
+    db_mask = _mgf1_sha384(h, db_len)
+    db = bytearray(a ^ b for a, b in zip(masked_db, db_mask))
+    db[0] &= 0x7F
+    ps_len = em_len - h_len - s_len - 2
+    if any(b != 0 for b in db[:ps_len]) or db[ps_len] != 0x01:
+        return False
+    salt = bytes(db[ps_len + 1 :])
+    m_hash = hashlib.sha384(msg).digest()
+    m_prime = (b"\x00" * 8) + m_hash + salt
+    h_prime = hashlib.sha384(m_prime).digest()
+    return hmac.compare_digest(h, h_prime)
 
 
 # ---------------------------------------------------------------------------
@@ -727,7 +953,7 @@ def _ssh_str(b: bytes) -> bytes:
 
 
 def sshsig_composite_preimage(namespace: str, digest_32b: bytes) -> bytes:
-    """Exact OpenSSH 10.6 PROTOCOL.sshsig + draft-ietf-sshm-composite-sigs M' preimage."""
+    """Exact OpenSSH 10.6 PROTOCOL.sshsig + draft-miller-sshm-mldsa44-ed25519-composite-sigs-00 M' preimage."""
     m_sshsig = (
         b"SSHSIG"
         + _ssh_str(namespace.encode("utf-8"))
@@ -831,6 +1057,21 @@ def verify_signature_bytes(
             + _ssh_str(hashlib.sha512(digest_32b).digest())
         )
         return (True, None) if ed25519_verify_strict(pk_raw, m_sshsig, sig_raw) else (False, "CRYPTO_SIGNATURE_INVALID")
+
+    if alg == "p384":
+        if p384_decompress(pk_raw) is None:
+            return (False, "CRYPTO_KEY_INVALID")
+        if len(sig_raw) != 96:
+            return (False, "CRYPTO_SIGNATURE_INVALID")
+        digest_48b = hashlib.sha384(digest_32b).digest()
+        return (True, None) if p384_verify_prehash(pk_raw, digest_48b, sig_raw) else (False, "CRYPTO_SIGNATURE_INVALID")
+
+    if alg == "rsa-pss-3072":
+        if rsa_pss_3072_pubkey_n(pk_raw) is None:
+            return (False, "CRYPTO_KEY_INVALID")
+        if len(sig_raw) != RSA_PSS_3072_MOD_BYTES:
+            return (False, "CRYPTO_SIGNATURE_INVALID")
+        return (True, None) if rsa_pss_3072_verify(pk_raw, digest_32b, sig_raw) else (False, "CRYPTO_SIGNATURE_INVALID")
 
     return (False, "CRYPTO_ALG_UNSUPPORTED")
 

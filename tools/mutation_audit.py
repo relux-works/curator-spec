@@ -41,7 +41,8 @@ HELPER_TO_RUNNERS: dict[str, tuple[str, ...]] = {
     "_validate_endpoint": ("repo_cache_key", "git_resolve_and_delta", "digest_compute"),
     "_canonical_endpoint": ("repo_cache_key", "digest_compute"),
     "_validate_rel_path_segments": ("dir_tree_digest",),
-    "_idna2008_normalize_host": ("http_redirects",),
+    "_validate_ascii_a_label_host": ("repo_cache_key", "git_resolve_and_delta", "http_redirects"),
+    "_validate_ascii_host_and_port": ("repo_cache_key", "git_resolve_and_delta", "http_redirects"),
     "_origin": ("http_redirects",),
     "_is_ssrf_blocked_ip": ("http_redirects",),
     "_compare_prerelease": ("git_resolve_and_delta",),
@@ -49,6 +50,7 @@ HELPER_TO_RUNNERS: dict[str, tuple[str, ...]] = {
     "_norm_cmd": ("ownership_and_commands",),
     "_parse_strict_bool": ("policy_eval",),
     "_matches_denied_selector": ("home_launch_gate",),
+    "_check_sig_alg_policy": ("crypto_policy",),
 }
 
 
@@ -191,10 +193,7 @@ def _is_killed(fn: Any, ctx: cv.SpecContext, cases: list[dict[str, Any]]) -> boo
         if (
             got.get("verdict") != exp["verdict"]
             or got.get("refusal_code") != exp["refusal_code"]
-            or (
-                "outputs" in exp
-                and any(got.get("outputs", {}).get(k) != v for k, v in exp["outputs"].items())
-            )
+            or (got.get("outputs") or {}) != (exp.get("outputs") or {})
         ):
             return True
     return False

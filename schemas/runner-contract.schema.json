@@ -26,6 +26,7 @@
       "enum": [
         "wire_validate",
         "jcs_canonical",
+        "jcs_pretty",
         "artifact_target_id",
         "repo_cache_key",
         "dir_tree_digest",
