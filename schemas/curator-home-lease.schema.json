@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://curator.example/spec/v2/schemas/curator-home-lease.schema.json",
-  "title": "Curator v2 Two-Phase Durable Managed-Home & Session Lease (curator-home-lease/2, SPEC-06)",
+  "title": "Curator v2 Two-Phase Durable Managed-Home & Session Lease (curator-home-lease/2, SPEC-06; B-05 & H-06)",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -23,16 +23,24 @@
     "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
     "home_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
     "mode": { "type": "string", "enum": ["shared", "exclusive"] },
-    "phase": { "type": "string", "enum": ["prepared", "start_requested", "bound", "releasing", "released"] },
+    "phase": { "type": "string", "enum": ["prepared", "start_requested", "bound_pending_native_id", "bound", "releasing", "released"] },
     "pinned_generation_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
     "plan_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+    "workspace_file_id": { "$ref": "curator-common.schema.json#/$defs/KernelFileID" },
+    "exclusive_claims": {
+      "type": "array",
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9:._-]{0,127}$" }
+    },
+    "native_session_id_observed": { "type": "string", "minLength": 1, "maxLength": 128 },
     "session_key": {
       "type": "object",
       "additionalProperties": false,
       "required": ["runtime_id", "session_id"],
       "properties": {
         "runtime_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
-        "session_id": { "type": "string", "minLength": 1, "maxLength": 128 }
+        "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" }
       }
     },
     "holder": { "$ref": "curator-common.schema.json#/$defs/KernelProcessIdentity" },
@@ -42,8 +50,12 @@
   },
   "allOf": [
     {
-      "if": { "required": ["phase"], "properties": { "phase": { "const": "bound" } } },
+      "if": { "required": ["phase"], "properties": { "phase": { "const": "bound_pending_native_id" } } },
       "then": { "required": ["holder"] }
+    },
+    {
+      "if": { "required": ["phase"], "properties": { "phase": { "const": "bound" } } },
+      "then": { "required": ["holder", "native_session_id_observed"] }
     }
   ]
 }

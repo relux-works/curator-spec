@@ -18,7 +18,7 @@ This profile specifies deterministic, read-only execution of white-box skill hel
 ## 2. Honest Threat Model
 
 - **Interpreter Poisoning & Bytecode Drift:** Unisolated Python invocations inherit `PYTHONPATH`, `PYTHONSTARTUP`, `PYTHONUSERBASE`, current working directory `sys.path[0]`, and write `__pycache__/*.pyc` back into read-only materialized skill directories (breaking strict L3 store/marker verification).
-- **Containment Honesty:** On hosts without OS-level filesystem/network containment, `python -E -s -B -X pycache_prefix=<empty-dir>` prevents ambient Python injection and bytecode pollution, NOT arbitrary syscalls from malicious script code. Consequently, in `hardened` posture, executing a script without OS containment MUST refuse `CONTAINMENT_UNAVAILABLE` unless explicitly qualified and approved by System Policy.
+- **Containment Honesty:** On hosts without OS-level filesystem/network containment, `python -E -s -B -X pycache_prefix=<empty-dir> -- <verified-script-path>` prevents ambient `PYTHON*` injection, `~/.local` user-site hijacking, `cwd` imports (since `<verified-script-path>` is an absolute path inside the sealed read-only store), and bytecode pollution, NOT arbitrary syscalls from malicious script code. Consequently, in `hardened` posture, executing a script without OS containment MUST refuse `CONTAINMENT_UNAVAILABLE` unless explicitly qualified and approved by System Policy.
 
 ---
 
@@ -31,12 +31,12 @@ This profile specifies deterministic, read-only execution of white-box skill hel
 
 ## 4. Deterministic Execution Algorithm
 
-- `PR-SCRP-002` (`decided`) **Mandatory Interpreter Isolation Flags (CSK-1 Layer 2):** Core MUST resolve the pinned Python 3 interpreter from qualified fixed roots (NEVER ambient `PATH`, `SPEC-02` `CR-MNFT-004`) and invoke it strictly with:
+- `PR-SCRP-002` (`decided`) **Mandatory Interpreter Isolation Flags (`CSK-1` Layer 2, `B10`):** Core MUST resolve the pinned Python 3 interpreter from qualified fixed roots (NEVER ambient `PATH` and NEVER macOS `/usr/bin/python3` `xcrun` shim, `SPEC-06` `CR-HOME-003`) and invoke it strictly with:
   ```text
   <qualified-python3> -E -s -B -X pycache_prefix=<fresh-empty-0700-dir> -- <verified-script-path> [args...]
   ```
-  Additionally, Core MUST set `PYTHONDONTWRITEBYTECODE=1` and `PYTHONPYCACHEPREFIX=<fresh-empty-0700-dir>`, apply `env_clear()` + `registry/env-allowlist.json` (stripping `PYTHONPATH`, `PYTHONHOME`, `PYTHONSTARTUP`, `PYTHONUSERBASE`, `LD_*`, `DYLD_*`), strip inherited `PATH` to the immutable generation `protected_tool_dir` + minimal OS fixed dirs, and close all non-standard inherited FDs (`FD_CLOEXEC`).
-- `PR-SCRP-003` (`decided`) **Read-Only Skill Tree & Bytecode Verification Integrity:** The materialized skill tree containing the script MUST remain read-only during execution. If a stray `__pycache__` file is observed inside a materialized tree, strict `verify` MUST NEVER silently ignore it (`SPEC-03` `CR-LOCK-006`); transparent recovery is permitted ONLY via full store re-materialization when 100% of observed drift consists of pure `.pyc`/`__pycache__` files.
+  (`-E` ignores all `PYTHON*` env vars; `-s` disables `~/.local` user site; `-B` disables bytecode writes; `-X pycache_prefix=<fresh-empty-0700-dir>` redirects any explicit bytecode writes out of the sealed store. Because `<verified-script-path>` is an absolute path inside the sealed read-only `0555`/`0444` store entry, `cwd` is never added to `sys.path[0]` while sibling helper modules inside the verified `scripts/` directory and stdlib `site` continue to import cleanly — unlike `-I -S`, which breaks multi-file skill scripts and `site`.) Additionally, Core MUST set `PYTHONPYCACHEPREFIX=<fresh-empty-0700-dir>` (plus `PYTHONUTF8=1` on Windows), apply `env_clear()` + `registry/env-allowlist.json` (stripping ALL other `PYTHON*`, `LD_*`, `DYLD_*`, CA overrides), strip inherited `PATH` to the immutable generation `protected_tool_dir` + minimal OS fixed dirs, and close all non-standard inherited FDs (`FD_CLOEXEC`).
+- `PR-SCRP-003` (`decided`) **Read-Only Skill Tree & Bytecode Verification Integrity:** The materialized skill tree containing the script MUST remain read-only during execution. If a stray `__pycache__` file is observed inside a materialized tree, strict `verify` MUST NEVER silently ignore it (`SPEC-03` `CR-LOCK-005`); transparent recovery is permitted ONLY via full store re-materialization when 100% of observed drift consists of pure `.pyc`/`__pycache__` files.
 - `PR-SCRP-004` (`decided`) **Bounded Capabilities & Containment Gate:**
   1. Every script execution MUST enforce explicit wall-clock deadline (`timeouts.script_ms` > 0) and bounded stderr/stdout caps (`max_child_stderr_bytes`).
   2. When System Policy or `hardened` posture requires OS containment for foreign scripts and the host containment mechanism is unavailable or fails post-start verification, Core MUST refuse `CONTAINMENT_UNAVAILABLE` with zero fallback to unconfined execution.
@@ -50,7 +50,7 @@ This profile specifies deterministic, read-only execution of white-box skill hel
 3. `ENV_RESERVED_NAME` / `SECRET_CARRIER_FORBIDDEN` — forbidden env variable or secret passed to script.
 4. `CONTAINMENT_UNAVAILABLE` — mandatory OS containment unavailable or failed post-start.
 5. `STORE_INTEGRITY_FAILED` — materialized script digest disagrees with locked `curator-lock/2`.
-6. `RESOURCE_LIMIT_EXCEEDED` / `TRANSPORT_TIMEOUT_OVERALL` — output cap or wall-clock deadline exceeded.
+6. `RESOURCE_LIMIT_EXCEEDED` / `TRANSPORT_TIMEOUT` — output cap or wall-clock deadline exceeded.
 
 ---
 

@@ -1,7 +1,7 @@
 {
-  "$comment": "Curator v2 Authoritative Per-OS Environment Allowlist, Explicit Denylist & Reserved Recipient-Isolated Variables (SPEC-05, SPEC-06). Applied alongside env_clear() and FD_CLOEXEC. Effective reserved credential variables are ALWAYS the union of Core's list, reserved suffixes, and every registered provider's describe.reserved_credential_vars[].",
+  "$comment": "Curator v2 Authoritative Per-OS Environment Allowlist, Explicit Denylist & Reserved Variables (SPEC-05, SPEC-06; hardened per CRIT-03 & HIGH-06). Ambient TLS CA roots, Unix SHELL, and Windows profile/shell/PATHEXT variables are NEVER inherited; Core synthesizes them from trusted policy/home paths.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.1",
+  "version": "2.0.0-draft.2",
   "allowlist_common": [
     "LANG",
     "LC_ALL",
@@ -9,7 +9,9 @@
     "TZ",
     "TERM",
     "COLORTERM",
-    "NO_COLOR",
+    "NO_COLOR"
+  ],
+  "core_only_ca_vars": [
     "SSL_CERT_FILE",
     "SSL_CERT_DIR",
     "NODE_EXTRA_CA_CERTS",
@@ -31,32 +33,45 @@
   "core_synthesized_vars": [
     "HOME",
     "TMPDIR",
+    "TEMP",
+    "TMP",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "USERPROFILE",
     "PROGRAMDATA",
+    "SHELL",
+    "ComSpec",
+    "PATHEXT",
     "PYTHONPYCACHEPREFIX",
     "CURATOR_SESSION_ID",
     "CURATOR_LAUNCH_ID"
   ],
   "core_never_exports_to_child": [
-    "CURATOR_FENCING_TOKEN"
+    "CURATOR_FENCING_TOKEN",
+    "OSC7577_TOKEN"
   ],
-  "integration_env_provenance_rule": "Values for env.integration_allowlist (e.g. A2A_AGENT, A2A_SESSION_ID, A2A_CONFIG_DIR) MUST come from explicit launch inputs/session bindings and replay from curator-session-record/2 — NEVER re-inherited from the invoking shell environment (nested launches inside CURATOR_SESSION_ID drop ambient A2A_*).",
-  "python_bytecode_rule": "Core launches set PYTHONPYCACHEPREFIX=<lease-private empty directory> and strip all other PYTHON* variables; script-worker-v1 runs `python -E -s -B -X pycache_prefix=<lease-private empty directory> <script>`.",
+  "integration_env_provenance_rule": "Values for env.integration_allowlist (e.g. A2A_AGENT, A2A_SESSION_ID, A2A_CONFIG_DIR) MUST come from explicit launch inputs/session bindings and replay from curator-session-record/2 — NEVER re-inherited from the invoking shell environment (nested launches inside CURATOR_SESSION_ID drop ambient integration vars).",
+  "python_bytecode_rule": "Core launches set PYTHONPYCACHEPREFIX=<lease-private empty directory> (plus PYTHONUTF8=1 on Windows, H5) and strip all other PYTHON* variables; script-worker-v1 runs `<qualified-python3> -E -s -B -X pycache_prefix=<fresh-0700-dir> -- <verified-script-path>` (preserves sibling module imports in sealed read-only scripts/ while ignoring PYTHON*, ~/.local, cwd, and __pycache__, B10).",
+  "allowlist_interactive": [
+    "TERM_PROGRAM",
+    "WT_SESSION",
+    "EDITOR",
+    "VISUAL",
+    "TMUX",
+    "TMUX_PANE",
+    "DISPLAY",
+    "WAYLAND_DISPLAY",
+    "XDG_RUNTIME_DIR",
+    "DBUS_SESSION_BUS_ADDRESS",
+    "__CF_USER_TEXT_ENCODING"
+  ],
   "allowlist_unix": [
     "USER",
-    "LOGNAME",
-    "SHELL",
-    "TMPDIR"
+    "LOGNAME"
   ],
   "allowlist_windows": [
     "SystemRoot",
     "WINDIR",
-    "ComSpec",
-    "PATHEXT",
-    "APPDATA",
-    "LOCALAPPDATA",
-    "TEMP",
-    "TMP",
-    "USERPROFILE",
     "PROCESSOR_ARCHITECTURE"
   ],
   "explicit_denylist_patterns": [
@@ -68,9 +83,24 @@
     "GIT_*",
     "*_ASKPASS",
     "HERDR_*",
-    "LD_PRELOAD",
-    "LD_LIBRARY_PATH",
-    "DYLD_*"
+    "LD_*",
+    "DYLD_*",
+    "NODE_OPTIONS",
+    "PYTHON*",
+    "BASH_ENV",
+    "ENV",
+    "ZDOTDIR",
+    "PERL5OPT",
+    "RUBYOPT",
+    "GCONV_PATH",
+    "IFS",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+    "NODE_EXTRA_CA_CERTS",
+    "REQUESTS_CA_BUNDLE",
+    "CURL_CA_BUNDLE",
+    "CURATOR_FENCING_TOKEN",
+    "OSC7577_TOKEN"
   ],
   "reserved_model_credential_vars": [
     "ANTHROPIC_API_KEY",
@@ -87,5 +117,5 @@
     "_SECRET_KEY"
   ],
   "provider_union_required": true,
-  "child_mcp_isolation_rule": "Variables in the union of reserved_model_credential_vars, reserved_model_credential_suffixes, and provider describe.reserved_credential_vars[] MUST NEVER be set by manifests/profiles/overlays, leaked into LaunchSpec/materialize/session payloads, or inherited by child MCP server processes."
+  "child_mcp_isolation_rule": "Variables in the union of reserved_model_credential_vars, reserved_model_credential_suffixes, explicit_denylist_patterns, and provider describe.reserved_credential_vars[] MUST NEVER be set by manifests/profiles/overlays, leaked into LaunchSpec/materialize/session payloads, or inherited by child MCP server processes."
 }

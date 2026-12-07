@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://curator.example/spec/v2/schemas/curator-state-internal.schema.json",
+  "title": "Curator v2 Shared <manager-home> Internal State Schemas (B-01: StoreMeta, TrustState, GenerationPointer, LockHolder)",
+  "oneOf": [
+    { "$ref": "#/$defs/StoreMeta" },
+    { "$ref": "#/$defs/TrustState" },
+    { "$ref": "#/$defs/GenerationPointer" },
+    { "$ref": "#/$defs/LockHolder" }
+  ],
+  "$defs": {
+    "StoreMeta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "tree_digest", "published_at_unix", "file_count", "dir_count", "total_bytes", "l2_inventory_digest"],
+      "properties": {
+        "type": { "const": "curator-store-meta/2" },
+        "tree_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "published_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "file_count": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "dir_count": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "total_bytes": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "l2_inventory_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "provenance_ticket_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" }
+      }
+    },
+    "TrustState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "log_high_water_marks", "durable_closures"],
+      "properties": {
+        "type": { "const": "curator-trust-state/2" },
+        "log_high_water_marks": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["log_id", "checkpoint_seq", "revocation_state_seq", "checkpoints_root", "denials_root", "updated_at_unix"],
+            "properties": {
+              "log_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+              "checkpoint_seq": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+              "revocation_state_seq": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+              "checkpoints_root": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+              "denials_root": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+              "updated_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" }
+            }
+          }
+        },
+        "durable_closures": {
+          "type": "array",
+          "maxItems": 1024,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["closure_scope", "refusal_code", "reason", "committed_at_unix"],
+            "properties": {
+              "closure_scope": { "type": "string", "minLength": 1, "maxLength": 256 },
+              "refusal_code": { "type": "string", "enum": ["TRUST_LOG_COMPROMISED", "TRUST_REVOKED_PERMANENT"] },
+              "reason": { "type": "string", "pattern": "^[a-z0-9_]{1,64}$" },
+              "evidence_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+              "committed_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" }
+            }
+          }
+        }
+      }
+    },
+    "GenerationPointer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "home_id", "generation_digest", "lock_digest", "updated_at_unix"],
+      "properties": {
+        "type": { "const": "curator-generation-pointer/2" },
+        "home_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "generation_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "lock_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "previous_generation_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "updated_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" }
+      }
+    },
+    "LockHolder": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "lock_tier", "holder", "operation", "acquired_at_unix"],
+      "properties": {
+        "type": { "const": "curator-lock-holder/2" },
+        "lock_tier": { "type": "string", "enum": ["claims", "scope", "store", "generation", "home"] },
+        "holder": { "$ref": "curator-common.schema.json#/$defs/KernelProcessIdentity" },
+        "operation": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "acquired_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" }
+      }
+    }
+  }
+}

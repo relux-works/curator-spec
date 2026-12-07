@@ -513,9 +513,9 @@
     },
     {
       "case_id": "cli-refuse-project-identity-changed",
-      "description": "Registered project whose root_file_id changed refuses PROJECT_IDENTITY_CHANGED",
+      "description": "Registered project whose root_file_id changed refuses IDENTITY_CHANGED",
       "expected": {
-        "refusal_code": "PROJECT_IDENTITY_CHANGED",
+        "refusal_code": "IDENTITY_CHANGED",
         "verdict": "refuse"
       },
       "inputs": {
@@ -656,5 +656,5 @@
   ],
   "protocol": "Curator",
   "suite": "cli-and-exit-contracts",
-  "version": "2.0.0-draft.1"
+  "version": "2.0.0-draft.2"
 }

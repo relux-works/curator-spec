@@ -1,14 +1,14 @@
 {
   "$comment": "Curator v2 Authoritative Conformance Module Registry (CONFORMANCE.md §1.1). Every optional profile maps 1-to-1 to a module ID here. Disabled modules MUST fail closed with MODULE_UNSUPPORTED and preserve safe absence.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.1",
+  "version": "2.0.0-draft.2",
   "disabled_refusal_code": "MODULE_UNSUPPORTED",
   "modules": [
     {
       "id": "core",
       "kind": "core",
       "owning_doc": "spec/SPEC-00-architecture.md",
-      "description": "Mandatory Curator v2 Core (SPEC-00..07): Restricted JCS, algorithm-agile PQC-first crypto, 3 scopes, byte-compatible locks/markers/journals/store GC, entry-level ownership, immutable generations + leased-live + Core env materialize, typed monotone config, 6 provider contracts, plan/exec/run, and CLI contract."
+      "description": "Mandatory Curator v2 Core (SPEC-00..07): Restricted JCS, PQC-first crypto, 2-scope algebra (project + profile with reserved 'default'), byte-compatible locks/ownership/journals/store GC, immutable generations + leased-live homes + CoW worktrees, typed monotone config, 7 provider contracts, plan/exec/run/resume, and CLI contract."
     },
     {
       "id": "tool-provisioning-v1",
@@ -68,7 +68,7 @@
       "id": "project-context-v1",
       "kind": "optional",
       "owning_doc": "profiles/PROFILE-project-context-v1.md",
-      "description": "Permanently additive project-context composition, candidate vs approved protected copies, explicit checkout registration/approval, protected dispatcher, and Werkstatt leases."
+      "description": "Permanently additive project-context composition, candidate vs approved protected copies, explicit checkout registration/approval, protected dispatcher, and external kernel-liveness leases."
     },
     {
       "id": "registry-service-v1",

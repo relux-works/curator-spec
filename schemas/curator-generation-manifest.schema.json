@@ -1,13 +1,15 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://curator.example/spec/v2/schemas/curator-generation-manifest.schema.json",
-  "title": "Curator v2 Immutable Generation & Materialize Manifest (curator-generation-manifest/2, SPEC-06)",
+  "title": "Curator v2 Immutable Generation & Materialize Manifest (curator-generation-manifest/2, SPEC-06; HIGH-02 & H-06)",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "type",
     "generation_digest",
     "lock_digest",
+    "system_digest",
+    "capability_digest",
     "effective_context_digest",
     "created_at_unix",
     "materialization_mode",
@@ -26,12 +28,7 @@
     "created_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
     "materialization_mode": { "type": "string", "enum": ["generation", "copy_plain", "copy_cow"] },
     "protected_tool_dir": { "type": "string", "minLength": 1, "maxLength": 1024 },
-    "store_refs": {
-      "type": "array",
-      "maxItems": 1024,
-      "uniqueItems": true,
-      "items": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" }
-    },
+    "store_refs": { "type": "array", "maxItems": 1024, "uniqueItems": true, "items": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" } },
     "exported_commands": {
       "type": "array",
       "maxItems": 256,
@@ -52,7 +49,7 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["path", "digest", "mode"],
+        "required": ["path", "digest", "mode", "resume_class"],
         "properties": {
           "path": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
           "digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
@@ -60,6 +57,7 @@
           "resume_class": { "type": "string", "enum": ["reference", "capability", "system"] }
         }
       }
-    }
+    },
+    "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
   }
 }

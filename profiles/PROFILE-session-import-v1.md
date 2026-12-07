@@ -8,7 +8,7 @@
 
 ## 1. Scope, Module Tag & Explicit Non-Goals
 
-This profile specifies safe cross-harness session conversion (`curator session convert` / `resume --into-harness`) and explicit unmanaged native session adoption (`curator session adopt`) using the optional 7th provider role `session-converter/1` (`SPEC-05` `CR-PROV-010`).
+This profile specifies safe cross-harness session conversion (`curator session convert` / `curator resume --to <harness> [--move]`) and explicit unmanaged native session adoption (`curator session adopt`) using the optional 7th provider role `session-converter/1` (`SPEC-05 §4.7`).
 
 - `PR-SIMP-001` (`decided`) **Fail-Closed Module Gate:** If `session-import-v1` is disabled, `session convert`, `session adopt`, `curator-import-bundle/2`, and `curator-import-receipt/2` MUST refuse `MODULE_UNSUPPORTED`.
 - **Explicit Non-Goals:** `session-converter/1` NEVER migrates system prompts, hooks, permissions, MCP server configs, credentials, or trust grants across harnesses. `curator run` and `curator resume` NEVER auto-adopt unmanaged native sessions silently.
@@ -19,47 +19,54 @@ This profile specifies safe cross-harness session conversion (`curator session c
 
 - **Direct Home Tampering & Prompt-Injection Smuggling:** Giving an external converter plugin read/write access to source and target harness homes allows credential theft, corruption of SQLite/JSONL harness stores, or smuggling privileged `role: "system"` instructions into the target session.
 - **Unanimous Three-Stage Write Boundary:** Curator enforces strict privilege separation:
-  1. **Stage 1 (Core Capture):** Core captures ONLY the source transcript into an ephemeral `0700` read-only staging input directory (after confirming the source session is stopped/detached or snapshotted cleanly). The converter NEVER sees the source managed home or credentials.
-  2. **Stage 2 (Offline Staging-Only Transform):** `session-converter/1` transforms the staged transcript offline (`env_clear()`, zero network, zero target-home access) into a closed `curator-import-bundle/2` (roles strictly `user | assistant | tool_call | tool_result`) plus optional create-only seed artifacts inside a `0700` staging sink.
-  3. **Stage 3 (Core Publication & Receipt):** Core validates `curator-import-bundle/2` against [`schemas/curator-session-import.schema.json`](../schemas/curator-session-import.schema.json), acquires the target home exclusive lease, publishes via either **create-only seed** (`O_CREAT|O_EXCL`, refusing `IMPORT_TARGET_COLLISION` if target exists) OR qualified `runtime-provider/1 plan-import` (**`official_harness_import`**, required for SQLite-backed runtimes), and writes `curator-import-receipt/2` + the new `curator-session-record/2` itself!
+  1. **Stage 1 (Core Capture):** Core verifies the source session is **`stopped | exited`** (`IMPORT_FAILED`, `reason: "source_session_not_stopped"` if running or unknown liveness!) and captures ONLY the source transcript into an ephemeral `0700` read-only staging input directory (invoking `runtime-provider/1 export-snapshot` for SQLite WAL-backed runtimes so live WAL files are never copied raw!). The converter NEVER sees the source managed home or credentials.
+  2. **Stage 2 (Offline Contained Staging-Only Transform):** `session-converter/1` runs offline (`env_clear()`, zero network, zero target-home access, **mandatory OS containment in `hardened`** refusing `CONTAINMENT_UNAVAILABLE` if absent) transforming the snapshot into a closed `curator-import-bundle/2` (roles strictly `user | assistant | tool_call | tool_result`, with `content_sha256` on every event) plus optional create-only seed artifacts inside a `0700` staging sink.
+  3. **Stage 3 (Core Publication & Receipt):** Core validates `curator-import-bundle/2` and every `content_sha256` against [`schemas/curator-session-import.schema.json`](../schemas/curator-session-import.schema.json), acquires the target home exclusive lease, publishes via either **create-only seed** (`O_CREAT|O_EXCL`, refusing `IMPORT_FAILED` with `reason: "target_file_exists"` if target exists) OR qualified `runtime-provider/1 plan-import` (**`official_harness_import`**, required for SQLite-backed runtimes), and writes `curator-import-receipt/2` + the new `curator-session-record/2` atomically via `curator-journal/2` (`operation: "session_import"`).
 
 ---
 
 ## 3. Canonical Data Model & Schema References
 
-- **Neutral Bundle:** `curator-import-bundle/2` in [`schemas/curator-session-import.schema.json`](../schemas/curator-session-import.schema.json) (`#/$defs/NeutralImportBundle`), restricting `events[].role` strictly to `["user", "assistant", "tool_call", "tool_result"]` and declaring `fidelity_class` (`text_only | tool_faithful`) and `dropped_state_classes[]`.
-- **Core-Authored Receipt:** `curator-import-receipt/2` (`#/$defs/ImportReceipt`) pinning `operation_id`, `source_session_id`, `target_session_id`, `source_build_digest`, `target_build_digest`, `converter_sha256`, `bundle_digest`, `target_home_id`, `target_lock_digest`, `target_native_session_id`, `publication_mode`, and `state` (`pending_import | published | uncertain | aborted`).
+- **Neutral Bundle:** `curator-import-bundle/2` in [`schemas/curator-session-import.schema.json`](../schemas/curator-session-import.schema.json) (`#/$defs/NeutralImportBundle`), restricting `events[].role` strictly to `["user", "assistant", "tool_call", "tool_result"]`, supporting structured tool fields (`call_id`, `tool_name`, `arguments_json`, `is_error`, `content_sha256`), and declaring `fidelity_class` (`text_only | tool_faithful`) and `dropped_state_classes[]`.
+- **Core-Authored Receipt:** `curator-import-receipt/2` (`#/$defs/ImportReceipt`) carrying `origin_kind ∈ {"convert", "adopt"}` (`source_session_id` and `converter_sha256` required iff `origin_kind == "convert"`), `operation_id`, `target_session_id`, `target_build_digest`, `bundle_digest`, `target_home_id`, `target_lock_digest`, `target_native_session_id`, `publication_mode`, and `state` (`pending_import | published | uncertain | aborted`).
 
 ---
 
-## 4. Deterministic Conversion, Policy & Adopt Rules
+## 4. Deterministic Conversion, Policy, Adopt Rules & Crash Matrix
 
-- `PR-SIMP-002` (`decided`) **Monotone Cross-Vendor Egress Policy (`session_import.cross_vendor`):** Controlled strictly by `session_import.cross_vendor` in [`registry/knobs.json`](../registry/knobs.json) with ascending strictness `allow < confirm < deny`:
+- `PR-SIMP-002` (`decided`) **Monotone Cross-Vendor & Sensitive-Egress Policy (`session_import.cross_vendor`):** Controlled strictly by `session_import.cross_vendor` in [`registry/knobs.json`](../registry/knobs.json) with ascending strictness `allow < confirm < deny`:
   - `standard` default: **`allow`** (operator can convert freely across harnesses/local models);
   - `hardened` default: **`confirm`** (prompts interactive operator or requires explicit confirmation flag — NOT hardcoded `deny`);
-  - System Policy MAY lock `deny`, which unconditionally refuses `SESSION_IMPORT_EGRESS_DENIED` (`reason: "cross_vendor_denied_by_policy"`). Lower layers or CLI flags attempting to widen a locked setting refuse `POLICY_WIDENING_FORBIDDEN`.
+  - System Policy MAY lock `deny`, which unconditionally refuses `SESSION_IMPORT_EGRESS_DENIED` (`reason: "cross_vendor_denied_by_policy"`). Lower layers or CLI flags attempting to widen policy refuse `POLICY_WIDENING_FORBIDDEN`.
+  - **Interaction with `network.sensitive_egress`:** When `network.sensitive_egress == true`, converting a session into a harness whose effective egress route is `"direct"` (or to an unapproved vendor) MUST refuse `SESSION_IMPORT_EGRESS_DENIED` (`reason: "sensitive_egress_forbids_vendor"`) / `NETWORK_ROUTE_CONFLICT` (`reason: "import_requires_direct_route"`).
 - `PR-SIMP-003` (`decided`) **Strict Converter Boundary & Role Closure:**
-  1. Any `curator-import-bundle/2` containing `role: "system"` or unknown fields refuses `WIRE_MEMBER`.
+  1. Any `curator-import-bundle/2` containing `role: "system"`, mismatched `content_sha256`, or unknown fields refuses `WIRE_MEMBER` / `CRYPTO_DIGEST_MISMATCH`.
   2. Any converter attempting direct reads from source home or writes to target `harness_owned_paths[]` refuses `PROVIDER_PROTOCOL_ERROR`.
-  3. Core NEVER trusts a converter-authored receipt; Core computes `bundle_digest`, verifies target read-back, and writes `curator-import-receipt/2` atomically via `curator-journal/2`.
+  3. Core NEVER trusts a converter-authored receipt; Core computes `bundle_digest`, verifies target read-back, and writes `curator-import-receipt/2` atomically via `curator-journal/2` (`operation: "session_import"`).
 - `PR-SIMP-004` (`decided`) **Create-Only Seed vs. Official Harness Import:**
   1. If the target runtime build advertises `official_import` (`capabilities.json`), Core MUST prefer `publication_mode: "official_harness_import"` via `runtime-provider/1 plan-import`.
-  2. If using `create_only_seed`, Core MUST create target seed files strictly with `O_CREAT | O_EXCL` (`IMPORT_TARGET_COLLISION` if any target path already exists).
-  3. If `session convert --move` is specified, Core transitions the source `curator-session-record/2` to `status: "superseded"` with `superseded_by_session_id` ONLY inside the same journaled commit after the target receipt reaches `published`.
-- `PR-SIMP-005` (`decided`) **Explicit Native Session Adoption (`curator session adopt`):** Adopting an unmanaged native session into a Curator managed home MUST be invoked explicitly via `curator session adopt`, validates the target project trust binding (`TRUST_BIND_REQUIRED`), copies the transcript under `create_only_seed` or `official_harness_import`, records provenance in `curator-import-receipt/2`, and mints a fresh `ses-<hex>` `curator-session-record/2` pinned to the current managed generation.
+  2. If using `create_only_seed`, Core MUST create target seed files strictly with `O_CREAT | O_EXCL` (`IMPORT_FAILED`, `reason: "target_file_exists"` if any target path already exists).
+  3. If `session convert --move` / `resume --to <h> --move` is specified, Core verifies source kernel liveness == `exited`, and inside the same journaled commit under the `claims` lock atomically transitions the source `curator-session-record/2` to `status: "superseded"` with `superseded_by_session_id` AND transfers `exclusive_claims[]` and `integration_env` to the new target session record so autonomous station lanes preserve identity without split-brain (`H-06`; non-moving `convert` / `fork` MUST strip `exclusive_claims[]` and `integration_env`!).
+- `PR-SIMP-005` (`decided`) **Explicit Native Session Adoption (`curator session adopt`):** Adopting an unmanaged native session into a Curator managed home MUST be invoked explicitly via `curator session adopt`, validates the target project trust binding (`TRUST_BIND_REQUIRED`), copies the transcript under `create_only_seed` or `official_harness_import`, records provenance in `curator-import-receipt/2` with **`origin_kind: "adopt"`**, and mints a fresh `ses-<hex>` `curator-session-record/2` pinned to the current managed generation.
+
+| Crash Point | Recovery Rule (`curator recover`) |
+| --- | --- |
+| `SI-1` (during Stage 1/2 staging) | Ephemeral `0700` snapshot/staging dirs discarded cleanly; zero target or source mutations occurred. |
+| `SI-2` (`pending_import` receipt on disk before journal `committed`) | Receipt retains target generation against GC; `curator recover` checks target `create_only_seed` / `official_harness_import` outcome, marking `aborted` (if uncreated) or `uncertain` (`IMPORT_FAILED`, `reason: "pending_requires_reconcile"`) for explicit reconciliation. |
+| `SI-3` (after target published, before `--move` source supersede) | `curator-journal/2` (`operation: "session_import"`) deterministically completes source `superseded` transition or reports `OUTCOME_UNKNOWN` (exit `6`). |
 
 ---
 
 ## 5. Exact Refusal Precedence Order
 
 1. `MODULE_UNSUPPORTED` — `session-import-v1` disabled.
-2. `POLICY_WIDENING_FORBIDDEN` — CLI/lower layer attempting to widen locked `session_import.cross_vendor`.
-3. `SESSION_IMPORT_EGRESS_DENIED` — `session_import.cross_vendor == "deny"`.
+2. `POLICY_WIDENING_FORBIDDEN` — CLI/lower layer attempting to widen `session_import.cross_vendor`.
+3. `SESSION_IMPORT_EGRESS_DENIED` / `NETWORK_ROUTE_CONFLICT` — `session_import.cross_vendor == "deny"` or `network.sensitive_egress` forbids target vendor/route.
 4. `INTERACTION_REQUIRED` — `session_import.cross_vendor == "confirm"` without operator confirmation.
-5. `WIRE_MEMBER` — invalid `curator-import-bundle/2` (e.g. `role: "system"`).
-6. `PROVIDER_BINARY_UNTRUSTED` / `PROVIDER_PROTOCOL_ERROR` — unpinned converter or unauthorized home access.
+5. `WIRE_MEMBER` / `CRYPTO_DIGEST_MISMATCH` — invalid `curator-import-bundle/2` (e.g. `role: "system"`) or `content_sha256` mismatch.
+6. `CONTAINMENT_UNAVAILABLE` / `PROVIDER_BINARY_UNTRUSTED` / `PROVIDER_PROTOCOL_ERROR` — missing mandatory containment, unpinned converter, or unauthorized home access.
 7. `SESSION_CAPABILITY_MISSING` — `official_harness_import` required but unsupported.
-8. `LEASE_CONFLICT` / `IMPORT_TARGET_COLLISION` / `IMPORT_RECEIPT_INVALID`.
+8. `LEASE_CONFLICT` / `IMPORT_FAILED`.
 
 ---
 

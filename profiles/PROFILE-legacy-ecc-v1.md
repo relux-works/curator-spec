@@ -31,18 +31,19 @@ This profile specifies bounded, opt-in verification of legacy classical signatur
 
 ## 4. Deterministic Enforcement & Audit Warning Rules
 
-- `PR-LECC-002` (`decided`) **Emergency Deny-List Supremacy:** Even when `legacy-ecc-v1` is enabled and `crypto.min_suite == "transitional"`, any algorithm listed in System Policy `crypto.denied_algorithms` MUST immediately refuse `CRYPTO_ALG_DENIED` BEFORE module or suite checks (`SPEC-01` `CR-WIRE-007`).
+- `PR-LECC-002` (`decided`) **Emergency Deny-List Supremacy:** During `SPEC-01 §5` Step 8 cryptographic policy evaluation, any algorithm listed in System Policy `crypto.denied_algorithms` MUST immediately refuse `CRYPTO_ALG_DENIED` BEFORE checking `legacy-ecc-v1` enablement or `crypto.min_suite` (`SPEC-01` `CR-WIRE-007`). (Note: wire objects whose top-level `type` requires a disabled optional module still refuse `MODULE_UNSUPPORTED` at `SPEC-01 §5` Step 7 before Step 8 runs.)
 - `PR-LECC-003` (`decided`) **Mandatory Structured Audit Warning:** Every admitted verification using a `transitional` classical algorithm MUST emit the structured warning token `CRYPTO_CLASSICAL_LEGACY_WARNING` in `curator-cli-envelope/2.warnings[]` and in `curator doctor` reports so transitional usage remains continuously visible and auditable.
 
 ---
 
 ## 5. Exact Refusal Precedence Order
 
-1. `CRYPTO_ALG_DENIED` — algorithm present in `crypto.denied_algorithms`.
+Within `SPEC-01 §5` Step 8 cryptographic verification (after Steps 1–7 wire ingress):
+1. `CRYPTO_ALG_DENIED` — algorithm present in `crypto.denied_algorithms` (emergency kill-switch supremacy).
 2. `CRYPTO_ALG_UNSUPPORTED` — unregistered or reserved algorithm ID.
-3. `MODULE_UNSUPPORTED` — `legacy-ecc-v1` disabled.
+3. `MODULE_UNSUPPORTED` — `legacy-ecc-v1` disabled for a `transitional` algorithm.
 4. `CRYPTO_SUITE_POLICY_DENIED` — effective `crypto.min_suite` is `pqc-or-hybrid` or `pqc-only`.
-5. `CRYPTO_KEY_INVALID` / `CRYPTO_SIGNATURE_INVALID` — malformed classical key or invalid signature.
+5. `CRYPTO_KEY_INVALID` / `CRYPTO_SIGNATURE_INVALID` — malformed classical key, unauthorized role, wrong length, or invalid signature.
 
 ---
 

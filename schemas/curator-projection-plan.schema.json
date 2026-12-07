@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://curator.example/spec/v2/schemas/curator-projection-plan.schema.json",
-  "title": "Curator v2 Declarative Runtime Projection Plan (curator-projection-plan/2, SPEC-05)",
+  "title": "Curator v2 Declarative Runtime Projection Plan (curator-projection-plan/2, SPEC-05; B-02)",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -21,11 +21,7 @@
     "runtime_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
     "lock_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
     "effective_context_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
-    "writes": {
-      "type": "array",
-      "maxItems": 256,
-      "items": { "$ref": "#/$defs/ProjectionWrite" }
-    },
+    "writes": { "type": "array", "maxItems": 4096, "items": { "$ref": "#/$defs/ProjectionWrite" } },
     "native_surface_interactions": {
       "type": "array",
       "maxItems": 32,
@@ -39,35 +35,43 @@
         }
       }
     },
-    "third_party_hook_paths": {
-      "type": "array",
-      "maxItems": 32,
-      "uniqueItems": true,
-      "items": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" }
-    },
-    "harness_owned_paths": {
-      "type": "array",
-      "maxItems": 64,
-      "uniqueItems": true,
-      "items": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" }
-    }
+    "third_party_hook_paths": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" } },
+    "harness_owned_paths": { "type": "array", "maxItems": 64, "uniqueItems": true, "items": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" } },
+    "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
   },
   "$defs": {
     "ProjectionWrite": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["rel_path", "write_class", "format", "content_digest"],
+      "required": ["rel_path", "write_class", "syntax", "content_digest"],
       "properties": {
         "rel_path": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
-        "write_class": { "type": "string", "enum": ["whole_file", "entry_owned", "seed_once"] },
-        "format": { "type": "string", "enum": ["raw", "json", "toml", "gitignore"] },
-        "entry_key": { "type": "string", "minLength": 1, "maxLength": 256 },
-        "content_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" }
+        "write_class": { "type": "string", "enum": ["whole_file", "entry_owned", "seed_once", "tree_copy", "tree_link"] },
+        "syntax": { "type": "string", "enum": ["raw", "json", "jsonc", "toml", "line_block"] },
+        "entry_path": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": { "type": "string", "minLength": 1, "maxLength": 128 }
+        },
+        "content_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "content_utf8": { "type": "string", "maxLength": 262144 },
+        "content_base64": { "type": "string", "pattern": "^[A-Za-z0-9+/]*={0,2}$", "maxLength": 349528 },
+        "entry_value": { "$ref": "curator-common.schema.json#/$defs/ExtensionValue" },
+        "store_ref": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "generation_rel_path": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" }
       },
+      "oneOf": [
+        { "required": ["content_utf8"] },
+        { "required": ["content_base64"] },
+        { "required": ["entry_value"] },
+        { "required": ["store_ref"] },
+        { "required": ["generation_rel_path"] }
+      ],
       "allOf": [
         {
           "if": { "required": ["write_class"], "properties": { "write_class": { "const": "entry_owned" } } },
-          "then": { "required": ["entry_key"] }
+          "then": { "required": ["entry_path"] }
         }
       ]
     }

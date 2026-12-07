@@ -1,7 +1,7 @@
 {
-  "$comment": "Curator v2 Unified Out-of-Process Provider Role Registry (SPEC-05). Distinguishes bundled (shipped with manager, enabling zero-config first run) vs external (digest-pinned) providers. Providers are read-only with respect to Core state; Core applies all ProjectionPlans and validates LaunchSpecs.",
+  "$comment": "Curator v2 Unified Out-of-Process Provider Role Registry (SPEC-05, B-05, S-04, H-06). Operations are 100% synchronized with SPEC-05 and profile specs. gui-host-v1 operates as a session-host/1 capability profile ('gui_host').",
   "protocol": "Curator",
-  "version": "2.0.0-draft.1",
+  "version": "2.0.0-draft.2",
   "envelope_type": "curator-provider-envelope/2",
   "max_payload_bytes": 4194304,
   "trust_classes": ["bundled", "external"],
@@ -11,16 +11,16 @@
       "protocol": "runtime-provider/1",
       "module": "core",
       "transports": ["cli-json"],
-      "operations": ["describe", "detect", "inspect", "resolve", "plan-projection", "plan-launch", "plan-import", "health"],
+      "operations": ["describe", "detect", "inspect", "resolve", "probe-readiness", "probe-capabilities", "plan-projection", "plan-launch", "plan-import", "export-snapshot", "health"],
       "default_timeout_ms": 15000,
-      "description": "Read-only harness adapter emitting declarative curator-projection-plan/2 (applied by Core under ownership markers), curator-launch-spec/2, native session inspection, and qualified official import LaunchSpecs."
+      "description": "Read-only harness adapter emitting curator-projection-plan/2, curator-launch-spec/2, login readiness/capability probes, native session inspection, read-only DB/WAL export-snapshot, and official import plans."
     },
     {
       "id": "build-driver",
       "protocol": "build-driver/1",
       "module": "core",
       "transports": ["cli-json"],
-      "operations": ["describe", "probe", "verify", "build"],
+      "operations": ["describe", "probe", "plan-build", "build"],
       "default_timeout_ms": 600000,
       "description": "Language-ecosystem source build driver (Go, SwiftPM, Rust) executing strictly under declared OS containment and producing digest-pinned executable artifacts."
     },
@@ -31,16 +31,16 @@
       "transports": ["cli-json"],
       "operations": ["describe", "resolve", "fetch"],
       "default_timeout_ms": 120000,
-      "description": "Availability-only prebuilt CLI tool catalog resolver and fetcher (Aqua registry, curated PyPI via uv, operator feeds); Core always verifies digests and invokes trust-verifier/1."
+      "description": "Availability-only prebuilt CLI tool catalog resolver and fetcher; Core always verifies digests and invokes trust-verifier/1."
     },
     {
       "id": "trust-verifier",
       "protocol": "trust-verifier/1",
       "module": "core",
       "transports": ["cli-json", "uds-ndjson"],
-      "operations": ["describe", "verify-artifact", "check-revocation"],
+      "operations": ["describe", "verify-artifact", "verify-bundle", "check-revocation", "sync-state"],
       "default_timeout_ms": 30000,
-      "description": "Unified 3-valued (Admit | Refuse | Close) cryptographic trust verifier returning monotonic revocation_state_seq across builtin-catalog, signed Git registries, PROFILE-registry-service-v1, and PROFILE-seallink-trust-v1."
+      "description": "Unified 3-valued cryptographic trust verifier returning monotonic revocation_state_seq across signed-git-registry, registry-service-v1, and seallink-trust-v1."
     },
     {
       "id": "session-host",
@@ -49,7 +49,7 @@
       "transports": ["cli-json", "uds-ndjson"],
       "operations": ["describe", "spawn", "status", "attach", "events", "read-tail", "deliver", "send", "keys", "stop", "reconcile"],
       "default_timeout_ms": 30000,
-      "description": "Process/PTY/GUI session execution backend verifying LaunchSpec PATH/digest verbatim without rebuilding it, supporting idempotent operation_id lookup, fencing_token enforcement on every mutating op, monotonic event cursors, and optional turn-observation/1."
+      "description": "Process/PTY/GUI session execution backend (incl. gui-host-v1 capability profile) executing LaunchSpec verbatim with WAL-persisted operation_id idempotency, fencing_token enforcement, fd-4 uint32_be refusal framing, and optional turn-observation/1."
     },
     {
       "id": "credential-broker",
@@ -58,7 +58,7 @@
       "transports": ["uds-ndjson", "named-pipe-ndjson"],
       "operations": ["describe", "prepare-lease", "revoke-lease", "health"],
       "default_timeout_ms": 15000,
-      "description": "Local-IPC-only (0700 Unix socket on Unix, ACL-pinned named pipe on Windows) + per-session capability token secret custody, attended FIDO SSH signing, and scoped HTTP/WebDAV/CLI mediation."
+      "description": "Local-IPC-only (0700 Unix socket / ACL-pinned named pipe) + per-session capability token secret custody, attended FIDO SSH signing, and scoped HTTP/CLI mediation."
     },
     {
       "id": "session-converter",
@@ -67,7 +67,7 @@
       "transports": ["cli-json"],
       "operations": ["describe", "probe", "plan", "stage", "validate"],
       "default_timeout_ms": 60000,
-      "description": "Optional offline contained transcript converter operating strictly on Core-provided 0700 staging sinks (never reading source homes or writing target homes); Core handles capture, atomic create-only/official-import publication, and receipt authoring."
+      "description": "Optional offline OS-contained transcript converter operating strictly on Core-staged 0700 directories; Core owns export-snapshot capture, create-only/official-import publication, and receipt authoring."
     }
   ]
 }

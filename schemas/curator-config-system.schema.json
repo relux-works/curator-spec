@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://curator.example/spec/v2/schemas/curator-config-system.schema.json",
-  "title": "Curator v2 Compile-Time System Policy Ceiling (curator-config-system/2, SPEC-04)",
+  "title": "Curator v2 Compile-Time System Policy Ceiling (curator-config-system/2, SPEC-04; CRIT-04 & B-06)",
   "type": "object",
   "additionalProperties": false,
   "required": ["type"],
@@ -10,14 +10,11 @@
     "knobs": { "$ref": "#/$defs/SystemKnobs" },
     "locks": {
       "type": "array",
-      "maxItems": 32,
+      "maxItems": 64,
       "items": { "$ref": "#/$defs/KnobAddress" },
-      "description": "Typed [namespace, key] knob addresses locked by System Policy; CLI flags widening a locked knob refuse POLICY_WIDENING_FORBIDDEN and stored lower-layer values are overridden with warning."
+      "description": "Explicitly locked [namespace, key] knob addresses; note every non-unrestricted knob set in System Policy already enforces monotone_direction unconditionally (CRIT-04)."
     },
-    "forbid_overlays": {
-      "type": "boolean",
-      "description": "When true, process/operator overlays and machine_base_context are forbidden (combining forbid_overlays=true with a non-null machine_base_context refuses CONFIG_KNOB_UNKNOWN per D-38)."
-    },
+    "forbid_overlays": { "type": "boolean" },
     "machine_base_context": {
       "oneOf": [
         { "type": "null" },
@@ -27,7 +24,7 @@
           "required": ["source_endpoint", "commit_locator", "tree_digest"],
           "properties": {
             "source_endpoint": { "type": "string", "minLength": 1, "maxLength": 2048 },
-            "dir": { "type": "string", "maxLength": 512, "pattern": "^(|[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*)$" },
+            "dir": { "type": "string", "maxLength": 512, "pattern": "^(|[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]+(/[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]+)*)$" },
             "commit_locator": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
             "tree_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" }
           }
@@ -38,25 +35,30 @@
       "type": "array",
       "maxItems": 256,
       "uniqueItems": true,
-      "items": { "type": "string", "minLength": 1, "maxLength": 512 },
-      "description": "Allowlisted Git/HTTP host or endpoint prefixes. Empty list in hardened posture admits NOTHING (M20)."
+      "items": { "type": "string", "minLength": 1, "maxLength": 512 }
+    },
+    "ca_bundle_path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024,
+      "description": "Optional System-Policy-trusted CA bundle synthesized by Core instead of inheriting ambient SSL_CERT_FILE/NODE_EXTRA_CA_CERTS (CRIT-03)."
     },
     "integration_env_patterns": {
       "type": "array",
       "maxItems": 64,
       "uniqueItems": true,
-      "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_*]{0,63}$" },
-      "description": "System ceiling patterns for env.integration_allowlist (e.g., A2A_*)."
+      "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_*]{0,63}$" }
     },
     "providers": {
       "type": "array",
       "maxItems": 64,
       "items": { "$ref": "#/$defs/PinnedProvider" }
     },
-    "trust_pins": {
+    "trust_anchors": {
       "type": "array",
       "maxItems": 64,
-      "items": { "$ref": "curator-common.schema.json#/$defs/PublicKey" }
+      "items": { "$ref": "curator-common.schema.json#/$defs/TrustAnchor" },
+      "description": "Role-scoped, rotatable cryptographic trust anchors (B-06)."
     },
     "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
   },
@@ -73,17 +75,7 @@
       "required": ["provider_id", "role", "kind"],
       "properties": {
         "provider_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
-        "role": {
-          "type": "string",
-          "enum": [
-            "runtime-provider/1",
-            "build-driver/1",
-            "tool-provider/1",
-            "trust-verifier/1",
-            "session-host/1",
-            "credential-broker/1"
-          ]
-        },
+        "role": { "$ref": "curator-common.schema.json#/$defs/RoleID" },
         "kind": { "type": "string", "enum": ["bundled", "external"] },
         "executable_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
         "executable_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" }
@@ -96,21 +88,14 @@
         "security": {
           "type": "object",
           "additionalProperties": false,
-          "properties": {
-            "posture": { "type": "string", "enum": ["standard", "hardened"] }
-          }
+          "properties": { "posture": { "type": "string", "enum": ["standard", "hardened"] } }
         },
         "crypto": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
             "min_suite": { "type": "string", "enum": ["transitional", "pqc-or-hybrid", "pqc-only"] },
-            "denied_algorithms": {
-              "type": "array",
-              "maxItems": 32,
-              "uniqueItems": true,
-              "items": { "$ref": "curator-common.schema.json#/$defs/SignatureAlgorithm" }
-            }
+            "denied_algorithms": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "$ref": "curator-common.schema.json#/$defs/SignatureAlgorithm" } }
           }
         },
         "permissions": {
@@ -134,69 +119,92 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "integration_allowlist": {
-              "type": "array",
-              "maxItems": 64,
-              "uniqueItems": true,
-              "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$" }
-            }
+            "integration_allowlist": { "type": "array", "maxItems": 64, "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$" } }
+          }
+        },
+        "defaults": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "profile": { "oneOf": [{ "$ref": "curator-common.schema.json#/$defs/SafeName" }, { "type": "null" }] }
           }
         },
         "profile": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "min_instruction_version": {
-              "oneOf": [
-                { "$ref": "curator-common.schema.json#/$defs/Semver" },
-                { "type": "null" }
-              ]
-            }
+            "min_instruction_version": { "oneOf": [{ "$ref": "curator-common.schema.json#/$defs/Semver" }, { "type": "null" }] }
           }
         },
         "tools": {
           "type": "object",
           "additionalProperties": false,
-          "properties": {
-            "builtin_catalog": { "type": "boolean" }
-          }
+          "properties": { "builtin_catalog": { "type": "boolean" } }
+        },
+        "build": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "allow_audited_vendor_asm": { "type": "boolean" } }
+        },
+        "transport": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "attended_ssh": { "type": "boolean" } }
         },
         "store": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
             "verify_level": { "type": "integer", "minimum": 1, "maximum": 4 },
-            "launch_verify_level": { "type": "integer", "minimum": 1, "maximum": 4 }
+            "launch_verify_level": { "type": "integer", "minimum": 1, "maximum": 4 },
+            "gc_grace_seconds": { "type": "integer", "minimum": 60, "maximum": 2592000 }
           }
         },
         "trust": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "implicit_bind": { "type": "string", "enum": ["degrade-warn", "strict-refuse"] }
+            "implicit_bind": { "type": "string", "enum": ["degrade-warn", "strict-refuse"] },
+            "checkpoint_max_age_seconds": { "type": "integer", "minimum": 60, "maximum": 2592000 },
+            "clock_skew_seconds": { "type": "integer", "minimum": 1, "maximum": 3600 }
           }
         },
         "providers": {
           "type": "object",
           "additionalProperties": false,
-          "properties": {
-            "require_sha256": { "type": "boolean" }
-          }
+          "properties": { "require_sha256": { "type": "boolean" } }
         },
         "timeouts": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
             "stall_ms": { "type": "integer", "minimum": 1000, "maximum": 300000 },
-            "overall_ms": { "type": "integer", "minimum": 5000, "maximum": 3600000 }
+            "overall_ms": { "type": "integer", "minimum": 5000, "maximum": 3600000 },
+            "script_ms": { "type": "integer", "minimum": 1000, "maximum": 600000 }
           }
         },
         "session": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "default_host": { "type": "string", "enum": ["native", "tmux", "herdr", "rex", "gui"] },
-            "inherit_herdr_env": { "type": "boolean" }
+            "default_host": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+            "inherit_herdr_env": { "type": "boolean" },
+            "resume_policy": { "type": "string", "enum": ["rebind_always", "rebind_reference", "confirm_all", "pinned"] }
+          }
+        },
+        "workspace": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "worktree_root": { "oneOf": [{ "type": "string", "minLength": 1, "maxLength": 1024 }, { "type": "null" }] },
+            "disposable_patterns": { "type": "array", "maxItems": 64, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 128 } }
+          }
+        },
+        "session_import": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cross_vendor": { "type": "string", "enum": ["allow", "confirm", "deny"] }
           }
         }
       }

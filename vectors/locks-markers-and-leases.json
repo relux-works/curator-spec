@@ -226,7 +226,7 @@
     },
     {
       "case_id": "marker-v2-admits-owned-and-ds-store",
-      "description": "Valid curator-install-marker/2 admits owned files and ignores regular .DS_Store",
+      "description": "Valid curator-ownership/2 admits owned files and ignores regular .DS_Store",
       "expected": {
         "outputs": {
           "verified_count": 1
@@ -264,9 +264,9 @@
     },
     {
       "case_id": "marker-v2-refuses-unowned-sibling",
-      "description": "Unowned sibling file inside managed root refuses MARKER_OWNERSHIP_UNPROVEN",
+      "description": "Unowned sibling file inside managed root refuses OWNERSHIP_CONFLICT",
       "expected": {
-        "refusal_code": "MARKER_OWNERSHIP_UNPROVEN",
+        "refusal_code": "OWNERSHIP_CONFLICT",
         "verdict": "refuse"
       },
       "inputs": {
@@ -299,7 +299,7 @@
     },
     {
       "case_id": "entry-ownership-admits-curator-owned-key",
-      "description": "Co-owned file update admitted when key is recorded in curator-entry-ownership/2",
+      "description": "Co-owned file update admitted when key is recorded in curator-ownership/2",
       "expected": {
         "outputs": {
           "entry_admitted": "mcpServers.docs"
@@ -331,9 +331,9 @@
     },
     {
       "case_id": "entry-ownership-refuses-foreign-same-name-equal-bytes",
-      "description": "Foreign same-name entry in co-owned file refuses ENTRY_OWNERSHIP_CONFLICT even at equal bytes",
+      "description": "Foreign same-name entry in co-owned file refuses OWNERSHIP_CONFLICT even at equal bytes",
       "expected": {
-        "refusal_code": "ENTRY_OWNERSHIP_CONFLICT",
+        "refusal_code": "OWNERSHIP_CONFLICT",
         "verdict": "refuse"
       },
       "inputs": {
@@ -358,9 +358,9 @@
     },
     {
       "case_id": "entry-ownership-refuses-unpreservable-syntax",
-      "description": "Co-owned file whose comments/syntax cannot be preserved refuses ENTRY_OWNERSHIP_CONFLICT before write",
+      "description": "Co-owned file whose comments/syntax cannot be preserved refuses OWNERSHIP_CONFLICT before write",
       "expected": {
-        "refusal_code": "ENTRY_OWNERSHIP_CONFLICT",
+        "refusal_code": "OWNERSHIP_CONFLICT",
         "verdict": "refuse"
       },
       "inputs": {
@@ -530,9 +530,9 @@
     },
     {
       "case_id": "command-check-refuses-duplicate-owner",
-      "description": "Two packages exporting the same command name refuse COMMAND_OWNER_CONFLICT",
+      "description": "Two packages exporting the same command name refuse PROTECTED_CMD_COLLISION",
       "expected": {
-        "refusal_code": "COMMAND_OWNER_CONFLICT",
+        "refusal_code": "PROTECTED_CMD_COLLISION",
         "verdict": "refuse"
       },
       "inputs": {
@@ -849,10 +849,10 @@
     },
     {
       "case_id": "crash-cp8-store-publish-renamed-unsealed-reseals",
-      "description": "CP-8 store_publish crash in renamed_unsealed with verified L3 digest re-seals read-only and finishes (X7/L09)",
+      "description": "CP-8 store_publish crash in renamed_unsealed seals permissions BEFORE L3 verify and finishes (X7/L09/CRIT-06)",
       "expected": {
         "outputs": {
-          "action": "reseal_and_clean",
+          "action": "reseal_before_l3_and_clean",
           "journal_retained": false
         },
         "refusal_code": null,
@@ -906,5 +906,5 @@
   ],
   "protocol": "Curator",
   "suite": "locks-markers-and-leases",
-  "version": "2.0.0-draft.1"
+  "version": "2.0.0-draft.2"
 }

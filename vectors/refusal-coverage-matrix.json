@@ -200,16 +200,26 @@
       "inputs": {
         "doc": {
           "created_at_unix": 1765000000,
-          "expected_preimage_digest": null,
+          "linearization_step_index": 0,
           "operation": "scope_commit",
           "phase": "prepared",
-          "staging_path": ".agents/.curator-lock.tmp",
-          "target_file_id": {
-            "file_id": "1125899906842624",
-            "platform": "windows",
-            "volume_id": "9270676599019090664"
-          },
-          "target_path": ".agents/curator-lock.json",
+          "steps": [
+            {
+              "expected_preimage_digest": null,
+              "parent_dir_file_id": {
+                "file_id": "1125899906842620",
+                "platform": "windows",
+                "volume_id": "9270676599019090664"
+              },
+              "staging_path": ".agents/.curator-lock.tmp",
+              "target_file_id": {
+                "file_id": "1125899906842624",
+                "platform": "windows",
+                "volume_id": "9270676599019090664"
+              },
+              "target_path": ".agents/curator-lock.json"
+            }
+          ],
           "tx_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "type": "curator-journal/2"
         }
@@ -579,10 +589,10 @@
     },
     {
       "case_id": "rcm-pos-tool-builtin-catalog-admitted-in-standard-g12-c35",
-      "description": "Standard posture defaults tools.builtin_catalog=enabled and admits catalog-pinned tool (closes G12-C35)",
+      "description": "Standard posture defaults tools.builtin_catalog=true and admits catalog-pinned tool (closes G12-C35)",
       "expected": {
         "outputs": {
-          "builtin_catalog": "enabled",
+          "builtin_catalog": true,
           "tool_admitted": true
         },
         "refusal_code": null,
@@ -953,37 +963,14 @@
       "runner": "git_resolve_and_delta"
     },
     {
-      "case_id": "rcm-transport-timeout-stall",
-      "description": "Transfer stalled past timeouts.stall_ms refuses TRANSPORT_TIMEOUT_STALL",
+      "case_id": "rcm-transport-timeout",
+      "description": "Transfer stalled past timeouts.stall_ms refuses TRANSPORT_TIMEOUT",
       "expected": {
-        "refusal_code": "TRANSPORT_TIMEOUT_STALL",
+        "refusal_code": "TRANSPORT_TIMEOUT",
         "verdict": "refuse"
       },
       "inputs": {
         "timeout_kind": "stall",
-        "url": "https://git.example/org/skills.git"
-      },
-      "module": "core",
-      "platforms": [
-        "linux",
-        "darwin",
-        "windows"
-      ],
-      "positive_control_id": "rcm-pos-tool-builtin-catalog-admitted-in-standard-g12-c35",
-      "rule_ids": [
-        "CR-MNFT-010"
-      ],
-      "runner": "git_resolve_and_delta"
-    },
-    {
-      "case_id": "rcm-transport-timeout-overall",
-      "description": "Transfer exceeding timeouts.overall_ms refuses TRANSPORT_TIMEOUT_OVERALL",
-      "expected": {
-        "refusal_code": "TRANSPORT_TIMEOUT_OVERALL",
-        "verdict": "refuse"
-      },
-      "inputs": {
-        "timeout_kind": "overall",
         "url": "https://git.example/org/skills.git"
       },
       "module": "core",
@@ -1130,7 +1117,7 @@
     },
     {
       "case_id": "rcm-pos-marker-v2-admits-owned-and-ds-store",
-      "description": "Valid curator-install-marker/2 admits owned files and ignores regular .DS_Store",
+      "description": "Valid curator-ownership/2 admits owned files and ignores regular .DS_Store",
       "expected": {
         "outputs": {
           "verified_count": 1
@@ -1192,10 +1179,10 @@
     },
     {
       "case_id": "rcm-pos-crash-cp8-store-publish-renamed-unsealed-reseals",
-      "description": "CP-8 store_publish crash in renamed_unsealed with verified L3 digest re-seals read-only and finishes (X7/L09)",
+      "description": "CP-8 store_publish crash in renamed_unsealed seals permissions BEFORE L3 verify and finishes (X7/L09/CRIT-06)",
       "expected": {
         "outputs": {
-          "action": "reseal_and_clean",
+          "action": "reseal_before_l3_and_clean",
           "journal_retained": false
         },
         "refusal_code": null,
@@ -1304,10 +1291,10 @@
       "runner": "crash_recover"
     },
     {
-      "case_id": "rcm-marker-ownership-unproven",
-      "description": "Unowned sibling file inside managed root refuses MARKER_OWNERSHIP_UNPROVEN",
+      "case_id": "rcm-ownership-conflict",
+      "description": "Unowned sibling file inside managed root refuses OWNERSHIP_CONFLICT",
       "expected": {
-        "refusal_code": "MARKER_OWNERSHIP_UNPROVEN",
+        "refusal_code": "OWNERSHIP_CONFLICT",
         "verdict": "refuse"
       },
       "inputs": {
@@ -1333,65 +1320,6 @@
         "windows"
       ],
       "positive_control_id": "rcm-pos-marker-v2-admits-owned-and-ds-store",
-      "rule_ids": [
-        "CR-LOCK-003"
-      ],
-      "runner": "ownership_and_commands"
-    },
-    {
-      "case_id": "rcm-pos-entry-ownership-admits-curator-owned-key",
-      "description": "Co-owned file update admitted when key is recorded in curator-entry-ownership/2",
-      "expected": {
-        "outputs": {
-          "entry_admitted": "mcpServers.docs"
-        },
-        "refusal_code": null,
-        "verdict": "admit"
-      },
-      "inputs": {
-        "existing_keys": [
-          "mcpServers.docs",
-          "mcpServers.user_custom"
-        ],
-        "op": "entry_ownership",
-        "owned_keys": [
-          "mcpServers.docs"
-        ],
-        "write_key": "mcpServers.docs"
-      },
-      "module": "core",
-      "platforms": [
-        "linux",
-        "darwin",
-        "windows"
-      ],
-      "rule_ids": [
-        "CR-LOCK-003"
-      ],
-      "runner": "ownership_and_commands"
-    },
-    {
-      "case_id": "rcm-entry-ownership-conflict",
-      "description": "Foreign same-name entry in co-owned file refuses ENTRY_OWNERSHIP_CONFLICT even at equal bytes",
-      "expected": {
-        "refusal_code": "ENTRY_OWNERSHIP_CONFLICT",
-        "verdict": "refuse"
-      },
-      "inputs": {
-        "existing_keys": [
-          "mcpServers.docs"
-        ],
-        "op": "entry_ownership",
-        "owned_keys": [],
-        "write_key": "mcpServers.docs"
-      },
-      "module": "core",
-      "platforms": [
-        "linux",
-        "darwin",
-        "windows"
-      ],
-      "positive_control_id": "rcm-pos-entry-ownership-admits-curator-owned-key",
       "rule_ids": [
         "CR-LOCK-003"
       ],
@@ -1540,42 +1468,6 @@
         ],
         "op": "command_check",
         "platform": "linux"
-      },
-      "module": "core",
-      "platforms": [
-        "linux",
-        "darwin",
-        "windows"
-      ],
-      "positive_control_id": "rcm-pos-command-check-admits-disjoint-safe-commands",
-      "rule_ids": [
-        "CR-LOCK-007"
-      ],
-      "runner": "ownership_and_commands"
-    },
-    {
-      "case_id": "rcm-command-owner-conflict",
-      "description": "Two packages exporting the same command name refuse COMMAND_OWNER_CONFLICT",
-      "expected": {
-        "refusal_code": "COMMAND_OWNER_CONFLICT",
-        "verdict": "refuse"
-      },
-      "inputs": {
-        "current_inventory": [
-          "git"
-        ],
-        "exports": [
-          {
-            "command": "lint",
-            "owner": "pkg-a"
-          },
-          {
-            "command": "lint",
-            "owner": "pkg-b"
-          }
-        ],
-        "op": "command_check",
-        "platform": "darwin"
       },
       "module": "core",
       "platforms": [
@@ -1947,16 +1839,23 @@
       "runner": "cli_contract_gate"
     },
     {
-      "case_id": "rcm-outcome-unknown",
-      "description": "Unobservable remote/stop mutation emits OUTCOME_UNKNOWN (exit 6), never demoted to generic error",
+      "case_id": "rcm-pos-verdict-compose-all-admit",
+      "description": "All checks admitting produces admit with zero obligations",
       "expected": {
-        "refusal_code": "OUTCOME_UNKNOWN",
-        "verdict": "refuse"
+        "outputs": {
+          "obligations_count": 0
+        },
+        "refusal_code": null,
+        "verdict": "admit"
       },
       "inputs": {
-        "action": "resolve_resume",
-        "op": "project_and_resume_parse",
-        "outcome_unknown": true
+        "checks": [
+          {
+            "refusal_code": null,
+            "verdict": "admit"
+          }
+        ],
+        "read_only": false
       },
       "module": "core",
       "platforms": [
@@ -1964,11 +1863,47 @@
         "darwin",
         "windows"
       ],
-      "positive_control_id": "rcm-pos-tool-builtin-catalog-admitted-in-standard-g12-c35",
       "rule_ids": [
-        "CR-CLI-005"
+        "CR-ARCH-002",
+        "CR-WIRE-008"
       ],
-      "runner": "cli_contract_gate"
+      "runner": "verdict_compose"
+    },
+    {
+      "case_id": "rcm-outcome-unknown",
+      "description": "If durable_close disk persistence fails, Core refuses OUTCOME_UNKNOWN (exit 6, obligation_status=commit_failed) and NEVER claims verdict=close (HIGH-07)",
+      "expected": {
+        "outputs": {
+          "exit_code": 6,
+          "obligation_status": "commit_failed",
+          "obligations_count": 1
+        },
+        "refusal_code": "OUTCOME_UNKNOWN",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "checks": [
+          {
+            "refusal_code": "TRUST_REVOKED_PERMANENT",
+            "scope": "artifact:demo",
+            "verdict": "close"
+          }
+        ],
+        "read_only": false,
+        "simulate_close_commit_failure": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "rcm-pos-verdict-compose-all-admit",
+      "rule_ids": [
+        "CR-ARCH-002",
+        "CR-WIRE-008"
+      ],
+      "runner": "verdict_compose"
     },
     {
       "case_id": "rcm-trust-verification-unavailable",
@@ -2075,7 +2010,7 @@
     },
     {
       "case_id": "rcm-pos-registry-smt256-absent-admits",
-      "description": "Valid SMT256 non-inclusion proof confirms artifact denial key is absent",
+      "description": "Valid Fixed-Depth-256 SMT non-inclusion proof confirms artifact denial key is absent (CRIT-01)",
       "expected": {
         "outputs": {
           "denials_root_verified": true,
@@ -2085,15 +2020,12 @@
         "verdict": "admit"
       },
       "inputs": {
-        "expected_denials_root": "a612955264bc411a40b4873a8950b530d4f40fa1f585701c54ce42b50f812569",
-        "key_hash": "8000000000000000000000000000000000000000000000000000000000000000",
+        "bitmap_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+        "expected_denials_root": "eb70f696a4410a79b11b5d39d4ed57f16bf79a5dda3a630a98afcfc3caccdd16",
+        "key_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "key_prefix": "target:",
+        "non_empty_siblings": [],
         "op": "smt256_verify",
-        "siblings": [
-          "6b26dc4fb4e9c68e1003ac32049cb6272da6e3d9f9196a114862fc6cf6ad6ca2",
-          "6b26dc4fb4e9c68e1003ac32049cb6272da6e3d9f9196a114862fc6cf6ad6ca2",
-          "6b26dc4fb4e9c68e1003ac32049cb6272da6e3d9f9196a114862fc6cf6ad6ca2",
-          "6b26dc4fb4e9c68e1003ac32049cb6272da6e3d9f9196a114862fc6cf6ad6ca2"
-        ],
         "state": "absent"
       },
       "module": "registry-service-v1",
@@ -2109,21 +2041,18 @@
     },
     {
       "case_id": "rcm-ticket-proof-invalid",
-      "description": "Tampered SMT256 denial proof failing root match refuses TICKET_PROOF_INVALID",
+      "description": "Tampered 256-depth SMT256 denial proof failing root match refuses TICKET_PROOF_INVALID (CRIT-01)",
       "expected": {
         "refusal_code": "TICKET_PROOF_INVALID",
         "verdict": "refuse"
       },
       "inputs": {
+        "bitmap_hex": "0000000000000000000000000000000000000000000000000000000000000000",
         "expected_denials_root": "0000000000000000000000000000000000000000000000000000000000000000",
-        "key_hash": "8000000000000000000000000000000000000000000000000000000000000000",
+        "key_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "key_prefix": "target:",
+        "non_empty_siblings": [],
         "op": "smt256_verify",
-        "siblings": [
-          "6b26dc4fb4e9c68e1003ac32049cb6272da6e3d9f9196a114862fc6cf6ad6ca2",
-          "6b26dc4fb4e9c68e1003ac32049cb6272da6e3d9f9196a114862fc6cf6ad6ca2",
-          "6b26dc4fb4e9c68e1003ac32049cb6272da6e3d9f9196a114862fc6cf6ad6ca2",
-          "6b26dc4fb4e9c68e1003ac32049cb6272da6e3d9f9196a114862fc6cf6ad6ca2"
-        ],
         "state": "absent"
       },
       "module": "registry-service-v1",
@@ -2164,37 +2093,6 @@
       "runner": "crypto_policy"
     },
     {
-      "case_id": "rcm-pos-verdict-compose-all-admit",
-      "description": "All checks admitting produces admit with zero obligations",
-      "expected": {
-        "outputs": {
-          "obligations_count": 0
-        },
-        "refusal_code": null,
-        "verdict": "admit"
-      },
-      "inputs": {
-        "checks": [
-          {
-            "refusal_code": null,
-            "verdict": "admit"
-          }
-        ],
-        "read_only": false
-      },
-      "module": "core",
-      "platforms": [
-        "linux",
-        "darwin",
-        "windows"
-      ],
-      "rule_ids": [
-        "CR-ARCH-002",
-        "CR-WIRE-008"
-      ],
-      "runner": "verdict_compose"
-    },
-    {
       "case_id": "rcm-trust-revoked-permanent",
       "description": "Mandatory durable_close obligation is NOT masked by concurrent TRANSPORT_UNAVAILABLE in mutating verb (Review #2)",
       "expected": {
@@ -2232,62 +2130,6 @@
         "CR-WIRE-008"
       ],
       "runner": "verdict_compose"
-    },
-    {
-      "case_id": "rcm-pos-attended-ssh-admit-qualified-interactive-tty",
-      "description": "Policy-enabled attended FIDO SSH on interactive TTY with built-in FIDO provider admitted",
-      "expected": {
-        "outputs": {
-          "attended_ssh_admitted": true
-        },
-        "refusal_code": null,
-        "verdict": "admit"
-      },
-      "inputs": {
-        "builtin_fido_provider": true,
-        "headless": false,
-        "op": "attended_ssh",
-        "policy_enabled": true,
-        "posture": "hardened",
-        "tty_available": true,
-        "variant_qualified": true
-      },
-      "module": "attended-ssh-v1",
-      "platforms": [
-        "linux",
-        "darwin",
-        "windows"
-      ],
-      "rule_ids": [
-        "PR-ASSH-002",
-        "PR-ASSH-003"
-      ],
-      "runner": "profile_gate"
-    },
-    {
-      "case_id": "rcm-attended-ssh-unqualified",
-      "description": "OpenSSH binary lacking built-in FIDO provider refuses ATTENDED_SSH_UNQUALIFIED",
-      "expected": {
-        "refusal_code": "ATTENDED_SSH_UNQUALIFIED",
-        "verdict": "refuse"
-      },
-      "inputs": {
-        "builtin_fido_provider": false,
-        "headless": false,
-        "op": "attended_ssh",
-        "policy_enabled": true
-      },
-      "module": "attended-ssh-v1",
-      "platforms": [
-        "linux",
-        "darwin",
-        "windows"
-      ],
-      "positive_control_id": "rcm-pos-attended-ssh-admit-qualified-interactive-tty",
-      "rule_ids": [
-        "PR-ASSH-003"
-      ],
-      "runner": "profile_gate"
     },
     {
       "case_id": "rcm-provider-unregistered",
@@ -2512,41 +2354,9 @@
     },
     {
       "case_id": "rcm-passthrough-arg-denied",
-      "description": "Native passthrough --resume/--continue selecting native session refuses PASSTHROUGH_ARG_DENIED",
+      "description": "Native passthrough --dangerously-skip-permissions refuses PASSTHROUGH_ARG_DENIED (D-35)",
       "expected": {
         "refusal_code": "PASSTHROUGH_ARG_DENIED",
-        "verdict": "refuse"
-      },
-      "inputs": {
-        "denied_passthrough_selectors": [
-          "--resume",
-          "--continue",
-          "--cd"
-        ],
-        "network_route": "direct",
-        "op": "gateway_and_passthrough",
-        "passthrough_args": [
-          "--resume",
-          "550e8400-e29b-41d4-a716-446655440000"
-        ]
-      },
-      "module": "core",
-      "platforms": [
-        "linux",
-        "darwin",
-        "windows"
-      ],
-      "positive_control_id": "rcm-pos-gateway-admit-qualified-and-clean-args",
-      "rule_ids": [
-        "CR-HOME-007"
-      ],
-      "runner": "home_launch_gate"
-    },
-    {
-      "case_id": "rcm-permission-arg-forbidden",
-      "description": "Native passthrough --dangerously-skip-permissions refuses PERMISSION_ARG_FORBIDDEN (D-35)",
-      "expected": {
-        "refusal_code": "PERMISSION_ARG_FORBIDDEN",
         "verdict": "refuse"
       },
       "inputs": {
@@ -2679,7 +2489,7 @@
     },
     {
       "case_id": "rcm-pos-script-worker-admit-isolated-flags",
-      "description": "python3-v1 with -E -s -B -X pycache_prefix=<dir> and containment admitted (CSK-1 Layer 2)",
+      "description": "python3-v1 with -E -s -B -X pycache_prefix=<dir> and containment admitted (CSK-1 Layer 2 / B10)",
       "expected": {
         "outputs": {
           "isolated_flags": true,
@@ -2742,64 +2552,10 @@
       "runner": "profile_gate"
     },
     {
-      "case_id": "rcm-pos-qual-admit-qualified-patch-bump",
-      "description": "D-RESUME admits same major.minor patch upgrade with identical resume_format_version",
+      "case_id": "rcm-qualification-required",
+      "description": "Requesting bypass without exact build qualification refuses QUALIFICATION_REQUIRED (closes G01-C51, D-34)",
       "expected": {
-        "outputs": {
-          "qualified": true
-        },
-        "refusal_code": null,
-        "verdict": "admit"
-      },
-      "inputs": {
-        "current_resume_format": "jsonl-v2",
-        "current_semver": "2.1.9",
-        "op": "harness_qual",
-        "qualification_record_present": true,
-        "recorded_resume_format": "jsonl-v2",
-        "recorded_semver": "2.1.4"
-      },
-      "module": "harness-qualification-v1",
-      "platforms": [
-        "linux",
-        "darwin",
-        "windows"
-      ],
-      "rule_ids": [
-        "PR-QUAL-002",
-        "PR-QUAL-004"
-      ],
-      "runner": "profile_gate"
-    },
-    {
-      "case_id": "rcm-harness-unqualified",
-      "description": "Missing exact-build qualification record refuses HARNESS_UNQUALIFIED",
-      "expected": {
-        "refusal_code": "HARNESS_UNQUALIFIED",
-        "verdict": "refuse"
-      },
-      "inputs": {
-        "op": "harness_qual",
-        "qualification_record_present": false
-      },
-      "module": "harness-qualification-v1",
-      "platforms": [
-        "linux",
-        "darwin",
-        "windows"
-      ],
-      "positive_control_id": "rcm-pos-qual-admit-qualified-patch-bump",
-      "rule_ids": [
-        "PR-QUAL-001",
-        "PR-QUAL-002"
-      ],
-      "runner": "profile_gate"
-    },
-    {
-      "case_id": "rcm-permission-mapping-unverified",
-      "description": "Requesting bypass without exact build qualification refuses PERMISSION_MAPPING_UNVERIFIED (closes G01-C51, D-34)",
-      "expected": {
-        "refusal_code": "PERMISSION_MAPPING_UNVERIFIED",
+        "refusal_code": "QUALIFICATION_REQUIRED",
         "verdict": "refuse"
       },
       "inputs": {
@@ -2819,88 +2575,6 @@
         "CR-PLCY-004"
       ],
       "runner": "policy_eval"
-    },
-    {
-      "case_id": "rcm-root-context-exclusion-unqualified",
-      "description": "Exclusive root context without passed canary refuses ROOT_CONTEXT_EXCLUSION_UNQUALIFIED (M25)",
-      "expected": {
-        "refusal_code": "ROOT_CONTEXT_EXCLUSION_UNQUALIFIED",
-        "verdict": "refuse"
-      },
-      "inputs": {
-        "exclusive_root_context_requested": true,
-        "network_route": "direct",
-        "op": "gateway_and_passthrough",
-        "root_context_canary_passed": false
-      },
-      "module": "core",
-      "platforms": [
-        "linux",
-        "darwin",
-        "windows"
-      ],
-      "positive_control_id": "rcm-pos-gateway-admit-qualified-and-clean-args",
-      "rule_ids": [
-        "CR-HOME-006"
-      ],
-      "runner": "home_launch_gate"
-    },
-    {
-      "case_id": "rcm-network-route-unqualified",
-      "description": "Gateway route without runtime witness refuses NETWORK_ROUTE_UNQUALIFIED",
-      "expected": {
-        "refusal_code": "NETWORK_ROUTE_UNQUALIFIED",
-        "verdict": "refuse"
-      },
-      "inputs": {
-        "network_route": "gateway",
-        "op": "gateway_and_passthrough",
-        "route_qualified": true,
-        "witness_present": false
-      },
-      "module": "core",
-      "platforms": [
-        "linux",
-        "darwin",
-        "windows"
-      ],
-      "positive_control_id": "rcm-pos-gateway-admit-qualified-and-clean-args",
-      "rule_ids": [
-        "CR-HOME-006"
-      ],
-      "runner": "home_launch_gate"
-    },
-    {
-      "case_id": "rcm-network-route-env-overridden",
-      "description": "Caller overriding required Gateway Contract A HTTPS_PROXY refuses NETWORK_ROUTE_ENV_OVERRIDDEN",
-      "expected": {
-        "refusal_code": "NETWORK_ROUTE_ENV_OVERRIDDEN",
-        "verdict": "refuse"
-      },
-      "inputs": {
-        "caller_override_env": [
-          "HTTPS_PROXY"
-        ],
-        "network_route": "gateway",
-        "op": "gateway_and_passthrough",
-        "required_env_pairs": [
-          "HTTPS_PROXY",
-          "ANTHROPIC_BASE_URL"
-        ],
-        "route_qualified": true,
-        "witness_present": true
-      },
-      "module": "core",
-      "platforms": [
-        "linux",
-        "darwin",
-        "windows"
-      ],
-      "positive_control_id": "rcm-pos-gateway-admit-qualified-and-clean-args",
-      "rule_ids": [
-        "CR-HOME-006"
-      ],
-      "runner": "home_launch_gate"
     },
     {
       "case_id": "rcm-network-route-conflict",
@@ -2951,30 +2625,6 @@
       "runner": "home_launch_gate"
     },
     {
-      "case_id": "rcm-capability-drift-detected",
-      "description": "Throwaway-HOME live capability_drift_probe mismatch refuses CAPABILITY_DRIFT_DETECTED",
-      "expected": {
-        "refusal_code": "CAPABILITY_DRIFT_DETECTED",
-        "verdict": "refuse"
-      },
-      "inputs": {
-        "live_probe_mismatch": true,
-        "op": "harness_qual",
-        "qualification_record_present": true
-      },
-      "module": "harness-qualification-v1",
-      "platforms": [
-        "linux",
-        "darwin",
-        "windows"
-      ],
-      "positive_control_id": "rcm-pos-qual-admit-qualified-patch-bump",
-      "rule_ids": [
-        "PR-QUAL-003"
-      ],
-      "runner": "profile_gate"
-    },
-    {
       "case_id": "rcm-pos-home-origin-verified-admit",
       "description": "Home with intact provisioning_origin and present exported commands admitted",
       "expected": {
@@ -3006,10 +2656,10 @@
       "runner": "home_launch_gate"
     },
     {
-      "case_id": "rcm-home-stale-repair-required",
-      "description": "Marker-bearing home lacking provisioning_origin refuses HOME_STALE_REPAIR_REQUIRED (closes G09-C01)",
+      "case_id": "rcm-home-repair-required",
+      "description": "Marker-bearing home lacking provisioning_origin refuses HOME_REPAIR_REQUIRED (closes G09-C01)",
       "expected": {
-        "refusal_code": "HOME_STALE_REPAIR_REQUIRED",
+        "refusal_code": "HOME_REPAIR_REQUIRED",
         "verdict": "refuse"
       },
       "inputs": {
@@ -3080,13 +2730,44 @@
     },
     {
       "case_id": "rcm-lease-conflict",
-      "description": "Two runtimes contending on identical opaque exclusive_claims[] token refuse LEASE_CONFLICT",
+      "description": "Mutating host deliver/1 with stale fencing_token refuses LEASE_CONFLICT",
       "expected": {
         "refusal_code": "LEASE_CONFLICT",
         "verdict": "refuse"
       },
       "inputs": {
-        "exclusive_claim_conflict": true,
+        "executed_argv": [
+          "claude"
+        ],
+        "expected_fencing_token": 7,
+        "observed_fencing_token": 6,
+        "op": "session_host_op",
+        "payload_bytes": 512,
+        "recorded_argv": [
+          "claude"
+        ]
+      },
+      "module": "session-host-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "rcm-pos-session-host-admit-exact-launch",
+      "rule_ids": [
+        "CR-PROV-008"
+      ],
+      "runner": "provider_gate"
+    },
+    {
+      "case_id": "rcm-lease-reconcile-required",
+      "description": "Unreconciled durable start_requested lease blocks new start with LEASE_RECONCILE_REQUIRED (closes G01-C22)",
+      "expected": {
+        "refusal_code": "LEASE_RECONCILE_REQUIRED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "existing_lease_phase": "start_requested",
         "op": "lease_and_exec"
       },
       "module": "core",
@@ -3129,104 +2810,6 @@
       "runner": "cli_contract_gate"
     },
     {
-      "case_id": "rcm-project-identity-changed",
-      "description": "Registered project whose root_file_id changed refuses PROJECT_IDENTITY_CHANGED",
-      "expected": {
-        "refusal_code": "PROJECT_IDENTITY_CHANGED",
-        "verdict": "refuse"
-      },
-      "inputs": {
-        "action": "resolve_run_target",
-        "op": "project_and_resume_parse",
-        "registered_projects": [
-          "seallink-spec"
-        ],
-        "root_file_id_changed": true,
-        "target": "seallink-spec"
-      },
-      "module": "core",
-      "platforms": [
-        "linux",
-        "darwin",
-        "windows"
-      ],
-      "positive_control_id": "rcm-pos-cli-admit-registered-project-alias",
-      "rule_ids": [
-        "CR-CLI-001"
-      ],
-      "runner": "cli_contract_gate"
-    },
-    {
-      "case_id": "rcm-workspace-branch-in-use",
-      "description": "Worktree branch already checked out in another worktree refuses WORKSPACE_BRANCH_IN_USE",
-      "expected": {
-        "refusal_code": "WORKSPACE_BRANCH_IN_USE",
-        "verdict": "refuse"
-      },
-      "inputs": {
-        "op": "lease_and_exec",
-        "workspace_branch_in_use": true
-      },
-      "module": "core",
-      "platforms": [
-        "linux",
-        "darwin",
-        "windows"
-      ],
-      "positive_control_id": "rcm-pos-lease-admit-start-requested-transition-g01-c22",
-      "rule_ids": [
-        "CR-HOME-004"
-      ],
-      "runner": "home_launch_gate"
-    },
-    {
-      "case_id": "rcm-workspace-held",
-      "description": "Second session targeting live workspace_claim refuses WORKSPACE_HELD",
-      "expected": {
-        "refusal_code": "WORKSPACE_HELD",
-        "verdict": "refuse"
-      },
-      "inputs": {
-        "op": "lease_and_exec",
-        "workspace_claim_held": true
-      },
-      "module": "core",
-      "platforms": [
-        "linux",
-        "darwin",
-        "windows"
-      ],
-      "positive_control_id": "rcm-pos-lease-admit-start-requested-transition-g01-c22",
-      "rule_ids": [
-        "CR-HOME-004",
-        "CR-HOME-008"
-      ],
-      "runner": "home_launch_gate"
-    },
-    {
-      "case_id": "rcm-workspace-key-collision",
-      "description": "Two worktrees colliding under Unicode case-fold refuse WORKSPACE_KEY_COLLISION",
-      "expected": {
-        "refusal_code": "WORKSPACE_KEY_COLLISION",
-        "verdict": "refuse"
-      },
-      "inputs": {
-        "op": "lease_and_exec",
-        "workspace_key_collision": true
-      },
-      "module": "core",
-      "platforms": [
-        "linux",
-        "darwin",
-        "windows"
-      ],
-      "positive_control_id": "rcm-pos-lease-admit-start-requested-transition-g01-c22",
-      "rule_ids": [
-        "CR-HOME-004"
-      ],
-      "runner": "home_launch_gate"
-    },
-    {
       "case_id": "rcm-pos-worktree-derived-trust-location-only-admits",
       "description": "Worktree with valid two-way Git link & matching common_git_dir_file_id derives location-only trust",
       "expected": {
@@ -3255,10 +2838,10 @@
       "runner": "policy_eval"
     },
     {
-      "case_id": "rcm-workspace-identity-changed",
-      "description": "Worktree with broken two-way Git link refuses WORKSPACE_IDENTITY_CHANGED",
+      "case_id": "rcm-identity-changed",
+      "description": "Worktree with broken two-way Git link refuses IDENTITY_CHANGED",
       "expected": {
-        "refusal_code": "WORKSPACE_IDENTITY_CHANGED",
+        "refusal_code": "IDENTITY_CHANGED",
         "verdict": "refuse"
       },
       "inputs": {
@@ -3280,41 +2863,19 @@
       "runner": "policy_eval"
     },
     {
-      "case_id": "rcm-lease-reconcile-required",
-      "description": "Unreconciled durable start_requested lease blocks new start with LEASE_RECONCILE_REQUIRED (closes G01-C22)",
-      "expected": {
-        "refusal_code": "LEASE_RECONCILE_REQUIRED",
-        "verdict": "refuse"
-      },
-      "inputs": {
-        "existing_lease_phase": "start_requested",
-        "op": "lease_and_exec"
-      },
-      "module": "core",
-      "platforms": [
-        "linux",
-        "darwin",
-        "windows"
-      ],
-      "positive_control_id": "rcm-pos-lease-admit-start-requested-transition-g01-c22",
-      "rule_ids": [
-        "CR-HOME-008"
-      ],
-      "runner": "home_launch_gate"
-    },
-    {
       "case_id": "rcm-pos-broker-line-channel-admit-4094-bytes",
-      "description": "Line-oriented secret channel admits exact 4094-byte encoded line (SEC-3)",
+      "description": "Line-oriented secret channel admits binary-safe hex line within 4094-byte cap (SEC-3 / CRIT-07)",
       "expected": {
         "outputs": {
-          "encoded_bytes": 4094
+          "encoded_bytes": 4093,
+          "encoding": "hex"
         },
         "refusal_code": null,
         "verdict": "admit"
       },
       "inputs": {
         "op": "line_secret_encode",
-        "secret_value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        "secret_value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
       },
       "module": "core",
       "platforms": [
@@ -3352,7 +2913,7 @@
     },
     {
       "case_id": "rcm-pos-osc-7577-admit-valid-mac",
-      "description": "OSC 7577 authenticated resume with valid constant-time HMAC-SHA256 admitted",
+      "description": "OSC 7577 authenticated resume with valid raw grammar, monotonic seq, and curator-osc-7577/2 HMAC admitted",
       "expected": {
         "outputs": {
           "decoded_bytes": 18,
@@ -3362,13 +2923,12 @@
         "verdict": "admit"
       },
       "inputs": {
-        "frame": "osc7577",
+        "frame": "\u001b]7577;1;eyJzdGF0dXMiOiJyZWFkeSJ9;46cebe2e176ff2bb275b7eecc825cf17832aba1dc50a9ba2c66c219403d5de31\u001b\\",
         "incarnation_nonce": "nonce-01",
-        "mac_hex": "4978aceb8786fec436dc9ab5728273391924cb84364f338b5fce68412c640b89",
+        "last_accepted_seq": 0,
         "mac_key_hex": "1111111111111111111111111111111111111111111111111111111111111111",
         "op": "osc_frame",
         "osc_kind": "7577",
-        "payload_b64": "eyJzdGF0dXMiOiJyZWFkeSJ9",
         "session_id": "ses-0123456789abcdef"
       },
       "module": "session-host-v1",
@@ -3471,37 +3031,6 @@
       "runner": "provider_gate"
     },
     {
-      "case_id": "rcm-session-operation-expired",
-      "description": "Replaying expired/tombstoned operation_id refuses SESSION_OPERATION_EXPIRED",
-      "expected": {
-        "refusal_code": "SESSION_OPERATION_EXPIRED",
-        "verdict": "refuse"
-      },
-      "inputs": {
-        "executed_argv": [
-          "a"
-        ],
-        "op": "session_host_op",
-        "operation_tombstoned_or_expired": true,
-        "payload_bytes": 128,
-        "recorded_argv": [
-          "a"
-        ]
-      },
-      "module": "session-host-v1",
-      "platforms": [
-        "linux",
-        "darwin",
-        "windows"
-      ],
-      "positive_control_id": "rcm-pos-osc-7577-admit-valid-mac",
-      "rule_ids": [
-        "CR-PROV-008",
-        "PR-SESS-002"
-      ],
-      "runner": "provider_gate"
-    },
-    {
       "case_id": "rcm-session-liveness-unknown",
       "description": "Unknown process liveness refuses SESSION_LIVENESS_UNKNOWN and retains lease (D-55)",
       "expected": {
@@ -3584,60 +3113,6 @@
       "runner": "provider_gate"
     },
     {
-      "case_id": "rcm-session-incarnation-unavailable",
-      "description": "Mutating host deliver/1 with stale fencing_token refuses SESSION_INCARNATION_UNAVAILABLE",
-      "expected": {
-        "refusal_code": "SESSION_INCARNATION_UNAVAILABLE",
-        "verdict": "refuse"
-      },
-      "inputs": {
-        "executed_argv": [
-          "claude"
-        ],
-        "expected_fencing_token": 7,
-        "observed_fencing_token": 6,
-        "op": "session_host_op",
-        "payload_bytes": 512,
-        "recorded_argv": [
-          "claude"
-        ]
-      },
-      "module": "session-host-v1",
-      "platforms": [
-        "linux",
-        "darwin",
-        "windows"
-      ],
-      "positive_control_id": "rcm-pos-session-host-admit-exact-launch",
-      "rule_ids": [
-        "CR-PROV-008"
-      ],
-      "runner": "provider_gate"
-    },
-    {
-      "case_id": "rcm-session-identity-held",
-      "description": "Launching duplicate session identity or station-owned session refuses SESSION_IDENTITY_HELD",
-      "expected": {
-        "refusal_code": "SESSION_IDENTITY_HELD",
-        "verdict": "refuse"
-      },
-      "inputs": {
-        "op": "lease_and_exec",
-        "session_key_held": true
-      },
-      "module": "core",
-      "platforms": [
-        "linux",
-        "darwin",
-        "windows"
-      ],
-      "positive_control_id": "rcm-pos-tool-builtin-catalog-admitted-in-standard-g12-c35",
-      "rule_ids": [
-        "CR-HOME-008"
-      ],
-      "runner": "home_launch_gate"
-    },
-    {
       "case_id": "rcm-pos-session-converter-admit-official-harness-import",
       "description": "Offline converter staging followed by Core official_harness_import publication admitted",
       "expected": {
@@ -3665,33 +3140,10 @@
       "runner": "provider_gate"
     },
     {
-      "case_id": "rcm-import-receipt-invalid",
-      "description": "Tampered import receipt bundle digest refuses IMPORT_RECEIPT_INVALID",
+      "case_id": "rcm-import-failed",
+      "description": "Core seed publication finding pre-existing target native session ID refuses IMPORT_FAILED",
       "expected": {
-        "refusal_code": "IMPORT_RECEIPT_INVALID",
-        "verdict": "refuse"
-      },
-      "inputs": {
-        "op": "session_converter_gate",
-        "receipt_digest_mismatch": true
-      },
-      "module": "session-import-v1",
-      "platforms": [
-        "linux",
-        "darwin",
-        "windows"
-      ],
-      "positive_control_id": "rcm-pos-session-converter-admit-official-harness-import",
-      "rule_ids": [
-        "CR-PROV-010"
-      ],
-      "runner": "provider_gate"
-    },
-    {
-      "case_id": "rcm-import-target-collision",
-      "description": "Core seed publication finding pre-existing target native session ID refuses IMPORT_TARGET_COLLISION",
-      "expected": {
-        "refusal_code": "IMPORT_TARGET_COLLISION",
+        "refusal_code": "IMPORT_FAILED",
         "verdict": "refuse"
       },
       "inputs": {
@@ -3773,10 +3225,9 @@
         "verdict": "refuse"
       },
       "inputs": {
-        "frame": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "frame": "\u001b]7501;AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\u001b\\",
         "op": "osc_frame",
-        "osc_kind": "7501",
-        "payload_b64": "eyJzdGF0dXMiOiJyZWFkeSJ9"
+        "osc_kind": "7501"
       },
       "module": "session-host-v1",
       "platforms": [
@@ -3789,112 +3240,9 @@
         "PR-SESS-005"
       ],
       "runner": "profile_gate"
-    },
-    {
-      "case_id": "rcm-pos-gui-host-admit-isolated-signed-bundle",
-      "description": "Signed GUI app bundle with isolated user-data-dir and verified check_project admitted",
-      "expected": {
-        "outputs": {
-          "gui_admitted": true
-        },
-        "refusal_code": null,
-        "verdict": "admit"
-      },
-      "inputs": {
-        "check_project_ok": true,
-        "codesign_valid": true,
-        "isolated_instance_ok": true,
-        "op": "gui_host"
-      },
-      "module": "gui-host-v1",
-      "platforms": [
-        "linux",
-        "darwin",
-        "windows"
-      ],
-      "rule_ids": [
-        "PR-GUIH-002",
-        "PR-GUIH-003",
-        "PR-GUIH-004"
-      ],
-      "runner": "profile_gate"
-    },
-    {
-      "case_id": "rcm-gui-host-unqualified",
-      "description": "Tampered or unsigned GUI application bundle refuses GUI_HOST_UNQUALIFIED",
-      "expected": {
-        "refusal_code": "GUI_HOST_UNQUALIFIED",
-        "verdict": "refuse"
-      },
-      "inputs": {
-        "codesign_valid": false,
-        "op": "gui_host"
-      },
-      "module": "gui-host-v1",
-      "platforms": [
-        "linux",
-        "darwin",
-        "windows"
-      ],
-      "positive_control_id": "rcm-pos-gui-host-admit-isolated-signed-bundle",
-      "rule_ids": [
-        "PR-GUIH-002"
-      ],
-      "runner": "profile_gate"
-    },
-    {
-      "case_id": "rcm-pos-mcp-owned-entry-clean-removal-admits-g07-c05",
-      "description": "Cleanly removing unmodified Curator-owned MCP entry transitions state to removed (closes G07-C05)",
-      "expected": {
-        "outputs": {
-          "entry_state": "removed"
-        },
-        "refusal_code": null,
-        "verdict": "admit"
-      },
-      "inputs": {
-        "action": "remove_owned_entry",
-        "observed_entry_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "op": "mcp_gate",
-        "recorded_entry_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-      },
-      "module": "mcp-v1",
-      "platforms": [
-        "linux",
-        "darwin",
-        "windows"
-      ],
-      "rule_ids": [
-        "PR-MCPV-005"
-      ],
-      "runner": "profile_gate"
-    },
-    {
-      "case_id": "rcm-mcp-ownership-drift",
-      "description": "Inline arbitrary command MCP server in project Skillfile refuses MCP_OWNERSHIP_DRIFT (closes G07-C13)",
-      "expected": {
-        "refusal_code": "MCP_OWNERSHIP_DRIFT",
-        "verdict": "refuse"
-      },
-      "inputs": {
-        "action": "verify_owned_entry",
-        "inline_project_server": true,
-        "op": "mcp_gate"
-      },
-      "module": "mcp-v1",
-      "platforms": [
-        "linux",
-        "darwin",
-        "windows"
-      ],
-      "positive_control_id": "rcm-pos-mcp-owned-entry-clean-removal-admits-g07-c05",
-      "rule_ids": [
-        "PR-MCPV-003"
-      ],
-      "runner": "profile_gate"
     }
   ],
   "protocol": "Curator",
   "suite": "refusal-coverage-matrix",
-  "version": "2.0.0-draft.1"
+  "version": "2.0.0-draft.2"
 }

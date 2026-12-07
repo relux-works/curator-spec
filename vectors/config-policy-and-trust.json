@@ -109,6 +109,7 @@
               "default_harness": "claude-code",
               "default_profile": "relux",
               "default_workspace": "worktree",
+              "project_id": "proj-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
               "root_path": "/srv/work/seallink-spec"
             }
           },
@@ -162,6 +163,8 @@
               "consent_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
               "granted_at_unix": 1765000000,
               "scope_kind": "mcp_delta",
+              "subject_id": "proj-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "subject_kind": "project",
               "target_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
             }
           ],
@@ -428,9 +431,9 @@
     },
     {
       "case_id": "policy-refuse-unqualified-bypass-g01-c51",
-      "description": "Requesting bypass without exact build qualification refuses PERMISSION_MAPPING_UNVERIFIED (closes G01-C51, D-34)",
+      "description": "Requesting bypass without exact build qualification refuses QUALIFICATION_REQUIRED (closes G01-C51, D-34)",
       "expected": {
-        "refusal_code": "PERMISSION_MAPPING_UNVERIFIED",
+        "refusal_code": "QUALIFICATION_REQUIRED",
         "verdict": "refuse"
       },
       "inputs": {
@@ -906,9 +909,9 @@
     },
     {
       "case_id": "worktree-derived-trust-broken-git-link-refuses-identity-changed",
-      "description": "Worktree with broken two-way Git link refuses WORKSPACE_IDENTITY_CHANGED",
+      "description": "Worktree with broken two-way Git link refuses IDENTITY_CHANGED",
       "expected": {
-        "refusal_code": "WORKSPACE_IDENTITY_CHANGED",
+        "refusal_code": "IDENTITY_CHANGED",
         "verdict": "refuse"
       },
       "inputs": {
@@ -932,5 +935,5 @@
   ],
   "protocol": "Curator",
   "suite": "config-policy-and-trust",
-  "version": "2.0.0-draft.1"
+  "version": "2.0.0-draft.2"
 }

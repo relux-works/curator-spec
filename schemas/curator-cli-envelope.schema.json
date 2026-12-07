@@ -35,6 +35,8 @@
         { "type": "null" }
       ]
     },
+    "recovery_class": { "type": "string", "enum": ["none", "retry_safe", "reconcile_first"] },
+    "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
     "evidence_class": { "type": "string", "enum": ["observed", "declared"] },
     "complete": { "type": "boolean" },
     "truncation_bound": { "type": "string", "minLength": 1, "maxLength": 128 },

@@ -1,27 +1,45 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://curator.example/spec/v2/schemas/curator-journal.schema.json",
-  "title": "Curator v2 Byte-Compatible Crash-Recovery Transaction Journal (curator-journal/2, SPEC-03)",
+  "title": "Curator v2 Multi-Step Byte-Compatible Crash-Recovery Journal (curator-journal/2, SPEC-03; CRIT-06 & H-02)",
   "type": "object",
   "additionalProperties": false,
-  "required": ["type", "tx_id", "operation", "phase", "created_at_unix", "target_path", "staging_path", "expected_preimage_digest"],
+  "required": ["type", "tx_id", "operation", "phase", "created_at_unix", "steps"],
   "properties": {
     "type": { "const": "curator-journal/2" },
     "tx_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
-    "operation": { "type": "string", "enum": ["scope_commit", "entry_commit", "store_publish", "store_gc", "migrate_v1"] },
+    "operation": { "type": "string", "enum": ["scope_commit", "entry_commit", "store_publish", "store_gc", "generation_publish", "home_project", "worktree_create", "config_write", "session_import", "migrate_v1"] },
     "phase": { "type": "string", "enum": ["prepared", "staging_written", "preimage_verified", "committed", "cleaned"] },
     "store_publish_phase": { "type": "string", "enum": ["staged_sealed", "thawed_for_rename", "renamed_unsealed", "sealed"] },
     "created_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
     "holder": { "$ref": "curator-common.schema.json#/$defs/KernelProcessIdentity" },
-    "target_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
-    "target_file_id": { "$ref": "curator-common.schema.json#/$defs/KernelFileID" },
-    "staging_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
-    "staging_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
-    "expected_preimage_digest": {
-      "oneOf": [
-        { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
-        { "type": "null" }
-      ]
+    "linearization_step_index": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 256,
+      "items": { "$ref": "#/$defs/JournalStep" }
+    }
+  },
+  "$defs": {
+    "JournalStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["parent_dir_file_id", "target_path", "expected_preimage_digest"],
+      "properties": {
+        "parent_dir_file_id": { "$ref": "curator-common.schema.json#/$defs/KernelFileID" },
+        "target_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "target_file_id": { "$ref": "curator-common.schema.json#/$defs/KernelFileID" },
+        "staging_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "staging_file_id": { "$ref": "curator-common.schema.json#/$defs/KernelFileID" },
+        "staging_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "expected_preimage_digest": {
+          "oneOf": [
+            { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+            { "type": "null" }
+          ]
+        }
+      }
     }
   }
 }

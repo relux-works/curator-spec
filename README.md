@@ -1,8 +1,8 @@
 # Curator Protocol Specification (v2.0)
 
-- **Version:** `2.0.0-draft.1`
+- **Version:** `2.0.0-draft.2`
 - **Status:** `draft` (normative rules tagged `decided` or `open`; open items tracked in [`OPEN-QUESTIONS.md`](OPEN-QUESTIONS.md))
-- **Evidence / Maturity:** `vectors` (All 8 Core chapters `SPEC-00..07`, 15 Standard Profiles, 16 SSOT registries, 26 closed Draft 2020-12 schemas, 152 decided rules, 19/19 legacy P1s vectored, 100% refusal coverage across 95/95 codes, 95.9% 4-mode AST mutation kill rate)
+- **Evidence / Maturity:** `vectors` (All 8 Core chapters `SPEC-00..07`, 15 Standard Profiles, 16 SSOT registries, 25 closed Draft 2020-12 schemas, 152 decided rules, 19/19 legacy P1s vectored, 621 executable cases across 9 suites with `outputs_sha256` NDJSON parity, 100% refusal coverage across 75/75 orthogonal codes, 99.13% 4-mode AST mutation kill rate including all 18 security helpers)
 - **Authors:** Ivan Oparin, Alexey Grigorev
 - **License:** MIT ([`LICENSE`](LICENSE))
 - **Legacy v1 Archive:** Frozen on branch `v1-legacy` (`v1.0.0-rc.14` / `015993d`)
@@ -16,11 +16,11 @@
 
 Curator v2 is a clean-sheet architecture built on five pillars:
 
-1. **Tiny Deterministic Core (`spec/SPEC-00..07`):** Unified 3-scope algebra (`project`, `global`, `profile`), inert-by-default skills, byte-compatible locks/markers/journals shared across Go `curator` and Python `cocoaskills`, entry-level ownership for co-owned files, immutable lock-digest generations + `leased-live` runtime homes + CoW worktrees + Core `env materialize --into`, typed monotone configuration (`SPEC-04`), and project-first `plan` / `exec --plan-fd` / `run` / `resume`.
-2. **Seven Uniform Out-of-Process Provider Contracts (`spec/SPEC-05`):** Read-only vendor harness adapters (`runtime-provider/1` emitting declarative `LaunchSpec` & `ProjectionPlan`), language build drivers (`build-driver/1`), availability-only tool catalogs (`tool-provider/1`), trust verifiers (`trust-verifier/1`), persistent session hosts (`session-host/1`), UDS secret brokers (`credential-broker/1`), and offline staging-only session converters (`session-converter/1`).
+1. **Layered Deterministic Core (`spec/SPEC-00..07`, `core-store` + `core-launch`):** Unified 2-scope algebra (`project` and `profile` with reserved `"default"`), inert-by-default skills, byte-compatible Canonical Pretty JCS locks (`curator-lock/2`), unified ownership (`curator-ownership/2`), multi-step crash-recovery journals (`curator-journal/2`) shared identically across Go `curator`, Python `cocoaskills`, and Rust Core, immutable lock-digest generations + `leased-live` runtime homes + CoW worktrees + Core `env materialize --into`, typed unconditional monotone configuration (`SPEC-04`), and project-first `plan` / `exec --plan-fd` / `run` / `resume`.
+2. **Seven Uniform Out-of-Process Provider Contracts (`spec/SPEC-05`):** Read-only vendor harness adapters (`runtime-provider/1` emitting declarative `LaunchSpec` & `ProjectionPlan`), language build drivers (`build-driver/1`), availability-only tool catalogs (`tool-provider/1`), cryptographic trust verifiers (`trust-verifier/1`, allowing Core managers to delegate MTI PQC verification without hand-rolled crypto), persistent session hosts (`session-host/1`, incl. `gui_host` capability), UDS secret brokers (`credential-broker/1`), and offline staging-only session converters (`session-converter/1`).
 3. **Algorithm-Agile PQC-First Authenticity (`SPEC-01`, `registry/crypto-algorithms.json`):** MTI Core `ml-dsa-87`, `ml-dsa-65`, `slh-dsa-shake-256s`, and OpenSSH `>= 10.6` `ssh-mldsa44-ed25519`, plus IETF LAMPS `p384+ml-dsa-87`, reserved PQ FIDO `sk-ssh-mldsa44-ed25519`, emergency `crypto.denied_algorithms`, and monotonic `crypto.min_suite` scoped strictly to artifact authenticity.
-4. **Unified SealLink-Typed Dual Trust (`PROFILE-registry-service-v1` & `PROFILE-seallink-trust-v1`):** Centralized/federated HTTPS transparency registries (PQC-ready on Day 1 via `https-witness`) and decentralized SealLink verification (`seallink-ledger`) share identical `ArtifactIdentity`, `ReleaseRecord`, `ArtifactNotarization`, `LogRevocation`/`LogReinstatement`, RFC 9162 logs, Fixed-Depth-256 SMT, and `GatekeeperPolicy` behind `trust-verifier/1`.
-5. **Executable Cross-Implementation Verification:** Pure-function Reference Verifier (`--emit-ndjson`) + live black-box differential & cross-over relay gate across Go `curator` and Python `cocoaskills`, paired positive controls for every refusal, and RE2-safe closed Draft 2020-12 schemas.
+4. **Day-1 SealLink-Compatible Dual Trust (`PROFILE-registry-service-v1` & `PROFILE-seallink-trust-v1`):** Centralized/federated HTTPS transparency registries (`https-witness`, 5 HTTP routes + offline bundles) and decentralized SealLink verification (`seallink-ledger`) share identical `ArtifactIdentity`, `ReleaseRecord`, `ArtifactNotarization`, `LogRevocation`/`LogReinstatement`, RFC 9162 logs, Fixed-Depth-256 SMT, and `GatekeeperPolicy` behind `trust-verifier/1` from Day 1.
+5. **3-Way Executable Cross-Implementation Verification:** Pure-function Reference Verifier (`--emit-ndjson` with `outputs_sha256`) + 3-way black-box differential & cross-over relay gate across Go `curator`, Python `cocoaskills`, and Rust Core, paired positive controls for every refusal, and RE2-safe closed Draft 2020-12 schemas.
 
 ---
 

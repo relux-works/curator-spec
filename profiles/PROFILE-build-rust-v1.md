@@ -30,7 +30,9 @@ This profile specifies reproducible, offline Rust (`cargo`) CLI tool builds over
 
 ## 4. Deterministic Offline Cargo Pipeline
 
-- `PR-BLDR-002` (`decided`) **Strict Locked Offline Invocation:** `build-driver/1` MUST require both `Cargo.toml` and `Cargo.lock` inside the verified source tree, pin `CARGO_HOME` to a Core-owned offline vendor config (never reading host `~/.cargo/config.toml`), and invoke `cargo build --release --locked --offline` with qualified fixed-root `rustc`/`cargo` binaries (never ambient `PATH`).
+- `PR-BLDR-002` (`decided`) **Strict Locked Offline Invocation & `.cargo/config*` Ban (`HIGH-06`):**
+  1. `build-driver/1` MUST require both `Cargo.toml` and `Cargo.lock` inside the verified source tree and MUST refuse **`TREE_UNSAFE`** (`reason: "cargo_config_in_source_forbidden"`) if ANY `.cargo/config` or `.cargo/config.toml` exists anywhere inside `source_dir` (preventing source-controlled `build.rustc-wrapper` / linker command injection).
+  2. Core pins `CARGO_HOME` to a Core-owned offline vendor config (never reading host `~/.cargo/config.toml`), explicitly clears `CARGO_BUILD_RUSTC_WRAPPER=""`, `RUSTC_WRAPPER=""`, and `RUSTC_WORKSPACE_WRAPPER=""`, and invokes `cargo build --release --locked --offline` with qualified fixed-root `rustc`/`cargo` binaries meeting [`registry/toolchain-floors.json`](../registry/toolchain-floors.json) (never ambient `PATH`).
 - `PR-BLDR-003` (`decided`) **Mandatory OS Containment & Signed-Source Gate:**
   1. Every Cargo build (especially when `build.rs` or proc-macro crates are present) MUST execute inside OS containment with network disabled and read-only source mount; unavailability refuses `CONTAINMENT_UNAVAILABLE`.
   2. In `hardened` posture, the source tree MUST satisfy `trust-verifier/1` before invoking `cargo` (`ARTIFACT_POLICY_DENIED` otherwise).

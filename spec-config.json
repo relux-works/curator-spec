@@ -1,7 +1,7 @@
 {
   "$comment": "Single source of truth for Curator Specification v2 release metadata, SealLink interop pin, and canonical schema $id base URL. Run `python3 tools/speclint.py --set-base-url <url>` to atomically update all schemas when finalizing the domain (OQ-001).",
   "protocol": "Curator",
-  "version": "2.0.0-draft.1",
+  "version": "2.0.0-draft.2",
   "status": "draft",
   "maturity": "vectors",
   "spec_base_url": "https://curator.example/spec/v2",
@@ -22,6 +22,7 @@
     "schemas",
     "data",
     "CONFORMANCE.md",
+    "GOVERNANCE.md",
     "OPEN-QUESTIONS.md",
     "vectors/RUNNERS.md"
   ],

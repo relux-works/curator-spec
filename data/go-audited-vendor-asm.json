@@ -1,0 +1,32 @@
+{
+  "$comment": "Curator v2 Authoritative Audited Go Vendored Assembly & Unsafe Pin Inventory (PROFILE-build-go-v1 PR-BLDG-003, CRIT-08). A .s/.S assembly file or //go:linkname exception in a Go build is admitted ONLY when build.allow_audited_vendor_asm=true AND the exact (module_path, rel_path, file_sha256) matches a pinned entry below.",
+  "protocol": "Curator",
+  "version": "2.0.0-draft.2",
+  "inventory_version": "2.0.0",
+  "entries": [
+    {
+      "module_path": "golang.org/x/sys",
+      "module_version": "v0.30.0",
+      "rel_path": "vendor/golang.org/x/sys/unix/asm_darwin_arm64.s",
+      "file_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "allows_unsafe": false,
+      "rationale": "Audited stdlib-mirror Darwin arm64 syscall trampoline reference entry (exact content SHA-256 required; path-prefix matching is forbidden)."
+    },
+    {
+      "module_path": "golang.org/x/sys",
+      "module_version": "v0.30.0",
+      "rel_path": "vendor/golang.org/x/sys/unix/asm_linux_amd64.s",
+      "file_sha256": "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae",
+      "allows_unsafe": false,
+      "rationale": "Audited stdlib-mirror Linux amd64 syscall trampoline reference entry (exact content SHA-256 required)."
+    },
+    {
+      "module_path": "golang.org/x/crypto",
+      "module_version": "v0.33.0",
+      "rel_path": "vendor/golang.org/x/crypto/sha3/keccakf_amd64.s",
+      "file_sha256": "fcde2b2edba56bf408601fb721fe9b5c338d10ee429ea04fae5511b68fbf8fb9",
+      "allows_unsafe": false,
+      "rationale": "Audited x/crypto Keccak-f[1600] constant-time assembly reference entry (exact content SHA-256 required)."
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # Curator Specification v2 Governance
 
-- **Version:** `2.0.0-draft.1`
+- **Version:** `2.0.0-draft.2`
 - **Status:** `decided`
 - **Normative Language:** RFC 2119 and RFC 8174
 

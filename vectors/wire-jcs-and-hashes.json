@@ -183,16 +183,26 @@
       "inputs": {
         "doc": {
           "created_at_unix": 1765000000,
-          "expected_preimage_digest": null,
+          "linearization_step_index": 0,
           "operation": "scope_commit",
           "phase": "prepared",
-          "staging_path": ".agents/.curator-lock.tmp",
-          "target_file_id": {
-            "file_id": "1125899906842624",
-            "platform": "windows",
-            "volume_id": "9270676599019090664"
-          },
-          "target_path": ".agents/curator-lock.json",
+          "steps": [
+            {
+              "expected_preimage_digest": null,
+              "parent_dir_file_id": {
+                "file_id": "1125899906842620",
+                "platform": "windows",
+                "volume_id": "9270676599019090664"
+              },
+              "staging_path": ".agents/.curator-lock.tmp",
+              "target_file_id": {
+                "file_id": "1125899906842624",
+                "platform": "windows",
+                "volume_id": "9270676599019090664"
+              },
+              "target_path": ".agents/curator-lock.json"
+            }
+          ],
           "tx_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "type": "curator-journal/2"
         }
@@ -1204,14 +1214,15 @@
     },
     {
       "case_id": "verdict-compose-close-commit-failure-never-claims-committed",
-      "description": "If durable_close disk persistence fails, obligation_status reports commit_failed and never admits (Review #2)",
+      "description": "If durable_close disk persistence fails, Core refuses OUTCOME_UNKNOWN (exit 6, obligation_status=commit_failed) and NEVER claims verdict=close (HIGH-07)",
       "expected": {
         "outputs": {
+          "exit_code": 6,
           "obligation_status": "commit_failed",
           "obligations_count": 1
         },
-        "refusal_code": "TRUST_REVOKED_PERMANENT",
-        "verdict": "close"
+        "refusal_code": "OUTCOME_UNKNOWN",
+        "verdict": "refuse"
       },
       "inputs": {
         "checks": [
@@ -1271,5 +1282,5 @@
   ],
   "protocol": "Curator",
   "suite": "wire-jcs-and-hashes",
-  "version": "2.0.0-draft.1"
+  "version": "2.0.0-draft.2"
 }

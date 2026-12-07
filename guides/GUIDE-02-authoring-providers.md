@@ -10,12 +10,12 @@ Curator Core owns ALL state mutations, locks, markers, leases, journals, trust d
 
 | Role | Module | Core Responsibility |
 | --- | --- | --- |
-| `runtime-provider/1` | `core` | `describe`, `probe`, `plan-projection`, `plan-launch`, `inspect`, `plan-import` |
-| `build-driver/1` | `core` | `describe`, `probe`, `build` inside OS containment |
+| `runtime-provider/1` | `core` | `describe`, `detect`, `inspect`, `resolve`, `probe-readiness`, `probe-capabilities`, `plan-projection`, `plan-launch`, `plan-import`, `export-snapshot`, `health` |
+| `build-driver/1` | `core` | `describe`, `probe`, `plan-build`, `build` inside OS containment |
 | `tool-provider/1` | `core` | Availability-only `describe`, `resolve`, `fetch` into Core staging |
-| `trust-verifier/1` | `core` | `describe`, `verify-artifact`, `verify-checkpoint`, `fetch-ticket` |
-| `session-host/1` | `session-host-v1` | `describe`, `spawn`, `status`, `attach`, `deliver`, `events`, `stop`, `reconcile` |
-| `credential-broker/1` | `core` | `describe`, `bind`, `issue-ephemeral`, `revoke`, `status` |
+| `trust-verifier/1` | `core` | `describe`, `verify-artifact`, `verify-bundle`, `check-revocation`, `sync-state` |
+| `session-host/1` | `session-host-v1` | `describe`, `spawn`, `status`, `attach`, `events`, `read-tail`, `deliver`, `send`, `keys`, `stop`, `reconcile` (incl. `gui_host` capability) |
+| `credential-broker/1` | `core` | `describe`, `prepare-lease`, `revoke-lease`, `health` |
 | `session-converter/1` | `session-import-v1` | Offline staging-only `describe`, `probe`, `plan`, `stage`, `validate` |
 
 ---

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://curator.example/spec/v2/schemas/curator-skill.schema.json",
-  "title": "Curator v2 Portable Skill Manifest (curator-skill/2, SPEC-02)",
+  "title": "Curator v2 Portable Skill Manifest (curator-skill/2, SPEC-02; B-05 & H-04)",
   "type": "object",
   "additionalProperties": false,
   "required": ["type", "name", "version"],
@@ -11,20 +11,11 @@
     "version": { "$ref": "curator-common.schema.json#/$defs/Semver" },
     "min_spec_version": { "$ref": "curator-common.schema.json#/$defs/Semver" },
     "description": { "type": "string", "minLength": 1, "maxLength": 1024 },
-    "locale": {
+    "sources": {
       "type": "object",
-      "additionalProperties": false,
-      "required": ["default"],
-      "properties": {
-        "default": { "type": "string", "pattern": "^[a-z]{2,3}(-[A-Z][a-z]{3})?(-[A-Z]{2}|-[0-9]{3})?$", "maxLength": 32 },
-        "supported": {
-          "type": "array",
-          "maxItems": 32,
-          "uniqueItems": true,
-          "items": { "type": "string", "pattern": "^[a-z]{2,3}(-[A-Z][a-z]{3})?(-[A-Z]{2}|-[0-9]{3})?$", "maxLength": 32 }
-        },
-        "preserve_frontmatter_keys": { "type": "boolean" }
-      }
+      "maxProperties": 32,
+      "additionalProperties": { "type": "string", "minLength": 5, "maxLength": 2048 },
+      "description": "Optional canonical endpoint map for portable transitive SkillDep.source resolution (matched by canonical endpoint URL against Skillfile.json and gated by allowed_endpoints; H-04)."
     },
     "entrypoints": {
       "type": "object",
@@ -42,48 +33,18 @@
       "type": "array",
       "maxItems": 32,
       "uniqueItems": true,
-      "items": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
-      "description": "Declared intent tokens audited for drift against observed behavior (SPEC-02 CR-MNFT-003)."
+      "items": { "$ref": "curator-common.schema.json#/$defs/SafeName" }
     },
     "dependencies": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "skills": {
-          "type": "array",
-          "maxItems": 128,
-          "items": { "$ref": "#/$defs/SkillDep" }
-        },
-        "system_commands": {
-          "type": "array",
-          "maxItems": 64,
-          "description": "Host OS prerequisite commands (checked without executing; never create command exports; missing commands collected into one diagnostic before mutation).",
-          "items": { "$ref": "#/$defs/SystemCommandDep" }
-        },
-        "tools": {
-          "type": "array",
-          "maxItems": 64,
-          "description": "Module-gated by tool-provisioning-v1 (name@version only; arbitrary URLs forbidden).",
-          "items": { "$ref": "#/$defs/ToolDep" }
-        },
-        "scripts": {
-          "type": "array",
-          "maxItems": 64,
-          "description": "Module-gated by script-worker-v1.",
-          "items": { "$ref": "#/$defs/ScriptDep" }
-        },
-        "builds": {
-          "type": "array",
-          "maxItems": 32,
-          "description": "Module-gated by build-go-v1 / build-swiftpm-v1 / build-rust-v1.",
-          "items": { "$ref": "#/$defs/BuildDep" }
-        },
-        "mcp": {
-          "type": "array",
-          "maxItems": 32,
-          "description": "Module-gated by mcp-v1.",
-          "items": { "$ref": "#/$defs/McpReqRef" }
-        }
+        "skills": { "type": "array", "maxItems": 128, "items": { "$ref": "#/$defs/SkillDep" } },
+        "system_commands": { "type": "array", "maxItems": 64, "items": { "$ref": "#/$defs/SystemCommandDep" } },
+        "tools": { "type": "array", "maxItems": 64, "items": { "$ref": "#/$defs/ToolDep" } },
+        "scripts": { "type": "array", "maxItems": 64, "items": { "$ref": "#/$defs/ScriptDep" } },
+        "builds": { "type": "array", "maxItems": 32, "items": { "$ref": "#/$defs/BuildDep" } },
+        "mcp": { "type": "array", "maxItems": 32, "items": { "$ref": "#/$defs/McpReqRef" } }
       }
     },
     "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
@@ -95,8 +56,8 @@
       "required": ["name", "source"],
       "properties": {
         "name": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
-        "source": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
-        "dir": { "type": "string", "maxLength": 512, "pattern": "^(|[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*)$" },
+        "source": { "type": "string", "minLength": 1, "maxLength": 2048 },
+        "dir": { "type": "string", "maxLength": 512, "pattern": "^(|[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]+(/[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]+)*)$" },
         "range": { "type": "string", "minLength": 1, "maxLength": 64 },
         "tag": { "type": "string", "minLength": 1, "maxLength": 128 },
         "revision": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
@@ -136,17 +97,20 @@
       "properties": {
         "command": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
         "entry": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
-        "runtime": { "type": "string", "enum": ["python3-v1"] }
+        "runtime": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "capabilities": { "type": "array", "maxItems": 16, "uniqueItems": true, "items": { "$ref": "curator-common.schema.json#/$defs/SafeName" } },
+        "timeout_ms": { "type": "integer", "minimum": 1000, "maximum": 600000 }
       }
     },
     "BuildDep": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["driver", "command", "target"],
+      "required": ["driver", "command", "source_dir"],
       "properties": {
-        "driver": { "type": "string", "enum": ["go-v1", "swiftpm-v1", "rust-v1"] },
+        "driver": { "type": "string", "enum": ["go-v1", "go-repository-v1", "swiftpm-v1", "rust-v1"] },
         "command": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
-        "target": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" }
+        "source_dir": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
+        "package_target": { "type": "string", "minLength": 1, "maxLength": 256 }
       }
     },
     "McpReqRef": {

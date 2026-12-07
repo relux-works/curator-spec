@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Authoritative Cryptographic Algorithm Registry (SPEC-01). Algorithm-agile, PQC-first for artifact and registry authenticity (does NOT govern availability-only Git/TLS transport). OpenSSH >= 10.6 ships ssh-mldsa44-ed25519; hybrids follow IETF LAMPS/SSHM; classical stopgaps (p384, rsa-pss-3072) and legacy 256-bit ECC live in legacy-ecc-v1.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.1",
+  "version": "2.0.0-draft.2",
   "suite_tier_order": ["transitional", "pqc-or-hybrid", "pqc-only"],
   "algorithms": [
     {
@@ -28,7 +28,7 @@
       "sig_bytes": 3309,
       "quantum_safe": true,
       "ecc_independent": true,
-      "usage": ["registry_checkpoint", "release", "notary", "revocation", "seallink_interop"]
+      "usage": ["registry_checkpoint", "release", "notary", "revocation", "git_registry", "seallink_interop"]
     },
     {
       "id": "slh-dsa-shake-256s",
@@ -41,7 +41,7 @@
       "sig_bytes": 29792,
       "quantum_safe": true,
       "ecc_independent": true,
-      "usage": ["trust_root", "registry_checkpoint", "spec_release"]
+      "usage": ["trust_root", "registry_checkpoint", "release", "notary", "git_registry", "spec_release"]
     },
     {
       "id": "ssh-mldsa44-ed25519",
@@ -81,7 +81,7 @@
       "sig_bytes": 3373,
       "quantum_safe": true,
       "ecc_independent": false,
-      "usage": ["seallink_interop"]
+      "usage": ["seallink_interop", "release", "notary"]
     },
     {
       "id": "slh-dsa-sha2-128s",

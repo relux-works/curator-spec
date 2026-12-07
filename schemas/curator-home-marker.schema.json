@@ -1,17 +1,16 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://curator.example/spec/v2/schemas/curator-home-marker.schema.json",
-  "title": "Curator v2 Unified Managed Home Marker (curator-home-marker/2, SPEC-06)",
+  "title": "Curator v2 Unified Managed Home Marker (curator-home-marker/2, SPEC-06; B-05 & HIGH-07)",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "type",
     "home_id",
     "runtime_id",
-    "current_generation_digest",
+    "last_fencing_token",
     "provisioning_origin",
     "credential_binding",
-    "curator_owned_paths",
     "third_party_hook_paths",
     "harness_owned_paths"
   ],
@@ -19,7 +18,18 @@
     "type": { "const": "curator-home-marker/2" },
     "home_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
     "runtime_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
-    "current_generation_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+    "provider_id": {
+      "$ref": "curator-common.schema.json#/$defs/SafeName",
+      "description": "Optional runtime-provider/1 identifier that provisioned this home's projections (A-01)."
+    },
+    "current_generation_digest": {
+      "$ref": "curator-common.schema.json#/$defs/TaggedDigest",
+      "description": "Optional snapshot of initial/last-repaired generation; active-generation.json (curator-generation-pointer/2) is the single authoritative active-generation pointer (W-07)."
+    },
+    "last_fencing_token": {
+      "$ref": "curator-common.schema.json#/$defs/Uint53",
+      "description": "Durable monotonic high-water fencing token for this home preventing token reset across lease release/restart (HIGH-07)."
+    },
     "provisioning_origin": {
       "type": "object",
       "additionalProperties": false,
@@ -27,7 +37,7 @@
       "properties": {
         "profile_name": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
         "initial_lock_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
-        "credential_domain": { "type": "string", "enum": ["native_per_home", "credential_broker_ipc", "none"] },
+        "credential_domain": { "type": "string", "enum": ["none", "native_per_home", "inherited_fd", "file_0600", "credential_broker_ipc"] },
         "created_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" }
       }
     },
@@ -37,35 +47,15 @@
       "required": ["binding_id", "domain", "state"],
       "properties": {
         "binding_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
-        "domain": { "type": "string", "enum": ["native_per_home", "credential_broker_ipc", "none"] },
+        "domain": { "type": "string", "enum": ["none", "native_per_home", "inherited_fd", "file_0600", "credential_broker_ipc"] },
         "state": { "type": "string", "enum": ["active", "detached", "revoked"] },
         "declared_link_target": { "type": "string", "minLength": 1, "maxLength": 1024 },
         "revoked_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" }
       }
     },
-    "curator_owned_paths": {
-      "type": "array",
-      "maxItems": 256,
-      "uniqueItems": true,
-      "items": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" }
-    },
-    "third_party_hook_paths": {
-      "type": "array",
-      "maxItems": 32,
-      "uniqueItems": true,
-      "items": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" }
-    },
-    "harness_owned_paths": {
-      "type": "array",
-      "maxItems": 64,
-      "uniqueItems": true,
-      "items": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" }
-    },
-    "acknowledged_native_surfaces": {
-      "type": "array",
-      "maxItems": 32,
-      "uniqueItems": true,
-      "items": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" }
-    }
+    "third_party_hook_paths": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" } },
+    "harness_owned_paths": { "type": "array", "maxItems": 64, "uniqueItems": true, "items": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" } },
+    "acknowledged_native_surfaces": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" } },
+    "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
   }
 }

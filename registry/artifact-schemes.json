@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Canonical Artifact Identity Scheme Registry (SPEC-01, PROFILE-registry-service-v1, PROFILE-seallink-trust-v1). 100% compatible with SealLink SL-ARTF-002 (target_sha256 = H_tag('seallink-artifact-id/1', JCS({'digest', 'scheme'})) excluding params) plus PQC-grade SHA-384/SHA-512 schemes.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.1",
+  "version": "2.0.0-draft.2",
   "target_id_domain": "seallink-artifact-id/1",
   "target_id_inputs": ["digest", "scheme"],
   "custom_scheme_regex": "^[a-z0-9-]+(\\.[a-z0-9-]+)+/[a-z0-9][a-z0-9._-]{0,63}$",
@@ -40,7 +40,7 @@
       "seallink_v1_compatible": true,
       "status": "decided",
       "optional_params": ["skill_name", "dir"],
-      "description": "Curator canonical deterministic directory tree SHA-256 hash (SPEC-01 curator-dir-tree/2) for skill and context packages; directly admissible in SealLink v1 ArtifactIdentity."
+      "description": "Curator canonical deterministic directory tree SHA-256 hash (SPEC-01 curator-dir-tree-sha256/2) for skill and context packages; directly admissible in SealLink v1 ArtifactIdentity."
     },
     {
       "scheme": "works.relux.curator/dir-tree-sha512",

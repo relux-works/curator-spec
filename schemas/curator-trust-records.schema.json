@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://curator.example/spec/v2/schemas/curator-trust-records.schema.json",
-  "title": "Curator v2 PQC Registry & SealLink-Isomorphic Trust Records (PROFILE-registry-service-v1, PROFILE-seallink-trust-v1)",
+  "title": "Curator v2 PQC Registry & SealLink-Isomorphic Trust Records (CRIT-01, CRIT-02; zero null in signed records)",
   "oneOf": [
     { "$ref": "#/$defs/RegistryCheckpoint" },
     { "$ref": "#/$defs/TrustTicket" },
@@ -20,11 +20,7 @@
       "properties": {
         "tree_size": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
         "leaf_index": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
-        "audit_path": {
-          "type": "array",
-          "maxItems": 64,
-          "items": { "$ref": "curator-common.schema.json#/$defs/Hex64" }
-        }
+        "audit_path": { "type": "array", "maxItems": 64, "items": { "$ref": "curator-common.schema.json#/$defs/Hex64" } }
       }
     },
     "ConsistencyProof": {
@@ -34,44 +30,33 @@
       "properties": {
         "first_size": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
         "second_size": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
-        "proof_hashes": {
-          "type": "array",
-          "maxItems": 64,
-          "items": { "$ref": "curator-common.schema.json#/$defs/Hex64" }
-        }
+        "proof_hashes": { "type": "array", "maxItems": 64, "items": { "$ref": "curator-common.schema.json#/$defs/Hex64" } }
       }
     },
     "Smt256Proof": {
+      "description": "Strict 256-depth canonically compressed SMT proof (CRIT-01): bitmap_hex is 64 hex chars (256 bits, MSB-first); set bits correspond 1-to-1 to non_empty_siblings[]; unset bits fold canonical precomputed E_h.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["key_prefix", "key_hash", "state", "siblings"],
+      "required": ["key_prefix", "key_id_hex", "state", "bitmap_hex", "non_empty_siblings"],
       "properties": {
         "key_prefix": { "type": "string", "enum": ["act:", "rel:", "target:"] },
-        "key_hash": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "key_id_hex": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
         "state": { "type": "string", "enum": ["absent", "revoked", "reinstated"] },
-        "state_seq": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
-        "siblings": {
-          "type": "array",
-          "maxItems": 256,
-          "items": { "$ref": "curator-common.schema.json#/$defs/Hex64" }
+        "state_seq": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+        "bitmap_hex": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "non_empty_siblings": { "type": "array", "maxItems": 256, "items": { "$ref": "curator-common.schema.json#/$defs/Hex64" } }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["state"], "properties": { "state": { "enum": ["revoked", "reinstated"] } } },
+          "then": { "required": ["state_seq"] }
         }
-      }
+      ]
     },
     "RegistryCheckpoint": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "type",
-        "log_id",
-        "checkpoint_seq",
-        "tree_size",
-        "batch_root",
-        "denials_root",
-        "checkpoints_root",
-        "revocation_state_seq",
-        "issued_at_unix",
-        "witness_signatures"
-      ],
+      "required": ["type", "log_id", "checkpoint_seq", "tree_size", "batch_root", "denials_root", "checkpoints_root", "revocation_state_seq", "issued_at_unix", "witness_signatures"],
       "properties": {
         "type": { "const": "curator-registry-checkpoint/2" },
         "log_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
@@ -82,16 +67,10 @@
         "checkpoints_root": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
         "revocation_state_seq": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
         "issued_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
-        "witness_signatures": {
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 16,
-          "items": { "$ref": "curator-common.schema.json#/$defs/SignatureEntry" }
-        }
+        "witness_signatures": { "type": "array", "minItems": 1, "maxItems": 16, "items": { "$ref": "curator-common.schema.json#/$defs/SignatureEntry" } }
       }
     },
     "ReleaseRecord": {
-      "description": "SealLink-isomorphic signed release record (absent optional fields rather than null per SL-WIRE-004..006).",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "log_id", "release_id", "publisher_key_id", "artifact", "issued_at_unix", "signature"],
@@ -107,7 +86,6 @@
       }
     },
     "ArtifactNotarization": {
-      "description": "SealLink-isomorphic notarization act carrying claims[] with pass|fail|inconclusive verdicts (no null members).",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "log_id", "act_id", "notary_key_id", "target_sha256", "claims", "issued_at_unix", "signature"],
@@ -137,7 +115,6 @@
       }
     },
     "LogRevocation": {
-      "description": "SealLink-isomorphic denial-key revocation (act:/rel:/target:, no null members).",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "log_id", "denial_key", "state_seq", "reason", "issued_at_unix", "signature"],
@@ -152,7 +129,6 @@
       }
     },
     "LogReinstatement": {
-      "description": "SealLink-isomorphic denial-key reinstatement at strictly higher state_seq (no null members).",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "log_id", "denial_key", "state_seq", "issued_at_unix", "signature"],
@@ -177,18 +153,21 @@
         "consistency_proof": { "$ref": "#/$defs/ConsistencyProof" },
         "inclusion_proof": { "$ref": "#/$defs/MerkleProof" },
         "release": { "$ref": "#/$defs/ReleaseRecord" },
-        "notarizations": {
-          "type": "array",
-          "maxItems": 32,
-          "items": { "$ref": "#/$defs/ArtifactNotarization" }
-        },
+        "notarizations": { "type": "array", "maxItems": 32, "items": { "$ref": "#/$defs/ArtifactNotarization" } },
         "denial_proofs": {
           "type": "array",
-          "minItems": 1,
+          "minItems": 2,
           "maxItems": 64,
-          "items": { "$ref": "#/$defs/Smt256Proof" }
+          "items": { "$ref": "#/$defs/Smt256Proof" },
+          "description": "MUST cover target:<target_sha256>, rel:<release_id>, and every act:<act_id> in notarizations[] (CRIT-01)."
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["anchor_mode"], "properties": { "anchor_mode": { "const": "https-witness" } } },
+          "then": { "required": ["inclusion_proof"] }
+        }
+      ]
     },
     "OfflineBundle": {
       "type": "object",
@@ -199,28 +178,10 @@
         "bundle_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
         "log_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
         "created_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
-        "checkpoints": {
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 16,
-          "items": { "$ref": "#/$defs/RegistryCheckpoint" }
-        },
-        "consistency_proofs": {
-          "type": "array",
-          "maxItems": 16,
-          "items": { "$ref": "#/$defs/ConsistencyProof" }
-        },
-        "tickets": {
-          "type": "array",
-          "maxItems": 256,
-          "items": { "$ref": "#/$defs/TrustTicket" }
-        },
-        "bundle_signatures": {
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 8,
-          "items": { "$ref": "curator-common.schema.json#/$defs/SignatureEntry" }
-        }
+        "checkpoints": { "type": "array", "minItems": 1, "maxItems": 16, "items": { "$ref": "#/$defs/RegistryCheckpoint" } },
+        "consistency_proofs": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/ConsistencyProof" } },
+        "tickets": { "type": "array", "maxItems": 256, "items": { "$ref": "#/$defs/TrustTicket" } },
+        "bundle_signatures": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "$ref": "curator-common.schema.json#/$defs/SignatureEntry" } }
       }
     },
     "SealLinkTicketRef": {

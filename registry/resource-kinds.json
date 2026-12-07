@@ -1,14 +1,15 @@
 {
-  "$comment": "Curator v2 Authoritative Resource Kind, Resume Class & Closed Package Root Registry (SPEC-02, SPEC-03, SPEC-06). Every resource kind declares a resume_class (system | capability | reference); unknown kinds default to capability/authority.",
+  "$comment": "Curator v2 Authoritative Resource Kind, Resume Class & Closed Package Root Registry (SPEC-02, SPEC-03, SPEC-06; simplified per S-04).",
   "protocol": "Curator",
-  "version": "2.0.0-draft.1",
+  "version": "2.0.0-draft.2",
   "resume_classes": ["reference", "capability", "system"],
   "kinds": [
-    {"id": "skill", "module": "core", "resume_class": "reference", "executable_override_class": "capability", "description": "Inert skill package (SKILL.md + closed roots; optional dependencies.skills[].mode in {'full','runtime'}; any skill carrying scripts/tools/builds/commands upgrades its entry resume_class to 'capability')."},
-    {"id": "context", "module": "core", "resume_class": "system", "description": "Reusable instruction/profile context package, machine base context, or machine-declared overlay."},
+    {"id": "skill", "module": "core", "resume_class": "reference", "description": "Inert skill package (SKILL.md + closed roots; dependencies.skills[].mode transition runtime -> full enters system_digest)."},
+    {"id": "script", "module": "script-worker-v1", "resume_class": "capability", "description": "White-box executable skill helper script (python3-v1) pinned in lockfile and materialized read-only."},
+    {"id": "context", "module": "core", "resume_class": "system", "description": "Reusable instruction/profile context layer, machine base context, overlay, or approved additive project context."},
     {"id": "tool", "module": "tool-provisioning-v1", "resume_class": "capability", "description": "Declarative prebuilt or source-built CLI executable pinned to immutable generation protected_tool_dir."},
-    {"id": "mcp", "module": "mcp-v1", "resume_class": "capability", "description": "MCP server requirement/declaration (exact HTTPS endpoint or package) governed by digest-bound consent."},
-    {"id": "settings", "module": "core", "resume_class": "system", "description": "Declarative settings/boundary projection entry applied by Core under entry-level ownership."}
+    {"id": "mcp", "module": "mcp-v1", "resume_class": "capability", "description": "MCP server requirement/declaration (exact HTTPS endpoint or pinned store package) governed by subject-scoped digest consent."},
+    {"id": "settings", "module": "core", "resume_class": "system", "description": "Declarative settings/boundary projection entry applied by Core under curator-ownership/2."}
   ],
   "skill_dependency_modes": ["full", "runtime"],
   "closed_skill_package_roots": [

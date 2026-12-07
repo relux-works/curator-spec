@@ -1,19 +1,22 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://curator.example/spec/v2/schemas/curator-launch-spec.schema.json",
-  "title": "Curator v2 Digest-Bound Secret-Free Launch Specification (curator-launch-spec/2, SPEC-05 / SPEC-06)",
+  "title": "Curator v2 Digest-Bound Secret-Free Launch Specification (curator-launch-spec/2, SPEC-05 / SPEC-06; B-02, HIGH-04, H-06)",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "type",
     "plan_digest",
     "launch_id",
+    "host_id",
+    "session_mode",
     "scope",
     "lock_digest",
     "effective_context_digest",
     "generation_digest",
     "home_id",
     "workspace_path",
+    "workspace_file_id",
     "worktree_mode",
     "runtime_id",
     "binary_path",
@@ -31,38 +34,70 @@
     "type": { "const": "curator-launch-spec/2" },
     "plan_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
     "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+    "host_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+    "host_provider_digest": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+    "owner": { "type": "string", "pattern": "^(operator|[a-z][a-z0-9_-]{0,31}:[a-z0-9][a-z0-9._-]{0,63})$" },
+    "session_mode": { "type": "string", "enum": ["new", "resume"] },
+    "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
     "scope": { "$ref": "curator-common.schema.json#/$defs/Scope" },
     "profile_name": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
-    "project_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+    "project_id": { "$ref": "curator-common.schema.json#/$defs/ProjectID" },
     "lock_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+    "project_lock_digest": {
+      "$ref": "curator-common.schema.json#/$defs/TaggedDigest",
+      "description": "Optional project-scope curator-lock/2 digest when a launch combines both profile and project locks (W-04)."
+    },
     "effective_context_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
     "generation_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
     "home_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
     "workspace_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
+    "workspace_file_id": { "$ref": "curator-common.schema.json#/$defs/KernelFileID" },
+    "common_git_dir_file_id": { "$ref": "curator-common.schema.json#/$defs/KernelFileID" },
     "worktree_mode": { "type": "string", "enum": ["in-place", "worktree"] },
+    "worktree": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["branch"],
+      "properties": {
+        "branch": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "base_commit": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
+        "cow_mode": { "type": "string", "enum": ["auto", "never"] }
+      }
+    },
+    "gui": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["user_data_dir"],
+      "properties": {
+        "user_data_dir": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "bundle_cdhash_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" }
+      }
+    },
+    "containment": { "$ref": "curator-common.schema.json#/$defs/ContainmentSpec" },
     "runtime_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
     "binary_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
     "binary_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
     "binary_origin": { "type": "string", "enum": ["config", "fixed_root", "path_fallback"] },
-    "argv": {
-      "type": "array",
-      "minItems": 1,
-      "maxItems": 1024,
-      "items": { "type": "string", "maxLength": 4096 }
-    },
-    "d_path": {
-      "type": "array",
-      "minItems": 1,
-      "maxItems": 64,
-      "items": { "type": "string", "minLength": 1, "maxLength": 1024 }
-    },
-    "env": {
+    "argv": { "type": "array", "minItems": 1, "maxItems": 1024, "items": { "type": "string", "maxLength": 4096 } },
+    "d_path": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "type": "string", "minLength": 1, "maxLength": 1024 } },
+    "env": { "type": "object", "maxProperties": 128, "additionalProperties": { "type": "string", "maxLength": 4096 } },
+    "integration_env": {
       "type": "object",
-      "maxProperties": 128,
-      "additionalProperties": { "type": "string", "maxLength": 4096 }
+      "maxProperties": 32,
+      "additionalProperties": { "type": "string", "maxLength": 1024 },
+      "description": "Explicitly separated non-secret integration env vars (never inherited from ambient shell; H-06)."
     },
     "stdin_mode": { "type": "string", "enum": ["unattached", "attached_empty", "attached_bytes"] },
-    "turn_input_channel": { "type": "string", "enum": ["none", "stdin", "fd"] },
+    "turn_input_channel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["none", "stdin_framed", "ipc_socket", "pty_bracketed", "file_fd"] },
+        "framing": { "type": "string", "enum": ["ndjson", "uint32_be", "raw"] },
+        "fd": { "type": "integer", "minimum": 3, "maximum": 64 }
+      }
+    },
     "exclusive_claims": {
       "type": "array",
       "maxItems": 16,
@@ -94,11 +129,7 @@
         "network_route": { "type": "string", "enum": ["direct", "proxy", "gateway"] },
         "network_policy": { "type": "string", "enum": ["optimistic", "strict"] },
         "network_sensitive_egress": { "type": "boolean" },
-        "sources": {
-          "type": "object",
-          "maxProperties": 32,
-          "additionalProperties": { "type": "string", "enum": ["builtin", "system", "system-locked", "machine", "profile", "cli"] }
-        }
+        "sources": { "type": "object", "maxProperties": 32, "additionalProperties": { "type": "string", "enum": ["builtin", "system", "system-locked", "machine", "profile", "cli"] } }
       }
     },
     "credential_ref": {
@@ -110,6 +141,32 @@
         "ref_id": { "type": "string", "minLength": 1, "maxLength": 128 }
       }
     },
+    "env_secret_bindings": {
+      "description": "Opaque exec-time env-var secret bindings (zero raw secrets in LaunchSpec!); Core resolves refs in memory at exec for Gateway Contract A headers / OAuth tokens (B-08).",
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["env_var", "credential_ref_id", "channel"],
+        "properties": {
+          "env_var": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$" },
+          "credential_ref_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "channel": { "type": "string", "enum": ["exec_env_from_broker", "exec_env_from_fd"] }
+        }
+      }
+    },
+    "native_trust_projection": {
+      "description": "Entry-owned native harness workspace-trust projection written by Core ONLY AFTER Curator workspace trust passes and removed on `session close` (prevents hosted worktree trust-prompt deadlock, B-11).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "target_path"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "target_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "entry_path": { "type": "array", "minItems": 1, "maxItems": 16, "items": { "type": "string", "minLength": 1, "maxLength": 128 } }
+      }
+    },
     "dependency_pins": {
       "type": "array",
       "maxItems": 64,
@@ -118,11 +175,12 @@
         "additionalProperties": false,
         "required": ["kind", "id", "digest"],
         "properties": {
-          "kind": { "type": "string", "enum": ["approval", "qualification", "network_qualification"] },
+          "kind": { "type": "string", "enum": ["approval", "qualification", "system_policy", "workspace_trust", "hook_inventory", "revocation_hwm", "mcp_consent"] },
           "id": { "type": "string", "minLength": 1, "maxLength": 128 },
           "digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" }
         }
       }
-    }
+    },
+    "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
   }
 }

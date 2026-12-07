@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://curator.example/spec/v2/schemas/curator-skillfile.schema.json",
-  "title": "Curator v2 Unified Scope Manifest (curator-skillfile/2, SPEC-02)",
+  "title": "Curator v2 Unified Scope Manifest (curator-skillfile/2, SPEC-02; CRIT-05 & HIGH-08)",
   "type": "object",
   "additionalProperties": false,
   "required": ["type", "sources", "skills"],
@@ -13,31 +13,20 @@
       "maxProperties": 128,
       "additionalProperties": { "$ref": "#/$defs/SourceDecl" }
     },
-    "skills": {
-      "type": "array",
-      "maxItems": 256,
-      "items": { "$ref": "#/$defs/SkillSelection" }
-    },
-    "contexts": {
-      "type": "array",
-      "maxItems": 64,
-      "items": { "$ref": "#/$defs/ContextSelection" }
-    },
-    "tools": {
-      "type": "array",
-      "maxItems": 64,
-      "description": "Module-gated by tool-provisioning-v1.",
-      "items": { "$ref": "curator-skill.schema.json#/$defs/ToolDep" }
-    },
-    "mcp": {
-      "type": "array",
-      "maxItems": 64,
-      "description": "Module-gated by mcp-v1.",
-      "items": { "$ref": "#/$defs/McpDecl" }
-    },
+    "skills": { "type": "array", "maxItems": 256, "items": { "$ref": "#/$defs/SkillSelection" } },
+    "contexts": { "type": "array", "maxItems": 64, "items": { "$ref": "#/$defs/ContextSelection" } },
+    "tools": { "type": "array", "maxItems": 64, "items": { "$ref": "curator-skill.schema.json#/$defs/ToolDep" } },
+    "mcp": { "type": "array", "maxItems": 64, "items": { "$ref": "#/$defs/McpDecl" } },
     "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
   },
   "$defs": {
+    "GitEndpoint": {
+      "type": "string",
+      "minLength": 5,
+      "maxLength": 2048,
+      "pattern": "^(https://[A-Za-z0-9][A-Za-z0-9._:\\[\\]-]*/[A-Za-z0-9._~:/-]+|ssh://([A-Za-z0-9][A-Za-z0-9._-]{0,63}@)?[A-Za-z0-9][A-Za-z0-9._:\\[\\]-]*/[A-Za-z0-9._~/-]+|([A-Za-z0-9][A-Za-z0-9._-]{0,63}@)?[A-Za-z0-9][A-Za-z0-9.-]+:[A-Za-z0-9._~/-]+)$",
+      "description": "Closed Git endpoint grammar forbidding shell metacharacters, HTTP userinfo, SSH passwords, single-letter scp hosts, and leading-dash user/host/path components (CRIT-05)."
+    },
     "SourceDecl": {
       "oneOf": [
         {
@@ -46,12 +35,8 @@
           "required": ["kind", "url"],
           "properties": {
             "kind": { "const": "git" },
-            "url": { "type": "string", "minLength": 5, "maxLength": 2048, "pattern": "^((https://|ssh://)[A-Za-z0-9._~:/?#\\[\\]!$&'()*+,;=-]+|([A-Za-z0-9._-]+@)?[A-Za-z0-9.-]{2,}:[A-Za-z0-9._~/-]+)$" },
-            "mirrors": {
-              "type": "array",
-              "maxItems": 8,
-              "items": { "type": "string", "minLength": 5, "maxLength": 2048, "pattern": "^((https://|ssh://)[A-Za-z0-9._~:/?#\\[\\]!$&'()*+,;=-]+|([A-Za-z0-9._-]+@)?[A-Za-z0-9.-]{2,}:[A-Za-z0-9._~/-]+)$" }
-            }
+            "url": { "$ref": "#/$defs/GitEndpoint" },
+            "mirrors": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/GitEndpoint" } }
           }
         },
         {
@@ -72,12 +57,17 @@
       "properties": {
         "name": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
         "source": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
-        "dir": { "type": "string", "maxLength": 512, "pattern": "^(|[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*)$" },
+        "dir": { "type": "string", "maxLength": 512, "pattern": "^(|[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]+(/[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]+)*)$" },
         "range": { "type": "string", "minLength": 1, "maxLength": 64 },
         "tag": { "type": "string", "minLength": 1, "maxLength": 128 },
         "revision": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
         "mode": { "type": "string", "enum": ["full", "runtime"] }
-      }
+      },
+      "allOf": [
+        { "not": { "required": ["range", "tag"] } },
+        { "not": { "required": ["range", "revision"] } },
+        { "not": { "required": ["tag", "revision"] } }
+      ]
     },
     "ContextSelection": {
       "type": "object",
@@ -86,19 +76,26 @@
       "properties": {
         "name": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
         "source": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
-        "dir": { "type": "string", "maxLength": 512, "pattern": "^(|[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*)$" },
+        "dir": { "type": "string", "maxLength": 512, "pattern": "^(|[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]+(/[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]+)*)$" },
         "tag_prefix": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9._/-]+$" },
         "range": { "type": "string", "minLength": 1, "maxLength": 64 },
         "tag": { "type": "string", "minLength": 1, "maxLength": 128 },
         "revision": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" }
-      }
+      },
+      "allOf": [
+        { "not": { "required": ["range", "tag"] } },
+        { "not": { "required": ["range", "revision"] } },
+        { "not": { "required": ["tag", "revision"] } }
+      ]
     },
     "McpDecl": {
+      "description": "Strict HTTPS-only endpoint or store-pinned package MCP declaration (zero npx, zero plaintext http://, zero inline shell servers per PR-MCPV-003 & HIGH-08).",
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "server", "auth"],
+      "required": ["name", "server", "auth", "exposure_class"],
       "properties": {
         "name": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "exposure_class": { "type": "string", "enum": ["read_only", "workspace_write", "network_egress", "privileged"] },
         "server": {
           "oneOf": [
             {
@@ -107,20 +104,17 @@
               "required": ["kind", "endpoint"],
               "properties": {
                 "kind": { "const": "endpoint" },
-                "endpoint": { "type": "string", "minLength": 8, "maxLength": 512, "pattern": "^(https://|http://(127\\.0\\.0\\.1|localhost|\\[::1\\])(:[0-9]+)?/)[A-Za-z0-9._~:/\\-\\[\\]]+$" }
+                "endpoint": { "type": "string", "minLength": 10, "maxLength": 512, "pattern": "^https://[A-Za-z0-9][A-Za-z0-9._:\\[\\]-]*/[A-Za-z0-9._~/-]*$" }
               }
             },
             {
               "type": "object",
               "additionalProperties": false,
-              "required": ["kind", "source"],
+              "required": ["kind", "package_ref"],
               "properties": {
                 "kind": { "const": "package" },
-                "source": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
-                "dir": { "type": "string", "maxLength": 512, "pattern": "^(|[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*)$" },
-                "runtime_pin": { "type": "string", "enum": ["npx", "uvx", "binary"] },
-                "range": { "type": "string", "minLength": 1, "maxLength": 64 },
-                "revision": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" }
+                "package_ref": { "type": "string", "minLength": 1, "maxLength": 256 },
+                "runtime_pin": { "type": "string", "enum": ["uv_wheel", "binary"] }
               }
             }
           ]
@@ -128,15 +122,10 @@
         "auth": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["kind"],
+          "required": ["mode"],
           "properties": {
-            "kind": { "type": "string", "enum": ["none", "oauth", "bearer_env", "header_env", "env"] },
-            "env_names": {
-              "type": "array",
-              "maxItems": 16,
-              "uniqueItems": true,
-              "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$" }
-            }
+            "mode": { "type": "string", "enum": ["none", "broker_ref", "browser_sso_mediated"] },
+            "credential_ref_id": { "type": "string", "minLength": 1, "maxLength": 128 }
           }
         }
       }

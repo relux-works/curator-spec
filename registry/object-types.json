@@ -1,16 +1,23 @@
 {
-  "$comment": "Curator v2 Authoritative Canonical Object Type Registry (SPEC-01..07 & Standard Profiles). Every wire/file object uses curator-<name>/2 or shares canonical SealLink object types pinned in spec-config.json.",
+  "$comment": "Curator v2 Authoritative Canonical Object Type Registry (SPEC-01..07 & Standard Profiles). Machine-private on-disk state under <manager-home> uses compact Restricted RFC 8785 JCS UTF-8 without BOM or trailing LF (B2); Git-committed curator-lock/2 uses Canonical Pretty JCS (RFC 8785 key order, 2-space indent, LF + single trailing LF; lock_digest always computed over compact JCS, A-05); authored manifests allow non-canonical JSON formatting.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.1",
+  "version": "2.0.0-draft.2",
   "reserved_internal_domains": [
     "curator-dir-tree-sha256/2",
     "curator-dir-tree-sha512/2",
     "curator-repo-cache-key/2",
+    "curator-project-id/2",
+    "curator-home-id/2",
+    "curator-lock-digest/2",
+    "curator-protected-commands/2",
+    "curator-context-digest/2",
+    "curator-generation-digest/2",
+    "curator-system-digest/2",
+    "curator-capability-digest/2",
     "curator-launch-digest/2",
     "curator-projection-digest/2",
+    "curator-osc-7577/2",
     "curator-registry-checkpoint/2",
-    "curator-registry-ckpt-leaf/2",
-    "curator-registry-ckpt-node/2",
     "seallink-artifact-id/1",
     "seallink-log-id/1",
     "seallink-log-entry/1",
@@ -18,325 +25,47 @@
     "seallink-log-ckpt-leaf/1",
     "seallink-log-ckpt-node/1",
     "seallink-log-ckpt-empty/1",
+    "seallink-smt-key/1",
     "seallink-smt-empty/1",
     "seallink-smt-leaf/1",
     "seallink-smt-node/1"
   ],
   "types": [
-    {
-      "type": "curator-skill/2",
-      "signed": false,
-      "module": "core",
-      "max_bytes": 131072,
-      "owning_spec": "SPEC-02",
-      "schema": "schemas/curator-skill.schema.json",
-      "description": "Portable skill manifest (agent-skill.json) declaring identity, locale/frontmatter metadata, closed roots, capabilities, critical/non-critical extensions, and optional dependencies."
-    },
-    {
-      "type": "curator-skillfile/2",
-      "signed": false,
-      "module": "core",
-      "max_bytes": 262144,
-      "owning_spec": "SPEC-02",
-      "schema": "schemas/curator-skillfile.schema.json",
-      "description": "Unified declarative scope manifest (Skillfile.json / Skillfile.dev.json) shared across project, global, and profile scopes, with min_spec_version and critical/non-critical extensions."
-    },
-    {
-      "type": "curator-context-manifest/2",
-      "signed": false,
-      "module": "core",
-      "max_bytes": 131072,
-      "owning_spec": "SPEC-02",
-      "schema": "schemas/curator-context-manifest.schema.json",
-      "description": "Reusable profile/overlay context package manifest with dependency modes (full|runtime)."
-    },
-    {
-      "type": "curator-lock/2",
-      "signed": false,
-      "module": "core",
-      "max_bytes": 2097152,
-      "owning_spec": "SPEC-03",
-      "schema": "schemas/curator-lock.schema.json",
-      "description": "Unified hash-agile lockfile across all 3 scopes pinning ResourceID (incl. dir), commit locator, algorithm-tagged tree digest, tool/build receipts, and protected-command inventory pin."
-    },
-    {
-      "type": "curator-install-marker/2",
-      "signed": false,
-      "module": "core",
-      "max_bytes": 524288,
-      "owning_spec": "SPEC-03",
-      "schema": "schemas/curator-install-marker.schema.json",
-      "description": "Byte-compatible whole-file/directory ownership marker proving Curator authority over materialized skill/scope trees (supports manifest and manifestless skills natively)."
-    },
-    {
-      "type": "curator-entry-ownership/2",
-      "signed": false,
-      "module": "core",
-      "max_bytes": 524288,
-      "owning_spec": "SPEC-03",
-      "schema": "schemas/curator-entry-ownership.schema.json",
-      "description": "Entry-level ownership registry stored outside edited targets for co-owned files (settings.json, .mcp.json, workspace trust projection); foreign same-name entries refuse even at identical bytes."
-    },
-    {
-      "type": "curator-journal/2",
-      "signed": false,
-      "module": "core",
-      "max_bytes": 524288,
-      "owning_spec": "SPEC-03",
-      "schema": "schemas/curator-journal.schema.json",
-      "description": "Byte-compatible crash-recovery transaction journal shared by Go curator and Python csk for atomic RMW commits, store GC, and v1-to-v2 migration."
-    },
-    {
-      "type": "curator-consumer-registry/2",
-      "signed": false,
-      "module": "core",
-      "max_bytes": 524288,
-      "owning_spec": "SPEC-03",
-      "schema": "schemas/curator-consumer-registry.schema.json",
-      "description": "Store reachability root registry recording project checkouts (by dev/ino + root identity), profiles, pinned generations, and retention policies for safe store GC."
-    },
-    {
-      "type": "curator-config-system/2",
-      "signed": false,
-      "module": "core",
-      "max_bytes": 131072,
-      "owning_spec": "SPEC-04",
-      "schema": "schemas/curator-config-system.schema.json",
-      "description": "Root-owned/ACL-pinned compile-time machine policy ceiling (/etc/curator/config.json on Unix, %ProgramData%\\Curator\\config.json on Windows)."
-    },
-    {
-      "type": "curator-config-machine/2",
-      "signed": false,
-      "module": "core",
-      "max_bytes": 262144,
-      "owning_spec": "SPEC-04",
-      "schema": "schemas/curator-config-machine.schema.json",
-      "description": "User-owned machine configuration (<manager-home>/config.json) obeying monotonic narrowing under System Policy."
-    },
-    {
-      "type": "curator-workspace-trust/2",
-      "signed": false,
-      "module": "core",
-      "max_bytes": 524288,
-      "owning_spec": "SPEC-04",
-      "schema": "schemas/curator-workspace-trust.schema.json",
-      "description": "Private exact-path workspace trust ledger keyed by (dev, ino), repo identity (root, primary remote, root commit), digest-bound consents, and per-binding revocations."
-    },
-    {
-      "type": "curator-provider-envelope/2",
-      "signed": false,
-      "module": "core",
-      "max_bytes": 4194304,
-      "owning_spec": "SPEC-05",
-      "schema": "schemas/curator-provider-envelope.schema.json",
-      "description": "Uniform request/response JSON envelope for all six out-of-process provider roles."
-    },
-    {
-      "type": "curator-projection-plan/2",
-      "signed": false,
-      "module": "core",
-      "max_bytes": 1048576,
-      "owning_spec": "SPEC-05",
-      "schema": "schemas/curator-projection-plan.schema.json",
-      "description": "Declarative runtime-native file and entry-level projection plan emitted by runtime-provider/1 plan-projection and applied exclusively by Core under ownership markers."
-    },
-    {
-      "type": "curator-launch-spec/2",
-      "signed": false,
-      "module": "core",
-      "max_bytes": 262144,
-      "owning_spec": "SPEC-05",
-      "schema": "schemas/curator-launch-spec.schema.json",
-      "description": "First-class digest-bound, secret-free launch plan (profile lock pin, generation digest, final D-PATH, argv, effective home posture, env allowlist, opaque credential_ref) consumed verbatim by `exec --plan-fd` and `session-host/1 spawn`."
-    },
-    {
-      "type": "curator-generation-manifest/2",
-      "signed": false,
-      "module": "core",
-      "max_bytes": 524288,
-      "owning_spec": "SPEC-06",
-      "schema": "schemas/curator-generation-manifest.schema.json",
-      "description": "Immutable lock-digest-keyed projection generation manifest (and `env materialize --into` copy manifest) referencing read-only store entries and immutable protected_tool_dir; never contains credentials."
-    },
-    {
-      "type": "curator-home-marker/2",
-      "signed": false,
-      "module": "core",
-      "max_bytes": 131072,
-      "owning_spec": "SPEC-06",
-      "schema": "schemas/curator-home-marker.schema.json",
-      "description": "Managed-home state marker integrating current generation pointer, credential channel binding, session_kind readiness metadata, and provisioning_origin."
-    },
-    {
-      "type": "curator-home-lease/2",
-      "signed": false,
-      "module": "core",
-      "max_bytes": 65536,
-      "owning_spec": "SPEC-06",
-      "schema": "schemas/curator-home-lease.schema.json",
-      "description": "Durable two-phase managed-home lease record (prepared -> start_requested -> bound(os_kernel_identity) -> releasing -> released) pinning the active immutable generation digest."
-    },
-    {
-      "type": "curator-session-operation/2",
-      "signed": false,
-      "module": "session-host-v1",
-      "max_bytes": 65536,
-      "owning_spec": "PROFILE-session-host-v1",
-      "schema": "schemas/curator-session.schema.json#/$defs/SessionOperation",
-      "description": "Idempotent front-door session lifecycle operation record binding admission_key, operation_id, JCS request digest, tombstone fencing, and reconciliation outcome."
-    },
-    {
-      "type": "curator-session-liveness/2",
-      "signed": false,
-      "module": "core",
-      "max_bytes": 65536,
-      "owning_spec": "SPEC-06",
-      "schema": "schemas/curator-session.schema.json#/$defs/SessionLiveness",
-      "description": "Authoritative OS kernel process liveness observation ({boot_id, pid, start_time, uid}, alive | exited | unknown) governing lease release and pre-stop vs post-stop transitions."
-    },
-    {
-      "type": "curator-session-record/2",
-      "signed": false,
-      "module": "core",
-      "max_bytes": 131072,
-      "owning_spec": "SPEC-06",
-      "schema": "schemas/curator-session.schema.json#/$defs/SessionRecord",
-      "description": "One-file-per-session durable logical session catalog record (owner, Core-minted session_id, observed native_session_ids[], workspace_path + KernelFileID, lock/system/capability digests, resume_policy, exclusive_claims[], integration_env)."
-    },
-    {
-      "type": "curator-import-bundle/2",
-      "signed": false,
-      "module": "session-import-v1",
-      "max_bytes": 4194304,
-      "owning_spec": "PROFILE-session-import-v1",
-      "schema": "schemas/curator-session-import.schema.json#/$defs/NeutralImportBundle",
-      "description": "Closed-schema neutral transcript conversion bundle restricting roles strictly to user | assistant | tool_call | tool_result (zero system prompts, hooks, settings, MCP, or grants)."
-    },
-    {
-      "type": "curator-import-receipt/2",
-      "signed": false,
-      "module": "session-import-v1",
-      "max_bytes": 131072,
-      "owning_spec": "PROFILE-session-import-v1",
-      "schema": "schemas/curator-session-import.schema.json#/$defs/ImportReceipt",
-      "description": "Core-authored verifiable session import receipt pinning operation_id, bundle_digest, source/converter/target digests, fidelity class, dropped state classes, target_home_id, target_lock_digest, and observed target native_session_id."
-    },
-    {
-      "type": "curator-network-qualified/2",
-      "signed": false,
-      "module": "core",
-      "max_bytes": 131072,
-      "owning_spec": "SPEC-06",
-      "schema": "schemas/curator-qualification.schema.json#/$defs/NetworkRouteQualification",
-      "description": "Exact-build (harness_sha256, network.route) qualification record binding Gateway Contract A required env pairs, allowlisted native tails, forbidden flags/env, and runtime witness."
-    },
-    {
-      "type": "curator-qualification-record/2",
-      "signed": true,
-      "module": "harness-qualification-v1",
-      "max_bytes": 262144,
-      "owning_spec": "PROFILE-harness-qualification-v1",
-      "schema": "schemas/curator-qualification.schema.json#/$defs/HarnessQualificationRecord",
-      "description": "Signed exact-build harness qualification record binding binary sha256, platform, permission flag mappings, root-context exclusion canary, and native selector deny lists."
-    },
-    {
-      "type": "curator-cli-envelope/2",
-      "signed": false,
-      "module": "core",
-      "max_bytes": 4194304,
-      "owning_spec": "SPEC-07",
-      "schema": "schemas/curator-cli-envelope.schema.json",
-      "description": "Canonical --json CLI output envelope with explicit evidence vocabulary (observed vs declared) shared by Go curator, Python csk, and future Rust Core."
-    },
-    {
-      "type": "curator-registry-checkpoint/2",
-      "signed": true,
-      "module": "registry-service-v1",
-      "max_bytes": 131072,
-      "owning_spec": "PROFILE-registry-service-v1",
-      "schema": "schemas/curator-trust-records.schema.json#/$defs/RegistryCheckpoint",
-      "description": "PQC-signed https-witness transparency/denial log checkpoint sharing exact batch_root, denials_root (SMT256), and checkpoints_root (RFC 9162) with SealLink LogCheckpoint."
-    },
-    {
-      "type": "curator-trust-ticket/2",
-      "signed": false,
-      "module": "registry-service-v1",
-      "max_bytes": 1048576,
-      "owning_spec": "PROFILE-registry-service-v1",
-      "schema": "schemas/curator-trust-records.schema.json#/$defs/TrustTicket",
-      "description": "Self-contained artifact verification ticket carrying SealLink-isomorphic ReleaseRecord, ArtifactNotarization acts, SMT256 denial proofs, and https-witness or offline-bundle checkpoints."
-    },
-    {
-      "type": "curator-offline-bundle/2",
-      "signed": true,
-      "module": "registry-service-v1",
-      "max_bytes": 4194304,
-      "owning_spec": "PROFILE-registry-service-v1",
-      "schema": "schemas/curator-trust-records.schema.json#/$defs/OfflineBundle",
-      "description": "Air-gapped PQC-signed snapshot of registry checkpoints, consistency proofs, and artifact tickets."
-    },
-    {
-      "type": "seallink-release/1",
-      "signed": true,
-      "module": "seallink-trust-v1",
-      "max_bytes": 65536,
-      "owning_spec": "PROFILE-seallink-trust-v1",
-      "schema": "schemas/curator-trust-records.schema.json#/$defs/ReleaseRecord",
-      "description": "Canonical SealLink release record shared verbatim by PROFILE-seallink-trust-v1 and PROFILE-registry-service-v1."
-    },
-    {
-      "type": "seallink-notary/1",
-      "signed": true,
-      "module": "seallink-trust-v1",
-      "max_bytes": 65536,
-      "owning_spec": "PROFILE-seallink-trust-v1",
-      "schema": "schemas/curator-trust-records.schema.json#/$defs/ArtifactNotarization",
-      "description": "Canonical SealLink artifact-notarization act (claims[] with pass/fail/inconclusive verdicts) shared by both trust profiles."
-    },
-    {
-      "type": "seallink-log-revocation/1",
-      "signed": true,
-      "module": "seallink-trust-v1",
-      "max_bytes": 65536,
-      "owning_spec": "PROFILE-seallink-trust-v1",
-      "schema": "schemas/curator-trust-records.schema.json#/$defs/LogRevocation",
-      "description": "Canonical SealLink denial-key revocation (act:/rel:/target:) shared by both trust profiles."
-    },
-    {
-      "type": "seallink-log-reinstatement/1",
-      "signed": true,
-      "module": "seallink-trust-v1",
-      "max_bytes": 65536,
-      "owning_spec": "PROFILE-seallink-trust-v1",
-      "schema": "schemas/curator-trust-records.schema.json#/$defs/LogReinstatement",
-      "description": "Canonical SealLink denial-key reinstatement (higher state_seq) shared by both trust profiles."
-    },
-    {
-      "type": "seallink-ticket/1",
-      "signed": false,
-      "module": "seallink-trust-v1",
-      "max_bytes": 1048576,
-      "owning_spec": "PROFILE-seallink-trust-v1",
-      "schema": "schemas/curator-trust-records.schema.json#/$defs/SealLinkTicketRef",
-      "description": "Decentralized SealLink PROFILE-artifact-v1 ticket verified via trust-verifier/1."
-    },
-    {
-      "type": "curator-mcp-lock/2",
-      "signed": false,
-      "module": "mcp-v1",
-      "max_bytes": 524288,
-      "owning_spec": "PROFILE-mcp-v1",
-      "schema": "schemas/curator-mcp.schema.json",
-      "description": "Unified MCP lock, digest-bound consent plan, and owned-entry table covering both profile requires.mcp and project Skillfile.json MCP."
-    },
-    {
-      "type": "curator-project-context/2",
-      "signed": false,
-      "module": "project-context-v1",
-      "max_bytes": 262144,
-      "owning_spec": "PROFILE-project-context-v1",
-      "schema": "schemas/curator-project-context.schema.json",
-      "description": "Registered project-context composition record, approved vs candidate copies, and Werkstatt lease binding."
-    }
+    {"type": "curator-skill/2", "signed": false, "module": "core", "max_bytes": 131072, "owning_spec": "SPEC-02", "schema": "schemas/curator-skill.schema.json", "description": "Portable skill manifest (agent-skill.json) with closed roots, local sources, dependencies, and reverse-DNS extensions."},
+    {"type": "curator-skillfile/2", "signed": false, "module": "core", "max_bytes": 262144, "owning_spec": "SPEC-02", "schema": "schemas/curator-skillfile.schema.json", "description": "Unified declarative scope manifest (Skillfile.json / Skillfile.dev.json) shared across project and profile scopes."},
+    {"type": "curator-context-manifest/2", "signed": false, "module": "core", "max_bytes": 131072, "owning_spec": "SPEC-02", "schema": "schemas/curator-context-manifest.schema.json", "description": "Reusable context layer package manifest."},
+    {"type": "curator-lock/2", "signed": false, "module": "core", "max_bytes": 2097152, "owning_spec": "SPEC-03", "schema": "schemas/curator-lock.schema.json", "description": "Unified hash-agile lockfile across project and profile scopes pinning ResourceID, multi-platform tool/build receipts, MCP pins, requirers, and protected-command baseline pin."},
+    {"type": "curator-ownership/2", "signed": false, "module": "core", "max_bytes": 4194304, "owning_spec": "SPEC-03", "schema": "schemas/curator-ownership.schema.json", "description": "Unified ownership ledger (S-02; 4 MiB cap per B8) covering whole_file, seed_once, and entry_owned (typed entry_path[]) across project scopes, profiles, managed homes, and MCP projections."},
+    {"type": "curator-journal/2", "signed": false, "module": "core", "max_bytes": 524288, "owning_spec": "SPEC-03", "schema": "schemas/curator-journal.schema.json", "description": "Multi-step crash-recovery transaction journal binding parent_dir_file_id, staging_file_id, and ordered steps[] shared byte-compatibly by Go, Python, and Rust."},
+    {"type": "curator-consumer-registry/2", "signed": false, "module": "core", "max_bytes": 524288, "owning_spec": "SPEC-03", "schema": "schemas/curator-consumer-registry.schema.json", "description": "Store reachability root registry recording project_id checkouts, profiles, pinned generations, and GC retention roots."},
+    {"type": "curator-store-meta/2", "signed": false, "module": "core", "max_bytes": 262144, "owning_spec": "SPEC-03", "schema": "schemas/curator-state-internal.schema.json#/$defs/StoreMeta", "description": "Store entry sidecar metadata recording published_at_unix, L2 inventory, and L4 provenance (B-01)."},
+    {"type": "curator-trust-state/2", "signed": false, "module": "core", "max_bytes": 524288, "owning_spec": "SPEC-04", "schema": "schemas/curator-state-internal.schema.json#/$defs/TrustState", "description": "Durable per-log anti-rollback high-water marks (checkpoint_seq, revocation_state_seq, checkpoints_root) and durable_close tombstones (B-01)."},
+    {"type": "curator-generation-pointer/2", "signed": false, "module": "core", "max_bytes": 65536, "owning_spec": "SPEC-06", "schema": "schemas/curator-state-internal.schema.json#/$defs/GenerationPointer", "description": "Atomic active-generation pointer file for a managed home (B-01)."},
+    {"type": "curator-lock-holder/2", "signed": false, "module": "core", "max_bytes": 65536, "owning_spec": "SPEC-03", "schema": "schemas/curator-state-internal.schema.json#/$defs/LockHolder", "description": "Diagnostic lock-holder record binding KernelProcessIdentity, operation, and acquired_at_unix (B-01)."},
+    {"type": "curator-config-system/2", "signed": false, "module": "core", "max_bytes": 131072, "owning_spec": "SPEC-04", "schema": "schemas/curator-config-system.schema.json", "description": "Privileged compile-time machine policy ceiling with typed TrustAnchor[] and monotone SystemKnobs."},
+    {"type": "curator-config-machine/2", "signed": false, "module": "core", "max_bytes": 262144, "owning_spec": "SPEC-04", "schema": "schemas/curator-config-machine.schema.json", "description": "User-owned machine configuration with stable opaque project_id registry and monotone narrowing under System Policy."},
+    {"type": "curator-workspace-trust/2", "signed": false, "module": "core", "max_bytes": 524288, "owning_spec": "SPEC-04", "schema": "schemas/curator-workspace-trust.schema.json", "description": "Private exact-path workspace trust ledger with KernelFileID bindings, two-way worktree bindings, and subject-scoped DigestConsent records."},
+    {"type": "curator-provider-envelope/2", "signed": false, "module": "core", "max_bytes": 4194304, "owning_spec": "SPEC-05", "schema": "schemas/curator-provider-envelope.schema.json", "description": "Uniform request/response JSON envelope for all out-of-process provider roles."},
+    {"type": "curator-projection-plan/2", "signed": false, "module": "core", "max_bytes": 1048576, "owning_spec": "SPEC-05", "schema": "schemas/curator-projection-plan.schema.json", "description": "Declarative runtime-native projection plan carrying explicit content carriers applied exclusively by Core under curator-ownership/2."},
+    {"type": "curator-launch-spec/2", "signed": false, "module": "core", "max_bytes": 262144, "owning_spec": "SPEC-05", "schema": "schemas/curator-launch-spec.schema.json", "description": "Digest-bound, secret-free launch plan carrying host_id, workspace_file_id, containment descriptor, structured turn_input_channel, integration_env, and dependency_pins[]."},
+    {"type": "curator-generation-manifest/2", "signed": false, "module": "core", "max_bytes": 4194304, "owning_spec": "SPEC-06", "schema": "schemas/curator-generation-manifest.schema.json", "description": "Immutable lock-digest-keyed generation manifest (4 MiB cap per B8) pinning system_digest, capability_digest, store_refs, and protected_tool_dir."},
+    {"type": "curator-home-marker/2", "signed": false, "module": "core", "max_bytes": 131072, "owning_spec": "SPEC-06", "schema": "schemas/curator-home-marker.schema.json", "description": "Managed-home state marker integrating provisioning_origin, credential_binding, and durable monotonic last_fencing_token."},
+    {"type": "curator-home-lease/2", "signed": false, "module": "core", "max_bytes": 65536, "owning_spec": "SPEC-06", "schema": "schemas/curator-home-lease.schema.json", "description": "Durable two-phase kernel-liveness lease record carrying workspace_file_id, exclusive_claims[], fencing_token, and pinned generation."},
+    {"type": "curator-session-operation/2", "signed": false, "module": "core", "modules": ["core", "session-host-v1"], "max_bytes": 65536, "owning_spec": "SPEC-06", "schema": "schemas/curator-session.schema.json#/$defs/SessionOperation", "description": "WAL-persisted idempotent session lifecycle operation record (used on both native `run --operation-id` and `session-host/1`, Q5-1) binding session_id, launch_id, operation_id, request_digest, and fencing_token."},
+    {"type": "curator-session-liveness/2", "signed": false, "module": "core", "max_bytes": 65536, "owning_spec": "SPEC-06", "schema": "schemas/curator-session.schema.json#/$defs/SessionLiveness", "description": "Authoritative OS kernel process liveness observation governing lease release and pre-stop vs post-stop transitions."},
+    {"type": "curator-session-record/2", "signed": false, "module": "core", "max_bytes": 131072, "owning_spec": "SPEC-06", "schema": "schemas/curator-session.schema.json#/$defs/SessionRecord", "description": "One-file-per-session durable logical session catalog record binding host_id, home_id, project_id, last_fencing_token, and resume_policy."},
+    {"type": "curator-import-bundle/2", "signed": false, "module": "session-import-v1", "max_bytes": 4194304, "owning_spec": "PROFILE-session-import-v1", "schema": "schemas/curator-session-import.schema.json#/$defs/NeutralImportBundle", "description": "Closed-schema neutral transcript bundle (roles strictly user | assistant | tool_call | tool_result) with verified content_sha256 and structured tool-call fields."},
+    {"type": "curator-import-receipt/2", "signed": false, "module": "session-import-v1", "max_bytes": 131072, "owning_spec": "PROFILE-session-import-v1", "schema": "schemas/curator-session-import.schema.json#/$defs/ImportReceipt", "description": "Core-authored verifiable import/adopt receipt pinning operation_id, bundle_digest, target_home_id, and observed native_session_id."},
+    {"type": "curator-qualification-record/2", "signed": true, "module": "core", "max_bytes": 262144, "owning_spec": "PROFILE-harness-qualification-v1", "schema": "schemas/curator-qualification.schema.json", "description": "Unified signed exact-build qualification record (S-03) covering harness, gui_bundle, and ssh_client subjects: permissions, network routes, MCP suppression, Class A startup watchdogs, and D-RESUME."},
+    {"type": "curator-cli-envelope/2", "signed": false, "module": "core", "max_bytes": 4194304, "owning_spec": "SPEC-07", "schema": "schemas/curator-cli-envelope.schema.json", "description": "Canonical --json CLI output envelope with explicit observed/declared evidence vocabulary and test_mode marker."},
+    {"type": "curator-registry-checkpoint/2", "signed": true, "module": "registry-service-v1", "max_bytes": 1048576, "owning_spec": "PROFILE-registry-service-v1", "schema": "schemas/curator-trust-records.schema.json#/$defs/RegistryCheckpoint", "description": "PQC-signed https-witness transparency/denial log checkpoint (1 MiB cap accommodating up to 16 slh-dsa-shake-256s witness signatures, W-13) using canonical seallink-log-ckpt-{leaf,node}/1 and Fixed-Depth-256 SMT."},
+    {"type": "curator-trust-ticket/2", "signed": false, "module": "registry-service-v1", "max_bytes": 1048576, "owning_spec": "PROFILE-registry-service-v1", "schema": "schemas/curator-trust-records.schema.json#/$defs/TrustTicket", "description": "Self-contained artifact verification ticket carrying ReleaseRecord, ArtifactNotarizations, RFC 9162 proofs, and complete SMT256 denial proofs."},
+    {"type": "curator-offline-bundle/2", "signed": true, "module": "registry-service-v1", "max_bytes": 4194304, "owning_spec": "PROFILE-registry-service-v1", "schema": "schemas/curator-trust-records.schema.json#/$defs/OfflineBundle", "description": "Air-gapped PQC-signed snapshot of checkpoints, consistency proofs, and artifact tickets."},
+    {"type": "seallink-release/1", "signed": true, "module": "seallink-trust-v1", "modules": ["registry-service-v1", "seallink-trust-v1"], "max_bytes": 65536, "owning_spec": "PROFILE-seallink-trust-v1", "schema": "schemas/curator-trust-records.schema.json#/$defs/ReleaseRecord", "description": "Canonical SealLink release record shared verbatim by PROFILE-registry-service-v1 and PROFILE-seallink-trust-v1 (zero null members)."},
+    {"type": "seallink-notary/1", "signed": true, "module": "seallink-trust-v1", "modules": ["registry-service-v1", "seallink-trust-v1"], "max_bytes": 65536, "owning_spec": "PROFILE-seallink-trust-v1", "schema": "schemas/curator-trust-records.schema.json#/$defs/ArtifactNotarization", "description": "Canonical SealLink notarization act shared by both trust profiles (zero null members)."},
+    {"type": "seallink-log-revocation/1", "signed": true, "module": "seallink-trust-v1", "modules": ["registry-service-v1", "seallink-trust-v1"], "max_bytes": 65536, "owning_spec": "PROFILE-seallink-trust-v1", "schema": "schemas/curator-trust-records.schema.json#/$defs/LogRevocation", "description": "Canonical SealLink denial-key revocation (act:/rel:/target:, zero null members)."},
+    {"type": "seallink-log-reinstatement/1", "signed": true, "module": "seallink-trust-v1", "modules": ["registry-service-v1", "seallink-trust-v1"], "max_bytes": 65536, "owning_spec": "PROFILE-seallink-trust-v1", "schema": "schemas/curator-trust-records.schema.json#/$defs/LogReinstatement", "description": "Canonical SealLink denial-key reinstatement at strictly higher state_seq (zero null members)."},
+    {"type": "seallink-ticket/1", "signed": false, "module": "seallink-trust-v1", "max_bytes": 1048576, "owning_spec": "PROFILE-seallink-trust-v1", "schema": "schemas/curator-trust-records.schema.json#/$defs/SealLinkTicketRef", "description": "Decentralized SealLink PROFILE-artifact-v1 ticket verified via trust-verifier/1."},
+    {"type": "curator-project-context/2", "signed": false, "module": "project-context-v1", "max_bytes": 262144, "owning_spec": "PROFILE-project-context-v1", "schema": "schemas/curator-project-context.schema.json", "description": "Registered project-context composition record binding approved vs candidate copies and kernel-liveness external lease reference."}
   ]
 }

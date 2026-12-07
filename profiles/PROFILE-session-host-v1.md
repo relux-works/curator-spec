@@ -36,25 +36,27 @@ This profile specifies persistent PTY session hosting (`tmux`, `herdr-core`, `Re
 
 ## 4. Deterministic Protocol, OSC Framing & Crash-Point Matrix
 
-- `PR-SESS-002` (`decided`) **Idempotency, Tombstone Fencing & `fencing_token`:**
-  1. Every mutating `session-host/1` operation (`spawn`, `deliver`, `stop`, `reconcile`) MUST carry a caller-generated `operation_id` (`32..64` hex chars), the active `fencing_token`, and a JCS-canonical payload (`<= 65536` bytes; overflow refuses `WIRE_SIZE`).
-  2. Replaying an identical `(operation_id, jcs_digest)` within the retention window returns the recorded result idempotently. Replaying the same `operation_id` with a different JCS digest MUST refuse `SESSION_OPERATION_CONFLICT`. Replaying an expired or tombstoned `operation_id` MUST refuse `SESSION_OPERATION_EXPIRED`.
-  3. Any `deliver` or `stop` carrying a `fencing_token` different from the incarnation's bound token MUST refuse `SESSION_INCARNATION_UNAVAILABLE` (`reason: "fenced"`).
-- `PR-SESS-003` (`decided`) **Exact `argv` Execution & `fd-4` Refusal Channel:** The host MUST exec `LaunchSpec.argv` verbatim in exact element order (`PROVIDER_PROTOCOL_ERROR` on any reorder or flag synthesis). Pre-exec host refusals MUST be written to `fd-4` before exiting; absent an `fd-4` record or CLI envelope, child exit code `N` (or `128 + sig`) propagates verbatim (`SPEC-07` `CR-CLI-005`).
-- `PR-SESS-004` (`decided`) **`deliver/1`, `events/1` & `turn-observation/1`:**
-  1. `deliver/1` delivers typed turn payloads over the channel negotiated in `LaunchSpec.turn_input_channel` (`stdin_framed`, `ipc_socket`, `pty_bracketed`, or `file_fd`) — NEVER in process `argv`.
-  2. `events/1` emits bounded NDJSON lifecycle events (`incarnation_started`, `native_session_id_observed`, `turn_started`, `turn_completed`, `incarnation_exited`).
-  3. Any operation requiring a capability (`deliver/1`, `events/1`, `turn-observation/1`, `process-observation/1`) absent from `frozen_capabilities[]` MUST refuse `SESSION_CAPABILITY_MISSING`.
-- `PR-SESS-005` (`decided`) **Strict `OSC 7501` & `OSC 7577` Framing:**
-  1. `OSC 7501` (Program Status) frames MUST NOT exceed `4096` bytes total, MUST use canonical RFC 4648 Base64 (no whitespace, valid padding) decoding to valid UTF-8 JSON without control chars (`WIRE_STRING`). Any violation MUST refuse/drop with `OSC_FRAME_INVALID` (`frame_exceeds_4096_bytes` or `invalid_base64_or_utf8`).
-  2. `OSC 7577` (Authenticated Resume) frames MUST additionally carry a valid HMAC-SHA256 tag over `(session_id || incarnation_nonce || payload)` verified in constant time; verification failure MUST refuse `OSC_FRAME_INVALID` (`reason: "mac_authentication_failed"`).
-- `PR-SESS-006` (`decided`) **Closed Class A Watchdog Allowlist:** Automated PTY prompt watchdogs (used strictly for known non-security startup prompts when explicitly qualified) are restricted to a closed, per-build-qualified Class A allowlist. Unrecognized prompts, permission-escalation prompts, credential prompts, or workspace-trust prompts MUST NEVER be auto-answered; the watchdog escalates with `INTERACTION_REQUIRED`.
+- `PR-SESS-002` (`decided`) **Durable Operation WAL, Idempotency & `fencing_token`:**
+  1. Every mutating `session-host/1` operation (`spawn`, `deliver`, `send`, `keys`, `stop`, `reconcile`) MUST carry a caller-generated `operation_id` (`32..64` hex chars), `session_id`, `launch_id`, the active `fencing_token`, and a JCS-canonical payload (`<= 65536` bytes; overflow refuses `WIRE_SIZE`). The host MUST durably flush the `curator-session-operation/2` record and outcome to its private WAL BEFORE returning the response ACK so crash-replays return identical bytes.
+  2. Replaying an identical `(operation_id, jcs_digest)` within the retention window returns the recorded result idempotently. Replaying the same `operation_id` with a different JCS digest MUST refuse `SESSION_OPERATION_CONFLICT` (`reason: "operation_id_digest_mismatch"`). Replaying an expired or tombstoned `operation_id` MUST refuse `SESSION_OPERATION_CONFLICT` (`reason: "operation_tombstoned_or_expired"`).
+  3. **`fencing_token` Monotonicity & Capability Separation (`H-09`):** `fencing_token` is a Core-minted strictly monotonic epoch (`PositiveUint53`) per lease subject persisted in `curator-home-lease/2` before `spawn`; it is NOT a secret. Any `deliver`, `send`, `keys`, or `stop` carrying `observed_fencing_token < expected_fencing_token` (or mismatched against the active incarnation epoch) MUST refuse **`LEASE_CONFLICT`** (`reason: "fencing_token_stale"`, exit `4`, `recovery_class: "none"`). Caller authorization secrecy is enforced separately via a Core-minted 256-bit ephemeral `capability_token` passed over an inherited descriptor / peer-credential UDS (`SPEC-05 CR-PROV-002`).
+- `PR-SESS-003` (`decided`) **Exact `argv` Execution & `fd-4` `uint32_be` Refusal Channel:** The host MUST exec `LaunchSpec.argv` verbatim in exact element order (`PROVIDER_PROTOCOL_ERROR` on any reorder or flag synthesis). Pre-exec host refusals MUST be written to `fd-4` as `uint32_be(N) || utf8_json_bytes` (`1 <= N <= 65536`) before exiting; absent an `fd-4` record or CLI envelope, child exit code `N` (or `128 + sig`) propagates verbatim (`SPEC-07` `CR-CLI-005`).
+- `PR-SESS-004` (`decided`) **`deliver/1`, `keys/1`, `events/1`, `turn-observation/1` & Private `tmux` Isolation (`B-09`, `B-10`, `W-13`, `H-04`, `H-20`):**
+  1. `deliver/1` delivers typed turn payloads carrying `turn_id` and `correlation_id` over the channel negotiated in `LaunchSpec.turn_input_channel` (`stdin_framed`, `ipc_socket`, `pty_bracketed`, or `file_fd`) — NEVER in process `argv`. For bodies exceeding `64 KiB` (`W-13`), the `<= 64 KiB` control envelope carries `payload_file_ref: {path, sha256}` referencing a Core-staged `0600` file verified by `KernelFileID` + `sha256`. On `pty_bracketed`: (a) payloads MUST NOT contain raw `ESC` (`0x1B`, preventing bracketed-paste breakout `ESC[201~`; refuses `PROVIDER_PROTOCOL_ERROR`, `reason: "pty_escape_sequence_forbidden"`), AND (b) delivery is permitted **ONLY** when the host advertises frozen `turn-observation/1` (`SESSION_CAPABILITY_MISSING` otherwise) AND observed state is `awaiting_user_input` (so an Enter keystroke NEVER confirms an open interactive permission modal; otherwise refuses `STATE_CONTENTION`, `reason: "session_not_awaiting_input"`!).
+  2. Raw `send`/`keys` control requires separate human-only capability **`keys/1`** (never granted to autonomous `station:*` callers) in addition to `(session_id, launch_id, fencing_token)`.
+  3. `events/1` emits bounded NDJSON lifecycle events matching `registry/capabilities.json`: `incarnation_started`, `native_session_id_observed`, `turn_started`, `turn_completed`, `incarnation_ended`, and `gap_resync`.
+  4. Any `tmux_attach` host MUST spawn a **per-launch private tmux server** (`tmux -L <curator-private-socket>`) with `update-environment ""`, launch the child via an `env_clear()` shim, and return `effective_env_digest` in the `spawn` response (preventing ambient `SSH_AUTH_SOCK` leakage from attaching clients, `H-04`).
+  5. Any operation requiring a capability (`deliver/1`, `keys/1`, `events/1`, `turn-observation/1`, `process-observation/1`, `gui_host`) absent from `frozen_capabilities[]` MUST refuse `SESSION_CAPABILITY_MISSING`.
+- `PR-SESS-005` (`decided`) **Strict `OSC 7501` & `OSC 7577` Wire Grammar & Anti-Echo Framing (`CRIT-07`, `H-10`, `H-20`):**
+  1. **`OSC 7501` (Program Status):** Exact wire grammar `ESC ] 7501 ; <canonical_b64> ST` (`ESC = 0x1B`, `ST = ESC \` or `BEL 0x07`), total length `<= 4096` bytes, canonical RFC 4648 Base64 (no whitespace, valid padding) decoding to valid UTF-8 JSON without control chars (`WIRE_STRING`). Violations refuse/drop with `OSC_FRAME_INVALID` (`frame_exceeds_4096_bytes`, `invalid_osc_grammar`, or `invalid_base64_or_utf8`).
+  2. **`OSC 7577` (Anti-Echo Authenticated Framing):** Exact wire grammar `ESC ] 7577 ; <seq_uint64_dec> ; <canonical_b64> ; <hex64_mac> ST`, total length `<= 4096` bytes. The host MUST verify: (a) strictly monotonic `seq > last_accepted_seq` (`OSC_FRAME_INVALID`, `reason: "sequence_replay_detected"` on replay or regression), and (b) constant-time `HMAC-SHA256(key, b"curator-osc-7577/2\x00" || u32be(len(sid)) || sid || u32be(len(nonce)) || nonce || u64be(seq) || payload_utf8)` matching `<hex64_mac>` (`OSC_FRAME_INVALID`, `reason: "mac_authentication_failed"`). The HMAC key is provisioned strictly via inherited FD/pipe on the trusted host/terminal boundary and MUST NEVER be exported into untrusted agent child environments (`registry/env-allowlist.json` bans `OSC7577_TOKEN`). Honest limit (`H-10`): under a shared OS UID, `OSC 7577` and hook-based `turn-observation/1` provide anti-echo / integrity framing against accidental terminal output — NEVER a cryptographic security boundary against a compromised agent, and MUST NOT gate security-critical approvals.
+- `PR-SESS-006` (`decided`) **Closed Class A Watchdog Allowlist (Startup-Phase Gated):** Automated PTY prompt watchdogs are restricted to a closed, signed, per-build-qualified Class A allowlist (`curator-qualification-record/2#class_a_watchdog_rules[]`) gated strictly on `phase == "pre_first_turn_startup"` (NEVER active once agent turns begin!). Unrecognized prompts, permission-escalation prompts, credential prompts, or workspace-trust prompts MUST NEVER be auto-answered; the watchdog escalates with `INTERACTION_REQUIRED`.
 
 | Crash Point | Recovery Rule |
 | --- | --- |
 | `SH-1` (before `spawn` ACK) | Core lease remains `start_requested`; next launch refuses `LEASE_RECONCILE_REQUIRED` until `reconcile` queries `operation_id` + kernel identity. |
 | `SH-2` (during `stop`) | If kernel liveness returns `unknown`, refuse `SESSION_LIVENESS_UNKNOWN` (exit `6`) and retain lease until exit is observed. |
-| `SH-3` (post-`deliver` drop) | Caller retries with identical `operation_id`; host replays recorded receipt or returns `OUTCOME_UNKNOWN` (exit `6`) if child delivery is unobservable. |
+| `SH-3` (post-`deliver` drop) | Caller retries with identical `operation_id`; host replays WAL-persisted receipt or returns `OUTCOME_UNKNOWN` (exit `6`) if child delivery is unobservable. |
 
 ---
 
@@ -62,11 +64,11 @@ This profile specifies persistent PTY session hosting (`tmux`, `herdr-core`, `Re
 
 1. `MODULE_UNSUPPORTED` — `session-host-v1` disabled.
 2. `WIRE_SIZE` / `WIRE_JSON` / `WIRE_MEMBER` — payload > `65536` bytes or malformed envelope.
-3. `SESSION_UNAVAILABLE` — host daemon unreachable or session ID not found.
-4. `SESSION_INCARNATION_UNAVAILABLE` — incarnation not running or stale `fencing_token`.
+3. `SESSION_UNAVAILABLE` — host daemon unreachable, session ID not found, or incarnation not running.
+4. `LEASE_CONFLICT` — stale `fencing_token` (`fencing_token_stale`, exit `4`).
 5. `SESSION_CAPABILITY_MISSING` — required capability absent from `frozen_capabilities[]`.
-6. `SESSION_OPERATION_EXPIRED` / `SESSION_OPERATION_CONFLICT` — tombstoned or conflicting `operation_id`.
-7. `OSC_FRAME_INVALID` — malformed `OSC 7501` or unauthenticated `OSC 7577` frame.
+6. `SESSION_OPERATION_CONFLICT` — conflicting digest or expired/tombstoned `operation_id`.
+7. `OSC_FRAME_INVALID` — malformed `OSC 7501`/`OSC 7577` grammar, replay `seq`, or failed HMAC.
 8. `PROVIDER_PROTOCOL_ERROR` / `SESSION_LIVENESS_UNKNOWN` / `OUTCOME_UNKNOWN`.
 
 ---

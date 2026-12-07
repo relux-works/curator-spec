@@ -19,7 +19,7 @@ This profile specifies decentralized artifact verification via `trust-verifier/1
 
 - **Three-Level SealLink Interop (`SPEC-04` `CR-PLCY-006`):**
   1. **Level 1 (Data Isomorphism):** `ArtifactIdentity`, `seallink-artifact-id/1` (`target_sha256`), `seallink-release/1`, `seallink-notary/1`, `seallink-log-revocation/1`, and `seallink-log-reinstatement/1` are byte-identical between `PROFILE-registry-service-v1` and `PROFILE-seallink-trust-v1`.
-  2. **Level 2 (Crypto Suite Compatibility):** SealLink draft.22 supports hybrid `bip340+ml-dsa-65` and pure PQC (`ml-dsa-87`, `ml-dsa-65`, `slh-dsa-shake-256s`). Under Curator's default `crypto.min_suite = "pqc-or-hybrid"`, classical-only `bip340` or `ed25519` acts MUST refuse `CRYPTO_SUITE_POLICY_DENIED` unless `legacy-ecc-v1` + `transitional` are explicitly enabled.
+  2. **Level 2 (Crypto Suite Compatibility):** SealLink draft.22 supports hybrid `bip340+ml-dsa-65` and pure PQC (`ml-dsa-87`, `ml-dsa-65`, `slh-dsa-shake-256s`). Classical-only `bip340` or `ed25519` acts follow `PROFILE-legacy-ecc-v1` precedence: when `legacy-ecc-v1` is disabled they refuse `MODULE_UNSUPPORTED`; when `legacy-ecc-v1` is enabled under default `crypto.min_suite = "pqc-or-hybrid"` they refuse `CRYPTO_SUITE_POLICY_DENIED` unless `transitional` is explicitly permitted.
   3. **Level 3 (Tiered Ledger Finality):** Tier-1 ChainView trusts a pinned ChainView endpoint; Tier-2 SPV independently verifies PoW/finality header chains and Merkle inclusion without trusting any single HTTP witness.
 
 ---
@@ -50,12 +50,12 @@ All SealLink record schemas live in [`schemas/curator-trust-records.schema.json`
 
 1. `MODULE_UNSUPPORTED` — `seallink-trust-v1` disabled.
 2. `WIRE_NOT_CANONICAL` / `WIRE_MEMBER` — non-canonical JCS or `null` inside signed SealLink payload.
-3. `CRYPTO_ALG_DENIED` / `CRYPTO_SUITE_POLICY_DENIED` / `CRYPTO_SIGNATURE_INVALID` / `CRYPTO_DIGEST_MISMATCH`.
+3. `CRYPTO_ALG_DENIED` / `CRYPTO_ALG_UNSUPPORTED` / `MODULE_UNSUPPORTED` (disabled signature module) / `CRYPTO_SUITE_POLICY_DENIED` / `CRYPTO_SIGNATURE_INVALID` / `CRYPTO_DIGEST_MISMATCH`.
 4. `TRUST_LOG_COMPROMISED` (verdict `close` / `pending_close`) — ledger equivocation or checkpoint fraud.
 5. `REVOCATION_STATE_ROLLBACK` — regressed `revocation_state_seq`.
 6. `TRUST_REVOKED_PERMANENT` (verdict `close` / `pending_close`) — active denial key.
-7. `ARTIFACT_POLICY_DENIED` — unmet verification tier, quorum, or `"fail"` claim veto.
-8. `TRUST_VERIFICATION_UNAVAILABLE` — ChainView/SPV verifier unreachable.
+7. `TRUST_VERIFICATION_UNAVAILABLE` — ChainView/SPV verifier unreachable (matches `SPEC-04 CR-PLCY-010`).
+8. `ARTIFACT_POLICY_DENIED` — unmet verification tier, quorum, or `"fail"` claim veto.
 
 ---
 

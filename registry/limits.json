@@ -1,11 +1,14 @@
 {
   "$comment": "Curator v2 Authoritative Numeric Bounds & Resource Limit Registry (SPEC-01, SPEC-02, SPEC-03, SPEC-05, SPEC-06). Every limit carries an explicit unit and scope in metadata; tree byte limits are charged PER MATERIALIZED PATH (never deduplicated by blob OID) and oversized inputs refuse without truncation.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.1",
+  "version": "2.0.0-draft.2",
   "limits": {
+    "max_ingress_bytes": 16777216,
     "max_json_nesting_depth": 64,
     "max_provider_payload_bytes": 4194304,
     "max_session_host_payload_bytes": 65536,
+    "max_fd4_refusal_bytes": 65536,
+    "max_secret_file_bytes": 65536,
     "max_launch_plan_bytes": 262144,
     "max_argv_count": 1024,
     "max_env_bytes": 65536,
@@ -21,12 +24,17 @@
     "default_lock_wait_ms": 30000,
     "max_lock_wait_ms": 120000,
     "default_stall_timeout_ms": 30000,
-    "default_overall_timeout_ms": 300000
+    "default_overall_timeout_ms": 300000,
+    "qualification_probe_timeout_ms": 5000,
+    "default_gc_grace_seconds": 3600
   },
   "metadata": {
+    "max_ingress_bytes": {"unit": "bytes", "scope": "per_document_before_type_known", "refusal_code": "WIRE_SIZE"},
     "max_json_nesting_depth": {"unit": "levels", "scope": "per_document", "refusal_code": "WIRE_SIZE"},
-    "max_provider_payload_bytes": {"unit": "bytes", "scope": "per_provider_envelope", "refusal_code": "PROVIDER_PROTOCOL_ERROR"},
+    "max_provider_payload_bytes": {"unit": "bytes", "scope": "per_provider_envelope", "refusal_code": "WIRE_SIZE"},
     "max_session_host_payload_bytes": {"unit": "bytes", "scope": "per_session_host_message", "refusal_code": "WIRE_SIZE"},
+    "max_fd4_refusal_bytes": {"unit": "bytes", "scope": "per_fd4_refusal_record", "refusal_code": "WIRE_SIZE"},
+    "max_secret_file_bytes": {"unit": "bytes", "scope": "per_file_0600_secret_carrier", "refusal_code": "CREDENTIAL_CHANNEL_UNAVAILABLE"},
     "max_launch_plan_bytes": {"unit": "bytes", "scope": "per_launch_spec", "refusal_code": "WIRE_SIZE"},
     "max_argv_count": {"unit": "elements", "scope": "per_launch_spec", "refusal_code": "RESOURCE_LIMIT_EXCEEDED"},
     "max_env_bytes": {"unit": "bytes", "scope": "per_launch_spec_serialized_env", "refusal_code": "RESOURCE_LIMIT_EXCEEDED"},
@@ -41,7 +49,9 @@
     "max_osc7501_payload_bytes": {"unit": "bytes", "scope": "per_osc_frame", "refusal_code": "OSC_FRAME_INVALID"},
     "default_lock_wait_ms": {"unit": "milliseconds", "scope": "per_lock_acquisition", "refusal_code": "LOCK_TIMEOUT"},
     "max_lock_wait_ms": {"unit": "milliseconds", "scope": "per_lock_acquisition", "refusal_code": "LOCK_TIMEOUT"},
-    "default_stall_timeout_ms": {"unit": "milliseconds", "scope": "per_network_or_provider_io", "refusal_code": "TRANSPORT_TIMEOUT_STALL"},
-    "default_overall_timeout_ms": {"unit": "milliseconds", "scope": "per_network_or_provider_op", "refusal_code": "TRANSPORT_TIMEOUT_OVERALL"}
+    "default_stall_timeout_ms": {"unit": "milliseconds", "scope": "per_network_or_provider_io", "refusal_code": "TRANSPORT_TIMEOUT"},
+    "default_overall_timeout_ms": {"unit": "milliseconds", "scope": "per_network_or_provider_op", "refusal_code": "TRANSPORT_TIMEOUT"},
+    "qualification_probe_timeout_ms": {"unit": "milliseconds", "scope": "per_live_drift_probe", "refusal_code": "QUALIFICATION_REQUIRED"},
+    "default_gc_grace_seconds": {"unit": "seconds", "scope": "per_unreferenced_store_entry", "refusal_code": "STATE_CONTENTION"}
   }
 }

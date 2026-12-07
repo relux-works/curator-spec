@@ -8,7 +8,7 @@
 
 ## 1. Scope, Module Tag & Explicit Non-Goals
 
-This profile specifies managed execution of desktop/GUI agent harnesses (Electron/Chromium/IDE-backed runtimes such as Claude Desktop, Antigravity IDE, or Cursor) with isolated per-home user data directories, bundle code-signature verification, `check_project` workspace guards, `CAP_ORDER` session surface projection, and exclusive GUI instance leases.
+This profile specifies managed execution of desktop/GUI agent harnesses (Electron/Chromium/IDE-backed runtimes such as Claude Desktop, Antigravity IDE, or Cursor) **as a `gui_host` capability profile of `session-host/1`** (`S-04`, zero separate provider role!), adding isolated per-home user data directories, direct binary spawn, bundle code-signature + ASAR/resource verification, `check_project` workspace guards, `CAP_ORDER` session surface projection, and exclusive GUI instance leases.
 
 - `PR-GUIH-001` (`decided`) **Fail-Closed Module Gate:** If `gui-host-v1` is disabled, launching a GUI runtime profile MUST refuse `MODULE_UNSUPPORTED` with zero app launches or profile directory writes.
 - **Explicit Non-Goals:** Never hijacks or attaches silently to an already-running unmanaged personal GUI instance; never shares an ambient OS user-data directory (`~/Library/Application Support/...`) across managed homes.
@@ -17,37 +17,37 @@ This profile specifies managed execution of desktop/GUI agent harnesses (Electro
 
 ## 2. Honest Threat Model
 
-- **Singleton IPC Hijacking:** Many Electron/GUI apps silently forward launch arguments over a single-instance socket to an already-open unmanaged window running with different credentials and profile skills. Curator defeats this ONLY by enforcing an isolated `--user-data-dir` (or OS-equivalent isolated app container) inside the managed home AND verifying no foreign process holds that singleton lock.
-- **Tampered App Bundles & Silent Project Drift:** Launching an unsigned or modified GUI bundle or allowing the GUI surface to silently switch projects outside the bound workspace defeats workspace trust (`SPEC-04` `CR-PLCY-008`).
+- **Singleton IPC Hijacking & LaunchServices Bypass:** Many Electron/GUI apps silently forward launch arguments over a single-instance socket to an already-open unmanaged window running with different credentials and profile skills, and macOS LaunchServices (`open -a`) discards Core's `env_clear()` environment or merges into an existing process. Curator defeats this by spawning `Contents/MacOS/<exec>` directly via `posix_spawn` (NEVER `open`), enforcing an isolated `--user-data-dir` (or OS-equivalent isolated app container) inside the managed home, AND verifying no foreign process holds that singleton lock.
+- **Tampered App Bundles / Electron ASAR & Silent Project Drift:** Launching an unsigned or modified GUI bundle (including modified `Resources/app.asar` or plugin payloads) or allowing the GUI surface to silently switch projects outside the bound workspace defeats workspace trust (`SPEC-04` `CR-PLCY-008`).
+- **Honest Electron `safeStorage` Keychain Limit (`D-01`):** On macOS/Linux/Windows, Electron's `safeStorage` typically stores one shared encryption key per application bundle ID in the OS Keychain / Secret Service regardless of `--user-data-dir`. Managed GUI homes therefore isolate user-data directories and surface state, NOT OS-keychain-wide secret rings across instances of the same app bundle ID, and MUST NOT claim cross-home secret isolation beyond what the OS provides.
 
 ---
 
 ## 3. Canonical Data Model & Schema References
 
-- **Launch Plan:** `curator-launch-spec/2` (`schemas/curator-launch-spec.schema.json`), binding `binary_path`, `binary_sha256` (or bundle `apple-cdhash-sha256`), isolated user-data dir, and `exclusive_claims[]`.
-- **Qualification Record:** `curator-qualification-record/2` (`schemas/curator-qualification.schema.json`) certifying GUI surface isolation flags and `check_project` guard support.
+- **Launch Plan:** `curator-launch-spec/2` (`schemas/curator-launch-spec.schema.json`), binding `host_id`, `gui` (`bundle_path`, `user_data_dir`, `isolated_instance_precondition`), `binary_path`, `binary_sha256` (or bundle `apple-cdhash-sha256`), and `exclusive_claims[]`.
+- **Qualification Record:** Signed `curator-qualification-record/2` (`schemas/curator-qualification.schema.json`, `subject_kind: "gui_bundle"`) certifying `gui_bundle` (`designated_requirement`, `cdhash_sha256`, `asar_sha256`, `user_data_dir_flag`, `check_project_guard_supported`, `cap_order[]`) and GUI surface isolation flags.
 
 ---
 
 ## 4. Deterministic GUI Launch & Surface Projection Rules
 
-- `PR-GUIH-002` (`decided`) **Bundle Integrity & Codesign Verification:** Before launch on `darwin` (or signed Authenticode bundles on `windows`), Core MUST verify the application bundle signature and designated requirement / `apple-cdhash-sha256` pin (`codesign --verify --deep --strict` via qualified fixed path or native Security framework). Verification failure MUST refuse `GUI_HOST_UNQUALIFIED` (`reason: "codesign_verification_failed"`).
+- `PR-GUIH-002` (`decided`) **Bundle Integrity, ASAR & Direct Spawn Verification:** Before launch on `darwin` (or signed Authenticode bundles on `windows`), Core MUST verify the application bundle signature, designated requirement / `apple-cdhash-sha256` pin (`codesign --verify --deep --strict` via qualified fixed path or native Security framework), AND any declared `asar_sha256` / resource digest pin. Verification failure MUST refuse **`QUALIFICATION_REQUIRED`** (`reason: "gui_codesign_or_guard_failed"`). On `darwin`, the `session-host/1` (`gui_host`) MUST spawn the bundle's `Contents/MacOS/<executable>` directly via `posix_spawn` under `env_clear()` — NEVER via `open(1)` or LaunchServices.
 - `PR-GUIH-003` (`decided`) **Isolated Instance Preconditions & Exclusive Lease:**
   1. Every GUI managed home MUST configure a dedicated isolated `--user-data-dir` (and isolated cache/session directory) strictly inside the managed home root.
-  2. Before spawning, Core acquires an exclusive `curator-home-lease/2` (`mode: "exclusive"`) and checks `isolated_instance_precondition`: if an existing singleton lock/socket belongs to an unowned or mismatched PID, Core MUST refuse `GUI_HOST_UNQUALIFIED` (`reason: "isolated_instance_precondition_failed"`).
+  2. Before spawning, Core acquires an exclusive `curator-home-lease/2` (`mode: "exclusive"`) and checks `isolated_instance_precondition`: if an existing singleton lock/socket belongs to an unowned or mismatched PID, Core MUST refuse **`QUALIFICATION_REQUIRED`** (`reason: "gui_codesign_or_guard_failed"`).
 - `PR-GUIH-004` (`decided`) **`check_project` Guard & `CAP_ORDER` Delivery:**
-  1. GUI hosts projecting workspace sessions MUST enforce the `check_project` guard confirming the target workspace matches the bound `workspace_file_id` before projecting session surfaces (`GUI_HOST_UNQUALIFIED`, `reason: "check_project_guard_failed"` on mismatch).
-  2. Surface projection and turn delivery follow deterministic `CAP_ORDER` capability precedence (`ipc_socket` -> `file_fd` -> `surface_projection`), refusing `SESSION_CAPABILITY_MISSING` if no declared delivery capability is present.
+  1. GUI hosts projecting workspace sessions MUST enforce the `check_project` guard confirming the target workspace matches the bound `workspace_file_id` before projecting session surfaces (`QUALIFICATION_REQUIRED`, `reason: "gui_codesign_or_guard_failed"` on mismatch).
+  2. Surface projection and turn delivery follow deterministic `CAP_ORDER` capability precedence registered in [`registry/capabilities.json`](../registry/capabilities.json): **`deliver_mcp_push -> deliver_turn_boundary -> deliver_notify_human`**, refusing `SESSION_CAPABILITY_MISSING` if no declared delivery capability is present.
 
 ---
 
 ## 5. Exact Refusal Precedence Order
 
 1. `MODULE_UNSUPPORTED` — `gui-host-v1` disabled.
-2. `GUI_HOST_UNQUALIFIED` — failed codesign check, isolated instance precondition, or `check_project` guard.
-3. `HARNESS_UNQUALIFIED` — GUI build digest lacks qualification record.
-4. `LEASE_CONFLICT` / `WORKSPACE_HELD` — exclusive GUI home or workspace lease already held.
-5. `SESSION_CAPABILITY_MISSING` — required GUI delivery capability absent.
+2. `QUALIFICATION_REQUIRED` — unsigned/tampered bundle or ASAR, failed isolated instance precondition, failed `check_project` guard, or unqualified GUI build digest.
+3. `LEASE_CONFLICT` — exclusive GUI home or workspace lease already held.
+4. `SESSION_CAPABILITY_MISSING` — required GUI delivery capability (`gui_host` / `CAP_ORDER`) absent.
 
 ---
 

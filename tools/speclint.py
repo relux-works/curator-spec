@@ -110,6 +110,24 @@ def set_base_url(new_url: str) -> int:
     return 0
 
 
+def check_wire_string_hygiene(node: Any, path_str: str, errors: list[str]) -> None:
+    """Enforce SPEC-01 WIRE_STRING hygiene (no C0/C1/DEL/noncharacters) across registry & data JSON."""
+    if isinstance(node, str):
+        for ch in node:
+            cp = ord(ch)
+            if (cp < 0x20 and cp != 0x0A) or cp == 0x7F or (0x80 <= cp <= 0x9F) or (0xFDD0 <= cp <= 0xFDEF) or (cp & 0xFFFF) in (0xFFFE, 0xFFFF) or cp in (0x2028, 0x2029):
+                errors.append(f"{path_str}: forbidden control/noncharacter U+{cp:04X} in registry/data string")
+                break
+    elif isinstance(node, dict):
+        for k, v in node.items():
+            if not k.isascii():
+                errors.append(f"{path_str}.{k!r}: non-ASCII key")
+            check_wire_string_hygiene(v, f"{path_str}.{k}", errors)
+    elif isinstance(node, list):
+        for i, item in enumerate(node):
+            check_wire_string_hygiene(item, f"{path_str}[{i}]", errors)
+
+
 def check_schema_rules(node: Any, path_str: str, errors: list[str]) -> None:
     """Enforce closed objects, ASCII property keys, and RE2-safe regex patterns."""
     if isinstance(node, dict):
@@ -191,6 +209,7 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
             errors.append(f"registry/{name}: invalid JSON: {exc}")
             continue
         registries[name] = data
+        check_wire_string_hygiene(data, f"registry/{name}", errors)
         if data.get("protocol") != cfg["protocol"]:
             errors.append(f"registry/{name}: protocol mismatch ({data.get('protocol')!r})")
         if data.get("version") != version:
@@ -219,6 +238,10 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
             if c.get("verdict") not in ("refuse", "close"):
                 errors.append(
                     f"registry/refusal-codes.json: code {code!r} invalid verdict {c.get('verdict')!r}"
+                )
+            if c.get("recovery_class") not in ("none", "retry_safe", "reconcile_first"):
+                errors.append(
+                    f"registry/refusal-codes.json: code {code!r} missing/invalid recovery_class {c.get('recovery_class')!r}"
                 )
             reasons = c.get("reasons")
             if not isinstance(reasons, list) or not reasons:
@@ -290,10 +313,14 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
             tid = t["type"]
             if tid in object_types:
                 errors.append(f"registry/object-types.json: duplicate type {tid!r}")
-            if t.get("module") not in modules:
-                errors.append(
-                    f"registry/object-types.json: type {tid!r} unknown module {t.get('module')!r}"
-                )
+            t_mods = t.get("modules") if isinstance(t.get("modules"), list) else ([t.get("module")] if t.get("module") else [])
+            if not t_mods:
+                errors.append(f"registry/object-types.json: type {tid!r} missing module/modules")
+            for tm in t_mods:
+                if tm not in modules:
+                    errors.append(
+                        f"registry/object-types.json: type {tid!r} unknown module {tm!r}"
+                    )
             object_types[tid] = t
 
     provider_roles: dict[str, dict[str, Any]] = {}
@@ -400,6 +427,27 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
         except Exception as exc:
             errors.append(f"data/protected-commands.json: invalid JSON: {exc}")
 
+    asm_path = ROOT / "data" / "go-audited-vendor-asm.json"
+    if not asm_path.is_file():
+        errors.append("data/go-audited-vendor-asm.json: missing normative Go vendored assembly pin inventory")
+    else:
+        try:
+            asm_doc = load_json(asm_path)
+            check_wire_string_hygiene(asm_doc, "data/go-audited-vendor-asm.json", errors)
+            if asm_doc.get("protocol") != cfg["protocol"] or asm_doc.get("version") != version:
+                errors.append("data/go-audited-vendor-asm.json: protocol/version mismatch with spec-config.json")
+            entries = asm_doc.get("entries", [])
+            if not isinstance(entries, list) or not entries:
+                errors.append("data/go-audited-vendor-asm.json: entries[] must be non-empty")
+            for idx, ent in enumerate(entries):
+                h = ent.get("file_sha256", "")
+                if not isinstance(h, str) or not re.fullmatch(r"[0-9a-f]{64}", h):
+                    errors.append(f"data/go-audited-vendor-asm.json: entries[{idx}] invalid file_sha256 {h!r}")
+                if not ent.get("module_path") or not ent.get("rel_path"):
+                    errors.append(f"data/go-audited-vendor-asm.json: entries[{idx}] missing module_path or rel_path")
+        except Exception as exc:
+            errors.append(f"data/go-audited-vendor-asm.json: invalid JSON: {exc}")
+
     # 2. Enforce conformance/floor.json
     floor_path = ROOT / "conformance" / "floor.json"
     if not floor_path.is_file():
@@ -478,6 +526,42 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
                 errors.append(
                     f"registry/object-types.json: type {tid!r} references missing $defs/{def_name} in {spath}"
                 )
+
+    # 4b. Cross-layer SSOT parity checks (knobs <-> SystemKnobs, credential-channels <-> schemas, scopes <-> Scope)
+    if "knobs.json" in registries and "schemas/curator-config-system.schema.json" in schema_docs:
+        sys_knobs = schema_docs["schemas/curator-config-system.schema.json"].get("$defs", {}).get("SystemKnobs", {}).get("properties", {})
+        reg_addrs: dict[tuple[str, str], dict[str, Any]] = {}
+        for k in registries["knobs.json"].get("knobs", []):
+            ns, key = k["address"][0], k["address"][1]
+            reg_addrs[(ns, key)] = k
+            ns_schema = sys_knobs.get(ns, {}).get("properties", {})
+            if key not in ns_schema:
+                errors.append(f"SSOT drift: knob {ns}.{key} in registry/knobs.json missing from SystemKnobs schema")
+            elif k.get("type") == "enum":
+                s_enum = ns_schema[key].get("enum")
+                if s_enum != k.get("values"):
+                    errors.append(f"SSOT drift: knob {ns}.{key} enum {s_enum!r} != knobs.json {k.get('values')!r}")
+        for ns, ns_obj in sys_knobs.items():
+            for key in ns_obj.get("properties", {}):
+                if (ns, key) not in reg_addrs:
+                    errors.append(f"SSOT drift: SystemKnobs.{ns}.{key} missing from registry/knobs.json")
+
+    if "credential-channels.json" in registries:
+        reg_channels = [c["id"] for c in registries["credential-channels.json"].get("channels", [])]
+        if "schemas/curator-launch-spec.schema.json" in schema_docs:
+            ls_ch = schema_docs["schemas/curator-launch-spec.schema.json"].get("properties", {}).get("credential_ref", {}).get("properties", {}).get("channel", {}).get("enum")
+            if set(ls_ch or []) != set(reg_channels):
+                errors.append(f"SSOT drift: LaunchSpec.credential_ref.channel {ls_ch!r} != credential-channels.json {reg_channels!r}")
+        if "schemas/curator-home-marker.schema.json" in schema_docs:
+            hm_dom = schema_docs["schemas/curator-home-marker.schema.json"].get("properties", {}).get("credential_binding", {}).get("properties", {}).get("domain", {}).get("enum")
+            if set(hm_dom or []) != set(reg_channels):
+                errors.append(f"SSOT drift: HomeMarker.credential_binding.domain {hm_dom!r} != credential-channels.json {reg_channels!r}")
+
+    if "scopes.json" in registries and "schemas/curator-common.schema.json" in schema_docs:
+        reg_scopes = [s["id"] for s in registries["scopes.json"].get("scopes", [])]
+        sc_enum = schema_docs["schemas/curator-common.schema.json"].get("$defs", {}).get("Scope", {}).get("enum")
+        if sc_enum != reg_scopes:
+            errors.append(f"SSOT drift: Scope schema enum {sc_enum!r} != scopes.json {reg_scopes!r}")
 
     # 5. Scan normative Markdown docs for Rule IDs & unregistered object types
     open_q_text = (

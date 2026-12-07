@@ -16,15 +16,27 @@
         "required": ["consumer_id", "scope", "root_path", "root_file_id", "last_lock_digest", "last_seen_unix", "retention"],
         "properties": {
           "consumer_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+          "project_id": { "$ref": "curator-common.schema.json#/$defs/ProjectID" },
           "scope": { "$ref": "curator-common.schema.json#/$defs/Scope" },
           "profile_name": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
           "root_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
           "root_file_id": { "$ref": "curator-common.schema.json#/$defs/KernelFileID" },
           "last_lock_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+          "root_set": {
+            "description": "Snapshot of store and generation digests retained by this consumer so missing/unmounted consumers retain only their own root_set instead of blocking GC globally (H-12).",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["store_digests", "generation_digests"],
+            "properties": {
+              "store_digests": { "type": "array", "maxItems": 1024, "uniqueItems": true, "items": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" } },
+              "generation_digests": { "type": "array", "maxItems": 256, "uniqueItems": true, "items": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" } }
+            }
+          },
           "last_seen_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
           "retention": { "type": "string", "enum": ["active", "pinned", "missing_retained"] }
         }
       }
-    }
+    },
+    "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
   }
 }

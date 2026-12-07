@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://curator.example/spec/v2/schemas/curator-project-context.schema.json",
-  "title": "Curator v2 Project-Context Composition & Werkstatt Lease (PROFILE-project-context-v1)",
+  "title": "Curator v2 Project-Context Composition (PROFILE-project-context-v1; S-02 kernel-liveness lease ref)",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -16,18 +16,11 @@
   ],
   "properties": {
     "type": { "const": "curator-project-context/2" },
-    "project_id": { "type": "string", "pattern": "^proj-[0-9a-f]{32,64}$" },
+    "project_id": { "$ref": "curator-common.schema.json#/$defs/ProjectID" },
     "checkout_root": { "type": "string", "minLength": 1, "maxLength": 1024 },
     "checkout_file_id": { "$ref": "curator-common.schema.json#/$defs/KernelFileID" },
-    "composition_mode": {
-      "type": "string",
-      "enum": ["strict_additive", "native_unisolated"],
-      "description": "strict_additive layers approved context strictly after immutable base/profile rules; native_unisolated requires honest isolation_claim."
-    },
-    "isolation_claim": {
-      "type": "string",
-      "enum": ["approved_copy_additive", "project_sources_not_isolated"]
-    },
+    "composition_mode": { "type": "string", "enum": ["strict_additive", "native_unisolated"] },
+    "isolation_claim": { "type": "string", "enum": ["approved_copy_additive", "project_sources_not_isolated"] },
     "approved_copy": {
       "type": "object",
       "additionalProperties": false,
@@ -51,18 +44,13 @@
       }
     },
     "candidate_copy_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
-    "werkstatt_lease": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["lease_id", "fencing_token", "dispatcher_digest", "expires_at_unix"],
-      "properties": {
-        "lease_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
-        "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
-        "dispatcher_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
-        "expires_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" }
-      }
+    "external_lease_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32,64}$",
+      "description": "References a standard kernel-liveness curator-home-lease/2 holding exclusive_claims=['curator:project-context:<project_id>'] (replaces wall-clock TTL lease per S-02 & H-18)."
     },
-    "registered_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" }
+    "registered_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+    "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
   },
   "allOf": [
     {

@@ -1,244 +1,37 @@
 {
-  "$comment": "Curator v2 Typed Configuration Knob Registry (SPEC-04, SPEC-022 B1). Every knob is addressed structurally by [namespace, key] — never by splitting dotted strings. Zero NEVER means infinite on duration knobs. Ascending strictness means higher enum index is strictly more restrictive.",
+  "$comment": "Curator v2 Typed Configuration Knob Registry (SPEC-04, CRIT-04, H-03, HIGH-02). 100% synchronized with schemas/curator-config-system.schema.json#/$defs/SystemKnobs (enforced by tools/speclint.py). Every non-unrestricted knob set in System Policy enforces monotone_direction unconditionally regardless of locks[].",
   "protocol": "Curator",
-  "version": "2.0.0-draft.1",
+  "version": "2.0.0-draft.2",
   "knobs": [
-    {
-      "address": ["security", "posture"],
-      "type": "enum",
-      "values": ["standard", "hardened"],
-      "default": "standard",
-      "hardened_default": "hardened",
-      "monotone_direction": "ascending",
-      "module": "core",
-      "description": "Overall security posture (standard < hardened); hardened cannot be lowered by machine, profile, or CLI config."
-    },
-    {
-      "address": ["crypto", "min_suite"],
-      "type": "enum",
-      "values": ["transitional", "pqc-or-hybrid", "pqc-only"],
-      "default": "pqc-or-hybrid",
-      "hardened_default": "pqc-or-hybrid",
-      "monotone_direction": "ascending",
-      "module": "core",
-      "description": "Minimum signature suite tier scoped strictly to ARTIFACT AND REGISTRY AUTHENTICITY (never availability-only Git/TLS transport). Ascending strictness: transitional < pqc-or-hybrid < pqc-only."
-    },
-    {
-      "address": ["crypto", "denied_algorithms"],
-      "type": "string_set",
-      "default": [],
-      "hardened_default": [],
-      "empty_list_meaning": "denies_nothing",
-      "monotone_direction": "superset_only",
-      "module": "core",
-      "description": "Emergency algorithm deny-list (System Policy unioned monotonically with lower layers) enabling instant rollover without spec revision."
-    },
-    {
-      "address": ["permissions", "level"],
-      "type": "enum",
-      "values": ["bypass", "prompt"],
-      "default": "prompt",
-      "hardened_default": "prompt",
-      "monotone_direction": "ascending",
-      "module": "core",
-      "description": "Effective harness permission level (bypass < prompt). System Policy locking 'prompt' forbids bypass across mapped flags, raw passthrough args, and materialized settings."
-    },
-    {
-      "address": ["permissions", "mapping"],
-      "type": "enum",
-      "values": ["native", "qualified"],
-      "default": "qualified",
-      "hardened_default": "qualified",
-      "monotone_direction": "ascending",
-      "module": "core",
-      "description": "Source of permission flag mapping (native = operator-supplied harness args subject to argv guard; qualified = exact-build qualification record only; hardened locks qualified)."
-    },
-    {
-      "address": ["network", "route"],
-      "type": "enum",
-      "values": ["direct", "proxy", "gateway"],
-      "default": "direct",
-      "hardened_default": "gateway",
-      "monotone_direction": "fixed_by_system_if_set",
-      "module": "core",
-      "description": "Typed default egress/network route for harness launches and capability probes (direct | proxy | gateway); non-direct routes require per-build qualification env pairs."
-    },
-    {
-      "address": ["network", "sensitive_egress"],
-      "type": "boolean",
-      "default": false,
-      "hardened_default": true,
-      "monotone_direction": "true_wins",
-      "module": "core",
-      "description": "Whether egress traffic is sensitive/enterprise-guarded; when true, direct route bypass or unqualified fallback refuses NETWORK_ROUTE_CONFLICT."
-    },
-    {
-      "address": ["network", "policy"],
-      "type": "enum",
-      "values": ["optimistic", "strict"],
-      "default": "strict",
-      "hardened_default": "strict",
-      "monotone_direction": "ascending",
-      "module": "core",
-      "description": "Network route enforcement mode (optimistic < strict); strict refuses unqualified routes, and optimistic is forbidden under hardened or network.sensitive_egress=true."
-    },
-    {
-      "address": ["env", "integration_allowlist"],
-      "type": "string_set",
-      "default": [],
-      "hardened_default": [],
-      "empty_list_meaning": "admits_nothing",
-      "monotone_direction": "subset_of_system_patterns",
-      "module": "core",
-      "description": "Operator-admitted non-secret integration environment variable names (e.g., A2A_AGENT, A2A_SESSION_ID, A2A_CONFIG_DIR) permitted by System Policy patterns and recorded in LaunchSpec."
-    },
-    {
-      "address": ["defaults", "profile"],
-      "type": "nullable_string",
-      "default": null,
-      "hardened_default": null,
-      "monotone_direction": "unrestricted",
-      "module": "core",
-      "description": "Optional interactive human default profile name in machine config; ignored in headless/station launches, which MUST pass --profile or CURATOR_PROFILE explicitly."
-    },
-    {
-      "address": ["profile", "min_instruction_version"],
-      "type": "nullable_string",
-      "default": null,
-      "hardened_default": null,
-      "monotone_direction": "ascending_semver",
-      "module": "core",
-      "description": "Minimum acceptable semver version for protected boundary/profile instruction sets; intact but outdated sets refuse with BOUNDARY_VERSION_BELOW_FLOOR."
-    },
-    {
-      "address": ["tools", "builtin_catalog"],
-      "type": "boolean",
-      "default": true,
-      "hardened_default": false,
-      "monotone_direction": "false_wins",
-      "module": "tool-provisioning-v1",
-      "description": "Whether built-in curated tool catalogs (Aqua / curated PyPI) are admitted without external cryptographic trust verification."
-    },
-    {
-      "address": ["store", "verify_level"],
-      "type": "integer",
-      "min": 1,
-      "max": 4,
-      "default": 3,
-      "hardened_default": 4,
-      "monotone_direction": "ascending",
-      "module": "core",
-      "description": "Content-addressed store verification level L1..L4 for install, doctor, and verify (L3 full tree digest default; L4 cryptographic provenance re-check)."
-    },
-    {
-      "address": ["store", "launch_verify_level"],
-      "type": "integer",
-      "min": 1,
-      "max": 4,
-      "default": 2,
-      "hardened_default": 3,
-      "monotone_direction": "ascending",
-      "module": "core",
-      "description": "Fast launch-time verification level over sealed read-only store/generations (L2 default for low-latency offline run; L3 in hardened)."
-    },
-    {
-      "address": ["trust", "implicit_bind"],
-      "type": "enum",
-      "values": ["degrade-warn", "strict-refuse"],
-      "default": "degrade-warn",
-      "hardened_default": "strict-refuse",
-      "monotone_direction": "ascending",
-      "module": "core",
-      "description": "Handling of shallow, unborn, or home-rooted local Git repositories during implicit workspace trust binding."
-    },
-    {
-      "address": ["providers", "require_sha256"],
-      "type": "boolean",
-      "default": false,
-      "hardened_default": true,
-      "monotone_direction": "true_wins",
-      "module": "core",
-      "description": "Whether every registered external provider executable MUST match a pinned executable_sha256 digest before exec (bundled providers share Core trust)."
-    },
-    {
-      "address": ["timeouts", "stall_ms"],
-      "type": "integer",
-      "min": 1000,
-      "max": 300000,
-      "default": 30000,
-      "hardened_default": 30000,
-      "monotone_direction": "descending",
-      "module": "core",
-      "description": "Maximum no-progress stall duration in milliseconds for network/Git/provider I/O (zero is forbidden; never infinite)."
-    },
-    {
-      "address": ["timeouts", "overall_ms"],
-      "type": "integer",
-      "min": 5000,
-      "max": 3600000,
-      "default": 300000,
-      "hardened_default": 300000,
-      "monotone_direction": "descending",
-      "module": "core",
-      "description": "Hard overall ceiling in milliseconds for network/Git/provider operations (zero is forbidden; never infinite)."
-    },
-    {
-      "address": ["session", "default_host"],
-      "type": "enum",
-      "values": ["native", "tmux", "herdr", "rex", "gui"],
-      "default": "native",
-      "hardened_default": "native",
-      "monotone_direction": "fixed_by_system_if_set",
-      "module": "core",
-      "description": "Default session-host/1 backend used by `curator run` (tmux/herdr/rex require session-host-v1; gui requires gui-host-v1; unavailability refuses with no direct fallback)."
-    },
-    {
-      "address": ["session", "inherit_herdr_env"],
-      "type": "boolean",
-      "default": false,
-      "hardened_default": false,
-      "monotone_direction": "false_wins",
-      "module": "session-host-v1",
-      "description": "Whether HERDR_* delegation variables may pass through env_clear() into launched sessions (false by default)."
-    },
-    {
-      "address": ["session", "resume_policy"],
-      "type": "enum",
-      "values": ["rebind_always", "rebind_reference", "pinned"],
-      "default": "rebind_reference",
-      "hardened_default": "rebind_reference",
-      "monotone_direction": "ascending",
-      "module": "core",
-      "description": "Per-session resume generation policy (rebind_always < rebind_reference < pinned). Default rebind_reference auto-rebinds reference-only text updates with delta notice while refusing system/capability changes until --rebind-generation."
-    },
-    {
-      "address": ["workspace", "worktree_root"],
-      "type": "nullable_string",
-      "default": null,
-      "hardened_default": null,
-      "monotone_direction": "unrestricted",
-      "module": "core",
-      "description": "Directory outside <manager-home> and outside registered projects storing Core-managed CoW Git worktrees (default sibling ~/.curator-v2-worktrees)."
-    },
-    {
-      "address": ["workspace", "disposable_patterns"],
-      "type": "string_set",
-      "default": [],
-      "hardened_default": [],
-      "empty_list_meaning": "admits_nothing",
-      "monotone_direction": "subset_of_system_patterns",
-      "module": "core",
-      "description": "Ignored file/directory patterns permitted to be cleaned during explicit `curator session close` of a managed worktree (empty admits nothing; protects ignored local.env/user output)."
-    },
-    {
-      "address": ["session_import", "cross_vendor"],
-      "type": "enum",
-      "values": ["allow", "confirm", "deny"],
-      "default": "allow",
-      "hardened_default": "confirm",
-      "monotone_direction": "ascending",
-      "module": "session-import-v1",
-      "description": "Cross-model-vendor session conversion policy (allow < confirm < deny). Standard allows with vendor notice; hardened requires explicit operator confirmation (supporting local/approved models) while System Policy may lock deny."
-    }
+    {"address": ["security", "posture"], "type": "enum", "values": ["standard", "hardened"], "default": "standard", "hardened_default": "hardened", "monotone_direction": "ascending", "module": "core", "description": "Overall security posture (standard < hardened)."},
+    {"address": ["crypto", "min_suite"], "type": "enum", "values": ["transitional", "pqc-or-hybrid", "pqc-only"], "default": "pqc-or-hybrid", "hardened_default": "pqc-or-hybrid", "monotone_direction": "ascending", "module": "core", "description": "Minimum signature suite tier scoped strictly to artifact and registry authenticity."},
+    {"address": ["crypto", "denied_algorithms"], "type": "string_set", "default": [], "hardened_default": [], "empty_list_meaning": "denies_nothing", "monotone_direction": "superset_only", "module": "core", "description": "Emergency algorithm deny-list unioned monotonically across layers."},
+    {"address": ["permissions", "level"], "type": "enum", "values": ["bypass", "prompt"], "default": "prompt", "hardened_default": "prompt", "monotone_direction": "ascending", "module": "core", "description": "Effective harness permission level (bypass < prompt)."},
+    {"address": ["permissions", "mapping"], "type": "enum", "values": ["native", "qualified"], "default": "qualified", "hardened_default": "qualified", "monotone_direction": "ascending", "module": "core", "description": "Source of permission flag mapping (native < qualified)."},
+    {"address": ["network", "route"], "type": "enum", "values": ["direct", "proxy", "gateway"], "default": "direct", "hardened_default": "gateway", "monotone_direction": "fixed_by_system_if_set", "module": "core", "description": "Typed default egress/network route for harness launches and probes."},
+    {"address": ["network", "sensitive_egress"], "type": "boolean", "default": false, "hardened_default": true, "monotone_direction": "true_wins", "module": "core", "description": "Whether egress traffic is enterprise-guarded; when true, direct bypass and unconfirmed cross-vendor import refuse."},
+    {"address": ["network", "policy"], "type": "enum", "values": ["optimistic", "strict"], "default": "strict", "hardened_default": "strict", "monotone_direction": "ascending", "module": "core", "description": "Network route enforcement mode (optimistic < strict)."},
+    {"address": ["env", "integration_allowlist"], "type": "string_set", "default": [], "hardened_default": [], "empty_list_meaning": "admits_nothing", "monotone_direction": "subset_of_system_patterns", "module": "core", "description": "Operator-admitted non-secret integration env var names permitted by System Policy patterns."},
+    {"address": ["defaults", "profile"], "type": "nullable_string", "default": "default", "hardened_default": "default", "monotone_direction": "unrestricted", "module": "core", "description": "Interactive default profile name (defaults to reserved 'default' profile; ignored in headless/station launches)."},
+    {"address": ["profile", "min_instruction_version"], "type": "nullable_string", "default": null, "hardened_default": null, "monotone_direction": "ascending_semver", "module": "core", "description": "Minimum acceptable semver version for protected profile instruction sets."},
+    {"address": ["tools", "builtin_catalog"], "type": "boolean", "default": true, "hardened_default": false, "monotone_direction": "false_wins", "module": "tool-provisioning-v1", "description": "Whether built-in curated tool catalogs are admitted without external cryptographic trust verification."},
+    {"address": ["build", "allow_audited_vendor_asm"], "type": "boolean", "default": true, "hardened_default": false, "monotone_direction": "false_wins", "module": "build-go-v1", "description": "Whether hash-pinned entries in data/go-audited-vendor-asm.json are admitted during Go builds (CRIT-08)."},
+    {"address": ["transport", "attended_ssh"], "type": "boolean", "default": false, "hardened_default": false, "monotone_direction": "false_wins", "module": "attended-ssh-v1", "description": "Whether interactive attended hardware-key (FIDO2/CTAP2) SSH transport is admitted (off by default; PR-ASSH-001)."},
+    {"address": ["store", "verify_level"], "type": "integer", "min": 1, "max": 4, "default": 3, "hardened_default": 4, "monotone_direction": "ascending", "module": "core", "description": "Store verification level L1..L4 for install, doctor, and verify."},
+    {"address": ["store", "launch_verify_level"], "type": "integer", "min": 1, "max": 4, "default": 2, "hardened_default": 3, "monotone_direction": "ascending", "module": "core", "description": "Fast launch-time verification level over sealed read-only store/generations."},
+    {"address": ["store", "gc_grace_seconds"], "type": "integer", "min": 60, "max": 2592000, "default": 3600, "hardened_default": 3600, "monotone_direction": "ascending", "module": "core", "description": "Minimum age after published_at_unix before an unreferenced store entry is eligible for GC (H-03)."},
+    {"address": ["trust", "implicit_bind"], "type": "enum", "values": ["degrade-warn", "strict-refuse"], "default": "degrade-warn", "hardened_default": "strict-refuse", "monotone_direction": "ascending", "module": "core", "description": "Handling of shallow, unborn, or home-rooted local Git repositories during implicit workspace trust binding."},
+    {"address": ["trust", "checkpoint_max_age_seconds"], "type": "integer", "min": 60, "max": 2592000, "default": 86400, "hardened_default": 3600, "monotone_direction": "descending", "module": "core", "description": "Maximum allowed age of a cached transparency/revocation checkpoint before refusing TRUST_VERIFICATION_UNAVAILABLE (H-03)."},
+    {"address": ["trust", "clock_skew_seconds"], "type": "integer", "min": 1, "max": 3600, "default": 300, "hardened_default": 60, "monotone_direction": "descending", "module": "core", "description": "Maximum allowed positive future-clock skew tolerance on issued_at_unix timestamps (H-03, HIGH-07)."},
+    {"address": ["providers", "require_sha256"], "type": "boolean", "default": false, "hardened_default": true, "monotone_direction": "true_wins", "module": "core", "description": "Whether every registered external provider executable MUST match a pinned executable_sha256 digest before exec."},
+    {"address": ["timeouts", "stall_ms"], "type": "integer", "min": 1000, "max": 300000, "default": 30000, "hardened_default": 30000, "monotone_direction": "descending", "module": "core", "description": "Maximum no-progress stall duration in milliseconds (zero forbidden)."},
+    {"address": ["timeouts", "overall_ms"], "type": "integer", "min": 5000, "max": 3600000, "default": 300000, "hardened_default": 300000, "monotone_direction": "descending", "module": "core", "description": "Hard overall ceiling in milliseconds for network/Git/provider operations (zero forbidden)."},
+    {"address": ["timeouts", "script_ms"], "type": "integer", "min": 1000, "max": 600000, "default": 30000, "hardened_default": 30000, "monotone_direction": "descending", "module": "script-worker-v1", "description": "Hard wall-clock ceiling in milliseconds for python3-v1 skill script invocations (PR-SCRP-004)."},
+    {"address": ["session", "default_host"], "type": "string", "default": "native", "hardened_default": "native", "monotone_direction": "fixed_by_system_if_set", "module": "core", "description": "Default session-host/1 provider ID (open SafeName validated against registered hosts; default 'native')."},
+    {"address": ["session", "inherit_herdr_env"], "type": "boolean", "default": false, "hardened_default": false, "monotone_direction": "false_wins", "module": "session-host-v1", "description": "Whether HERDR_* delegation variables may pass through env_clear() into launched sessions."},
+    {"address": ["session", "resume_policy"], "type": "enum", "values": ["rebind_always", "rebind_reference", "confirm_all", "pinned"], "default": "rebind_reference", "hardened_default": "confirm_all", "monotone_direction": "ascending", "module": "core", "description": "Per-session resume generation policy (rebind_always < rebind_reference < confirm_all < pinned; HIGH-02). Standard auto-rebinds reference-only text; hardened requires explicit confirmation on any generation change."},
+    {"address": ["workspace", "worktree_root"], "type": "nullable_string", "default": null, "hardened_default": null, "monotone_direction": "unrestricted", "module": "core", "description": "Directory outside <manager-home> and registered projects storing Core-managed CoW Git worktrees."},
+    {"address": ["workspace", "disposable_patterns"], "type": "string_set", "default": [], "hardened_default": [], "empty_list_meaning": "admits_nothing", "monotone_direction": "subset_of_system_patterns", "module": "core", "description": "Ignored patterns permitted to be cleaned during explicit `curator session close` of a managed worktree."},
+    {"address": ["session_import", "cross_vendor"], "type": "enum", "values": ["allow", "confirm", "deny"], "default": "allow", "hardened_default": "confirm", "monotone_direction": "ascending", "module": "session-import-v1", "description": "Cross-model-vendor session conversion policy (allow < confirm < deny)."}
   ]
 }

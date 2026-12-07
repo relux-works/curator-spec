@@ -12,6 +12,7 @@
       },
       "inputs": {
         "doc": {
+          "capability_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
           "created_at_unix": 1765000000,
           "effective_context_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
           "exported_commands": [
@@ -25,16 +26,18 @@
             {
               "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
               "mode": "0444",
-              "path": "CLAUDE.md"
+              "path": "CLAUDE.md",
+              "resume_class": "system"
             }
           ],
           "generation_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "lock_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "materialization_mode": "generation",
-          "protected_tool_dir": "/srv/curator/generations/aaa/bin",
+          "protected_tool_dir": "/srv/curator/generations/sha256/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bin",
           "store_refs": [
             "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
           ],
+          "system_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "type": "curator-generation-manifest/2"
         }
       },
@@ -66,16 +69,13 @@
             "domain": "credential_broker_ipc",
             "state": "active"
           },
-          "curator_owned_paths": [
-            "CLAUDE.md",
-            "settings.json"
-          ],
           "current_generation_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "harness_owned_paths": [
             "projects",
             "todos"
           ],
           "home_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "last_fencing_token": 7,
           "provisioning_origin": {
             "created_at_unix": 1765000000,
             "credential_domain": "credential_broker_ipc",
@@ -124,7 +124,7 @@
           "plan_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
           "session_key": {
             "runtime_id": "claude-code",
-            "session_id": "sess-01"
+            "session_id": "ses-0123456789abcdef"
           },
           "type": "curator-home-lease/2"
         }
@@ -160,7 +160,7 @@
           "kernel_identity": {
             "boot_id": "boot-01",
             "pid": 4242,
-            "start_time": 1765000001,
+            "start_time": "1765000001",
             "uid": "501"
           },
           "launch_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
@@ -182,10 +182,10 @@
     },
     {
       "case_id": "network-qualified-gateway-contract-a-valid",
-      "description": "curator-network-qualified/2 Gateway Contract A record passes schema",
+      "description": "Unified signed curator-qualification-record/2 Gateway Contract A record passes schema",
       "expected": {
         "outputs": {
-          "type": "curator-network-qualified/2"
+          "type": "curator-qualification-record/2"
         },
         "refusal_code": null,
         "verdict": "admit"
@@ -196,21 +196,63 @@
             "--model"
           ],
           "binary_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
-          "forbidden_args": [
-            "--no-proxy"
+          "denied_passthrough_selectors": [
+            "--resume",
+            "--continue",
+            "-c"
           ],
-          "forbidden_env_vars": [
-            "NO_PROXY"
+          "denied_permission_selectors": [
+            "--dangerously-skip-permissions"
           ],
+          "mcp_suppression_qualified": true,
+          "network_routes": [
+            {
+              "forbidden_args": [
+                "--no-proxy"
+              ],
+              "forbidden_env_vars": [
+                "NO_PROXY",
+                "no_proxy"
+              ],
+              "required_env_pairs": [
+                "HTTPS_PROXY",
+                "ANTHROPIC_BASE_URL"
+              ],
+              "route": "gateway",
+              "witness_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          ],
+          "parser_family": "commander",
+          "permissions_mapping": {
+            "bypass": [
+              "--permission-mode",
+              "bypassPermissions"
+            ],
+            "bypass_verified": true,
+            "prompt": [
+              "--permission-mode",
+              "default"
+            ]
+          },
           "platform": "darwin",
-          "required_env_pairs": [
-            "HTTPS_PROXY",
-            "ANTHROPIC_BASE_URL"
+          "qualified_at_unix": 1765000000,
+          "qualified_capabilities": [
+            "network_route_gateway",
+            "root_context_exclusive",
+            "mcp_suppression"
           ],
-          "route": "gateway",
-          "runtime_id": "claude-code",
-          "type": "curator-network-qualified/2",
-          "witness_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          "root_context_canary_passed": true,
+          "signatures": [
+            {
+              "alg": "ml-dsa-87",
+              "key_id": "qual-signer-1",
+              "sig_hex": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          ],
+          "subject_id": "claude-code",
+          "subject_kind": "harness",
+          "subject_semver": "2.1.4",
+          "type": "curator-qualification-record/2"
         }
       },
       "module": "core",
@@ -226,9 +268,9 @@
     },
     {
       "case_id": "home-origin-missing-refuses-repair-g09-c01",
-      "description": "Marker-bearing home lacking provisioning_origin refuses HOME_STALE_REPAIR_REQUIRED (closes G09-C01)",
+      "description": "Marker-bearing home lacking provisioning_origin refuses HOME_REPAIR_REQUIRED (closes G09-C01)",
       "expected": {
-        "refusal_code": "HOME_STALE_REPAIR_REQUIRED",
+        "refusal_code": "HOME_REPAIR_REQUIRED",
         "verdict": "refuse"
       },
       "inputs": {
@@ -250,9 +292,9 @@
     },
     {
       "case_id": "home-origin-domain-mismatch-refuses-g09-c02",
-      "description": "Observed credential domain contradicting provisioning_origin refuses HOME_STALE_REPAIR_REQUIRED (closes G09-C02)",
+      "description": "Observed credential domain contradicting provisioning_origin refuses HOME_REPAIR_REQUIRED (closes G09-C02)",
       "expected": {
-        "refusal_code": "HOME_STALE_REPAIR_REQUIRED",
+        "refusal_code": "HOME_REPAIR_REQUIRED",
         "verdict": "refuse"
       },
       "inputs": {
@@ -391,9 +433,9 @@
     },
     {
       "case_id": "gateway-refuse-missing-witness-qualification",
-      "description": "Gateway route without runtime witness refuses NETWORK_ROUTE_UNQUALIFIED",
+      "description": "Gateway route without runtime witness refuses QUALIFICATION_REQUIRED",
       "expected": {
-        "refusal_code": "NETWORK_ROUTE_UNQUALIFIED",
+        "refusal_code": "QUALIFICATION_REQUIRED",
         "verdict": "refuse"
       },
       "inputs": {
@@ -416,9 +458,9 @@
     },
     {
       "case_id": "gateway-refuse-overridden-required-env-pair",
-      "description": "Caller overriding required Gateway Contract A HTTPS_PROXY refuses NETWORK_ROUTE_ENV_OVERRIDDEN",
+      "description": "Caller overriding required Gateway Contract A HTTPS_PROXY refuses NETWORK_ROUTE_CONFLICT",
       "expected": {
-        "refusal_code": "NETWORK_ROUTE_ENV_OVERRIDDEN",
+        "refusal_code": "NETWORK_ROUTE_CONFLICT",
         "verdict": "refuse"
       },
       "inputs": {
@@ -448,9 +490,9 @@
     },
     {
       "case_id": "passthrough-refuse-contradicting-permission-flag",
-      "description": "Native passthrough --dangerously-skip-permissions refuses PERMISSION_ARG_FORBIDDEN (D-35)",
+      "description": "Native passthrough --dangerously-skip-permissions refuses PASSTHROUGH_ARG_DENIED (D-35)",
       "expected": {
-        "refusal_code": "PERMISSION_ARG_FORBIDDEN",
+        "refusal_code": "PASSTHROUGH_ARG_DENIED",
         "verdict": "refuse"
       },
       "inputs": {
@@ -479,9 +521,9 @@
     },
     {
       "case_id": "root-context-refuse-unqualified-canary",
-      "description": "Exclusive root context without passed canary refuses ROOT_CONTEXT_EXCLUSION_UNQUALIFIED (M25)",
+      "description": "Exclusive root context without passed canary refuses QUALIFICATION_REQUIRED (M25)",
       "expected": {
-        "refusal_code": "ROOT_CONTEXT_EXCLUSION_UNQUALIFIED",
+        "refusal_code": "QUALIFICATION_REQUIRED",
         "verdict": "refuse"
       },
       "inputs": {
@@ -768,10 +810,13 @@
             "workspace:16777220:998877"
           ],
           "harness_build_digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "home_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "host_id": "native",
           "integration_env": {
             "A2A_AGENT": "dev8"
           },
           "last_active_at_unix": 1765000100,
+          "last_fencing_token": 7,
           "lock_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "native_session_ids": [
             "550e8400-e29b-41d4-a716-446655440000"
@@ -779,7 +824,7 @@
           "owner": "operator",
           "pinned_generation_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "profile_name": "relux",
-          "project_id": "seallink-spec",
+          "project_id": "proj-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "resume_policy": "rebind_reference",
           "runtime_id": "claude-code",
           "session_id": "ses-0123456789abcdef",
@@ -910,9 +955,9 @@
     },
     {
       "case_id": "workspace-claim-held-refuses-workspace-held",
-      "description": "Second session targeting live workspace_claim refuses WORKSPACE_HELD",
+      "description": "Second session targeting live workspace_claim refuses LEASE_CONFLICT",
       "expected": {
-        "refusal_code": "WORKSPACE_HELD",
+        "refusal_code": "LEASE_CONFLICT",
         "verdict": "refuse"
       },
       "inputs": {
@@ -934,9 +979,9 @@
     },
     {
       "case_id": "workspace-branch-checked-out-elsewhere-refuses",
-      "description": "Worktree branch already checked out in another worktree refuses WORKSPACE_BRANCH_IN_USE",
+      "description": "Worktree branch already checked out in another worktree refuses LEASE_CONFLICT",
       "expected": {
-        "refusal_code": "WORKSPACE_BRANCH_IN_USE",
+        "refusal_code": "LEASE_CONFLICT",
         "verdict": "refuse"
       },
       "inputs": {
@@ -957,9 +1002,9 @@
     },
     {
       "case_id": "workspace-key-casefold-collision-refuses",
-      "description": "Two worktrees colliding under Unicode case-fold refuse WORKSPACE_KEY_COLLISION",
+      "description": "Two worktrees colliding under Unicode case-fold refuse IDENTITY_CHANGED",
       "expected": {
-        "refusal_code": "WORKSPACE_KEY_COLLISION",
+        "refusal_code": "IDENTITY_CHANGED",
         "verdict": "refuse"
       },
       "inputs": {
@@ -1036,5 +1081,5 @@
   ],
   "protocol": "Curator",
   "suite": "homes-leases-and-run",
-  "version": "2.0.0-draft.1"
+  "version": "2.0.0-draft.2"
 }

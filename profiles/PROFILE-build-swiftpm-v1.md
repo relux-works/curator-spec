@@ -33,7 +33,7 @@ This profile specifies opt-in native macOS Swift Package Manager (`swiftpm-v1`) 
 - `PR-BLDS-002` (`decided`) **Zero Unconfined `Package.swift` Evaluation:** Core MUST NEVER invoke `swift package dump-package` or `swift build` outside an OS-contained, network-disabled sandbox (`sandbox-exec`/Seatbelt or isolated build container with read-only source mount and ephemeral `0700` scratch). If containment is unavailable, refuse `CONTAINMENT_UNAVAILABLE`.
 - `PR-BLDS-003` (`decided`) **Offline Pinned Dependencies & Signed Source Policy:**
   1. `Package.resolved` MUST be present and pre-fetched into offline read-only cache; `--disable-automatic-resolution` and `--disable-sandbox` (nested) rules are enforced by the driver so zero network calls occur during build.
-  2. SwiftPM command/build plugins (`--allow-writing-to-package-directory`) are unconditionally forbidden (`ARTIFACT_POLICY_DENIED`).
+  2. SwiftPM command/build-tool plugins (`--allow-writing-to-package-directory`, `--allow-writing-to-directory`, `--allow-network-connections`) are unconditionally forbidden (`ARTIFACT_POLICY_DENIED`).
   3. In `hardened` posture, the source commit/tree MUST satisfy `trust-verifier/1` PQC signature verification before any Swift compiler invocation (`ARTIFACT_POLICY_DENIED` otherwise).
 
 ---

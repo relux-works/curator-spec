@@ -6,18 +6,23 @@
 
 ## 1. Clean-Break On-Disk Detection (`LEGACY_STATE_MIGRATION_REQUIRED`)
 
-Curator v2 Core NEVER silently mutates or dual-reads legacy Curator v1 on-disk state (`schema_version` markers v1–v6, legacy `skills.lock.json`, legacy `config.json`, or legacy managed homes). Whenever v2 detects v1 state, it fails closed with `LEGACY_STATE_MIGRATION_REQUIRED` (exit `5`) and directs the operator to:
+Curator v2 Core NEVER silently mutates or dual-reads legacy Curator v1 on-disk state (`schema_version` markers v1–v6, legacy `Skillfile.lock.json`, `Skillfile.mcp-lock.json`, `.curator-managed.json`, `.curator-shim.json`, `.curator-home`, legacy `config.json`, or legacy managed homes). Whenever v2 detects v1 state, it fails closed with `LEGACY_STATE_MIGRATION_REQUIRED` (exit `5`) and directs the operator to:
 
 ```text
-curator migrate v1-to-v2 [--dry-run] [--scope project|global|profile]
+curator migrate v1-to-v2 [--dry-run] [--scope project|profile]
 ```
 
 Migration runs inside a `curator-journal/2` transaction:
 1. Snapshots v1 state into `<manager-home>/backups/v1-<timestamp>/`.
-2. Rewrites locks to `curator-lock/2` (adding explicit `dir` in every `ResourceID`, algorithm-tagged `sha256:`/`sha512:` `curator-dir-tree-*/2` digests, and `protected_commands_pin`).
-3. Replaces legacy install markers (v1–v6) with `curator-install-marker/2` and initializes `curator-entry-ownership/2` for co-owned files.
-4. Rewrites managed home markers into unified `curator-home-marker/2` with explicit `provisioning_origin`.
+2. Rewrites locks (`Skillfile.lock.json`, `Skillfile.mcp-lock.json`, `profiles/<name>/lock.json`) to `curator-lock/2` (migrating legacy global state and `profiles/current` into the reserved `"default"` profile, adding explicit `dir` in every `ResourceID`, algorithm-tagged `sha256:`/`sha512:` `curator-dir-tree-*/2` digests, unified `mcp_pin`, and `protected_commands_pin`).
+3. Replaces legacy install markers (v1–v6, `.curator-managed.json`, `.curator-shim.json`, `environments/<profile>/commands`, `hook-approvals.tsv`) and co-owned entries with unified `curator-ownership/2` and immutable `generations/<alg>/<hex>/bin/`.
+4. Rewrites managed home markers (`.curator-home`) into unified `curator-home-marker/2` with explicit `provisioning_origin`, flags any managed home carrying path-bound OS keychain credentials (e.g., macOS Claude Code Keychain entries keyed by `sha256(config_dir)[0:8]`) in `--dry-run` with in-place adoption or explicit re-login guidance (`H-03`), inventories legacy `catalog.toml` / `consumers.json` / `contexts/` / `sources/` / `source-bindings/` / `tools/` / `network-qualified.toml`, refuses `LEASE_CONFLICT` (`reason: "v1_session_live"`) if a live v1 launcher session holds the target checkout, and strips migrated v1 workspace hook duplicates so hooks never fire twice (`doctor` flags residual duplicate hooks, `H-01`/`H-02`).
 5. Refuses with `MANIFEST_INVALID` (`reason: "v1_translation_lossy"`) or `MODULE_UNSUPPORTED` (`reason: "v1_enforced_policy_unsupported"`) rather than silently dropping any v1 security restriction.
+
+### Verb Migration Shortcuts (`H-06`, `A-08`)
+
+- Legacy `curator env resolve` -> `curator plan` + `curator exec --plan-fd` (for launching) or `curator env materialize --into <dir>` (for exporting standalone runtime trees).
+- Legacy `curator global upgrade` -> `curator profile update --profile default`.
 
 ---
 
@@ -40,24 +45,38 @@ Migration runs inside a `curator-journal/2` transaction:
 | --- | --- | --- | --- |
 | `0` | Success | `0` | Success (`admit`) |
 | `1` | Generic error / policy error / runtime failure | `1` | Runtime, network, or I/O error (`TRANSPORT_UNAVAILABLE`, `PROVIDER_PROTOCOL_ERROR`) |
-| `2` | CLI flag/usage error | `2` | CLI syntax/usage error (`CLI_USAGE_ERROR`) |
-| `1` / `10` | Policy / schema / trust refusal | `3` | Policy, trust, crypto, or schema refusal / durable `close` |
-| `1` / `11` | Lock busy | `4` | Lock, lease, or workspace contention (`LOCK_TIMEOUT`, `LEASE_CONFLICT`, `WORKSPACE_HELD`) |
-| `1` / `12` | Drift / repair needed | `5` | Drift, stale state, legacy v1 state, or repair required (`HOME_STALE_REPAIR_REQUIRED`, `LEGACY_STATE_MIGRATION_REQUIRED`) |
-| *(unclassified)* | Ambiguous failure | `6` | Outcome unknown (`OUTCOME_UNKNOWN`, `SESSION_LIVENESS_UNKNOWN`) |
+| `2` | CLI flag/usage error (incl. v1 `curator-run` extended syntax errors) | `2` | CLI syntax/usage error (`CLI_USAGE_ERROR`) |
+| `1` / `10` / `16` (`curator-run`) | Policy, secret-carrier, schema, or trust refusal | `3` | Policy, trust, crypto, or schema refusal / durable `close` |
+| `1` / `11` | Lock busy | `4` | Lock, lease, or workspace contention (`LOCK_TIMEOUT`, `LEASE_CONFLICT`) |
+| `1` / `12` | Drift / repair needed | `5` | Drift, stale state, legacy v1 state, or repair required (`HOME_REPAIR_REQUIRED`, `LEGACY_STATE_MIGRATION_REQUIRED`) |
+| `6` (`curator-run` host/cap error) | v1 `curator-run` host capability/protocol error (reassigned in v2!) | `3` / `1` (`6` = `OUTCOME_UNKNOWN`) | In v2, exit `6` is strictly `OUTCOME_UNKNOWN` / `SESSION_LIVENESS_UNKNOWN` (NEVER launch a replacement!); host capability -> exit `3`, protocol -> exit `1` (`H-07`) |
 | Child `N` | Child exit (collided with v1 exits) | `N` (or `128 + sig`) | Direct child exit verbatim; Curator refusals distinguished by CLI envelope or `fd-4` record (`H1`/`H2`) |
 
 ---
 
 ## 3. Released Legacy Shell Helper Digests (`env.sh` / `env.ps1`)
 
-When migrating legacy v1 managed homes that previously wrote shell hooks (`env.sh` / `env.ps1`), `curator migrate v1-to-v2` verifies whether an on-disk helper file matches a known released v1 template digest before replacing it with v2 immutable `protected_tool_dir` generation pointers. Any unrecognized or operator-customized helper file is preserved and flagged as `ENTRY_OWNERSHIP_CONFLICT` rather than overwritten.
+When migrating legacy v1 managed homes that previously wrote shell hooks (`env.sh` / `env.ps1`), `curator migrate v1-to-v2` verifies whether an on-disk helper file matches a known released v1 template digest before replacing it with v2 immutable `protected_tool_dir` generation pointers. Any unrecognized or operator-customized helper file is preserved and flagged as `OWNERSHIP_CONFLICT` rather than overwritten.
 
 | Legacy Artifact | Format | Handling During `migrate v1-to-v2` |
 | --- | --- | --- |
 | `env.sh` (known v1 template digest) | POSIX sh | Archived to `backups/v1-*/` and replaced by immutable generation `protected_tool_dir` |
 | `env.ps1` (known v1 template digest) | PowerShell | Archived to `backups/v1-*/` and replaced by immutable generation `protected_tool_dir` |
-| `env.sh` / `env.ps1` (modified by operator) | Custom | Preserved untouched; migration reports `ENTRY_OWNERSHIP_CONFLICT` until operator reconciles |
+| `env.sh` / `env.ps1` (modified by operator) | Custom | Preserved untouched; migration reports `OWNERSHIP_CONFLICT` until operator reconciles |
+
+---
+
+## 3.1 CocoaSkills (`csk`) v1 Artifact Migration (`H1`)
+
+When migrating an existing Python `cocoaskills` (`csk`) v1 installation to Curator v2, `curator migrate v1-to-v2` (or `csk migrate v1-to-v2`) recognizes and maps every v1 `csk` artifact deterministically inside a `curator-journal/2` transaction:
+
+| Legacy `csk` v1 Artifact | Location | Handling During `migrate v1-to-v2` |
+| --- | --- | --- |
+| `.csk-install.json` (`schema_version` 1–5, pretty-printed JSON + trailing LF) | `<project>/.agents/` or `~/.cocoaskills/global/` | Detected before Step 5 JCS validation (`LEGACY_STATE_MIGRATION_REQUIRED` exit `5` on ordinary v2 verbs); translated into canonical JCS `curator-ownership/2` (`whole_file` + `entry_owned`) and archived to `backups/v1-*/` |
+| `.csk-managed.json` & `~/.cocoaskills/` home | Machine home | Migrated into v2's distinct default `<manager-home>` (`~/.curator-v2` / `FOLDERID_LocalAppData\Curator\v2`) mapping legacy global installs into the reserved `"default"` profile (`scopes/profiles/default/`) |
+| `global/bin/*` command shims | `~/.cocoaskills/global/bin/` | Audited against `data/protected-commands.json` and replaced by immutable generation `protected_tool_dir` entries (`generations/<alg>/<hex>/bin/`) |
+| `csk shell-init` fragments | Shell RC files (`~/.zshrc`, `~/.bashrc`, PowerShell profile) | Recognized by released template LF/CRLF digest; replaced cleanly with v2 no-source activation (or preserved with warning if customized by operator) |
+| `.gitignore` / `.git/info/exclude` & MCP entry markers | Project / runtime configs | Carried over as typed `curator-ownership/2` `entry_owned` records (`entry_path[]` + `syntax: "line_block" \| "json"`) preserving foreign user lines/entries byte-for-byte |
 
 ---
 

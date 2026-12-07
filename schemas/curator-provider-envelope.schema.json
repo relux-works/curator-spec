@@ -1,56 +1,48 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://curator.example/spec/v2/schemas/curator-provider-envelope.schema.json",
-  "title": "Curator v2 Uniform Provider Request/Response Envelope (curator-provider-envelope/2, SPEC-05)",
+  "title": "Curator v2 Uniform Out-of-Process Provider Envelope (curator-provider-envelope/2, SPEC-05; H-06)",
   "type": "object",
   "additionalProperties": false,
   "required": ["type", "direction", "role", "provider_id", "operation", "operation_id", "payload"],
   "properties": {
     "type": { "const": "curator-provider-envelope/2" },
     "direction": { "type": "string", "enum": ["request", "response"] },
-    "role": {
-      "type": "string",
-      "enum": [
-        "runtime-provider/1",
-        "build-driver/1",
-        "tool-provider/1",
-        "trust-verifier/1",
-        "session-host/1",
-        "credential-broker/1",
-        "session-converter/1"
-      ]
-    },
+    "role": { "$ref": "curator-common.schema.json#/$defs/RoleID" },
     "provider_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
     "operation": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$" },
     "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
-    "deadline_ms": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
-    "status": { "type": "string", "enum": ["ok", "refuse", "close", "pending_close", "unavailable"] },
-    "evidence_class": { "type": "string", "enum": ["observed", "declared"] },
-    "refusal": {
+    "deadline_ms": { "type": "integer", "minimum": 1000, "maximum": 3600000 },
+    "binding": {
+      "description": "Typed security-context binding for fenced, plan-bound, or session-scoped provider calls (B-06).",
       "type": "object",
       "additionalProperties": false,
-      "required": ["code", "reason"],
       "properties": {
-        "code": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{2,63}$" },
-        "reason": { "type": "string", "pattern": "^[a-z0-9_]{1,64}$" },
-        "retryable": { "type": "boolean" },
-        "message": { "type": "string", "maxLength": 1024 }
+        "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
+        "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+        "request_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "plan_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" }
       }
+    },
+    "verdict": { "$ref": "curator-common.schema.json#/$defs/Verdict" },
+    "refusal_code": {
+      "oneOf": [
+        { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{2,63}$" },
+        { "type": "null" }
+      ]
+    },
+    "reason": {
+      "oneOf": [
+        { "type": "string", "pattern": "^[a-z0-9_]{1,64}$" },
+        { "type": "null" }
+      ]
     },
     "payload": {
       "type": "object",
       "maxProperties": 64,
       "additionalProperties": {}
-    }
-  },
-  "allOf": [
-    {
-      "if": { "required": ["direction"], "properties": { "direction": { "const": "request" } } },
-      "then": { "required": ["deadline_ms"], "not": { "required": ["status"] } }
     },
-    {
-      "if": { "required": ["direction"], "properties": { "direction": { "const": "response" } } },
-      "then": { "required": ["status", "evidence_class"] }
-    }
-  ]
+    "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+  }
 }

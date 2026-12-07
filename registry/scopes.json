@@ -1,41 +1,58 @@
 {
-  "$comment": "Curator v2 Unified 3-Scope Registry (SPEC-02). Canonical 5-part ResourceID = (scope, kind, source_id, dir, name) everywhere. Profiles use immutable lock-digest generations under <manager-home>/generations/<lock_digest>/ and explicit --profile / CURATOR_PROFILE selection (no global mutable active-profile race).",
+  "$comment": "Curator v2 Unified 2-Scope Registry & Canonical Shared <manager-home> Layout (SPEC-02, SPEC-03, SPEC-06). Legacy 'global' scope collapses into the reserved built-in profile 'default' (S-01). Generations use <alg>/<hex> path segments so zero Windows-illegal ':' characters appear on disk (B-01).",
   "protocol": "Curator",
-  "version": "2.0.0-draft.1",
+  "version": "2.0.0-draft.2",
   "resource_id_tuple": ["scope", "kind", "source_id", "dir", "name"],
+  "reserved_default_profile": "default",
   "scopes": [
     {
       "id": "project",
       "manifest_file": "Skillfile.json",
       "dev_override_file": "Skillfile.dev.json",
       "lock_file": ".agents/curator-lock.json",
-      "marker_file": ".agents/.curator-install.json",
+      "ownership_file": ".agents/curator-ownership.json",
       "materialization_root": ".agents",
       "portable": true,
       "named": false,
       "description": "Repository-scoped declarative installation committed alongside source code."
     },
     {
-      "id": "global",
-      "manifest_file": "<manager-home>/scopes/global/Skillfile.json",
-      "dev_override_file": null,
-      "lock_file": "<manager-home>/scopes/global/curator-lock.json",
-      "marker_file": "<manager-home>/scopes/global/.curator-install.json",
-      "materialization_root": "<manager-home>/generations/<lock_digest>",
-      "portable": false,
-      "named": false,
-      "description": "Machine-default operator scope sharing the exact same resource, tool, generation, and build pipeline as project and profile scopes."
-    },
-    {
       "id": "profile",
-      "manifest_file": "<manager-home>/scopes/profiles/<name>/Skillfile.json",
+      "manifest_file": "<manager-home>/profiles/<name>/Skillfile.json",
       "dev_override_file": null,
-      "lock_file": "<manager-home>/scopes/profiles/<name>/curator-lock.json",
-      "marker_file": "<manager-home>/scopes/profiles/<name>/.curator-install.json",
-      "materialization_root": "<manager-home>/generations/<lock_digest>",
+      "lock_file": "<manager-home>/profiles/<name>/curator-lock.json",
+      "ownership_file": "<manager-home>/profiles/<name>/curator-ownership.json",
+      "materialization_root": "<manager-home>/generations/<alg>/<hex>",
       "portable": false,
       "named": true,
-      "description": "Named machine scope supporting machine-declared overlays, immutable lock-digest generations pinned by live sessions, managed-home projection, and explicit --profile / CURATOR_PROFILE selection."
+      "description": "Named machine scope (with reserved profile 'default' acting as the machine-wide default scope) supporting layered overlays, immutable lock-digest generations, managed homes, and explicit --profile / CURATOR_PROFILE selection."
     }
-  ]
+  ],
+  "canonical_layout": {
+    "machine_config": "<manager-home>/config.json",
+    "workspace_trust": "<manager-home>/trust/workspace-trust.json",
+    "trust_state": "<manager-home>/trust/trust-state.json",
+    "qualifications_dir": "<manager-home>/trust/qualifications",
+    "consumers": "<manager-home>/state/consumers.json",
+    "journals_dir": "<manager-home>/state/journals",
+    "locks_dir": "<manager-home>/locks",
+    "claims_lock": "<manager-home>/locks/claims.lock",
+    "store_entry": "<manager-home>/store/<alg>/<hex>",
+    "store_meta": "<manager-home>/store/<alg>/<hex>.meta.json",
+    "repo_cache": "<manager-home>/cache/repos/<cache_key>",
+    "generation_dir": "<manager-home>/generations/<alg>/<hex>",
+    "generation_manifest": "<manager-home>/generations/<alg>/<hex>/generation-manifest.json",
+    "generation_bin_dir": "<manager-home>/generations/<alg>/<hex>/bin",
+    "home_dir": "<manager-home>/homes/<home_id>",
+    "home_marker": "<manager-home>/homes/<home_id>/home-marker.json",
+    "home_ownership": "<manager-home>/homes/<home_id>/ownership.json",
+    "home_pointer": "<manager-home>/homes/<home_id>/active-generation.json",
+    "home_leases_dir": "<manager-home>/homes/<home_id>/leases",
+    "sessions_dir": "<manager-home>/sessions",
+    "session_record": "<manager-home>/sessions/<session_id>.json",
+    "import_receipts_dir": "<manager-home>/sessions/imports",
+    "project_context_record": "<manager-home>/projects/<project_id>/project-context.json",
+    "project_skills_dir": ".agents/skills",
+    "project_bin_dir": ".agents/bin"
+  }
 }

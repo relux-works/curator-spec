@@ -32,15 +32,21 @@ PINNED_AMBIENT_ENV = {
 }
 
 NORMATIVE_STATE_SURFACE = (
-    "curator-lock.json",
-    "curator-install-marker.json",
-    "curator-entry-ownership.json",
-    "curator-home-marker.json",
-    "curator-home-lease.json",
-    "curator-journal.json",
-    "curator-consumer-registry.json",
-    "curator-generation-manifest.json",
-    "sessions/*.json",
+    "curator.lock",
+    "ownership.json",
+    "homes/<home_id>/marker.json",
+    "leases/<lease_id>.json",
+    "sessions/<session_id>.json",
+    "journals/<tx_id>.json",
+    "consumers.json",
+    "trust/state.json",
+    "trust/qualifications/*.json",
+    "generations/<alg>/<hex>/manifest.json",
+)
+
+TEST_DOUBLES = (
+    "curator-fake-harness/1",
+    "curator-fake-host/1",
 )
 
 DIFFERENTIAL_SCENARIOS: list[dict[str, Any]] = [
@@ -51,9 +57,9 @@ DIFFERENTIAL_SCENARIOS: list[dict[str, Any]] = [
         "rules": ["CR-ARCH-006", "CR-PROV-003"],
     },
     {
-        "id": "diff-02-project-install-lock-marker-parity",
+        "id": "diff-02-project-install-lock-ownership-parity",
         "kind": "differential",
-        "description": "Project Skillfile.json install emits byte-identical curator-lock/2 and curator-install-marker/2",
+        "description": "Project Skillfile.json install emits byte-identical curator-lock/2 and curator-ownership/2",
         "rules": ["CR-LOCK-001", "CR-LOCK-002", "CR-LOCK-003"],
     },
     {
@@ -77,32 +83,62 @@ DIFFERENTIAL_SCENARIOS: list[dict[str, Any]] = [
     {
         "id": "diff-06-relay-cp8-store-publish-recovery",
         "kind": "crossover-relay",
-        "description": "Impl A crashes in renamed_unsealed store_publish; Impl B verifies L3 and reseals read-only",
+        "description": "Impl A crashes in thawed_for_rename/renamed_unsealed store_publish; Impl B reseals read-only before L3",
         "rules": ["CR-LOCK-006", "CR-LOCK-013"],
     },
     {
         "id": "diff-07-entry-ownership-foreign-refusal",
         "kind": "differential",
-        "description": "Co-owned .mcp.json foreign same-name entry refuses ENTRY_OWNERSHIP_CONFLICT with zero mutation",
+        "description": "Co-owned .mcp.json foreign same-name entry refuses OWNERSHIP_CONFLICT with zero mutation",
         "rules": ["CR-LOCK-003", "PR-MCPV-005"],
     },
     {
         "id": "diff-08-cow-worktree-shared-home-exclusive-claim",
         "kind": "crossover-relay",
-        "description": "CoW worktree session holds workspace_claim; second impl refuses WORKSPACE_HELD cleanly",
+        "description": "CoW worktree session holds workspace_claim; second impl refuses LEASE_CONFLICT cleanly",
         "rules": ["CR-HOME-004", "CR-HOME-008"],
     },
     {
-        "id": "diff-09-resume-rebind-reference-vs-capability",
+        "id": "diff-09-resume-rebind-reference-vs-confirm-all",
         "kind": "differential",
-        "description": "Reference skill change auto-rebinds; capability script change refuses SESSION_GENERATION_MISMATCH",
+        "description": "Standard rebind_reference auto-rebinds reference skill edits; hardened confirm_all refuses SESSION_GENERATION_MISMATCH",
         "rules": ["CR-HOME-009"],
     },
     {
         "id": "diff-10-offline-converter-core-receipt",
         "kind": "differential",
         "description": "3-stage session convert produces byte-identical curator-import-receipt/2 and refuses target collision",
-        "rules": ["CR-PROV-010", "PR-SIMP-003", "PR-SIMP-004"],
+        "rules": ["PR-SIMP-003", "PR-SIMP-004"],
+    },
+    {
+        "id": "diff-11-host-lost-spawn-ack-reconcile",
+        "kind": "host-relay",
+        "description": "curator-fake-host/1 drops spawn ACK; Core reconciles by operation_id and binds or refuses LEASE_RECONCILE_REQUIRED",
+        "rules": ["CR-PROV-008", "CR-HOME-008", "PR-SESS-002"],
+    },
+    {
+        "id": "diff-12-host-stale-fencing-token-rejected",
+        "kind": "host-relay",
+        "description": "Stale controller sending lower fencing_token to deliver/send/keys/stop refuses LEASE_CONFLICT (recovery_class=none)",
+        "rules": ["CR-PROV-008", "PR-SESS-002"],
+    },
+    {
+        "id": "diff-13-host-idempotent-deliver-replay",
+        "kind": "host-relay",
+        "description": "Replaying deliver with identical (operation_id, request_digest) returns byte-identical WAL receipt; altered digest refuses SESSION_OPERATION_CONFLICT",
+        "rules": ["CR-PROV-008", "PR-SESS-002"],
+    },
+    {
+        "id": "diff-14-host-child-signal-exit-and-fd4",
+        "kind": "host-relay",
+        "description": "curator-fake-harness/1 exiting with signal N propagates 128+N verbatim; pre-exec fd-4 u32be+JCS record classifies Curator refusal",
+        "rules": ["CR-CLI-005", "PR-SESS-003"],
+    },
+    {
+        "id": "diff-15-v1-v2-workspace-coexistence",
+        "kind": "differential",
+        "description": "Live legacy v1 launcher session in checkout blocks v2 run with LEASE_CONFLICT (reason=v1_session_live) with zero writes",
+        "rules": ["CR-HOME-008", "CR-HOME-010"],
     },
 ]
 
@@ -135,7 +171,7 @@ def run_self_test() -> int:
     # Verify unique scenario IDs and valid scenario kinds
     seen: set[str] = set()
     for sc in DIFFERENTIAL_SCENARIOS:
-        if sc["id"] in seen or sc["kind"] not in ("differential", "crossover-relay"):
+        if sc["id"] in seen or sc["kind"] not in ("differential", "crossover-relay", "host-relay"):
             print(f"differential_gate FAILED: invalid scenario {sc!r}", file=sys.stderr)
             return 1
         seen.add(sc["id"])

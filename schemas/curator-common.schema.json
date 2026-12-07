@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://curator.example/spec/v2/schemas/curator-common.schema.json",
-  "title": "Curator v2 Common Wire Primitives (SPEC-01)",
+  "title": "Curator v2 Common Wire Primitives (SPEC-01; open registry-backed evolution axes per H-06, B-06, B-07)",
   "$defs": {
     "Uint53": {
       "type": "integer",
@@ -12,6 +12,11 @@
       "type": "integer",
       "minimum": 1,
       "maximum": 9007199254740991
+    },
+    "UnsignedDecimal128": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,38})$",
+      "description": "Canonical unsigned decimal string in [0, 2^128-1] without leading zeros (KernelFileID, Windows FILETIME start_time)."
     },
     "Hex64": {
       "type": "string",
@@ -27,14 +32,25 @@
     },
     "TaggedDigest": {
       "type": "string",
-      "pattern": "^(sha256:[0-9a-f]{64}|sha384:[0-9a-f]{96}|sha512:[0-9a-f]{128}|shake256:[0-9a-f]{128})$",
-      "description": "Hash-agile algorithm-tagged digest string (SPEC-01 CR-WIRE-005)."
+      "pattern": "^[a-z][a-z0-9-]{1,31}:[0-9a-f]{64,256}$",
+      "description": "Registry-backed hash-agile algorithm-tagged digest string (syntax checked here; algorithm membership verified against registry/crypto-algorithms.json)."
     },
     "SafeName": {
       "type": "string",
       "minLength": 1,
       "maxLength": 128,
-      "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$"
+      "pattern": "^[a-z0-9]([a-z0-9._-]{0,126}[a-z0-9_-])?$",
+      "description": "Portable ASCII identifier forbidding trailing dots (H-16); semantic validation additionally refuses Windows reserved device stems (con, prn, aux, nul, com0..9, lpt0..9)."
+    },
+    "ProjectID": {
+      "type": "string",
+      "pattern": "^proj-[0-9a-f]{32,64}$",
+      "description": "Stable opaque project identifier decoupled from rebindable (root_path, root_file_id) location bindings (H-04)."
+    },
+    "RoleID": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}/[1-9][0-9]{0,3}$",
+      "description": "Registry-backed provider role protocol identifier (validated against registry/provider-roles.json)."
     },
     "Semver": {
       "type": "string",
@@ -46,16 +62,18 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 512,
-      "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$",
-      "description": "Portable relative POSIX path segment sequence; semantic checks additionally refuse '.', '..', '.git', Windows reserved names, and trailing dots/spaces (SPEC-01 CR-WIRE-005)."
+      "pattern": "^[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]+(/[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]+)*$",
+      "description": "Portable UTF-8 relative POSIX path segment sequence; semantic checks additionally refuse '.', '..', '.git' (case/Cf-insensitive), Cf format chars, Windows reserved devices, 8.3 short names, and trailing dots/spaces (SPEC-01 CR-WIRE-005, HIGH-01)."
     },
     "Scope": {
       "type": "string",
-      "enum": ["project", "global", "profile"]
+      "enum": ["project", "profile"],
+      "description": "Unified 2-scope algebra (S-01); legacy 'global' scope collapses into reserved profile 'default'."
     },
     "ResourceKind": {
       "type": "string",
-      "enum": ["skill", "context", "tool", "mcp", "settings"]
+      "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+      "description": "Registry-backed resource kind identifier validated against registry/resource-kinds.json (H-06)."
     },
     "ResourceID": {
       "type": "object",
@@ -68,8 +86,7 @@
         "dir": {
           "type": "string",
           "maxLength": 512,
-          "pattern": "^(|[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*)$",
-          "description": "Canonical subdirectory selector within source_id (empty string for source root)."
+          "pattern": "^(|[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]+(/[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]+)*)$"
         },
         "name": { "$ref": "#/$defs/SafeName" }
       }
@@ -80,8 +97,14 @@
       "required": ["platform", "volume_id", "file_id"],
       "properties": {
         "platform": { "type": "string", "enum": ["linux", "darwin", "windows"] },
-        "volume_id": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,38})$", "description": "Canonical unsigned decimal string in [0, 2^128-1] without leading zeros (FS-3; Windows volume serials can exceed 2^63)." },
-        "file_id": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,38})$", "description": "Canonical unsigned decimal string in [0, 2^128-1] without leading zeros (NTFS 64-bit, ReFS 128-bit, APFS 64-bit)." }
+        "boot_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional host boot session ID enabling safe cross-reboot volume_id (st_dev) rebind when canonical_path, file_id, and repo_identity remain unchanged (B-02)."
+        },
+        "volume_id": { "$ref": "#/$defs/UnsignedDecimal128" },
+        "file_id": { "$ref": "#/$defs/UnsignedDecimal128" }
       }
     },
     "KernelProcessIdentity": {
@@ -91,8 +114,15 @@
       "properties": {
         "boot_id": { "type": "string", "minLength": 1, "maxLength": 128 },
         "pid": { "$ref": "#/$defs/PositiveUint53" },
-        "start_time": { "$ref": "#/$defs/Uint53" },
-        "uid": { "type": "string", "minLength": 1, "maxLength": 128 }
+        "start_time": {
+          "$ref": "#/$defs/UnsignedDecimal128",
+          "description": "Per-OS monotonic process start timestamp encoded as canonical unsigned decimal string (Linux stat field 22 ticks; Darwin pbi_start microseconds; Windows 64-bit FILETIME > 2^53 per B-07 & HIGH-07)."
+        },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "pid_namespace_id": {
+          "$ref": "#/$defs/UnsignedDecimal128",
+          "description": "Optional Linux PID namespace inode (/proc/<pid>/ns/pid) distinguishing containers sharing a host boot_id and manager home (W-02)."
+        }
       }
     },
     "Verdict": {
@@ -105,22 +135,8 @@
     },
     "SignatureAlgorithm": {
       "type": "string",
-      "enum": [
-        "ml-dsa-87",
-        "ml-dsa-65",
-        "slh-dsa-shake-256s",
-        "ssh-mldsa44-ed25519",
-        "p384+ml-dsa-87",
-        "bip340+ml-dsa-65",
-        "slh-dsa-sha2-128s",
-        "sk-ssh-mldsa44-ed25519",
-        "p384",
-        "rsa-pss-3072",
-        "ssh-ed25519",
-        "ed25519",
-        "bip340",
-        "p256"
-      ]
+      "pattern": "^[a-z0-9][a-z0-9._+-]{1,63}$",
+      "description": "Registry-backed signature algorithm ID validated against registry/crypto-algorithms.json (H-06)."
     },
     "PublicKey": {
       "type": "object",
@@ -129,7 +145,30 @@
       "properties": {
         "alg": { "$ref": "#/$defs/SignatureAlgorithm" },
         "key_id": { "$ref": "#/$defs/SafeName" },
-        "pubkey_hex": { "type": "string", "pattern": "^([0-9a-f]{2})+$", "minLength": 64, "maxLength": 16384 }
+        "pubkey_hex": { "type": "string", "pattern": "^([0-9a-f]{2})+$", "minLength": 64, "maxLength": 65536 }
+      }
+    },
+    "TrustAnchor": {
+      "description": "Role-scoped, rotatable cryptographic trust anchor replacing untyped flat trust_pins[] (B-06, H-03).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key_id", "alg", "pubkey_hex", "roles"],
+      "properties": {
+        "key_id": { "$ref": "#/$defs/SafeName" },
+        "alg": { "$ref": "#/$defs/SignatureAlgorithm" },
+        "pubkey_hex": { "type": "string", "pattern": "^([0-9a-f]{2})+$", "minLength": 64, "maxLength": 65536 },
+        "roles": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": { "type": "string", "enum": ["release", "notary", "witness", "qualification", "bundle", "git_commit", "git_tag"] }
+        },
+        "log_id": { "$ref": "#/$defs/Hex64" },
+        "scope_filter": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "not_before_unix": { "$ref": "#/$defs/Uint53" },
+        "not_after_unix": { "$ref": "#/$defs/Uint53" },
+        "supersedes_key_id": { "$ref": "#/$defs/SafeName" }
       }
     },
     "SignatureEntry": {
@@ -139,7 +178,28 @@
       "properties": {
         "alg": { "$ref": "#/$defs/SignatureAlgorithm" },
         "key_id": { "$ref": "#/$defs/SafeName" },
-        "sig_hex": { "type": "string", "pattern": "^([0-9a-f]{2})+$", "minLength": 128, "maxLength": 65536 }
+        "sig_hex": { "type": "string", "pattern": "^([0-9a-f]{2})+$", "minLength": 128, "maxLength": 262144 }
+      }
+    },
+    "ContainmentSpec": {
+      "description": "Typed OS containment seam for scripts, builds, converters, and future microVM/sandbox providers (H-06).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["required", "profile", "network_isolated"],
+      "properties": {
+        "required": { "type": "boolean" },
+        "profile": { "$ref": "#/$defs/SafeName" },
+        "network_isolated": { "type": "boolean" },
+        "ro_paths": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "type": "string", "minLength": 1, "maxLength": 1024 }
+        },
+        "rw_paths": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "type": "string", "minLength": 1, "maxLength": 1024 }
+        }
       }
     },
     "ArtifactIdentity": {
@@ -160,36 +220,49 @@
           "additionalProperties": {
             "oneOf": [
               { "type": "string", "maxLength": 512 },
-              { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+              { "$ref": "#/$defs/Uint53" }
             ]
           }
         }
       }
     },
+    "ExtensionValue": {
+      "oneOf": [
+        { "type": "string", "maxLength": 4096 },
+        { "type": "boolean" },
+        { "$ref": "#/$defs/Uint53" },
+        {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/ExtensionValue" }
+        },
+        {
+          "type": "object",
+          "maxProperties": 32,
+          "additionalProperties": { "$ref": "#/$defs/ExtensionValue" }
+        }
+      ]
+    },
     "ExtensionPayload": {
       "type": "object",
       "maxProperties": 32,
-      "additionalProperties": {
-        "oneOf": [
-          { "type": "string", "maxLength": 1024 },
-          { "type": "boolean" },
-          { "$ref": "#/$defs/Uint53" }
-        ]
-      }
+      "additionalProperties": { "$ref": "#/$defs/ExtensionValue" }
     },
     "Extensions": {
-      "description": "X.509/SSH-style evolution envelope for authored manifests (unknown critical refuses WIRE_MEMBER; unknown non_critical is ignored).",
+      "description": "Reverse-DNS namespaced structured evolution envelope (H-06); unknown critical keys refuse WIRE_MEMBER, unknown non_critical keys are ignored.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "critical": {
           "type": "object",
           "maxProperties": 16,
+          "propertyNames": { "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+/[a-z0-9][a-z0-9._-]{0,63}$" },
           "additionalProperties": { "$ref": "#/$defs/ExtensionPayload" }
         },
         "non_critical": {
           "type": "object",
           "maxProperties": 32,
+          "propertyNames": { "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+/[a-z0-9][a-z0-9._-]{0,63}$" },
           "additionalProperties": { "$ref": "#/$defs/ExtensionPayload" }
         }
       }

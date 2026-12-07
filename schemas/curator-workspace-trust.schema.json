@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://curator.example/spec/v2/schemas/curator-workspace-trust.schema.json",
-  "title": "Curator v2 Private Exact-Path Workspace Trust & Consent Ledger (curator-workspace-trust/2, SPEC-04)",
+  "title": "Curator v2 Private Exact-Path Workspace Trust & Subject-Scoped Consent Ledger (curator-workspace-trust/2, SPEC-04; B-06 & HIGH-08)",
   "type": "object",
   "additionalProperties": false,
   "required": ["type", "bindings", "consents"],
@@ -25,6 +25,7 @@
       "required": ["binding_id", "event_type", "exact_path", "root_file_id", "repo_identity", "granted_at_unix"],
       "properties": {
         "binding_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "project_id": { "$ref": "curator-common.schema.json#/$defs/ProjectID" },
         "event_type": { "type": "string", "enum": ["operator_direct", "policy_derived", "worktree_derived"] },
         "policy_entry_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
         "parent_binding_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
@@ -53,17 +54,20 @@
         },
         {
           "if": { "required": ["event_type"], "properties": { "event_type": { "const": "worktree_derived" } } },
-          "then": { "required": ["parent_binding_id"] }
+          "then": { "required": ["parent_binding_id", "common_git_dir_file_id", "worktree_admin_name"] }
         }
       ]
     },
     "DigestConsent": {
+      "description": "Subject-scoped digest consent preventing cross-project and cross-worktree approval replay (B-06, HIGH-08).",
       "type": "object",
       "additionalProperties": false,
-      "required": ["consent_id", "scope_kind", "target_digest", "granted_at_unix"],
+      "required": ["consent_id", "subject_kind", "subject_id", "scope_kind", "target_digest", "granted_at_unix"],
       "properties": {
         "consent_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
-        "scope_kind": { "type": "string", "enum": ["system_context", "machine_base", "mcp_delta", "source_build", "dir_move"] },
+        "subject_kind": { "type": "string", "enum": ["project", "profile", "machine"] },
+        "subject_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "scope_kind": { "type": "string", "enum": ["system_context", "machine_base", "project_context", "mcp_delta", "source_build", "dir_move"] },
         "target_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
         "granted_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
         "revoked_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" }

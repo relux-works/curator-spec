@@ -83,7 +83,7 @@
     },
     {
       "case_id": "manifest-admit-unknown-non-critical-ext",
-      "description": "Unknown extensions.non_critical key is safely ignored",
+      "description": "Unknown reverse-DNS extensions.non_critical key is safely ignored",
       "expected": {
         "refusal_code": null,
         "verdict": "admit"
@@ -92,7 +92,7 @@
         "doc": {
           "extensions": {
             "non_critical": {
-              "future_hint": {
+              "org.example/future-hint": {
                 "enabled": true
               }
             }
@@ -128,7 +128,7 @@
     },
     {
       "case_id": "manifest-refuse-unknown-critical-ext",
-      "description": "Unknown extensions.critical key refuses WIRE_MEMBER",
+      "description": "Unknown reverse-DNS extensions.critical key refuses WIRE_MEMBER",
       "expected": {
         "refusal_code": "WIRE_MEMBER",
         "verdict": "refuse"
@@ -137,7 +137,7 @@
         "doc": {
           "extensions": {
             "critical": {
-              "future_gate": {
+              "org.example/future-gate": {
                 "v": 1
               }
             }
@@ -1022,13 +1022,10 @@
     },
     {
       "case_id": "http-redirect-https-to-http-strips-creds",
-      "description": "HTTPS to HTTP downgrade on same host is cross-origin and strips creds permanently",
+      "description": "HTTPS to HTTP downgrade on redirect unconditionally refuses TRANSPORT_ENDPOINT_DENIED (HIGH-05)",
       "expected": {
-        "outputs": {
-          "final_credentials_sent": false
-        },
-        "refusal_code": null,
-        "verdict": "admit"
+        "refusal_code": "TRANSPORT_ENDPOINT_DENIED",
+        "verdict": "refuse"
       },
       "inputs": {
         "hops": [
@@ -1046,6 +1043,7 @@
         "darwin",
         "windows"
       ],
+      "positive_control_id": "http-redirect-same-origin-keeps-creds",
       "rule_ids": [
         "CR-MNFT-010"
       ],
@@ -1232,5 +1230,5 @@
   ],
   "protocol": "Curator",
   "suite": "manifests-scopes-and-transport",
-  "version": "2.0.0-draft.1"
+  "version": "2.0.0-draft.2"
 }

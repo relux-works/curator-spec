@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://curator.example/spec/v2/schemas/curator-ownership.schema.json",
+  "title": "Curator v2 Unified Ownership Ledger (curator-ownership/2, SPEC-03 / SPEC-06; S-02)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "owner_scope", "lock_digest", "entries"],
+  "properties": {
+    "type": { "const": "curator-ownership/2" },
+    "owner_scope": { "type": "string", "enum": ["project", "profile", "home"] },
+    "scope_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "lock_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+    "entries": {
+      "type": "array",
+      "maxItems": 4096,
+      "items": { "$ref": "#/$defs/OwnershipRecord" }
+    },
+    "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+  },
+  "$defs": {
+    "OwnershipRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rel_path", "write_class", "syntax", "state", "last_written_digest"],
+      "properties": {
+        "rel_path": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
+        "write_class": { "type": "string", "enum": ["whole_file", "seed_once", "entry_owned"] },
+        "syntax": { "type": "string", "enum": ["raw", "json", "jsonc", "toml", "line_block"] },
+        "entry_path": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "description": "Typed key-segment path (e.g. ['mcpServers', 'docs.v1']) avoiding dotted-string ambiguity (HIGH-08)."
+        },
+        "owner_resource_id": { "$ref": "curator-common.schema.json#/$defs/ResourceID" },
+        "runtime_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "state": { "type": "string", "enum": ["active", "drifted", "removed"] },
+        "last_written_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "file_id": { "$ref": "curator-common.schema.json#/$defs/KernelFileID" }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["write_class"], "properties": { "write_class": { "const": "entry_owned" } } },
+          "then": { "required": ["entry_path"] }
+        }
+      ]
+    }
+  }
+}
