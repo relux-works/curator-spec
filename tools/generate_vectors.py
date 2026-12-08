@@ -2741,8 +2741,8 @@ def build_homes_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "resume-pinned-in-place-without-private-projection-refuses",
             "home_launch_gate",
-            "resume_policy=pinned in shared in-place home without session-private projection refuses SESSION_GENERATION_MISMATCH",
-            {"op": "lease_and_exec", "resume_policy": "pinned", "worktree_mode": "in-place", "session_private_projection": False},
+            "resume_policy=pinned in shared in-place home without generation-addressed projection refuses SESSION_GENERATION_MISMATCH",
+            {"op": "lease_and_exec", "resume_policy": "pinned", "worktree_mode": "in-place", "generation_addressed_projection": False},
             {"verdict": "refuse", "refusal_code": "SESSION_GENERATION_MISMATCH"},
             rule_ids=["CR-HOME-009"],
             positive_control_id="resume-rebind-reference-admits-reference-only-drift",

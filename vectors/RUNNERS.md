@@ -1,7 +1,7 @@
 # Curator v2 Conformance Vector Runner Contract (`2.0.0-draft.5`)
 
 - **Version:** `2.0.0-draft.5`
-- **Status:** `decided` (All **20** pure-function runners & all **9** vector suites live, **1,166** cases, **98.74%** 4-mode AST mutation kill rate, 100% refusal coverage across 75/75 orthogonal codes, 100% exact `expected.outputs` parity, real cryptographic KATs for all 7 Core `mti_pq` algorithms + all 3 `legacy-ecc-v1` algorithms)
+- **Status:** `decided` (All **20** pure-function runners & all **9** vector suites live, **1,167** cases, **98.74%** 4-mode AST mutation kill rate, 100% refusal coverage across 75/75 orthogonal codes, 100% exact `expected.outputs` parity, real cryptographic KATs for all 7 Core `mti_pq` algorithms + all 3 `legacy-ecc-v1` algorithms)
 - **Companion Schema:** [`schemas/runner-contract.schema.json`](../schemas/runner-contract.schema.json)
 - **Normative Language:** RFC 2119 and RFC 8174
 
@@ -51,9 +51,9 @@ Every conforming runner MUST support `--emit-ndjson` writing one Restricted RFC 
 
 | Filter | Cases | Reference `canonical_ndjson_sha256` (`2.0.0-draft.5`) |
 | --- | --- | --- |
-| All suites (no `--class`) | `1166` | `424f4d4acb474404eec5e3bb8b8a7e7ad4d5a64f295e61c09baac42247d13a41` |
+| All suites (no `--class`) | `1167` | `0fafff62367da77a42a17c0e7c5e67aa4e892807183e176d8f783f8b07544f30` |
 | `--class core-store` | `572` | `a84bd795083b4bedfeb7b51b105064e03fe98efda22ce99422a2d84a386fb752` |
-| `--class core-launch` | `801` | `f0382e3382e8a20cf3460a3c53d9cf7dbca08662b54125078e0208fa2582bc52` |
+| `--class core-launch` | `802` | `e362dfa3292a4b4a5274a02a614f115fb7a85dfd75ce722d271db2de2640ff2b` |
 
 ---
 
@@ -119,7 +119,7 @@ Unless overridden inside `case.inputs`, every runner instantiates with these exa
 | `plan_digest` | `launch_spec` (dict; strips `plan_digest`) | `digest`: `"sha256:" + SHA256(b"curator-plan-digest/2\x00" + JCS(launch_spec))` |
 | `effective_context` | `effective_context` (dict) | `digest`: `"sha256:" + SHA256(b"curator-context-digest/2\x00" + JCS(effective_context))` |
 | `mcp_approval` | `mcp_entries?` (`[{name, ...}]`, sorted by UTF-8 `name`) | `digest`: `"sha256:" + SHA256(b"curator-mcp-approval/2\x00" + JCS(sorted_entries))` |
-| `entry_value` | `syntax` (`"json"`\|`"jsonc"` with `value` using RFC 8785 ES6 floats; `"toml"` with tagged `toml_ast` `{toml_type, value}` where `toml_type in ("string","int","float","bool","datetime","array","table")`; `"line_block"`\|`"raw"` with `raw_text` CRLF->LF) | `digest`: `"sha256:" + SHA256(b"curator-entry-value/2\x00" + syntax + b"\x00" + canonical_bytes)` |
+| `entry_value` | `syntax` (`"json"`\|`"jsonc"` with `value` using RFC 8785 ES6 floats; `"toml"` with tagged `toml_ast` `{toml_type, value}` where `toml_type in ("string","int","float","bool","datetime","local_datetime","local_date","local_time","array","table")` and `"int"`/`"float"` encode canonical strings per `SPEC-01 §3.4.3`; `"line_block"`\|`"raw"` with `raw_text` CRLF->LF) | `digest`: `"sha256:" + SHA256(b"curator-entry-value/2\x00" + syntax + b"\x00" + canonical_bytes)` |
 | `protected_commands` | `commands`, `inventory_version`, `reserved_prefixes`, `windows_executable_suffixes` | `digest`: `"sha256:" + SHA256(b"curator-protected-commands/2\x00" + JCS(sorted_payload))` |
 | `home_id` | `credential_domain`, `profile`, `runtime_id`, optional `project_id` | `digest`: `SHA256(b"curator-home-id/2\x00" + JCS(obj))[:32]` |
 | `consumer_id` | `scope`, optional `profile_name`, `project_id`, `worktree_leaf` | `digest`: `SHA256(b"curator-consumer-id/2\x00" + JCS(obj))[:32]` |
@@ -162,7 +162,7 @@ Unless overridden inside `case.inputs`, every runner instantiates with these exa
 | `home_launch_gate` | `home_origin_check` | `legacy_v1_marker?=false`, `provisioning_origin` (dict with `initial_lock_digest`), `observed_credential_domain?`, `exported_command_missing?=false` | `origin_verified` (bool), `profile_name` |
 | `home_launch_gate` | `credential_domain_check` | `present_domains?=[]`, `unattended?=false`, `configured_domain?`, `binding_state?` | `domain` (str, default `"none"`) |
 | `home_launch_gate` | `gateway_and_passthrough` | `network_route?="direct"`, `posture?="standard"`, `network_route_unavailable?=false`, `route_qualified?=false`, `witness_present?=false`, `required_env_pairs?=[]`, `caller_override_env?=[]`, `forbidden_env_vars?=[]`, `env_secret_vars?=[]`, `allowlisted_env_secret_vars?`, `hook_setup_invalid?=false`, `exclusive_root_context_requested?=false`, `root_context_canary_passed?=false`, `mcp_suppression_required?=false`, `mcp_suppression_qualified?=false`, `repo_hook_suppression_required?=false`, `repo_hook_suppression_qualified?=false`, `native_trust_projection_target_path?`, `workspace_path?`, `denied_permission_selectors?=[]`, `denied_passthrough_selectors?=[]`, `forbidden_args?=[]`, `binary_path?`, `provider_argv?`, `qualified_provider_flags?`, `allowlisted_native_tail?` (fail-closed `[]` in `hardened`/`gateway`), `passthrough_args?=[]`. Enforces case-insensitive env/secret cross-checking, `=`/`:` splitting, case-insensitive positional subcommands, bundled short flags across non-alnum chars (`-+c`, `-vC/etc`), camelCase/underscore folding (`>=2` exact / `>=3` prefix), and arity-1 value scanning (both `=val` and next-token `val` checked against denied selectors & leading `-`). | `route_and_args_admitted` (bool) |
-| `home_launch_gate` | `lease_and_exec` | `existing_lease_phase?`, `existing_start_receipt?`, `launch_id_already_used?`, `issued_at_unix?`, `expires_at_unix?`, `pruned_before_unix?`, `now_utc?`, `clock_skew_seconds?=0`, `inherited_fds?` (`fd >= 5` unique), `session_key_held?`, `workspace_branch_in_use?`, `workspace_key_collision?`, `workspace_identity_changed?`, `workspace_claim_held?`, `lease_mode?`, `concurrent_home_safe?=false`, `exclusive_home_lease_held?`, `exclusive_claim_conflict?`, `liveness?`, `pinned_generation_revoked?`, `posture?="standard"`, `resume_policy?` (`"confirm_all"` in `hardened`, `"rebind_reference"` in `standard`), `generation_addressed_projection?=false` (`pinned` requires `lease_mode=="exclusive"` OR `generation_addressed_projection`), `pinned_generation_missing?`, `resume_system_lock_changed?`, `resume_capability_changed?`, `dependency_pin_changed?`, `plan_digest_mismatch?`, `workspace_file_id_changed?`, `update_creates_new_generation_under_live_lease?`, `live_session_generation?`, `new_generation?`, `resume_reference_only_changed?`, `explicit_rebind_generation?`, `fencing_token?=1` | Normal: `transition` (`"start_requested"`), `fencing_token`. `liveness=="unknown"` refusal: `lease_retained: true`. Live-lease update: `live_session_generation`, `new_generation_published`, `live_session_mutated: false`. Reference rebind: `rebound_reference: true`, `resume_policy`. |
+| `home_launch_gate` | `lease_and_exec` | `existing_lease_phase?`, `existing_start_receipt?`, `launch_id_already_used?`, `issued_at_unix?`, `expires_at_unix?`, `pruned_before_unix?`, `now_utc?`, `clock_skew_seconds?=0`, `inherited_fds?` (`fd in 5..64` exact ints, unique), `session_key_held?`, `workspace_branch_in_use?`, `workspace_key_collision?`, `workspace_identity_changed?`, `workspace_claim_held?`, `lease_mode?`, `concurrent_home_safe?=false`, `exclusive_home_lease_held?`, `exclusive_claim_conflict?`, `liveness?`, `pinned_generation_revoked?`, `posture?="standard"`, `resume_policy?` (`"confirm_all"` in `hardened`, `"rebind_reference"` in `standard`), `generation_addressed_projection?=false` (`pinned` requires `lease_mode=="exclusive"` OR `generation_addressed_projection`), `pinned_generation_missing?`, `resume_system_lock_changed?`, `resume_capability_changed?`, `dependency_pin_changed?`, `plan_digest_mismatch?`, `workspace_file_id_changed?`, `update_creates_new_generation_under_live_lease?`, `live_session_generation?`, `new_generation?`, `resume_reference_only_changed?`, `explicit_rebind_generation?`, `fencing_token?=1` | Normal: `transition` (`"start_requested"`), `fencing_token`. `liveness=="unknown"` refusal: `lease_retained: true`. Live-lease update: `live_session_generation`, `new_generation_published`, `live_session_mutated: false`. Reference rebind: `rebound_reference: true`, `resume_policy`. |
 | `home_launch_gate` | `render_root_context` | `modules` (str[], LF-only, no BOM, single trailing `\n`). Renders `"# Curator Root Context v2\n\n" + "\n".join(modules)`. | `rendered_sha256` (64-hex) |
 | `cli_contract_gate` | `headless_and_confirm` | `env?={}`, `non_interactive_flag?=false`, `tty_all_three?=false`, `requires_confirm?=false`, `digest_bound_consent?=false`, `yes_flag?=false`, `confirm_digest_matches?=false`, `tty_answer?=""`. In headless mode, `digest_bound_consent=true` requires `confirm_digest_matches=true` (`--yes` alone is refused). | `headless` (bool), plus `confirmed` (bool) when `requires_confirm` is true (including on `INTERACTION_REQUIRED` refusal!) |
 | `cli_contract_gate` | `enumeration_gate` | `complete?=false`, `findings_count?=0` | `complete` (bool), `admitted` (bool) (emitted on both admit & refusal) |
@@ -189,7 +189,7 @@ Unless overridden inside `case.inputs`, every runner instantiates with these exa
 
 ---
 
-## 5. Suite Inventory (9 Live Suites — 1,166 Cases, 100% Refusal Coverage, 19/19 Legacy P1s)
+## 5. Suite Inventory (9 Live Suites — 1,167 Cases, 100% Refusal Coverage, 19/19 Legacy P1s)
 
 | Suite | Scope |
 | --- | --- |

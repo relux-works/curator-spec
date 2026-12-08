@@ -24716,6 +24716,10 @@
       "inputs": {
         "expires_at_unix": 1765000300,
         "fencing_token": 7,
+        "inherited_fds": [
+          5,
+          64
+        ],
         "issued_at_unix": 1765000000,
         "lease_mode": "exclusive",
         "now_utc": 1765000100,
@@ -24729,6 +24733,33 @@
       ],
       "rule_ids": [
         "CR-HOME-008",
+        "CR-HOME-009"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "sec-d5-lease-inherited-fd-above-64-refused",
+      "conformance_class": "core-launch",
+      "description": "Draft.5 W3.3: Inherited LaunchSpec FD above 64 refuses WIRE_MEMBER",
+      "expected": {
+        "refusal_code": "WIRE_MEMBER",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "inherited_fds": [
+          65
+        ],
+        "lease_mode": "exclusive",
+        "op": "lease_and_exec"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "sec-d5-lease-bounded-ttl-admit",
+      "rule_ids": [
         "CR-HOME-009"
       ],
       "runner": "home_launch_gate"

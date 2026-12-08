@@ -949,15 +949,15 @@
     {
       "case_id": "resume-pinned-in-place-without-private-projection-refuses",
       "conformance_class": "core-launch",
-      "description": "resume_policy=pinned in shared in-place home without session-private projection refuses SESSION_GENERATION_MISMATCH",
+      "description": "resume_policy=pinned in shared in-place home without generation-addressed projection refuses SESSION_GENERATION_MISMATCH",
       "expected": {
         "refusal_code": "SESSION_GENERATION_MISMATCH",
         "verdict": "refuse"
       },
       "inputs": {
+        "generation_addressed_projection": false,
         "op": "lease_and_exec",
         "resume_policy": "pinned",
-        "session_private_projection": false,
         "worktree_mode": "in-place"
       },
       "module": "core",

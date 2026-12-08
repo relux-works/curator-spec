@@ -4483,8 +4483,12 @@ def run_home_launch_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
             if int(inp["expires_at_unix"]) < int(inp["issued_at_unix"]):
                 return _refuse("SESSION_OPERATION_CONFLICT")
         if "inherited_fds" in inp:
-            fds = [int(x) for x in inp["inherited_fds"]]
-            if any(fd < 5 for fd in fds) or len(fds) != len(set(fds)):
+            raw_fds = inp["inherited_fds"]
+            if (
+                not isinstance(raw_fds, list)
+                or any(type(x) is not int or x < 5 or x > 64 for x in raw_fds)
+                or len(raw_fds) != len(set(raw_fds))
+            ):
                 return _refuse("WIRE_MEMBER")
         if inp.get("session_key_held"):
             return _refuse("LEASE_CONFLICT")

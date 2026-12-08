@@ -10,7 +10,7 @@
     "registries": 16,
     "rules": 153,
     "schemas": 26,
-    "vector_cases": 1166,
+    "vector_cases": 1167,
     "vector_suites": 9
   },
   "legacy_p1_obligations": {
@@ -38,7 +38,7 @@
     "tool-provisioning-v1",
     "v1-compat-v1"
   ],
-  "normative_tree_sha256": "cff36f4f6a2861689d8dbb243a9e8dea8d74d8b9dde32e9e04d878168fa4f6a7",
+  "normative_tree_sha256": "ce865249377b38d994f2622cd8f21a90d558c6e601b6a133c10adc55fdfda9cc",
   "protocol": "Curator",
   "rules": {
     "CR-ARCH-001": {
