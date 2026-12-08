@@ -1,0 +1,182 @@
+{
+  "$comment": "Curator v2 Normative Differential Field Mask, Verb Data Schema Pointers & 15-Scenario Relay Catalog (SPEC-07 §6, CONFORMANCE.md §3). Normative authority moved out of tools/differential_gate.py into conformance/ + schemas/curator-cli-envelope.schema.json#/$defs/.",
+  "protocol": "Curator",
+  "version": "2.0.0-draft.6",
+  "pinned_ambient_env": {
+    "CURATOR_FIXED_UNIX": "1765000000",
+    "CURATOR_FIXED_UUID_SEED": "00000000000000000000000000000001",
+    "TZ": "UTC",
+    "LC_ALL": "C.UTF-8"
+  },
+  "normative_state_surface": [
+    ".agents/curator-lock.json",
+    "projects/<project_id>/roots/<root_hash32>/ownership.json",
+    "projects/<project_id>/roots/<root_hash32>/project-context.json",
+    "scopes/profiles/<name>/Skillfile.json",
+    "scopes/profiles/<name>/curator-lock.json",
+    "scopes/profiles/<name>/ownership.json",
+    "homes/<home_id>/home-marker.json",
+    "homes/<home_id>/ownership.json",
+    "homes/<home_id>/active-generation.json",
+    "homes/<home_id>/leases/<lease_id>.json",
+    "sessions/<session_id>.json",
+    "sessions/<session_id>.caps.json",
+    "sessions/imports/<operation_id>.json",
+    "state/claims.json",
+    "state/journals/<tx_id>.json",
+    "state/consumers.json",
+    "state/consumed-launches.json",
+    "state/operations/<admission_key>.json",
+    "state/operations/run-<op_hash32>.json",
+    "state/liveness/<launch_id>.json",
+    "locks/scope-project-<root_sha256_32hex>.lock",
+    "trust/trust-state.json",
+    "trust/qualifications/<subject_kind>-<subject_id>-<platform>-<binary_sha256>.json",
+    "generations/<alg>/<hex>/generation-manifest.json"
+  ],
+  "test_doubles": [
+    "curator-fake-harness/1",
+    "curator-fake-host/1"
+  ],
+  "field_mask": {
+    "kernel_file_id_fields": ["volume_id", "file_id", "boot_id", "volume_uuid"],
+    "kernel_process_identity_fields": ["boot_id", "pid", "start_time", "uid", "pid_namespace_id"],
+    "root_prefix_placeholders": {
+      "manager_home": "<MANAGER_HOME>",
+      "project_root": "<PROJECT_ROOT>",
+      "worktree_root": "<WORKTREE_ROOT>"
+    },
+    "root_prefix_boundary_rule": "strict_slash_segment_boundary",
+    "claims_key_masks": {
+      "file_id": "file_id:<platform>:<MASKED>:<MASKED>",
+      "parent_leaf": "parent_leaf:<platform>:<MASKED>:<MASKED>:<leaf_hex>"
+    },
+    "envelope_mask_fields": ["test_mode"],
+    "differing_temp_roots_derived_masks": [
+      "locks/scope-project-<ROOT_HASH32>.lock",
+      "projects/<project_id>/roots/<ROOT_HASH32>/ownership.json",
+      "projects/<project_id>/roots/<ROOT_HASH32>/project-context.json",
+      "LaunchSpec.plan_digest"
+    ],
+    "plan_digest_mask_rule": "self_consistent_launch_spec_only"
+  },
+  "verb_data_schema_refs": {
+    "status": "schemas/curator-cli-envelope.schema.json#/$defs/CliDataStatus",
+    "doctor": "schemas/curator-cli-envelope.schema.json#/$defs/CliDataDoctor",
+    "install_or_update": "schemas/curator-cli-envelope.schema.json#/$defs/CliDataInstallOrUpdate",
+    "plan": "schemas/curator-cli-envelope.schema.json#/$defs/CliDataPlan",
+    "exec_or_run": "schemas/curator-cli-envelope.schema.json#/$defs/CliDataExecOrRun",
+    "gc": "schemas/curator-cli-envelope.schema.json#/$defs/CliDataGc",
+    "recover": "schemas/curator-cli-envelope.schema.json#/$defs/CliDataRecover",
+    "session_status": "schemas/curator-cli-envelope.schema.json#/$defs/CliDataSessionStatus",
+    "session_deliver": "schemas/curator-cli-envelope.schema.json#/$defs/CliDataSessionDeliver",
+    "session_convert": "schemas/curator-cli-envelope.schema.json#/$defs/CliDataSessionConvert"
+  },
+  "scenarios": [
+    {
+      "id": "diff-01-readonly-home-purity",
+      "kind": "differential",
+      "data_schema": "status",
+      "description": "status/doctor/--dry-run hash entire isolated HOME before & after; zero bytes written",
+      "rules": ["CR-ARCH-006", "CR-PROV-003"]
+    },
+    {
+      "id": "diff-02-project-install-lock-ownership-parity",
+      "kind": "differential",
+      "data_schema": "install_or_update",
+      "description": "Project Skillfile.json install emits byte-identical curator-lock/2 and per-root curator-ownership/2",
+      "rules": ["CR-LOCK-001", "CR-LOCK-002", "CR-LOCK-003"]
+    },
+    {
+      "id": "diff-03-relay-go-writes-python-verifies",
+      "kind": "crossover-relay",
+      "data_schema": "status",
+      "description": "Go curator installs profile & home; Python cocoaskills verifies L3 digest and status cleanly",
+      "rules": ["CR-LOCK-006", "CR-HOME-001"]
+    },
+    {
+      "id": "diff-04-relay-python-writes-go-updates-under-lease",
+      "kind": "crossover-relay",
+      "data_schema": "install_or_update",
+      "description": "Python creates generation G1 + live lease; Go publishes G2 without mutating leased G1",
+      "rules": ["CR-HOME-002", "CR-HOME-008"]
+    },
+    {
+      "id": "diff-05-relay-cp3-cp4-crash-recovery",
+      "kind": "crossover-relay",
+      "data_schema": "recover",
+      "description": "Impl A crashes at CP-3/CP-4 journal phase; Impl B deterministically rolls back staging",
+      "rules": ["CR-LOCK-013"]
+    },
+    {
+      "id": "diff-06-relay-cp8-store-publish-recovery",
+      "kind": "crossover-relay",
+      "data_schema": "recover",
+      "description": "Impl A crashes in thawed_for_rename/renamed_unsealed store_publish; Impl B reseals read-only before L3",
+      "rules": ["CR-LOCK-006", "CR-LOCK-013"]
+    },
+    {
+      "id": "diff-07-entry-ownership-foreign-refusal",
+      "kind": "differential",
+      "data_schema": "install_or_update",
+      "description": "Co-owned .mcp.json foreign same-name entry refuses OWNERSHIP_CONFLICT with zero mutation",
+      "rules": ["CR-LOCK-003", "PR-MCPV-005"]
+    },
+    {
+      "id": "diff-08-cow-worktree-shared-home-exclusive-claim",
+      "kind": "crossover-relay",
+      "data_schema": "exec_or_run",
+      "description": "CoW worktree session holds workspace_claim; second impl refuses LEASE_CONFLICT cleanly",
+      "rules": ["CR-HOME-004", "CR-HOME-008"]
+    },
+    {
+      "id": "diff-09-resume-rebind-reference-vs-confirm-all",
+      "kind": "differential",
+      "data_schema": "exec_or_run",
+      "description": "Standard rebind_reference auto-rebinds reference skill edits; hardened confirm_all refuses SESSION_GENERATION_MISMATCH",
+      "rules": ["CR-HOME-009"]
+    },
+    {
+      "id": "diff-10-offline-converter-core-receipt",
+      "kind": "differential",
+      "data_schema": "session_convert",
+      "description": "3-stage session convert produces byte-identical curator-import-receipt/2 and refuses target collision",
+      "rules": ["PR-SIMP-003", "PR-SIMP-004"]
+    },
+    {
+      "id": "diff-11-host-lost-spawn-ack-reconcile",
+      "kind": "host-relay",
+      "data_schema": "session_status",
+      "description": "curator-fake-host/1 drops spawn ACK; Core reconciles by operation_id and binds or refuses LEASE_RECONCILE_REQUIRED",
+      "rules": ["CR-PROV-008", "CR-HOME-008", "PR-SESS-002"]
+    },
+    {
+      "id": "diff-12-host-stale-fencing-token-rejected",
+      "kind": "host-relay",
+      "data_schema": "session_deliver",
+      "description": "Stale controller sending lower fencing_token to deliver/send/keys/stop refuses LEASE_CONFLICT (recovery_class=none)",
+      "rules": ["CR-PROV-008", "PR-SESS-002"]
+    },
+    {
+      "id": "diff-13-host-idempotent-deliver-replay",
+      "kind": "host-relay",
+      "data_schema": "session_deliver",
+      "description": "Replaying deliver with identical (operation_id, request_digest) returns byte-identical WAL receipt; altered digest refuses SESSION_OPERATION_CONFLICT",
+      "rules": ["CR-PROV-008", "PR-SESS-002"]
+    },
+    {
+      "id": "diff-14-host-child-signal-exit-and-fd4",
+      "kind": "host-relay",
+      "data_schema": "exec_or_run",
+      "description": "curator-fake-harness/1 exiting with signal N propagates 128+N verbatim; pre-exec fd-4 u32be+JCS record classifies Curator refusal",
+      "rules": ["CR-CLI-005", "PR-SESS-003"]
+    },
+    {
+      "id": "diff-15-v1-v2-workspace-coexistence",
+      "kind": "differential",
+      "data_schema": "exec_or_run",
+      "description": "Live legacy v1 launcher session in checkout blocks v2 run with LEASE_CONFLICT (reason=v1_session_live) with zero writes",
+      "rules": ["CR-HOME-008", "CR-HOME-010"]
+    }
+  ]
+}

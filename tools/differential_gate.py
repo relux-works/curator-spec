@@ -1,16 +1,23 @@
 #!/usr/bin/env python3
 """Curator v2 Differential NDJSON Parity, Field Masking & Cross-Over Relay Gate (CONFORMANCE.md §3, SPEC-07 §6).
 
+Normative schemas, field masks, and scenario definitions are loaded directly from:
+  - `schemas/curator-cli-envelope.schema.json#/$defs/CliData*` (10 closed verb `data` schemas)
+  - `conformance/differential-scenarios.json` (field mask, state surface, and 15 scenarios)
+
 Provides:
   1. Byte-identical canonical JCS NDJSON comparator (`--compare <a.ndjson> <b.ndjson>`)
      for verifying Go `curator`, Python `cocoaskills`, and Rust Core against `curator_verifier.py`.
-  2. Concrete closed host-dependent field masking (`SPEC-07 §6`) normalizing ONLY
-     KernelFileID, KernelProcessIdentity, host root prefixes, `test_mode`, and (when
-     comparing across differing temporary roots) derived `scope-project-<root_hash32>` /
-     `roots/<root_hash32>/ownership.json` hashes and `plan_digest`.
-  3. Closed Draft 2020-12 per-verb `curator-cli-envelope/2#data` schemas (`VERB_DATA_SCHEMAS`)
-     for all 15 pinned-clock/pinned-ID differential and cross-over relay scenarios.
-  4. `--self-test` verifying field masking, divergence detection, verb `data` schemas,
+  2. Concrete closed host-dependent field masking (`SPEC-07 §6`) normalizing ONLY:
+     - KernelFileID (`volume_id`, `file_id`, `boot_id`, `volume_uuid`; preserving `platform`),
+     - KernelProcessIdentity (`boot_id`, `pid`, `start_time`, `uid`, `pid_namespace_id`),
+     - `claims.json` `file_id:*` and `parent_leaf:*` keys (preserving `platform` and `leaf_hex`),
+     - host root prefixes with strict `/` segment boundary checks,
+     - `test_mode`, and
+     - (when comparing across differing temporary roots) derived `scope-project-<root_hash32>` /
+       `roots/<root_hash32>/{ownership,project-context}.json` hashes and self-consistent
+       `LaunchSpec.plan_digest` ONLY (never arbitrary recursive `plan_digest` keys!).
+  3. `--self-test` verifying field masking, divergence detection, normative verb `data` schemas,
      scenario catalog floor compliance, and NDJSON stream parity.
 """
 
@@ -27,350 +34,83 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
+SCENARIOS_PATH = ROOT / "conformance" / "differential-scenarios.json"
+CLI_ENVELOPE_SCHEMA_PATH = ROOT / "schemas" / "curator-cli-envelope.schema.json"
 
-PINNED_AMBIENT_ENV = {
-    "CURATOR_FIXED_UNIX": "1765000000",
-    "CURATOR_FIXED_UUID_SEED": "00000000000000000000000000000001",
-    "TZ": "UTC",
-    "LC_ALL": "C.UTF-8",
-}
-
-NORMATIVE_STATE_SURFACE = (
+# Canonical paths verified against registry/scopes.json#canonical_layout & conformance/differential-scenarios.json
+_REQUIRED_CANONICAL_STATE_PATHS = (
     ".agents/curator-lock.json",
     "projects/<project_id>/roots/<root_hash32>/ownership.json",
-    "projects/<project_id>/project-context.json",
-    "scopes/profiles/<name>/Skillfile.json",
+    "projects/<project_id>/roots/<root_hash32>/project-context.json",
     "scopes/profiles/<name>/curator-lock.json",
-    "scopes/profiles/<name>/ownership.json",
     "homes/<home_id>/home-marker.json",
-    "homes/<home_id>/ownership.json",
-    "homes/<home_id>/active-generation.json",
-    "homes/<home_id>/leases/<lease_id>.json",
-    "sessions/<session_id>.json",
-    "sessions/imports/<operation_id>.json",
+    "sessions/<session_id>.caps.json",
     "state/claims.json",
-    "state/journals/<tx_id>.json",
-    "state/consumers.json",
     "state/consumed-launches.json",
-    "state/operations/<admission_key>.json",
-    "state/operations/run-<op_hash32>.json",
-    "state/liveness/<launch_id>.json",
-    "locks/scope-project-<root_sha256_32hex>.lock",
     "trust/trust-state.json",
-    "trust/qualifications/<subject_kind>-<subject_id>-<platform>-<binary_sha256>.json",
     "generations/<alg>/<hex>/generation-manifest.json",
 )
 
-TEST_DOUBLES = (
-    "curator-fake-harness/1",
-    "curator-fake-host/1",
-)
 
-DIFFERENTIAL_FIELD_MASK: dict[str, Any] = {
-    "kernel_file_id_fields": ["volume_id", "file_id", "boot_id", "volume_uuid"],
-    "kernel_process_identity_fields": ["boot_id", "pid", "start_time", "uid", "pid_namespace_id"],
-    "root_prefix_placeholders": {
-        "manager_home": "<MANAGER_HOME>",
-        "project_root": "<PROJECT_ROOT>",
-        "worktree_root": "<WORKTREE_ROOT>",
-    },
-    "envelope_mask_fields": ["test_mode"],
-    "differing_temp_roots_derived_masks": [
-        "locks/scope-project-<ROOT_HASH32>.lock",
-        "projects/<project_id>/roots/<ROOT_HASH32>/ownership.json",
-        "plan_digest",
-    ],
-}
+def _load_normative_catalog() -> dict[str, Any]:
+    return json.loads(SCENARIOS_PATH.read_text(encoding="utf-8"))
+
+
+def _load_verb_data_schemas(catalog: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    cli_doc = json.loads(CLI_ENVELOPE_SCHEMA_PATH.read_text(encoding="utf-8"))
+    defs = cli_doc.get("$defs", {})
+    out: dict[str, dict[str, Any]] = {}
+    for verb, ref in catalog.get("verb_data_schema_refs", {}).items():
+        if "#/$defs/" not in ref:
+            raise ValueError(f"invalid verb_data_schema_refs pointer for {verb!r}: {ref!r}")
+        def_name = ref.split("#/$defs/", 1)[1]
+        if def_name not in defs:
+            raise ValueError(f"missing $defs/{def_name} in {CLI_ENVELOPE_SCHEMA_PATH}")
+        out[verb] = defs[def_name]
+    return out
+
+
+_CATALOG = _load_normative_catalog()
+PINNED_AMBIENT_ENV: dict[str, str] = dict(_CATALOG["pinned_ambient_env"])
+NORMATIVE_STATE_SURFACE: tuple[str, ...] = tuple(_CATALOG["normative_state_surface"])
+TEST_DOUBLES: tuple[str, ...] = tuple(_CATALOG["test_doubles"])
+DIFFERENTIAL_FIELD_MASK: dict[str, Any] = dict(_CATALOG["field_mask"])
+VERB_DATA_SCHEMAS: dict[str, dict[str, Any]] = _load_verb_data_schemas(_CATALOG)
+DIFFERENTIAL_SCENARIOS: list[dict[str, Any]] = list(_CATALOG["scenarios"])
 
 _SCOPE_LOCK_HASH_RE = re.compile(r"scope-project-[0-9a-f]{32}\.lock")
-_PROJECT_ROOT_OWN_RE = re.compile(r"(projects/proj-[0-9a-f]{32,64}/roots/)[0-9a-f]{32}(/ownership\.json)")
+_PROJECT_ROOT_FILE_RE = re.compile(
+    r"(projects/proj-[0-9a-f]{32,64}/roots/)[0-9a-f]{32}(/(?:ownership|project-context)\.json)"
+)
+_CLAIM_FILE_ID_KEY_RE = re.compile(
+    r"^file_id:(linux|darwin|windows):(0|[1-9][0-9]{0,38}):(0|[1-9][0-9]{0,38})\Z"
+)
+_CLAIM_PARENT_LEAF_KEY_RE = re.compile(
+    r"^parent_leaf:(linux|darwin|windows):(0|[1-9][0-9]{0,38}):(0|[1-9][0-9]{0,38}):([0-9a-f]{16,64})\Z"
+)
 _KERNEL_FILE_ID_REQ = frozenset({"platform", "boot_id", "volume_id", "file_id"})
 _KERNEL_FILE_ID_ALL = frozenset({"platform", "boot_id", "volume_id", "file_id", "volume_uuid"})
 _KERNEL_PROC_ID_REQ = frozenset({"boot_id", "pid", "start_time", "uid"})
 _KERNEL_PROC_ID_ALL = frozenset({"boot_id", "pid", "start_time", "uid", "pid_namespace_id"})
 
-_TAGGED_DIGEST_PROP: dict[str, Any] = {
-    "type": "string",
-    "pattern": "^[a-z][a-z0-9-]{1,31}:[0-9a-f]{64,256}$",
-}
+_SCHEMA_REGISTRY_CACHE: Any = None
 
-VERB_DATA_SCHEMAS: dict[str, dict[str, Any]] = {
-    "status": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "type": "object",
-        "additionalProperties": False,
-        "required": ["scope", "currentness", "pending_recovery"],
-        "properties": {
-            "scope": {"type": "string", "enum": ["project", "profile", "home"]},
-            "profile_name": {"type": "string", "minLength": 1, "maxLength": 128},
-            "project_id": {"type": "string", "pattern": "^proj-[0-9a-f]{32,64}$"},
-            "currentness": {"type": "string", "enum": ["current", "stale", "drifted", "corrupt", "unavailable"]},
-            "lock_digest": _TAGGED_DIGEST_PROP,
-            "generation_digest": _TAGGED_DIGEST_PROP,
-            "pending_recovery": {"type": "boolean"},
-            "home_bytes_written": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
-        },
-    },
-    "doctor": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "type": "object",
-        "additionalProperties": False,
-        "required": ["checks", "pending_recovery"],
-        "properties": {
-            "checks": {
-                "type": "array",
-                "maxItems": 256,
-                "items": {
-                    "type": "object",
-                    "additionalProperties": False,
-                    "required": ["name", "status"],
-                    "properties": {
-                        "name": {"type": "string", "minLength": 1, "maxLength": 128},
-                        "status": {"type": "string", "enum": ["ok", "warn", "fail", "unavailable"]},
-                        "detail": {"type": "string", "maxLength": 512},
-                    },
-                },
-            },
-            "pending_recovery": {"type": "boolean"},
-        },
-    },
-    "install_or_update": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "type": "object",
-        "additionalProperties": False,
-        "required": ["scope", "lock_digest", "entries_written"],
-        "properties": {
-            "scope": {"type": "string", "enum": ["project", "profile"]},
-            "profile_name": {"type": "string", "minLength": 1, "maxLength": 128},
-            "project_id": {"type": "string", "pattern": "^proj-[0-9a-f]{32,64}$"},
-            "lock_digest": _TAGGED_DIGEST_PROP,
-            "generation_digest": _TAGGED_DIGEST_PROP,
-            "entries_written": {"type": "integer", "minimum": 0, "maximum": 16384},
-            "recovered_tx_ids": {
-                "type": "array",
-                "maxItems": 64,
-                "items": {"type": "string", "pattern": "^[0-9a-f]{32,64}$"},
-            },
-        },
-    },
-    "plan": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "type": "object",
-        "additionalProperties": False,
-        "required": ["plan_digest", "launch_id", "generation_digest", "lock_digest"],
-        "properties": {
-            "plan_digest": {"type": "string", "minLength": 1, "maxLength": 128},
-            "launch_id": {"type": "string", "pattern": "^[0-9a-f]{32,64}$"},
-            "session_id": {"type": "string", "pattern": "^ses-[0-9a-f]{16,64}$"},
-            "generation_digest": _TAGGED_DIGEST_PROP,
-            "lock_digest": _TAGGED_DIGEST_PROP,
-            "worktree_mode": {"type": "string", "enum": ["in-place", "worktree"]},
-        },
-    },
-    "exec_or_run": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "type": "object",
-        "additionalProperties": False,
-        "required": ["session_id", "launch_id", "lease_state"],
-        "properties": {
-            "session_id": {"type": "string", "pattern": "^ses-[0-9a-f]{16,64}$"},
-            "launch_id": {"type": "string", "pattern": "^[0-9a-f]{32,64}$"},
-            "operation_id": {"type": "string", "pattern": "^[0-9a-f]{32,64}$"},
-            "fencing_token": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
-            "generation_digest": _TAGGED_DIGEST_PROP,
-            "lease_state": {
-                "type": "string",
-                "enum": ["prepared", "start_requested", "bound_pending_native_id", "bound", "releasing", "released"],
-            },
-            "child_exit_code": {"type": "integer", "minimum": 0, "maximum": 255},
-            "classified_as": {"type": "string", "enum": ["child_exit", "curator_refusal"]},
-        },
-    },
-    "gc": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "type": "object",
-        "additionalProperties": False,
-        "required": ["outcome", "deleted_count", "retained_count"],
-        "properties": {
-            "outcome": {"type": "string", "enum": ["complete", "complete-with-retention", "incomplete"]},
-            "deleted_count": {"type": "integer", "minimum": 0, "maximum": 100000},
-            "retained_count": {"type": "integer", "minimum": 0, "maximum": 100000},
-            "dry_run": {"type": "boolean"},
-        },
-    },
-    "recover": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "type": "object",
-        "additionalProperties": False,
-        "required": ["recovered_tx_ids", "retained_tx_ids"],
-        "properties": {
-            "recovered_tx_ids": {
-                "type": "array",
-                "maxItems": 256,
-                "items": {"type": "string", "pattern": "^[0-9a-f]{32,64}$"},
-            },
-            "retained_tx_ids": {
-                "type": "array",
-                "maxItems": 256,
-                "items": {"type": "string", "pattern": "^[0-9a-f]{32,64}$"},
-            },
-            "actions": {
-                "type": "array",
-                "maxItems": 256,
-                "items": {"type": "string", "minLength": 1, "maxLength": 64},
-            },
-        },
-    },
-    "session_status": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "type": "object",
-        "additionalProperties": False,
-        "required": ["session_id", "state"],
-        "properties": {
-            "session_id": {"type": "string", "pattern": "^ses-[0-9a-f]{16,64}$"},
-            "launch_id": {"type": "string", "pattern": "^[0-9a-f]{32,64}$"},
-            "operation_id": {"type": "string", "pattern": "^[0-9a-f]{32,64}$"},
-            "state": {"type": "string", "enum": ["not_started", "running", "exited", "unknown"]},
-            "fencing_token": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
-            "exit_code": {"type": "integer", "minimum": 0, "maximum": 255},
-        },
-    },
-    "session_deliver": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "type": "object",
-        "additionalProperties": False,
-        "required": ["session_id", "operation_id", "accepted", "delivery_state"],
-        "properties": {
-            "session_id": {"type": "string", "pattern": "^ses-[0-9a-f]{16,64}$"},
-            "operation_id": {"type": "string", "pattern": "^[0-9a-f]{32,64}$"},
-            "fencing_token": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
-            "accepted": {"type": "boolean"},
-            "delivery_state": {"type": "string", "enum": ["submitted", "queued", "turn_completed"]},
-            "replayed": {"type": "boolean"},
-        },
-    },
-    "session_convert": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "type": "object",
-        "additionalProperties": False,
-        "required": ["operation_id", "bundle_digest", "target_home_id", "target_generation_digest"],
-        "properties": {
-            "operation_id": {"type": "string", "pattern": "^[0-9a-f]{32,64}$"},
-            "bundle_digest": _TAGGED_DIGEST_PROP,
-            "target_home_id": {"type": "string", "pattern": "^[0-9a-f]{32,64}$"},
-            "target_generation_digest": _TAGGED_DIGEST_PROP,
-            "native_session_id": {"type": "string", "minLength": 1, "maxLength": 128},
-        },
-    },
-}
 
-DIFFERENTIAL_SCENARIOS: list[dict[str, Any]] = [
-    {
-        "id": "diff-01-readonly-home-purity",
-        "kind": "differential",
-        "data_schema": "status",
-        "description": "status/doctor/--dry-run hash entire isolated HOME before & after; zero bytes written",
-        "rules": ["CR-ARCH-006", "CR-PROV-003"],
-    },
-    {
-        "id": "diff-02-project-install-lock-ownership-parity",
-        "kind": "differential",
-        "data_schema": "install_or_update",
-        "description": "Project Skillfile.json install emits byte-identical curator-lock/2 and per-root curator-ownership/2",
-        "rules": ["CR-LOCK-001", "CR-LOCK-002", "CR-LOCK-003"],
-    },
-    {
-        "id": "diff-03-relay-go-writes-python-verifies",
-        "kind": "crossover-relay",
-        "data_schema": "status",
-        "description": "Go curator installs profile & home; Python cocoaskills verifies L3 digest and status cleanly",
-        "rules": ["CR-LOCK-006", "CR-HOME-001"],
-    },
-    {
-        "id": "diff-04-relay-python-writes-go-updates-under-lease",
-        "kind": "crossover-relay",
-        "data_schema": "install_or_update",
-        "description": "Python creates generation G1 + live lease; Go publishes G2 without mutating leased G1",
-        "rules": ["CR-HOME-002", "CR-HOME-008"],
-    },
-    {
-        "id": "diff-05-relay-cp3-cp4-crash-recovery",
-        "kind": "crossover-relay",
-        "data_schema": "recover",
-        "description": "Impl A crashes at CP-3/CP-4 journal phase; Impl B deterministically rolls back staging",
-        "rules": ["CR-LOCK-013"],
-    },
-    {
-        "id": "diff-06-relay-cp8-store-publish-recovery",
-        "kind": "crossover-relay",
-        "data_schema": "recover",
-        "description": "Impl A crashes in thawed_for_rename/renamed_unsealed store_publish; Impl B reseals read-only before L3",
-        "rules": ["CR-LOCK-006", "CR-LOCK-013"],
-    },
-    {
-        "id": "diff-07-entry-ownership-foreign-refusal",
-        "kind": "differential",
-        "data_schema": "install_or_update",
-        "description": "Co-owned .mcp.json foreign same-name entry refuses OWNERSHIP_CONFLICT with zero mutation",
-        "rules": ["CR-LOCK-003", "PR-MCPV-005"],
-    },
-    {
-        "id": "diff-08-cow-worktree-shared-home-exclusive-claim",
-        "kind": "crossover-relay",
-        "data_schema": "exec_or_run",
-        "description": "CoW worktree session holds workspace_claim; second impl refuses LEASE_CONFLICT cleanly",
-        "rules": ["CR-HOME-004", "CR-HOME-008"],
-    },
-    {
-        "id": "diff-09-resume-rebind-reference-vs-confirm-all",
-        "kind": "differential",
-        "data_schema": "exec_or_run",
-        "description": "Standard rebind_reference auto-rebinds reference skill edits; hardened confirm_all refuses SESSION_GENERATION_MISMATCH",
-        "rules": ["CR-HOME-009"],
-    },
-    {
-        "id": "diff-10-offline-converter-core-receipt",
-        "kind": "differential",
-        "data_schema": "session_convert",
-        "description": "3-stage session convert produces byte-identical curator-import-receipt/2 and refuses target collision",
-        "rules": ["PR-SIMP-003", "PR-SIMP-004"],
-    },
-    {
-        "id": "diff-11-host-lost-spawn-ack-reconcile",
-        "kind": "host-relay",
-        "data_schema": "session_status",
-        "description": "curator-fake-host/1 drops spawn ACK; Core reconciles by operation_id and binds or refuses LEASE_RECONCILE_REQUIRED",
-        "rules": ["CR-PROV-008", "CR-HOME-008", "PR-SESS-002"],
-    },
-    {
-        "id": "diff-12-host-stale-fencing-token-rejected",
-        "kind": "host-relay",
-        "data_schema": "session_deliver",
-        "description": "Stale controller sending lower fencing_token to deliver/send/keys/stop refuses LEASE_CONFLICT (recovery_class=none)",
-        "rules": ["CR-PROV-008", "PR-SESS-002"],
-    },
-    {
-        "id": "diff-13-host-idempotent-deliver-replay",
-        "kind": "host-relay",
-        "data_schema": "session_deliver",
-        "description": "Replaying deliver with identical (operation_id, request_digest) returns byte-identical WAL receipt; altered digest refuses SESSION_OPERATION_CONFLICT",
-        "rules": ["CR-PROV-008", "PR-SESS-002"],
-    },
-    {
-        "id": "diff-14-host-child-signal-exit-and-fd4",
-        "kind": "host-relay",
-        "data_schema": "exec_or_run",
-        "description": "curator-fake-harness/1 exiting with signal N propagates 128+N verbatim; pre-exec fd-4 u32be+JCS record classifies Curator refusal",
-        "rules": ["CR-CLI-005", "PR-SESS-003"],
-    },
-    {
-        "id": "diff-15-v1-v2-workspace-coexistence",
-        "kind": "differential",
-        "data_schema": "exec_or_run",
-        "description": "Live legacy v1 launcher session in checkout blocks v2 run with LEASE_CONFLICT (reason=v1_session_live) with zero writes",
-        "rules": ["CR-HOME-008", "CR-HOME-010"],
-    },
-]
+def _get_schema_registry() -> Any:
+    global _SCHEMA_REGISTRY_CACHE
+    if _SCHEMA_REGISTRY_CACHE is not None:
+        return _SCHEMA_REGISTRY_CACHE
+    from referencing import Registry, Resource  # type: ignore
+
+    resources = []
+    for sp in sorted((ROOT / "schemas").glob("*.schema.json")):
+        doc = json.loads(sp.read_text(encoding="utf-8"))
+        res = Resource.from_contents(doc)
+        if "$id" in doc:
+            resources.append((doc["$id"], res))
+        resources.append((sp.name, res))
+    _SCHEMA_REGISTRY_CACHE = Registry().with_resources(resources)
+    return _SCHEMA_REGISTRY_CACHE
 
 
 def _normalize_prefixes(
@@ -392,6 +132,18 @@ def _normalize_prefixes(
     return pairs
 
 
+def _replace_prefix_strict(text: str, pref: str, placeholder: str) -> str:
+    """Replace path prefix ONLY on strict `/` / separator boundaries (never matching `/home` inside `/home2`)."""
+    if pref not in text:
+        return text
+    pat = re.compile(
+        r"(?:(?<=^)|(?<=[:;,\s'\"=]))"
+        + re.escape(pref)
+        + r"(?=/|$|[:;,\s'\"])"
+    )
+    return pat.sub(placeholder, text)
+
+
 def _mask_string(
     value: str,
     prefix_pairs: list[tuple[str, str]],
@@ -399,15 +151,38 @@ def _mask_string(
 ) -> str:
     out = value
     if prefix_pairs:
-        norm = out.replace("\\", "/") if any(p in out.replace("\\", "/") for p, _ in prefix_pairs) else out
+        norm = out.replace("\\", "/")
+        replaced = norm
         for pref, ph in prefix_pairs:
-            if pref in norm:
-                norm = norm.replace(pref, ph)
-        out = norm
+            replaced = _replace_prefix_strict(replaced, pref, ph)
+        if replaced != norm:
+            out = replaced
     if differing_temp_roots:
         out = _SCOPE_LOCK_HASH_RE.sub("scope-project-<ROOT_HASH32>.lock", out)
-        out = _PROJECT_ROOT_OWN_RE.sub(r"\1<ROOT_HASH32>\2", out)
+        out = _PROJECT_ROOT_FILE_RE.sub(r"\1<ROOT_HASH32>\2", out)
     return out
+
+
+def _mask_claim_key(key_str: str) -> str:
+    m_fid = _CLAIM_FILE_ID_KEY_RE.match(key_str)
+    if m_fid:
+        return f"file_id:{m_fid.group(1)}:<MASKED>:<MASKED>"
+    m_pl = _CLAIM_PARENT_LEAF_KEY_RE.match(key_str)
+    if m_pl:
+        return f"parent_leaf:{m_pl.group(1)}:<MASKED>:<MASKED>:{m_pl.group(4)}"
+    return key_str
+
+
+def _launch_spec_plan_digest_is_self_consistent(node: dict[str, Any]) -> bool:
+    """Verify LaunchSpec.plan_digest == sha256(b'curator-launch-digest/2\\x00' || JCS(node without plan_digest))."""
+    pd = node.get("plan_digest")
+    if not isinstance(pd, str) or not pd.startswith("sha256:"):
+        return False
+    body = {k: v for k, v in node.items() if k != "plan_digest"}
+    # Restricted JCS encoding: compact UTF-8, sorted keys, zero extra whitespace
+    canon = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    expected = "sha256:" + hashlib.sha256(b"curator-launch-digest/2\x00" + canon).hexdigest()
+    return pd == expected
 
 
 def mask_differential_object(
@@ -448,15 +223,40 @@ def mask_differential_object(
                 if "pid_namespace_id" in node:
                     masked_pid["pid_namespace_id"] = "<MASKED>"
                 return masked_pid
+            is_launch_spec = node.get("type") == "curator-launch-spec/2"
+            mask_this_plan_digest = (
+                differing_temp_roots
+                and is_launch_spec
+                and _launch_spec_plan_digest_is_self_consistent(node)
+            )
+            is_claim_entry = (
+                "key_kind" in node
+                and "key" in node
+                and node.get("key_kind") in ("file_id", "parent_leaf", "opaque_claim")
+                and isinstance(node.get("key"), str)
+            )
             out: dict[str, Any] = {}
             for k in sorted(node.keys()):
                 v = node[k]
                 if k == "test_mode" and isinstance(v, bool):
                     out[k] = "<MASKED>"
-                elif differing_temp_roots and k == "plan_digest" and isinstance(v, str):
+                elif k == "plan_digest" and mask_this_plan_digest:
                     out[k] = "<MASKED_PLAN_DIGEST>"
+                elif k == "key" and is_claim_entry and isinstance(v, str):
+                    out[k] = _mask_claim_key(v)
                 else:
                     out[k] = _walk(v)
+            if node.get("type") == "curator-claims-index/2" and isinstance(out.get("claims"), list):
+                out["claims"] = sorted(
+                    out["claims"],
+                    key=lambda c: (
+                        str(c.get("key_kind", "")),
+                        str(c.get("key", "")),
+                        str(c.get("lease_id", "")),
+                    )
+                    if isinstance(c, dict)
+                    else ("", "", ""),
+                )
             return out
         return node
 
@@ -518,16 +318,24 @@ def compare_masked_snapshots(
 
 
 def validate_verb_data(verb: str, data: dict[str, Any]) -> list[str]:
-    """Validate a curator-cli-envelope/2#data object against VERB_DATA_SCHEMAS[verb]."""
+    """Validate a curator-cli-envelope/2#data object against schemas/curator-cli-envelope.schema.json#/$defs/CliData*."""
     if verb not in VERB_DATA_SCHEMAS:
         return [f"unknown differential verb data schema: {verb!r}"]
-    schema = VERB_DATA_SCHEMAS[verb]
+    cli_doc = json.loads(CLI_ENVELOPE_SCHEMA_PATH.read_text(encoding="utf-8"))
+    ref = _CATALOG["verb_data_schema_refs"][verb]
+    def_name = ref.split("#/$defs/", 1)[1]
+    base_id = cli_doc["$id"]
+    target_schema = {
+        "$schema": cli_doc["$schema"],
+        "$ref": f"{base_id}#/$defs/{def_name}",
+    }
     try:
         import jsonschema  # type: ignore
 
-        v = jsonschema.Draft202012Validator(schema)
+        v = jsonschema.Draft202012Validator(target_schema, registry=_get_schema_registry())
         return [e.message for e in v.iter_errors(data)]
     except ImportError:
+        schema = VERB_DATA_SCHEMAS[verb]
         errs: list[str] = []
         if not isinstance(data, dict):
             return ["data must be an object"]
@@ -556,13 +364,45 @@ def compare_ndjson_bytes(a: bytes, b: bytes, label_a: str = "impl_a", label_b: s
     return False, diff
 
 
+def _compute_launch_digest(body: dict[str, Any]) -> str:
+    clean = {k: v for k, v in body.items() if k != "plan_digest"}
+    canon = json.dumps(clean, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    return "sha256:" + hashlib.sha256(b"curator-launch-digest/2\x00" + canon).hexdigest()
+
+
 def run_mask_and_schema_self_test() -> tuple[bool, str]:
     """Verify field masking, differing-temp-root normalization, drift detection, and verb data schemas."""
+    for req_p in _REQUIRED_CANONICAL_STATE_PATHS:
+        if req_p not in NORMATIVE_STATE_SURFACE:
+            return False, f"conformance/differential-scenarios.json missing normative state path {req_p!r}"
+
     proj_id = "proj-" + ("a" * 32)
     hash_a = "1" * 32
     hash_b = "2" * 32
     digest_lock = "sha256:" + ("a" * 64)
     digest_gen = "sha256:" + ("b" * 64)
+
+    ls_a: dict[str, Any] = {
+        "type": "curator-launch-spec/2",
+        "launch_id": "d" * 32,
+        "generation_digest": digest_gen,
+        "lock_digest": digest_lock,
+        "workspace_path": "/tmp/run-a/repo",
+        "manager_home": "/tmp/run-a/home",
+        "sibling_path": "/tmp/run-a/home2/untouched",
+    }
+    ls_a["plan_digest"] = _compute_launch_digest(ls_a)
+
+    ls_b: dict[str, Any] = {
+        "type": "curator-launch-spec/2",
+        "launch_id": "d" * 32,
+        "generation_digest": digest_gen,
+        "lock_digest": digest_lock,
+        "workspace_path": "/tmp/run-b/repo",
+        "manager_home": "/tmp/run-b/home",
+        "sibling_path": "/tmp/run-a/home2/untouched",
+    }
+    ls_b["plan_digest"] = _compute_launch_digest(ls_b)
 
     snap_a = {
         f"projects/{proj_id}/roots/{hash_a}/ownership.json": {
@@ -580,21 +420,37 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
                 }
             ],
         },
+        f"projects/{proj_id}/roots/{hash_a}/project-context.json": {
+            "type": "curator-project-context/2",
+            "project_id": proj_id,
+            "checkout_root": "/tmp/run-a/repo",
+        },
+        "state/claims.json": {
+            "type": "curator-claims-index/2",
+            "claims": [
+                {
+                    "key_kind": "file_id",
+                    "key": "file_id:linux:2049:1001",
+                    "mode": "shared",
+                    "lease_id": "2" * 32,
+                },
+                {
+                    "key_kind": "parent_leaf",
+                    "key": "parent_leaf:linux:2049:1000:deadbeef01234567",
+                    "mode": "exclusive",
+                    "lease_id": "1" * 32,
+                },
+            ],
+        },
         f"locks/scope-project-{hash_a}.lock": {
             "holder": {"boot_id": "boot-a", "pid": 1111, "start_time": "1000", "uid": "501", "pid_namespace_id": "4026531836"},
             "lock_keys": [f"scope-project-{hash_a}.lock"],
         },
-        "plan.json": {
+        "plan-spec.json": ls_a,
+        "envelope.json": {
             "type": "curator-cli-envelope/2",
             "test_mode": True,
-            "data": {
-                "plan_digest": "sha256:" + ("c" * 64),
-                "launch_id": "d" * 32,
-                "generation_digest": digest_gen,
-                "lock_digest": digest_lock,
-                "workspace_path": "/tmp/run-a/repo",
-                "manager_home": "/tmp/run-a/home",
-            },
+            "data": {"workspace_path": "/tmp/run-a/repo"},
         },
     }
     snap_b = {
@@ -613,21 +469,37 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
                 }
             ],
         },
+        f"projects/{proj_id}/roots/{hash_b}/project-context.json": {
+            "type": "curator-project-context/2",
+            "project_id": proj_id,
+            "checkout_root": "/tmp/run-b/repo",
+        },
+        "state/claims.json": {
+            "type": "curator-claims-index/2",
+            "claims": [
+                {
+                    "key_kind": "parent_leaf",
+                    "key": "parent_leaf:linux:9999:5555:deadbeef01234567",
+                    "mode": "exclusive",
+                    "lease_id": "1" * 32,
+                },
+                {
+                    "key_kind": "file_id",
+                    "key": "file_id:linux:9999:2002",
+                    "mode": "shared",
+                    "lease_id": "2" * 32,
+                },
+            ],
+        },
         f"locks/scope-project-{hash_b}.lock": {
             "holder": {"boot_id": "boot-b", "pid": 2222, "start_time": "2000", "uid": "1000", "pid_namespace_id": "4026539999"},
             "lock_keys": [f"scope-project-{hash_b}.lock"],
         },
-        "plan.json": {
+        "plan-spec.json": ls_b,
+        "envelope.json": {
             "type": "curator-cli-envelope/2",
             "test_mode": False,
-            "data": {
-                "plan_digest": "sha256:" + ("e" * 64),
-                "launch_id": "d" * 32,
-                "generation_digest": digest_gen,
-                "lock_digest": digest_lock,
-                "workspace_path": "/tmp/run-b/repo",
-                "manager_home": "/tmp/run-b/home",
-            },
+            "data": {"workspace_path": "/tmp/run-b/repo"},
         },
     }
     ok_eq, info_eq = compare_masked_snapshots(
@@ -639,6 +511,44 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
     )
     if not ok_eq:
         return False, f"masked snapshots failed to match across differing temp roots:\n{info_eq}"
+
+    # Verify strict `/` prefix boundary: `/tmp/run-a/home` MUST NOT rewrite `/tmp/run-a/home2/untouched`!
+    masked_a = mask_state_snapshot(
+        snap_a,
+        manager_home="/tmp/run-a/home",
+        project_root="/tmp/run-a/repo",
+        differing_temp_roots=True,
+    )
+    if masked_a["plan-spec.json"]["sibling_path"] != "/tmp/run-a/home2/untouched":
+        return False, f"prefix boundary violated: got {masked_a['plan-spec.json']['sibling_path']!r}"
+
+    # Verify non-self-consistent LaunchSpec.plan_digest is NOT masked (catches digest corruption!)
+    snap_b_bad_pd = json.loads(json.dumps(snap_b))
+    snap_b_bad_pd["plan-spec.json"]["plan_digest"] = "sha256:" + ("0" * 64)
+    ok_bad_pd, _ = compare_masked_snapshots(
+        snap_a,
+        snap_b_bad_pd,
+        ctx_a={"manager_home": "/tmp/run-a/home", "project_root": "/tmp/run-a/repo"},
+        ctx_b={"manager_home": "/tmp/run-b/home", "project_root": "/tmp/run-b/repo"},
+        differing_temp_roots=True,
+    )
+    if ok_bad_pd:
+        return False, "masked comparator erroneously masked non-self-consistent LaunchSpec.plan_digest!"
+
+    # Verify arbitrary non-LaunchSpec plan_digest is NEVER recursively masked!
+    snap_a_arb = json.loads(json.dumps(snap_a))
+    snap_b_arb = json.loads(json.dumps(snap_b))
+    snap_a_arb["envelope.json"]["data"]["plan_digest"] = "sha256:" + ("1" * 64)
+    snap_b_arb["envelope.json"]["data"]["plan_digest"] = "sha256:" + ("2" * 64)
+    ok_arb, _ = compare_masked_snapshots(
+        snap_a_arb,
+        snap_b_arb,
+        ctx_a={"manager_home": "/tmp/run-a/home", "project_root": "/tmp/run-a/repo"},
+        ctx_b={"manager_home": "/tmp/run-b/home", "project_root": "/tmp/run-b/repo"},
+        differing_temp_roots=True,
+    )
+    if ok_arb:
+        return False, "masked comparator erroneously masked non-LaunchSpec plan_digest!"
 
     # Verify non-masked semantic divergence (lock_digest changed) IS caught!
     snap_b_bad = json.loads(json.dumps(snap_b))
@@ -653,24 +563,24 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
     if ok_bad:
         return False, "masked comparator failed to detect unmasked lock_digest divergence!"
 
-    # Verify every VERB_DATA_SCHEMAS entry compiles as Draft 2020-12 and validates positive + rejects extra field
+    # Verify every normative CliData* schema in schemas/curator-cli-envelope.schema.json validates positive + rejects extra field
     sample_valid: dict[str, dict[str, Any]] = {
         "status": {"scope": "project", "project_id": proj_id, "currentness": "current", "lock_digest": digest_lock, "pending_recovery": False},
         "doctor": {"checks": [{"name": "store_l3", "status": "ok"}], "pending_recovery": False},
         "install_or_update": {"scope": "project", "project_id": proj_id, "lock_digest": digest_lock, "entries_written": 3},
         "plan": {"plan_digest": digest_lock, "launch_id": "d" * 32, "generation_digest": digest_gen, "lock_digest": digest_lock},
-        "exec_or_run": {"session_id": "ses-" + ("0" * 16), "launch_id": "d" * 32, "lease_state": "bound", "fencing_token": 1},
+        "exec_or_run": {"session_id": "ses-" + ("0" * 16), "launch_id": "d" * 32, "lease_state": "bound", "fencing_token": 1, "child_exit_code": 3221225477},
         "gc": {"outcome": "complete", "deleted_count": 0, "retained_count": 2, "dry_run": True},
         "recover": {"recovered_tx_ids": ["1" * 32], "retained_tx_ids": [], "actions": ["rollback_staging"]},
-        "session_status": {"session_id": "ses-" + ("0" * 16), "state": "running", "fencing_token": 2},
+        "session_status": {"session_id": "ses-" + ("0" * 16), "state": "exited", "fencing_token": 2, "exit_code": 3221225477},
         "session_deliver": {"session_id": "ses-" + ("0" * 16), "operation_id": "a" * 32, "accepted": True, "delivery_state": "submitted"},
         "session_convert": {"operation_id": "a" * 32, "bundle_digest": digest_lock, "target_home_id": "b" * 32, "target_generation_digest": digest_gen},
     }
     try:
         import jsonschema  # type: ignore
 
-        for vname, vschema in VERB_DATA_SCHEMAS.items():
-            jsonschema.Draft202012Validator.check_schema(vschema)
+        cli_doc = json.loads(CLI_ENVELOPE_SCHEMA_PATH.read_text(encoding="utf-8"))
+        jsonschema.Draft202012Validator.check_schema(cli_doc)
     except ImportError:
         pass
     for vname, sample in sample_valid.items():

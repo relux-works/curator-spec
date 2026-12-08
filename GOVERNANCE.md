@@ -1,6 +1,6 @@
 # Curator Specification v2 Governance
 
-- **Version:** `2.0.0-draft.5`
+- **Version:** `2.0.0-draft.6`
 - **Status:** `decided`
 - **Normative Language:** RFC 2119 and RFC 8174
 
@@ -47,4 +47,4 @@ Once `v2.0.0-rc1` is tagged:
 
 - Release tags are immutable; defective releases are superseded, never rewritten.
 - Transitional release signing uses SSH signatures verified against [`maintainers.allowed_signers`](maintainers.allowed_signers) (source provenance via [`source.allowed_signers`](source.allowed_signers)).
-- Prior to `v2.0.0-rc1`, release artifacts and `SHA256SUMS` MUST additionally carry **PQC detached attestations** (`ml-dsa-87` or `slh-dsa-shake-256s` per `registry/crypto-algorithms.json`) so specification provenance does not rely solely on 256-bit elliptic curves.
+- Prior to `v2.0.0-rc1`, release artifacts and `SHA256SUMS` MUST additionally carry **PQC detached attestations** (`ml-dsa-87`, `slh-dsa-sha2-128s`, or `slh-dsa-sha2-192s` per `registry/crypto-algorithms.json`) so specification provenance does not rely solely on 256-bit elliptic curves.

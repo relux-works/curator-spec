@@ -229,7 +229,6 @@
           "additionalProperties": false,
           "properties": {
             "default_host": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
-            "inherit_herdr_env": { "type": "boolean" },
             "resume_policy": { "type": "string", "enum": ["rebind_always", "rebind_reference", "confirm_all", "pinned"] }
           }
         },

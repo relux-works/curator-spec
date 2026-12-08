@@ -30,6 +30,8 @@ from typing import Any
 
 B64URL_RE = re.compile(r"^[A-Za-z0-9_-]+\Z")
 HEX_LOWER_RE = re.compile(r"^[0-9a-f]+\Z")
+VALID_DOMAIN_PREFIXES = frozenset({"seallink-v1", "curator-v2"})
+VALID_ENCODINGS = frozenset({"base64url", "hex"})
 
 
 def b64url_encode(data: bytes) -> str:
@@ -125,6 +127,62 @@ def p256_decompress(pk: bytes) -> tuple[int, int] | None:
     if (y & 1) != (pk[0] & 1):
         y = P256_P - y
     return (x, y)
+
+
+def p256_compress(pt: tuple[int, int]) -> bytes:
+    x, y = pt
+    return bytes([0x02 | (y & 1)]) + x.to_bytes(32, "big")
+
+
+def p256_pubkey_from_priv(d: int) -> bytes:
+    if not (1 <= d < P256_N):
+        raise ValueError("invalid P-256 private scalar")
+    pt = _p256_mul(d, (P256_GX, P256_GY))
+    if pt is None:
+        raise ValueError("point at infinity")
+    return p256_compress(pt)
+
+
+def _rfc6979_p256_k(d: int, digest_32b: bytes) -> int:
+    """RFC 6979 §3.2 deterministic ECDSA nonce generation for P-256 / SHA-256."""
+    x_oct = d.to_bytes(32, "big")
+    z = int.from_bytes(digest_32b, "big") % P256_N
+    h1_oct = z.to_bytes(32, "big")
+    v = b"\x01" * 32
+    k_mac = b"\x00" * 32
+    k_mac = hmac.new(k_mac, v + b"\x00" + x_oct + h1_oct, hashlib.sha256).digest()
+    v = hmac.new(k_mac, v, hashlib.sha256).digest()
+    k_mac = hmac.new(k_mac, v + b"\x01" + x_oct + h1_oct, hashlib.sha256).digest()
+    v = hmac.new(k_mac, v, hashlib.sha256).digest()
+    while True:
+        v = hmac.new(k_mac, v, hashlib.sha256).digest()
+        cand = int.from_bytes(v, "big")
+        if 1 <= cand < P256_N:
+            return cand
+        k_mac = hmac.new(k_mac, v + b"\x00", hashlib.sha256).digest()
+        v = hmac.new(k_mac, v, hashlib.sha256).digest()
+
+
+def p256_sign_prehash(d: int, digest_32b: bytes, k: int | None = None) -> bytes:
+    """Sign a 32-byte digest with P-256, returning canonical low-S 64B raw r||s."""
+    if not (1 <= d < P256_N) or len(digest_32b) != 32:
+        raise ValueError("invalid P-256 signing input")
+    z = int.from_bytes(digest_32b, "big")
+    nonce = _rfc6979_p256_k(d, digest_32b) if k is None else k
+    if not (1 <= nonce < P256_N):
+        raise ValueError("invalid P-256 nonce")
+    pt = _p256_mul(nonce, (P256_GX, P256_GY))
+    if pt is None:
+        raise ValueError("nonce produced infinity")
+    r = pt[0] % P256_N
+    if r == 0:
+        raise ValueError("nonce produced r == 0")
+    s = (pow(nonce, P256_N - 2, P256_N) * (z + r * d)) % P256_N
+    if s == 0:
+        raise ValueError("nonce produced s == 0")
+    if s > P256_N // 2:
+        s = P256_N - s
+    return r.to_bytes(32, "big") + s.to_bytes(32, "big")
 
 
 def p256_verify_prehash(pk: bytes, digest_32b: bytes, sig: bytes) -> bool:
@@ -305,13 +363,13 @@ def _mgf1_sha384(seed: bytes, length: int) -> bytes:
 
 
 def rsa_pss_3072_pubkey_n(pk: bytes) -> int | None:
-    """Validate 384-byte big-endian 3072-bit RSA modulus for e = 65537."""
-    if len(pk) != RSA_PSS_3072_MOD_BYTES:
+    """Validate 384-byte big-endian exact 3072-bit odd RSA modulus for e = 65537."""
+    if not isinstance(pk, (bytes, bytearray)) or len(pk) != RSA_PSS_3072_MOD_BYTES:
         return None
     n = int.from_bytes(pk, "big")
-    if n.bit_length() != 3072:
+    if n.bit_length() != 3072 or (n & 1) != 1:
         return None
-    if (n & 1) == 0 or n % RSA_PSS_3072_E == 0:
+    if n % RSA_PSS_3072_E == 0:
         return None
     return n
 
@@ -451,6 +509,48 @@ def _ed_decode_point(b: bytes) -> tuple[int, int, int, int] | None:
 
 def _ed_is_small_order(P: tuple[int, int, int, int]) -> bool:
     return _ed_point_eq(_ed_scalar_mul(8, P), (0, 1, 1, 0))
+
+
+def _ed_encode_point(P: tuple[int, int, int, int]) -> bytes:
+    inv_z = pow(P[2], ED_P - 2, ED_P)
+    x = (P[0] * inv_z) % ED_P
+    y = (P[1] * inv_z) % ED_P
+    val = y | ((x & 1) << 255)
+    return val.to_bytes(32, "little")
+
+
+def _ed_clamp_scalar(h32: bytes) -> int:
+    b = bytearray(h32)
+    b[0] &= 248
+    b[31] &= 127
+    b[31] |= 64
+    return int.from_bytes(bytes(b), "little")
+
+
+def ed25519_pubkey_from_seed(seed_32b: bytes) -> bytes:
+    """Derive 32-byte RFC 8032 Ed25519 public key from 32-byte seed."""
+    if len(seed_32b) != 32:
+        raise ValueError("Ed25519 seed must be 32 bytes")
+    h = hashlib.sha512(seed_32b).digest()
+    a = _ed_clamp_scalar(h[:32])
+    B = (ED_GX, ED_GY, 1, (ED_GX * ED_GY) % ED_P)
+    return _ed_encode_point(_ed_scalar_mul(a, B))
+
+
+def ed25519_sign_strict(seed_32b: bytes, msg: bytes) -> bytes:
+    """RFC 8032 §5.1.6 deterministic Ed25519 signature (64B: R || S)."""
+    if len(seed_32b) != 32:
+        raise ValueError("Ed25519 seed must be 32 bytes")
+    h = hashlib.sha512(seed_32b).digest()
+    a = _ed_clamp_scalar(h[:32])
+    prefix = h[32:]
+    B = (ED_GX, ED_GY, 1, (ED_GX * ED_GY) % ED_P)
+    pk = _ed_encode_point(_ed_scalar_mul(a, B))
+    r = int.from_bytes(hashlib.sha512(prefix + msg).digest(), "little") % ED_L
+    R_bytes = _ed_encode_point(_ed_scalar_mul(r, B))
+    k = int.from_bytes(hashlib.sha512(R_bytes + pk + msg).digest(), "little") % ED_L
+    S = (r + k * a) % ED_L
+    return R_bytes + S.to_bytes(32, "little")
 
 
 def ed25519_pubkey_valid(pk: bytes) -> bool:
@@ -952,15 +1052,20 @@ def _ssh_str(b: bytes) -> bytes:
     return struct.pack(">I", len(b)) + b
 
 
-def sshsig_composite_preimage(namespace: str, digest_32b: bytes) -> bytes:
-    """Exact OpenSSH 10.6 PROTOCOL.sshsig + draft-miller-sshm-mldsa44-ed25519-composite-sigs-00 M' preimage."""
-    m_sshsig = (
+def sshsig_ed25519_preimage(namespace: str, digest_32b: bytes) -> bytes:
+    """Exact OpenSSH PROTOCOL.sshsig M_sshsig blob for ssh-ed25519 and ssh-mldsa44-ed25519."""
+    return (
         b"SSHSIG"
         + _ssh_str(namespace.encode("utf-8"))
         + _ssh_str(b"")
         + _ssh_str(b"sha512")
         + _ssh_str(hashlib.sha512(digest_32b).digest())
     )
+
+
+def sshsig_composite_preimage(namespace: str, digest_32b: bytes) -> bytes:
+    """Exact OpenSSH 10.6 PROTOCOL.sshsig + draft-miller-sshm-mldsa44-ed25519-composite-sigs-00 M' preimage."""
+    m_sshsig = sshsig_ed25519_preimage(namespace, digest_32b)
     return (
         b"CompositeAlgorithmSignatures2025"
         + b"COMPSIG-MLDSA44-Ed25519-SHA512"
@@ -981,8 +1086,17 @@ def verify_signature_bytes(
     Returns (ok, error_code) where error_code is None on success or
     'CRYPTO_KEY_INVALID' / 'CRYPTO_SIGNATURE_INVALID' / 'CRYPTO_ALG_UNSUPPORTED'.
     """
-    if len(digest_32b) != 32:
+    if not isinstance(digest_32b, (bytes, bytearray)) or len(digest_32b) != 32:
         return (False, "CRYPTO_SIGNATURE_INVALID")
+    if not isinstance(domain_prefix, str) or domain_prefix not in VALID_DOMAIN_PREFIXES:
+        return (False, "CRYPTO_SIGNATURE_INVALID")
+    if not isinstance(pk_raw, (bytes, bytearray)):
+        return (False, "CRYPTO_KEY_INVALID")
+    if not isinstance(sig_raw, (bytes, bytearray)):
+        return (False, "CRYPTO_SIGNATURE_INVALID")
+    pk_raw = bytes(pk_raw)
+    sig_raw = bytes(sig_raw)
+    digest_32b = bytes(digest_32b)
 
     if alg in ("ml-dsa-44", "ml-dsa-65", "ml-dsa-87"):
         if len(pk_raw) != MLDSA_PARAMS[alg]["pk_len"]:
@@ -1049,13 +1163,7 @@ def verify_signature_bytes(
             return (False, "CRYPTO_KEY_INVALID")
         if len(sig_raw) != 64:
             return (False, "CRYPTO_SIGNATURE_INVALID")
-        m_sshsig = (
-            b"SSHSIG"
-            + _ssh_str(domain_prefix.encode("utf-8"))
-            + _ssh_str(b"")
-            + _ssh_str(b"sha512")
-            + _ssh_str(hashlib.sha512(digest_32b).digest())
-        )
+        m_sshsig = sshsig_ed25519_preimage(domain_prefix, digest_32b)
         return (True, None) if ed25519_verify_strict(pk_raw, m_sshsig, sig_raw) else (False, "CRYPTO_SIGNATURE_INVALID")
 
     if alg == "p384":
@@ -1085,6 +1193,10 @@ def verify_encoded_signature(
     domain_prefix: str = "seallink-v1",
 ) -> tuple[bool, str | None]:
     """Decode strict base64url or lowercase hex key/sig and verify cryptographically."""
+    if not isinstance(encoding, str) or encoding not in VALID_ENCODINGS:
+        return (False, "CRYPTO_KEY_INVALID")
+    if not isinstance(domain_prefix, str) or domain_prefix not in VALID_DOMAIN_PREFIXES:
+        return (False, "CRYPTO_SIGNATURE_INVALID")
     dec = b64url_decode_strict if encoding == "base64url" else hex_decode_strict
     pk_raw = dec(pk_str)
     if pk_raw is None:

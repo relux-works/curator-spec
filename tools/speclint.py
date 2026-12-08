@@ -20,9 +20,10 @@ ROOT = Path(__file__).resolve().parent.parent
 RULE_DECL_RE = re.compile(
     r"`((?:CR|PR)-[A-Z0-9]{2,6}-[0-9]{3})`[^\n`]*?`(decided|open)`"
 )
-REASON_TOKEN_RE = re.compile(r"^[a-z0-9_]+$")
+REASON_TOKEN_RE = re.compile(r"^[a-z0-9_]+\Z")
 OBJ_TYPE_RE = re.compile(r"`(curator-[a-z0-9-]+/2)(?:#[^`]+)?`")
 HEX40_RE = re.compile(r"^[0-9a-f]{40}\Z")
+DRAFT_VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+-draft\.[0-9]+\Z")
 STALE_TOKENS = (
     "trust/trust.lock",
     ".agents/.curator.lock",
@@ -190,6 +191,81 @@ def check_schema_rules(node: Any, path_str: str, errors: list[str]) -> None:
             check_schema_rules(item, f"{path_str}[{i}]", errors)
 
 
+def validate_release_config(
+    cfg: dict[str, Any],
+    rules: dict[str, dict[str, str]] | None = None,
+) -> list[str]:
+    """Enforce DEC-01 version<->status parity and non-draft RC1/final release gates."""
+    errs: list[str] = []
+    version = cfg.get("version")
+    spec_status = cfg.get("status")
+    base_url = cfg.get("spec_base_url", "")
+    domain_status = cfg.get("domain_status", "")
+    seallink_pin = cfg.get("seallink_pin", {})
+    if not isinstance(seallink_pin, dict) or not seallink_pin.get("version"):
+        errs.append("spec-config.json: missing seallink_pin.version")
+        seallink_pin = {}
+
+    is_draft_ver = isinstance(version, str) and bool(DRAFT_VERSION_RE.match(version))
+    if is_draft_ver and spec_status != "draft":
+        errs.append(
+            f"spec-config.json: draft version {version!r} MUST have status='draft' (got {spec_status!r}) (DEC-01)"
+        )
+    if not is_draft_ver and spec_status == "draft":
+        errs.append(
+            f"spec-config.json: non-draft version {version!r} MUST NOT have status='draft' (DEC-01)"
+        )
+
+    sl_status = seallink_pin.get("status")
+    sl_commit = seallink_pin.get("commit")
+    is_valid_commit = (
+        isinstance(sl_commit, str)
+        and bool(HEX40_RE.match(sl_commit))
+        and sl_commit != "0" * 40
+    )
+
+    if is_draft_ver and spec_status == "draft":
+        if sl_status == "pending-upstream-draft25":
+            if sl_commit is not None:
+                errs.append(
+                    "spec-config.json: seallink_pin.commit must be null when status is 'pending-upstream-draft25'"
+                )
+        elif sl_status == "pinned":
+            if not is_valid_commit:
+                errs.append(
+                    "spec-config.json: seallink_pin.commit must be a non-zero 40-hex SHA when status is 'pinned' (DEC-01)"
+                )
+        else:
+            errs.append(
+                f"spec-config.json: seallink_pin.status must be 'pending-upstream-draft25' or 'pinned' during draft (got {sl_status!r})"
+            )
+    else:
+        # Non-draft version or status (rc* / final): hard-fail all draft placeholders & open Core rules!
+        if sl_status != "pinned" or not is_valid_commit:
+            errs.append(
+                f"spec-config.json: non-draft release (version={version!r}, status={spec_status!r}) requires seallink_pin.status='pinned' with non-zero 40-hex commit (DEC-01)"
+            )
+        if not isinstance(domain_status, str) or not domain_status or domain_status.startswith("placeholder"):
+            errs.append(
+                f"spec-config.json: non-draft release forbids placeholder domain_status={domain_status!r} (DEC-01)"
+            )
+        if not isinstance(base_url, str) or not base_url or ".example" in base_url:
+            errs.append(
+                f"spec-config.json: non-draft release forbids '.example' spec_base_url={base_url!r} (DEC-01)"
+            )
+        if rules is not None:
+            open_core = sorted(
+                rid
+                for rid, rmeta in rules.items()
+                if rmeta.get("state") == "open" and rmeta.get("doc", "").startswith("spec/SPEC-0")
+            )
+            if open_core:
+                errs.append(
+                    f"spec-config.json: non-draft release forbids open Core rules (SPEC-00..07): {open_core!r} (DEC-01)"
+                )
+    return errs
+
+
 def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
     errors: list[str] = []
     warnings: list[str] = []
@@ -203,27 +279,7 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
     base_url = cfg["spec_base_url"].rstrip("/")
     schema_draft = cfg["schema_draft"]
     seallink_pin = cfg.get("seallink_pin", {})
-    if not seallink_pin.get("version"):
-        errors.append("spec-config.json: missing seallink_pin.version")
-    sl_status = seallink_pin.get("status")
-    sl_commit = seallink_pin.get("commit")
-    spec_status = cfg.get("status")
-    if spec_status == "draft":
-        if sl_status == "pending-upstream-draft25":
-            if sl_commit is not None:
-                errors.append("spec-config.json: seallink_pin.commit must be null when status is 'pending-upstream-draft25'")
-        elif sl_status == "pinned":
-            if not isinstance(sl_commit, str) or not HEX40_RE.match(sl_commit):
-                errors.append("spec-config.json: seallink_pin.commit must be a 40-hex SHA when status is 'pinned'")
-        else:
-            errors.append(
-                f"spec-config.json: seallink_pin.status must be 'pending-upstream-draft25' or 'pinned' during draft (got {sl_status!r})"
-            )
-    else:
-        if sl_status != "pinned" or not isinstance(sl_commit, str) or not HEX40_RE.match(sl_commit):
-            errors.append(
-                f"spec-config.json: non-draft release ({spec_status!r}) requires seallink_pin.status='pinned' with valid 40-hex commit (DEC-01)"
-            )
+    errors.extend(validate_release_config(cfg))
 
     # 1. Load & validate all 16 registries
     reg_dir = ROOT / "registry"
@@ -701,20 +757,40 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
             errors.append(
                 f"SSOT drift: scopes.json project scope ownership_file={proj_scope.get('ownership_file') if proj_scope else None!r} != {expected_proj_own!r}"
             )
-        # Verify differential_gate.py NORMATIVE_STATE_SURFACE matches scopes.json canonical_layout filenames
-        dg_path = ROOT / "tools" / "differential_gate.py"
-        if dg_path.is_file():
-            dg_text = dg_path.read_text(encoding="utf-8")
+        # Verify conformance/differential-scenarios.json normative_state_surface & verb_data_schema_refs parity (W3.3 / W4.2)
+        ds_path = ROOT / "conformance" / "differential-scenarios.json"
+        if not ds_path.is_file():
+            errors.append("conformance/differential-scenarios.json: missing normative differential scenarios & field mask")
+        else:
+            ds_doc = load_json(ds_path)
+            if ds_doc.get("version") != version:
+                errors.append(f"conformance/differential-scenarios.json: version {ds_doc.get('version')!r} != {version!r}")
+            surface = set(ds_doc.get("normative_state_surface", []))
             for k in ("home_marker", "trust_state", "generation_manifest", "consumed_launches", "profile_lock", "project_lock", "project_ownership", "claims_index"):
                 v = layout.get(k)
-                if isinstance(v, str) and v.removeprefix("<manager-home>/").removeprefix("<project-root>/") not in dg_text:
-                    errors.append(f"SSOT drift: scopes.json canonical_layout.{k}={v!r} missing from tools/differential_gate.py")
+                if isinstance(v, str) and v.removeprefix("<manager-home>/").removeprefix("<project-root>/") not in surface:
+                    errors.append(f"SSOT drift: scopes.json canonical_layout.{k}={v!r} missing from conformance/differential-scenarios.json#normative_state_surface")
+            cli_defs = schema_docs.get("schemas/curator-cli-envelope.schema.json", {}).get("$defs", {})
+            vrefs = ds_doc.get("verb_data_schema_refs", {})
+            if not isinstance(vrefs, dict) or len(vrefs) < 10:
+                errors.append("conformance/differential-scenarios.json: verb_data_schema_refs must map all 10 CLI verb data schemas")
+            else:
+                for vname, sref in vrefs.items():
+                    if not isinstance(sref, str) or not sref.startswith("schemas/curator-cli-envelope.schema.json#/$defs/"):
+                        errors.append(f"conformance/differential-scenarios.json: verb_data_schema_refs[{vname!r}] must point to schemas/curator-cli-envelope.schema.json#/$defs/*")
+                    else:
+                        dname = sref.split("#/$defs/", 1)[1]
+                        if dname not in cli_defs:
+                            errors.append(f"conformance/differential-scenarios.json: verb_data_schema_refs[{vname!r}] missing $defs/{dname} in curator-cli-envelope.schema.json")
 
-    # Verify 45/45 provider-roles.json operations <-> schemas/curator-provider-ops.schema.json parity
+    # Verify 45/45 provider-roles.json operations <-> schemas/curator-provider-ops.schema.json & module IDs <-> modules.json parity
     if "provider-roles.json" in registries and "schemas/curator-provider-ops.schema.json" in schema_docs:
         ops_defs = schema_docs["schemas/curator-provider-ops.schema.json"].get("$defs", {})
         for r in registries["provider-roles.json"].get("roles", []):
             rid = r["id"]
+            rmod = r.get("module")
+            if rmod not in modules:
+                errors.append(f"SSOT drift: provider-roles.json role {rid!r} references unregistered module {rmod!r}")
             op_map = r.get("operation_schemas")
             if not isinstance(op_map, dict):
                 errors.append(f"SSOT drift: provider-roles.json role {rid!r} missing operation_schemas map")
@@ -842,6 +918,18 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
                         if rtok not in refusal_reason_map[c]:
                             errors.append(f"{rel}:{lineno}: refusal code {c} does not register reason {rtok!r}")
 
+    # 5b. DEC-01 non-draft gate: zero open Core rules (SPEC-00..07)
+    if not (isinstance(version, str) and DRAFT_VERSION_RE.match(version) and cfg.get("status") == "draft"):
+        open_core_rules = sorted(
+            rid
+            for rid, rmeta in rules.items()
+            if rmeta.get("state") == "open" and rmeta.get("doc", "").startswith("spec/SPEC-0")
+        )
+        if open_core_rules:
+            errors.append(
+                f"spec-config.json: non-draft release forbids open Core rules (SPEC-00..07): {open_core_rules!r} (DEC-01)"
+            )
+
     registered_warnings: set[str] = set()
     if "refusal-codes.json" in registries:
         for wobj in registries["refusal-codes.json"].get("warning_codes", []):
@@ -931,13 +1019,91 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
                 f"conformance/floor.json: refusal_coverage_pct={refusal_coverage_pct} below floor {min_rcm}"
             )
 
-    # 7. Validate legacy-p1-tracker.json (19 P1 obligations)
+    # 6b. W4.2 Anti-Drift Guards: RUNNERS.md domain tags, output keys, transitive enabled_modules closure, & vector ResourceID.kind coverage
+    runners_md_path = ROOT / "vectors" / "RUNNERS.md"
+    if not runners_md_path.is_file():
+        errors.append("vectors/RUNNERS.md: missing")
+    else:
+        runners_md_text = runners_md_path.read_text(encoding="utf-8")
+        # Guard A: Every curator-*/2 & seallink-*/1 domain tag cited in RUNNERS.md MUST exist in registry/object-types.json
+        for m in OBJ_TYPE_RE.finditer(runners_md_text):
+            ot = m.group(1)
+            if ot not in object_types and ot not in internal_domains:
+                errors.append(f"vectors/RUNNERS.md: cites unregistered object type/domain {ot!r}")
+        # Guard B: Every output key in vectors/*.json#cases[].expected.outputs MUST be explicitly documented in RUNNERS.md
+        all_output_keys: set[str] = set()
+        for case in all_vector_ids.values():
+            exp_out = case.get("expected", {}).get("outputs")
+            if isinstance(exp_out, dict):
+                all_output_keys.update(exp_out.keys())
+        for ok in sorted(all_output_keys):
+            if f"`{ok}`" not in runners_md_text:
+                errors.append(f"vectors/RUNNERS.md: missing documentation for vector output key `{ok}`")
+        # Guard C: Every enabled_modules default array in RUNNERS.md MUST satisfy transitive registry/modules.json#requires[] closure
+        def _transitive_requires(mod_id: str) -> set[str]:
+            req: set[str] = set()
+            stack = [mod_id]
+            while stack:
+                cur = stack.pop()
+                if cur in req:
+                    continue
+                req.add(cur)
+                for dep in modules.get(cur, {}).get("requires", []):
+                    if dep not in req:
+                        stack.append(dep)
+            return req
+
+        for m in re.finditer(r'(?:enabled_modules\?=|\|\s*`)(\["core"(?:,\s*"[a-z0-9-]+")*\])', runners_md_text):
+            arr_raw = m.group(1)
+            try:
+                mod_list = json.loads(arr_raw)
+            except Exception:
+                errors.append(f"vectors/RUNNERS.md: malformed enabled_modules list {arr_raw!r}")
+                continue
+            mod_set = set(mod_list)
+            for mid in mod_list:
+                if mid not in modules:
+                    errors.append(f"vectors/RUNNERS.md: enabled_modules default references unknown module {mid!r}")
+                else:
+                    missing_deps = _transitive_requires(mid) - mod_set
+                    if missing_deps:
+                        errors.append(
+                            f"vectors/RUNNERS.md: enabled_modules default {mod_list!r} missing transitive requires {sorted(missing_deps)!r} for {mid!r}"
+                        )
+
+    # Guard D (ResourceID.kind): registry/resource-kinds.json MUST cover every ResourceID.kind used in vectors/*.json
+    if "resource-kinds.json" in registries:
+        reg_kinds = {k["id"] for k in registries["resource-kinds.json"].get("kinds", []) if isinstance(k, dict) and "id" in k}
+        used_rkinds: set[str] = set()
+
+        def _collect_resource_kinds(node: Any) -> None:
+            if isinstance(node, dict):
+                rid = node.get("resource_id")
+                if isinstance(rid, dict) and isinstance(rid.get("kind"), str):
+                    used_rkinds.add(rid["kind"])
+                for v in node.values():
+                    _collect_resource_kinds(v)
+            elif isinstance(node, list):
+                for item in node:
+                    _collect_resource_kinds(item)
+
+        for case in all_vector_ids.values():
+            _collect_resource_kinds(case.get("inputs"))
+            _collect_resource_kinds(case.get("expected"))
+        for uk in sorted(used_rkinds - reg_kinds):
+            errors.append(f"registry/resource-kinds.json: missing ResourceID.kind {uk!r} used in vectors/*.json")
+
+    # 7. Validate legacy-p1-tracker.json (19 P1 obligations & version parity)
     p1_path = ROOT / "conformance" / "legacy-p1-tracker.json"
     p1_summary: dict[str, int] = {"planned": 0, "rule-authored": 0, "vectored": 0}
     if not p1_path.is_file():
         errors.append("conformance/legacy-p1-tracker.json: missing")
     else:
         p1_doc = load_json(p1_path)
+        if p1_doc.get("version") != version:
+            errors.append(
+                f"conformance/legacy-p1-tracker.json: version {p1_doc.get('version')!r} != {version!r}"
+            )
         obls = p1_doc.get("obligations", [])
         if len(obls) != 19:
             errors.append(

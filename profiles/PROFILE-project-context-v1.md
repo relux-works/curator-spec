@@ -1,6 +1,6 @@
 # PROFILE-project-context-v1: Additive Project Context Composition & External Dispatcher Leases
 
-- **Version:** `2.0.0-draft.5`
+- **Version:** `2.0.0-draft.6`
 - **Status:** `decided`
 - **Module ID:** `project-context-v1` (registered in [`registry/modules.json`](../registry/modules.json))
 - **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-02`](../spec/SPEC-02-manifests-and-scopes.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md), [`SPEC-06`](../spec/SPEC-06-homes-generations-and-run.md)
@@ -25,7 +25,7 @@ This profile specifies permanently additive project-context composition (`curato
 
 ## 3. Canonical Data Model & Schema References
 
-- **Composition Record:** `curator-project-context/2` in [`schemas/curator-project-context.schema.json`](../schemas/curator-project-context.schema.json), stored at `<manager-home>/projects/<project_id>/project-context.json`, recording `project_id`, `checkout_root`, `checkout_file_id`, `composition_mode` (`strict_additive | native_unisolated`), `isolation_claim`, `approved_copy`, optional `candidate_copy_digest`, and optional `external_lease_id` (referencing a standard kernel-liveness `curator-home-lease/2` — zero wall-clock TTL leases!).
+- **Composition Record:** `curator-project-context/2` in [`schemas/curator-project-context.schema.json`](../schemas/curator-project-context.schema.json), stored per checkout/worktree root at **`<manager-home>/projects/<project_id>/roots/<root_hash32>/project-context.json`** (matching `ownership.json`, guarded 1-to-1 by `<manager-home>/locks/scope-project-<root_hash32>.lock`), recording `project_id`, `checkout_root`, `checkout_file_id`, `composition_mode` (`strict_additive | native_unisolated`), `isolation_claim`, `approved_copy`, optional `candidate_copy_digest`, and optional `external_lease_id` (referencing a standard kernel-liveness `curator-home-lease/2` — zero wall-clock TTL leases!).
 
 ---
 
@@ -33,8 +33,8 @@ This profile specifies permanently additive project-context composition (`curato
 
 - `PR-PCTX-002` (`decided`) **Permanently Additive Order:** In `strict_additive` mode, Core renders project context strictly AFTER the 4-layer base/profile/overlay root context (`SPEC-02` `CR-MNFT-006`, `SPEC-06` `CR-HOME-002`), reading ONLY from the immutable Core-managed `approved_copy` (never directly from the mutable repo checkout).
 - `PR-PCTX-003` (`decided`) **Candidate vs. Approved Separation:**
-  1. Checkout registration requires an active exact-path binding in `curator-workspace-trust/2` (`TRUST_BIND_REQUIRED` otherwise).
-  2. When live repo context files change relative to `approved_copy.copy_digest`, Core records the new digest strictly as `candidate_copy_digest` and refuses to promote it automatically (`INTERACTION_REQUIRED` until explicit `curator project context approve --digest <sha256:...>`, recording subject-scoped consent `subject_kind: "project"`, `scope_kind: "project_context"`).
+  1. Checkout registration and composition require an active exact-path binding in `curator-workspace-trust/2` (fail-closed: absent or untrusted workspace MUST refuse `TRUST_BIND_REQUIRED`).
+  2. `approved_copy.copy_digest` and `candidate_copy_digest` are computed deterministically over `modules[]` (`[{rel_path, content_digest}]`, unique `rel_path`, sorted in ascending UTF-8 byte order of `rel_path`) as `"sha256:" || hex(SHA256("curator-project-context-copy/2\x00" || JCS(sorted_modules[])))`. When live repo context files change relative to `approved_copy.copy_digest`, Core records the new digest strictly as `candidate_copy_digest` and refuses to promote it automatically (`INTERACTION_REQUIRED`) until explicit `curator project context approve --digest <sha256:...>` verifies exact TOCTOU-safe equality **`approved_candidate_digest == candidate_copy_digest`** (refusing `INTERACTION_REQUIRED` if omitted or mutated between inspection and approval!) and records subject-scoped consent `subject_kind: "project"`, `scope_kind: "project_context"`.
   3. Worktree-derived trust (`worktree_derived`) NEVER auto-approves a changed `candidate_copy_digest` (`SPEC-04` `CR-PLCY-008`).
 - `PR-PCTX-004` (`decided`) **Honest Native Claim & Kernel-Liveness External Leases (`H-18`):**
   1. If `composition_mode == "native_unisolated"`, `isolation_claim` MUST equal `"project_sources_not_isolated"` (schema-enforced; claiming `"approved_copy_additive"` refuses `WIRE_MEMBER`).

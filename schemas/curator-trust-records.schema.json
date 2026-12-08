@@ -79,7 +79,7 @@
       ]
     },
     "RegistryCheckpoint": {
-      "description": "PQC-signed https-witness transparency/denial log checkpoint; checkpoint_state_id = H_tag('curator-checkpoint-state-id/2', JCS({'batch_root', 'batch_size', 'checkpoint_seq', 'denials_root', 'issued_at_unix', 'log_id', 'revocation_state_seq', 'tree_size'})).hex() (strictly excluding checkpoints_root and witness_signatures).",
+      "description": "PQC-signed https-witness transparency/denial log checkpoint; tree_size (>= 1) is the exact leaf count of checkpoints_root (every checkpoint appends 1 leaf, including empty batch_size == 0 checkpoints whose batch_root == H_tag('seallink-batch-empty/1', b'').hex()); checkpoint_state_id = H_tag('curator-checkpoint-state-id/2', JCS({'batch_root', 'batch_size', 'checkpoint_seq', 'denials_root', 'issued_at_unix', 'log_id', 'revocation_state_seq', 'tree_size'})).hex() (strictly excluding checkpoints_root and witness_signatures).",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "log_id", "checkpoint_seq", "tree_size", "batch_size", "batch_root", "denials_root", "checkpoints_root", "revocation_state_seq", "issued_at_unix", "witness_signatures"],
@@ -87,7 +87,7 @@
         "type": { "const": "curator-registry-checkpoint/2" },
         "log_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
         "checkpoint_seq": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
-        "tree_size": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "tree_size": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
         "batch_size": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
         "batch_root": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
         "denials_root": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
@@ -298,7 +298,7 @@
         },
         "state_records": {
           "type": "array",
-          "maxItems": 64,
+          "maxItems": 96,
           "items": {
             "oneOf": [
               { "$ref": "#/$defs/LogRevocation" },

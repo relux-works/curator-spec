@@ -110,8 +110,12 @@
       "required": ["command", "entry", "runtime"],
       "properties": {
         "command": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
-        "entry": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
-        "runtime": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "entry": {
+          "$ref": "curator-common.schema.json#/$defs/RelPosixPath",
+          "pattern": "^scripts/",
+          "description": "Relative POSIX path strictly underneath the skill's scripts/ directory."
+        },
+        "runtime": { "type": "string", "enum": ["python3-v1"] },
         "capabilities": { "type": "array", "maxItems": 16, "uniqueItems": true, "items": { "$ref": "curator-common.schema.json#/$defs/SafeName" } },
         "timeout_ms": { "type": "integer", "minimum": 1000, "maximum": 600000 }
       }
@@ -131,8 +135,8 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 256,
-          "pattern": "^(\\.|(\\./)?[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)*)$",
-          "description": "Relative package path inside source_dir; RE2-safe grammar forbids leading '-' flags (-toolexec, -v, -race) and leading '.' segments ('..', './..', hidden dirs) on every path segment."
+          "pattern": "^(\\.|\\./[A-Za-z0-9_][A-Za-z0-9_-]*(\\.[A-Za-z0-9_-]+)*(/[A-Za-z0-9_][A-Za-z0-9_-]*(\\.[A-Za-z0-9_-]+)*)*)$",
+          "description": "Relative package path inside source_dir (strictly '.' or './<segments>'); RE2-safe grammar bans meta-patterns (all, std, cmd), wildcards ('...' anywhere), leading '-' flags, leading/trailing dots, '..', and backslashes."
         },
         "repo_url": {
           "$ref": "curator-skillfile.schema.json#/$defs/GitEndpoint",

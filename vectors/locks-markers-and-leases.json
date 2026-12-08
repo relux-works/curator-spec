@@ -29,7 +29,7 @@
               "tree_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
             }
           ],
-          "lock_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "lock_digest": "sha256:1dd9fd0c85c1b7c9b1b3dd2cff0117affb9c91df57ed8c32acf4ac103fa97001",
           "profile_name": "colab-g4",
           "protected_commands_pin": {
             "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -80,7 +80,7 @@
               "tree_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
             }
           ],
-          "lock_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "lock_digest": "sha256:4763f824d62f9e6e34ef88b55d0c463ccefa0d3499b30acdfe9c9b75169c96a6",
           "profile_name": "colab-g4",
           "protected_commands_pin": {
             "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -131,7 +131,7 @@
               "tree_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
             }
           ],
-          "lock_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "lock_digest": "sha256:ae9b674acf58c59e525da8e65aaa8d1359ddfd793e235478a8eec229919b496a",
           "profile_name": "colab-g4",
           "protected_commands_pin": {
             "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -180,7 +180,7 @@
               "tree_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
             }
           ],
-          "lock_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "lock_digest": "sha256:06d9135e38d883e10941631bbd81767bab65870ab0332445466efe4d442ad9e9",
           "profile_name": "colab-g4",
           "protected_commands_pin": {
             "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -887,7 +887,9 @@
       "inputs": {
         "l3_digest_matches": true,
         "operation": "store_publish",
-        "store_publish_phase": "renamed_unsealed"
+        "sealed_before_verify": true,
+        "store_publish_phase": "renamed_unsealed",
+        "target_present": true
       },
       "module": "core",
       "platforms": [
@@ -916,7 +918,9 @@
       "inputs": {
         "l3_digest_matches": false,
         "operation": "store_publish",
-        "store_publish_phase": "renamed_unsealed"
+        "sealed_before_verify": true,
+        "store_publish_phase": "renamed_unsealed",
+        "target_present": true
       },
       "module": "core",
       "platforms": [
@@ -934,5 +938,5 @@
   ],
   "protocol": "Curator",
   "suite": "locks-markers-and-leases",
-  "version": "2.0.0-draft.5"
+  "version": "2.0.0-draft.6"
 }

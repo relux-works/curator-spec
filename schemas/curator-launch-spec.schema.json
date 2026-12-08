@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://curator.example/spec/v2/schemas/curator-launch-spec.schema.json",
-  "title": "Curator v2 Digest-Bound Secret-Free Launch Specification (curator-launch-spec/2, SPEC-05 / SPEC-06; Split provider_argv + passthrough_argv, fd >= 5, issued_at_unix)",
+  "title": "Curator v2 Digest-Bound Secret-Free Launch Specification (curator-launch-spec/2, SPEC-05 / SPEC-06; Split provider_argv + passthrough_argv, pairwise-disjoint fd 5..64, issued_at_unix + expires_at_unix)",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -9,6 +9,7 @@
     "plan_digest",
     "launch_id",
     "issued_at_unix",
+    "expires_at_unix",
     "host_id",
     "owner",
     "session_mode",
@@ -43,7 +44,10 @@
       "$ref": "curator-common.schema.json#/$defs/Uint53",
       "description": "Plan issuance Unix timestamp checked strictly > curator-consumed-launches/2#pruned_before_unix at exec time to prevent post-eviction launch_id replay."
     },
-    "expires_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+    "expires_at_unix": {
+      "$ref": "curator-common.schema.json#/$defs/Uint53",
+      "description": "Required plan expiration Unix timestamp strictly bounded by issued_at_unix <= expires_at_unix <= issued_at_unix + 300 (SPEC-06 §5)."
+    },
     "host_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
     "host_provider_digest": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
     "owner": { "type": "string", "pattern": "^(operator|[a-z][a-z0-9._-]{0,63}:[a-z0-9][a-z0-9._-]{0,63})$" },
@@ -99,7 +103,7 @@
         "user_data_dir": { "type": "string", "minLength": 1, "maxLength": 1024 },
         "bundle_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
         "bundle_cdhash_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
-        "isolated_instance_precondition": { "type": "boolean" }
+        "isolated_instance_precondition": { "const": true }
       }
     },
     "containment": { "$ref": "curator-common.schema.json#/$defs/ContainmentSpec" },
@@ -147,7 +151,8 @@
       "allOf": [
         {
           "if": { "required": ["kind"], "properties": { "kind": { "const": "file_fd" } } },
-          "then": { "required": ["fd"] }
+          "then": { "required": ["fd"] },
+          "else": { "not": { "required": ["fd"] } }
         }
       ]
     },
@@ -197,7 +202,8 @@
       "allOf": [
         {
           "if": { "required": ["channel"], "properties": { "channel": { "const": "inherited_fd" } } },
-          "then": { "required": ["fd"] }
+          "then": { "required": ["fd"] },
+          "else": { "not": { "required": ["fd"] } }
         }
       ]
     },
@@ -218,7 +224,8 @@
         "allOf": [
           {
             "if": { "required": ["channel"], "properties": { "channel": { "const": "exec_env_from_fd" } } },
-            "then": { "required": ["fd"] }
+            "then": { "required": ["fd"] },
+            "else": { "not": { "required": ["fd"] } }
           }
         ]
       }

@@ -190,6 +190,7 @@
           "env": {
             "PYTHONPYCACHEPREFIX": "/srv/curator/leases/ddd/pycache"
           },
+          "expires_at_unix": 1765000300,
           "generation_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "home_id": "dddddddddddddddddddddddddddddddd",
           "host_id": "native",
@@ -586,7 +587,7 @@
     {
       "case_id": "env-admit-non-secret-integration-var",
       "conformance_class": "core-launch",
-      "description": "Non-secret passthrough OTEL_SERVICE_NAME and explicit LaunchSpec.integration_env A2A_AGENT admitted",
+      "description": "Non-secret passthrough OTEL_SERVICE_NAME and explicit LaunchSpec.integration_env A2A_AGENT admitted when allowlisted",
       "expected": {
         "outputs": {
           "env_admitted": true
@@ -597,6 +598,9 @@
       "inputs": {
         "explicit_integration_vars": [
           "A2A_AGENT"
+        ],
+        "integration_env_allowlist": [
+          "A2A_*"
         ],
         "op": "env_and_secret_check",
         "proposed_env_vars": [
@@ -1025,5 +1029,5 @@
   ],
   "protocol": "Curator",
   "suite": "providers-and-envelopes",
-  "version": "2.0.0-draft.5"
+  "version": "2.0.0-draft.6"
 }

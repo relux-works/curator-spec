@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Authoritative Audited Go Vendored Package Tree Pin Inventory (PROFILE-build-go-v1 PR-BLDG-003). packages[] whole-package curator-dir-tree-sha256/2 pins (computed directly over live `go mod vendor` package directories) are the SOLE normative gate. entries[] is strictly non-normative audit provenance for individual assembly files and MUST NEVER be used as a per-file fallback.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.5",
+  "version": "2.0.0-draft.6",
   "inventory_version": "2.0.0",
   "entries": [
     {

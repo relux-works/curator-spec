@@ -37,6 +37,11 @@
     {
       "if": { "required": ["steps"], "properties": { "steps": { "minItems": 2 } } },
       "then": { "required": ["linearization_step_index"] }
+    },
+    {
+      "if": { "required": ["operation"], "properties": { "operation": { "const": "store_publish" } } },
+      "then": { "required": ["store_publish_phase"] },
+      "else": { "not": { "required": ["store_publish_phase"] } }
     }
   ],
   "$defs": {

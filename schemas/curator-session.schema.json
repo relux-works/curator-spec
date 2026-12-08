@@ -1,11 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://curator.example/spec/v2/schemas/curator-session.schema.json",
-  "title": "Curator v2 Session Records, Liveness & WAL-Persisted Host Operations (SPEC-06, PROFILE-session-host-v1; B-05, H-06, HIGH-07)",
+  "title": "Curator v2 Session Records, Liveness, Split Capabilities & WAL-Persisted Operations (SPEC-06, SPEC-07, PROFILE-session-host-v1; DEC-07)",
   "oneOf": [
     { "$ref": "#/$defs/SessionRecord" },
     { "$ref": "#/$defs/SessionLiveness" },
-    { "$ref": "#/$defs/SessionOperation" }
+    { "$ref": "#/$defs/SessionOperation" },
+    { "$ref": "#/$defs/SessionCapabilityRecord" },
+    { "$ref": "#/$defs/RunOperationRecord" }
   ],
   "$defs": {
     "SessionRecord": {
@@ -63,6 +65,7 @@
         "forked_from_session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
         "superseded_by_session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
         "status": { "type": "string", "enum": ["active", "detached", "stopped", "exited", "unknown", "superseded", "archived"] },
+        "exit_code": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
         "title": { "type": "string", "maxLength": 256 },
         "created_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
         "last_active_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
@@ -79,7 +82,7 @@
         "liveness": { "type": "string", "enum": ["alive", "exited", "unknown"] },
         "kernel_identity": { "$ref": "curator-common.schema.json#/$defs/KernelProcessIdentity" },
         "native_session_id_observed": { "type": "string", "minLength": 1, "maxLength": 128 },
-        "exit_code": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "exit_code": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
         "observed_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
         "frozen_capabilities": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z0-9_/-]{1,64}$" } },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
@@ -108,6 +111,60 @@
         "state": { "type": "string", "enum": ["in_flight", "completed", "refused", "uncertain", "tombstoned"] },
         "result_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
         "created_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "SessionCapabilityRecord": {
+      "description": "Owner-only (0600) Core-minted split session-host/1 capability token record stored at <manager-home>/sessions/<session_id>.caps.json under home-<home_id>.lock (DEC-07). read_capability_token and control_capability_token MUST be distinct CSPRNG 256-bit hex tokens.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "session_id",
+        "launch_id",
+        "home_id",
+        "fencing_token",
+        "read_capability_token",
+        "control_capability_token",
+        "created_at_unix"
+      ],
+      "properties": {
+        "type": { "const": "curator-session-capability/2" },
+        "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
+        "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "home_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+        "read_capability_token": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "control_capability_token": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "created_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "RunOperationRecord": {
+      "description": "Idempotent top-level `curator run --operation-id` operation ledger record stored at <manager-home>/state/operations/run-<op_hash32>.json under claims.lock (SPEC-07 §3.1, decoupled from per-attempt launch_id).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "operation_id",
+        "run_op_key",
+        "request_digest",
+        "state",
+        "created_at_unix"
+      ],
+      "properties": {
+        "type": { "const": "curator-run-operation/2" },
+        "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "run_op_key": { "type": "string", "pattern": "^run-[0-9a-f]{32}$" },
+        "request_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
+        "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "home_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+        "state": { "type": "string", "enum": ["in_flight", "completed", "refused", "uncertain", "tombstoned"] },
+        "result_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "created_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "updated_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     }

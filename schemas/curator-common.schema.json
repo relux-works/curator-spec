@@ -216,7 +216,7 @@
       }
     },
     "TrustAnchor": {
-      "description": "Role-scoped, rotatable cryptographic trust anchor supporting mutually exclusive single-key (alg + pubkey) OR SealLink threshold-policy (policy_sha256 + optional PQRoleAlgorithm alg) forms, with D-06 role separation forbidding git_maintainer + git_commit_signer on the same anchor.",
+      "description": "Role-scoped, rotatable cryptographic trust anchor supporting strictly mutually exclusive (XOR) single-key (alg + pubkey) OR SealLink threshold-policy (policy_sha256 + optional PQRoleAlgorithm alg) forms, with role separation forbidding both git_maintainer + git_commit_signer (D-06) and release_issuer + notary on the same anchor.",
       "type": "object",
       "additionalProperties": false,
       "required": ["key_id", "roles"],
@@ -235,9 +235,19 @@
           "uniqueItems": true,
           "items": { "type": "string", "enum": ["release_issuer", "notary", "registry_witness", "revocation_authority", "qualification_signer", "bundle_signer", "git_maintainer", "git_commit_signer"] },
           "not": {
-            "allOf": [
-              { "contains": { "const": "git_maintainer" } },
-              { "contains": { "const": "git_commit_signer" } }
+            "anyOf": [
+              {
+                "allOf": [
+                  { "contains": { "const": "git_maintainer" } },
+                  { "contains": { "const": "git_commit_signer" } }
+                ]
+              },
+              {
+                "allOf": [
+                  { "contains": { "const": "release_issuer" } },
+                  { "contains": { "const": "notary" } }
+                ]
+              }
             ]
           }
         },

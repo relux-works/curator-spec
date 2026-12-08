@@ -152,5 +152,11 @@
       "items": { "$ref": "curator-common.schema.json#/$defs/SignatureEntry" }
     },
     "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
-  }
+  },
+  "allOf": [
+    {
+      "if": { "required": ["subject_kind"], "properties": { "subject_kind": { "const": "harness" } } },
+      "then": { "required": ["allowlisted_native_tail"] }
+    }
+  ]
 }

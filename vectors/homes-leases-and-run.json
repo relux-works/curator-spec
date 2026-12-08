@@ -192,8 +192,8 @@
     },
     {
       "case_id": "network-qualified-gateway-contract-a-valid",
-      "conformance_class": "core-launch",
-      "description": "Unified signed curator-qualification-record/2 Gateway Contract A record passes schema",
+      "conformance_class": "optional-module",
+      "description": "Unified signed curator-qualification-record/2 Gateway Contract A record passes schema under harness-qualification-v1",
       "expected": {
         "outputs": {
           "type": "curator-qualification-record/2"
@@ -264,9 +264,13 @@
           "subject_kind": "harness",
           "subject_semver": "2.1.4",
           "type": "curator-qualification-record/2"
-        }
+        },
+        "enabled_modules": [
+          "core",
+          "harness-qualification-v1"
+        ]
       },
-      "module": "core",
+      "module": "harness-qualification-v1",
       "platforms": [
         "linux",
         "darwin",
@@ -957,8 +961,7 @@
       "inputs": {
         "generation_addressed_projection": false,
         "op": "lease_and_exec",
-        "resume_policy": "pinned",
-        "worktree_mode": "in-place"
+        "resume_policy": "pinned"
       },
       "module": "core",
       "platforms": [
@@ -1130,5 +1133,5 @@
   ],
   "protocol": "Curator",
   "suite": "homes-leases-and-run",
-  "version": "2.0.0-draft.5"
+  "version": "2.0.0-draft.6"
 }

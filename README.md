@@ -1,8 +1,8 @@
 # Curator Protocol Specification (v2.0)
 
-- **Version:** `2.0.0-draft.5`
+- **Version:** `2.0.0-draft.6`
 - **Status:** `draft` (normative rules tagged `decided` or `open`; open items tracked in [`OPEN-QUESTIONS.md`](OPEN-QUESTIONS.md))
-- **Evidence / Maturity:** `vectors` (All 8 Core chapters `SPEC-00..07`, 15 Standard Profiles + optional `v1-compat-v1`, 16 SSOT registries, 17 conformance modules, 7 Core MTI Post-Quantum signature algorithms aligned bit-for-bit with SealLink `v1.0.0-draft.25`, 42 object types, 32 knobs, 26 closed Draft 2020-12 schemas with 45/45 typed provider operations, 20 pure-function runners, **1,167** executable vectors (`572` `core-store`, `802` `core-launch`, 100% exact `expected.outputs` equality), **98.74%** 4-mode AST mutation kill rate, 19/19 legacy P1s vectored, real OpenSSL 4.x & OpenSSH 10.6+ PQC KAT vectors, 100% refusal coverage across 75/75 orthogonal codes)
+- **Evidence / Maturity:** `vectors` (All 8 Core chapters `SPEC-00..07`, 15 Standard Profiles + optional `v1-compat-v1`, 16 SSOT registries, 17 conformance modules, 7 Core MTI Post-Quantum signature algorithms aligned bit-for-bit with SealLink `v1.0.0-draft.25`, 45 object types, 31 knobs, 26 closed Draft 2020-12 schemas with 45/45 typed provider operations, 22 pure-function runners, **1,549** executable vectors (`737` `core-store`, `1,036` `core-launch`, 100% exact `expected.outputs` equality), **95.89%** 4-mode AST mutation kill rate across all 22 runners & 45 security helpers, 19/19 legacy P1s vectored, real OpenSSL 4.x & OpenSSH 10.6+ PQC + 5/5 `legacy-ecc-v1` + end-to-end `verify_trust_ticket` KAT vectors, 100% refusal coverage across 75/75 orthogonal codes)
 - **Authors:** Ivan Oparin, Alexey Grigorev
 - **License:** MIT ([`LICENSE`](LICENSE))
 - **Legacy v1 Archive:** Frozen on branch `v1-legacy` (`v1.0.0-rc.14` / `015993d`)

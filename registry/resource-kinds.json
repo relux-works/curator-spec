@@ -1,13 +1,14 @@
 {
   "$comment": "Curator v2 Authoritative Resource Kind, Resume Class & Closed Package Root Registry (SPEC-02, SPEC-03, SPEC-06; simplified per S-04).",
   "protocol": "Curator",
-  "version": "2.0.0-draft.5",
+  "version": "2.0.0-draft.6",
   "resume_classes": ["reference", "capability", "system"],
   "kinds": [
     {"id": "skill", "module": "core", "resume_class": "reference", "description": "Inert skill package (SKILL.md + closed roots; dependencies.skills[].mode transition runtime -> full enters system_digest)."},
     {"id": "script", "module": "script-worker-v1", "resume_class": "capability", "description": "White-box executable skill helper script (python3-v1) pinned in lockfile and materialized read-only."},
     {"id": "context", "module": "core", "resume_class": "system", "description": "Reusable instruction/profile context layer, machine base context, overlay, or approved additive project context."},
     {"id": "tool", "module": "tool-provisioning-v1", "resume_class": "capability", "description": "Declarative prebuilt or source-built CLI executable pinned to immutable generation protected_tool_dir."},
+    {"id": "build", "module": "core", "resume_class": "capability", "description": "Source-built executable artifact built by an opted-in build-*-v1 driver (per-driver module gating enforced in Step 7b)."},
     {"id": "mcp", "module": "mcp-v1", "resume_class": "capability", "description": "MCP server requirement/declaration (exact HTTPS endpoint or pinned store package) governed by subject-scoped digest consent."},
     {"id": "settings", "module": "core", "resume_class": "system", "description": "Declarative settings/boundary projection entry applied by Core under curator-ownership/2."}
   ],

@@ -1,6 +1,6 @@
 # PROFILE-seallink-trust-v1: Decentralized SealLink `PROFILE-artifact-v1` Verification (`seallink-ledger`)
 
-- **Version:** `2.0.0-draft.5`
+- **Version:** `2.0.0-draft.6`
 - **Status:** `decided`
 - **Module ID:** `seallink-trust-v1` (registered in [`registry/modules.json`](../registry/modules.json))
 - **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md), [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md), [`PROFILE-registry-service-v1`](PROFILE-registry-service-v1.md), SealLink `1.0.0-draft.25` (pinned in [`spec-config.json`](../spec-config.json))
@@ -54,9 +54,10 @@ All SealLink record schemas live in [`schemas/curator-trust-records.schema.json`
 3. `CRYPTO_ALG_DENIED` / `CRYPTO_ALG_UNSUPPORTED` / `MODULE_UNSUPPORTED` (disabled signature module) / `CRYPTO_SUITE_POLICY_DENIED` / `CRYPTO_SIGNATURE_INVALID` / `CRYPTO_DIGEST_MISMATCH`.
 4. `TRUST_LOG_COMPROMISED` (verdict `close` / `pending_close`) — ledger equivocation or checkpoint fraud.
 5. `REVOCATION_STATE_ROLLBACK` — regressed `revocation_state_seq`.
-6. `TRUST_REVOKED_PERMANENT` (verdict `close` / `pending_close`) — active denial key.
-7. `TRUST_VERIFICATION_UNAVAILABLE` — ChainView/SPV verifier unreachable (matches `SPEC-04 CR-PLCY-010`).
-8. `ARTIFACT_POLICY_DENIED` — unmet verification tier, quorum, or `"fail"` claim veto.
+6. `TRUST_REVOKED_PERMANENT` (verdict `close` / `pending_close`, pre-existing local artifact/release-issuer tombstone) — pre-existing local tombstone closes unconditionally BEFORE availability/staleness checks.
+7. `TRUST_VERIFICATION_UNAVAILABLE` — ChainView/SPV verifier unreachable or checkpoint stale beyond `checkpoint_max_age_seconds` (evaluated BEFORE committing any new permanent `TRUST_REVOKED_PERMANENT` tombstone from an expired checkpoint, matching `SPEC-04 CR-PLCY-010`).
+8. `TRUST_REVOKED_PERMANENT` (verdict `close` / `pending_close`, fresh-checkpoint remote revocation) — active denial key on a fresh verified checkpoint.
+9. `ARTIFACT_POLICY_DENIED` — unmet verification tier, quorum, or `"fail"` claim veto.
 
 ---
 

@@ -47,18 +47,73 @@ PQC_NON_SSH_ALGS = frozenset({
 })
 ALL_MTI_PQ_ALGS = PQC_NON_SSH_ALGS | {"ssh-mldsa44-ed25519"}
 HEX64_RE = re.compile(r"^[0-9a-f]{64}\Z")
+ALLOWED_EVIDENCE_KEYS = frozenset({
+    "type",
+    "version",
+    "repo_commit_locator",
+    "normative_tree_sha256",
+    "vectors_tree_sha256",
+    "canonical_ndjson_sha256",
+    "differential_digest_sha256",
+    "implementations",
+    "attestations",
+})
+ALLOWED_IMPL_KEYS = frozenset({
+    "status",
+    "conformance_class",
+    "canonical_ndjson_sha256",
+    "differential_scenarios_passed",
+    "crossover_relay_status",
+    "platform_skips",
+})
+ALLOWED_ATTESTATION_KEYS = frozenset({"signer_id", "alg", "sig"})
 
 # Real cryptographic KATs signed with OpenSSL 4.0.3 (ML-DSA-87, ctx="curator-v2:ml-dsa-87")
 # and OpenSSH 10.6+ (ssh-mldsa44-ed25519, namespace="curator-v2") for --self-test.
-_SELF_TEST_M87_PK = 'KC8d0VQqiI7ouH2zbKWsUG4EJfsfRwNuHUacoUN6cSUd-QW8jw5Kp-ktl0sIF1EoBwmIokojKC9eh1fFYCvieDIIsWney9lRNdrxEMB1MhB-vD3sLR_6Ysk1xcsS1cum6TTreW-pMCUjC5mytpifg4Z2xyu4FvKzVI4f23xIsTbz4nz1CmOESJrVpNMGB7t0xBZmRwEAKHblvAH1SEAG-tC1YeLIOdLSNRW1Ia7G1WTJWGZsCgcvYEtWDkRXMfhqxHyn170wyF1Y36Po8bcmou-qGPa59nm1nmj4ZCN7SQtVRX2u0psDGsrhdDTjRm1rw1ZRl_Mzc0NHftiUxC2Iq7vWi2xYyo0v0C-rkuXSIQSbiWG4vGTHoQtc_EjKQWuDUIdE307DNkFMUoKxEFNWQM_WmYYk_rUDHfmIYn1oXgdJXEdYWFYg25ELjou8gJuGLdWRwZO0Tb-3uPdT3Sg3cIDjf5ri9Ia--akQ17CsXSpd3PD6jp1PJN0aXpcOUmzjWJeRZ9rzBEJRqEOV4gZ9cQ9Iw3s2jGUsHC2I2Pr34guni2KAUosPLvKBNlrCE41-GCBWWdZ9etaW9sDdQq8RKNnnP-bAoFTCODG8m1FbSBJopTkRtUOy0fORzi_OqYP-6CUUtnwYt1ubv5S3Ej2BlxjRuhrawQpmwOJDwIBFFE7spIKYPsZrGFte6xGkKb-qqI7Tq2qYKPM2M_DVOE1Hi1aS4LHsMtFH20XzYEYwtczSIYMfpPher77dztKfMv_2VOYsGdwj6Hj7AppGC8f5LRqmL-FDmhmnntDwC-Bh59jZxkM68y85p3aosT4hjoC_CeKAZotq_g8OhHbvcfDh3qnGKEhTgt511-OmeSzWjPjJikDVUnAM-Oun-fa83COWiODXkKejybrMUVcDN_4I7gL9Yjs8XlldWpAn9cQN24kuX4BsrpUU6kq6UQC57KU25J9xTXCCI3y6B40AWn-htfdL9bgYBBv2ad2UdWxjCwkT9r130uKAe-3FtZ6Cj4jw0brXu140Z7h0h55ozVdkLocKuzGdhD74sHluGxhJYrhbHZ29_eGQbO5D4iSgg-ftQGqNzCN5k5W6eAgkunWs2vH8JmGv79u6wOAB_hXasyWpXaQ35o_e96BvfLSMixK6Y5WrOW5lVieMPpgZ15lSq1mEi3EKY6tm7ssHoL3c9nYZyvr7_lmaa8jK46Sq3c-qpGGxB5Ade0BQTZ-41V0F7VGAbb7oEDPVZj9kNrQd1LkMWa0ODejP6aJEJXuC78qvvRI8x6rEX3xQIwVYwNfUii__bFHiVucfY1Nq6S3S1ZfualPtkN6h-lm774rd1xLv9fYadMds0vBRUooqe_S0uB0JL1fw2J2CnMuWmgnWk-t33T6Y65UMgGfBQMoFnIA3amK7WueCmCJ6Zsyvo_8cNLxk0j4y9LPDH9gBFAV9LJvphb1B6eiZtHiWPrJow3b4ypWr52u2Z4Irjg-LKLuXoEcksnkIrA_53pt3mMrtpoH2LxPTvOq-Dc--2tH1X6lq2xtT6guucvVvHX7pjSosnAUJIfngi0fW3RHPC4V8a1SARUdawY7gMjGHw9Ar-9JVnAQbOde9PAdRDe8wcX2X9jDSx9tvkEfAfTc8x8TnJir_vLJM7UWwmownqpycyDwXcPjLs60-T5pxaNuG_TwYkmIpCXFLEuSN9nOfpe0ywol_WCtTRSE1W7-UUwKtDjQA3FRGlYZSRflAb80h-KcCtavqDojoZYmXHqr27Qu6pr2RLh5Inf0e--mRWusfHjqUvxDoeM0RGZvksXKFMDGP440fOsO-M53-O6s4KKP_CEbJPQK_c2P-Qy85_DfomdkiyxeFp2DK0XrinYzpTin4JJRBPKRpBogu4WWkyTDmK0NLlTLLvcgieSgi4Nm_nNvn0h5N9ZQ-TTDfBW1x794H-cERcy5XGpHVf--32VMedWZPkrOLF1XC53_KlTBkqyaAy9X0eq5kgejXeJks6Jv6Ldzo0WCXtaWVXhGAEUhE8Yd4pTTbfhxvplQuBIvTlcqYrt8256HlcjZlAQigAoMKo-zKt2LbWZxK8jRFgBQkONYpa7sOiO33VQmsIwQNvuWLW4sR7ALFByBWLlZGebPArSOACr4ud4krYE41JdvOyG2VOFWvZcHw60RiYRJ5Q-Cj1rwltDoj7sSxUWsztBAS26liskwGUZ2Zi7Prcpb_fRMbShWEUSYC8ont7_brdMLST93dtYzxItHejLRVJgqlIhRsXyncXrVWMSgKhS1GawZyYUbnq5SYi026nY9wVLkhRci4QJsXbJbfw4uqtguHHgoBiWOxwIR9Dj9opLqE5klaSTmY8cIY9C19cHXFZ3wpniWwvkkv_c7QCBpnGJhFuxkhWeRpgyTWvA5o5z-UAmrgNChQyyggLDshoot-DIPY60eog8MmzzH4doky43c7dOV96d4xVpVk92e4JBKzvsgNuYPBpT0BEgy1n-I7qQUa5z5K6qz3LC1URzV22BxUnHxHrCriavAuHrkQmHp-87NOrck8lGom8FXW1QpjaKspqyGQoHJl7h9Ze7kiw47IOzfRDqt2QkzKFbZo0SR_inVB6aXv7V-9Z6qxsUgdb-6Tqf5AIBMMzrvOg7xt54AHX8F98Pf6_xWlMnqvLfhCa-PzBpmWVJcXhuIbS55ubmHktggnPo_3c5cuEd8KZfV9GuEBh5j5L9O2COqmxNXyv8YwEszfXbYfSmAkp2Seh2nVl5OKAv_HMgypWFKNnZAsPAg4FGLLNNpsNuq7zXNBoZ-CrYrR0sl24aWnkd5H-LbVhd5nH6zmbSO3oT23prentuMhUIit5PgZvXItPIfhvirogJ86Pi3EPEjY5at1r20OemuznvKi_rI7RjNowH2fJgveO1Smc5nZOmHei5Nx84soX9Yfa8OWyltErZTmyTRr_xgZcjh_f71F6RDpnBYn-zuXilwaYJMliDf8IHy6LqT8LEy77g0lixP6CfvGBOfk0qOfygsj1urQDvNcutOFvaWDLVLqW2ceo-6vf_yuAIGQzG_FqIWNb75rlb43nnVY_IyYt7gMDFHuuukfkIwZrd5c0QROlajyJFN6RHOYQLNeVH1CG6R54iKk5kKFzVjxCSaKp3RJ9S0sg9dFZWHfX-6auO2UbIaCW-mJqXUMtMW2MEhSEDXnXxOl4SRvvHUpZj5zC0AgLr1RQgUpiuxlYtAB2Gs9bupqZ0fYOJNTSLIDAF4h2xuAcUSUhmkxMBszxKjicLVI8IzF5c-ltu5KQsNdRapVOXc44ms6B98iTkxSGz4vX_6F8GhzUDU8ViOJHyWLMPPAk35rtRTSNXSu01yOaNXf07mZ-YciiSSCgQNv1_suW-OoGoXnJMcqvx16L92UUsw3xdmcNoR8Cb0lH6MsttjbLYoNs64dwmfx5m2IU9lH2b9RnehrrqvPaz7s'
-_SELF_TEST_M87_SIG = 'rca9jO-LkLRWw9RjDzjvwY-ATHMsML0EKg4W4Bim9tXketi1XzjNv6S91qo-Er8LDAq6ZbYBRWDP9ZWDMwtODWY-Re8a0ELtyUW6M0lGGHaBZLC2gYjDyZ8NbJNTvahfC4mVes-j_avZw-IlortSHUbdyYn9WCoMIigIFle3c7FvgNjMNbiB49x3zLf_tYCQEbKAMlZgeQOSN2_Jy8v6X_vZwOSLzf94ebX0AK2M1MXfhLHZkFcIFbDkrvv84YTxmo2PuGKKpmsvujzORJ0kGPk0z-tHZoPIskAFJHcuQ2qZzWijkj9ht6vvU3KO0cbnsScsrYCLcCb7KB_8AUqCGGpHikfsUim0u0hx5XuIkkIXqnpCx9IHsz7zIvSeeaJYqW4B1dDWFod96CWNKYqDGyjK-9S-g1LWg8AIBwD5FjtIqvy4pXCUPMdgarH4bZjBgeQiDbrU0bLTNgTzaNVJAhSXaPy6Vm8vLUc2zRAqSv4vAy-QKnadiPUWqal8H2Kpy9yTdTDQ77DN4nn3VSBJcydA04fuG0kCUSkeZ3IFkjR1niZN_awcHcf1l5L-1-rZRBKugmt7UbPP3m-5_wLyXYjCpe0iWFO17OGAnJEVhWqmTFKQFZ1_qBeV6DNEuzbD0GVrxbgX7sT4WQsIkyTPUoZkr_Pbo7WMZTxdAgxOKIUs9ICwkHFEzL7tuo1VAUpG5Dy1Emz1hWnNNyC6UniId5E6s06f5Y9Qsdx2NzVHQfsJMzX5xt6ZaNoR3ZJ0U9OHFbTD-aYbURgSzyVI3hstOHEOpWHRtQRitxSBmodvVmpc0omF3hKRCuq031qPuEflSO0m06kOFQ5JwilYR_58vfWo8G3Q8J9NhykUNrb_3RiJC44YZdyDND8Zsxqcj4Ggio5zpNrBUQTnEqvQQp9lq5p4saVAHzBcYp3H7my_-yd2xE6xdr_lxOHF2O0ZfxJWjsFQdCiaO0659XPyan7kMMN75pXe5MQBqBu9Bb_jrLUEreoq9BWsmKsGS-PLxBqVcnJedueF2RBYjz-EIosmWxHIS86eyjCfyvz2ulpUgGD1pRVmn91AWLuHNGF23IaLe_CiSxpP1brEkL-hdGS3dDhJ9bwnmGf5POajXVyo1bZGMO193FJWzpZnYOxRlxCASvgk3v8DmL3BZj_C7Yn4GHxX6xghxl4Cu_-xURzpU6CGV4PEZhyAhl95UOZoAvLv1w6vWr8dZxJORftKRYwQNPmYVqUBXI7eMeUuwf6p2Vjyf7PI9Xen_-6bHK2_wa8HtFqrpqBhpkvkOhYcy884rHhOpusbHXPd-4XtQ46bBdJPo2aJp5vUACgxp4-C470DNyVYOV9dpGw7iGR_NyhcqWkeiZeZKsoeYlHDYuvkdjA-DXpiLCxyX5H90fmBRv8ieKMXFUg3CPcZcJgjTuIqDk1WcveVEUzzvMUw6RF_l_pBjyw6GIuHiFPvBeGK7hMreMD-BL0KpN_NEd60N0gVICmy09K_NKXuNAHcgNmVEhvHHN8sGmpYaT9bayWBL0MPha4onT_2gv3ON3j-3hRgE4NUpS3JCmX4UDSqlFfDCPEIbLOPXxWUM0MjKv9UuXXfEowMD6qHNVqI77xBbO0C4NZo-RTuBHEPbejZjzLpbRFSWpYoeVp-ztkOo-puFYJFHTtIZpw7sv5IFLqxFJVlbvFzlKBHSlLQ5SjK1yvVlaLOAYQLzLB4KvQBWap25L3uMDfop3AP2mb3PVNcSFpO5HNs30M5L7QOPUWFsWXWnF7Kq41SrpmHYT4oJQEW9Mdz6L-cNn7Hk0JchmsxjJozPYeE6xRi_tZ5UKVqQeSj04cNCAudMkLCCpW5QbqkOMMmEmwgxeE1OH62UpgpqrK6znypzeDCtZc8LM71r7pPBFTvco_YE7tc0thrWb-C5sDYQcRZYTTjTIX6iRtgZGZgbPJInWAExaeisieKoPLF_SPrb0NR3y3jsiB8pOztS_Nr00sivVszxkNoW-Y_uGuNW7o7NyjGwLHfOdj3CaDA8dH1eNgrYV5XtlxPdbMGQG9I2TVmsGEw45tx-rp9oKzZW_NEhW1G2OFAiE0rWPrsiqU6kLMRN_hnD861FCFUGqgptCqJPu8w--j-Ztu39bzgXM0NhpGilDOOE_0p_AbbaO3elMwS96rPMUvrtiexHakIV9Di4zBzqTnwNtFih19Y1NLexVGhN-2BgizxUmQ3t5oNHxaic-tIoScKPwgu2StbVmyIgJioyNK4cLzSNnBWRQbKvh_fHsJV7oIkq900HSroA2ss-C8kWcEDyQQ0q_SS2-ci3C4l-l3L_YXT_SK7RYVeWS58d2yIOMD8HTfh-9xFv4py8FW1D0E07HN4gdcJ1pEzfIsTCs9lYMxtg4Uy4-P1gYm_tMzTBd0NsJpiU6PnKsdTneCHtamdY2pOn0VMP2dqy4rLHGfE-XprJF0uZZsYT81b3ly3EhMuhlCYINPy3DDq5IAhWKlbVFnI2Ix-byGAI55cLDAFZ_odQ1gMK24nmr7j0Ga3EmAH5UilOs2wRL7Cmr1IwJAoF1z5Ck2X5wYJgeUtjFZU-NPQNsMJL3gkDe-sEAbYa9pwZa-q1U2bKl9wNWpZJjkzfGweCyt8ku-e_vXqC_H-RwNkQuBUZdW7CyOzT5fUigrbMOwr36ytwSfhOUJjRLRcIEnpWVDoiadRHl1LcdKFw_rTQPrpUCioTb6qgMnpkI9KT9wZMDIJg4P6Cak6w0hSjdlDkE6Q0BlJ9NDW205QMJ9nOrLIOdiqd-3PMdviODojNTB9iAA7SewN3KOfGfejFswWgu6sEhjAAeqpAOpyteKVlDeFFUDqiik2_UKjHNE8JvXeKNxvvhzs66sYcsXwGd_4K7zf87zHRiVgkyHLXm4wkheRp-XH7YhOFOOSFujTMx53yYioiK9ZH1KIoFmME3nZbhtwDMBKBmZLbLQqYq5k1lbMDpCDg_zJIVBKk3jOPQjb7t85iQHz1QvdnGESRuE0rekY7ywVfeME6p67pjHS1Ab52A9UoyFBPejmCYCmlOGZDdJLyBWDIMDf8SdcIZ7gASOJo5kYwtvgBehKzWZw8M_copSlvaPO8gpiy4kpAfXtchFHiZqq120Cr8BpEgqeuXGBWJ-SoT4lxhjIQNpDF5EyujXVOa6nwoBXq27X_bgp5vRb0cd1Yl27UbqzcazfqyQ9iDaqJaZJmg5UYQGN6lrLWB6FreuK8Ig6rAF80Wco6U2o4na_5B3UofA9ce31cy5fTIT5n2DjyedX_wREkuxh6PGIedPW0Pf6mNWe39T7FMwdZJZ8Q_HJeQvlu7jpAqhrW9zy5epbDVKRV9-fJJWF4g6VHDZUSrDz_wGDx61AaZku3sayjpbtqbv82Y3DWumUa_eJBhorXFO18UngK8lbgKO010qtbx4lYglKCk1wAnTbAYiOhzEBs14HFc2uG7ClOrQDyzDKv_ZONGxXOefmv0HZe96MihdvvcQ3p3TXhn4jE66x_oaUCvLhYdMzgdpufLdgD84c2u0DKZihYn9BqHNxWTck9qO7dLCH0IuI-lULu6r9eGAtfG2uVr-GdZ2PQB6cS9K9AcyZUtSwcyTPjQXr56o_O2GauPMup-_7BADwOdftFaIblFMRaz6Uruq8iPBlx0RFjf_EOm39qwNtFDtQTJPept0fCTcLVB7xoQjB-h64fTRW8lpHGqp4ONsl6KAV-YcoEbCyxKAGUmz_i33kzXceGZ4AuhLcR42hU9Jx-n_JnDWBzFFVFHPFTDRzu6NzM2_zk3EVQzoKvRaR5OfsR73N2LxtTs_nfE0KBVCNtG9TKSNawCejxPrl-eg4vN0VfLxchPieLZhcFhvtQb_AEESAlWloB6s-9leGV0nU0vlnZqxIGZBxHebBgtsQ5lkXhPEB6H2YTytu1OGRiOJDkrfWZ8Y9lsJJfkpeGzSpJGSsusN5P8SwzQZyFmJtTJQmLAbKC5vas_q46M9pGFsmlZJPgOgQ6lE_TjauTGcvYP-H9xp4jfaezfVvrw6c_a69rJstO88GLLZx3bQoKkWVcRFH0OKuX4RA2TPGHnvBRHcMsbRJnpJhUMrfsWzAxMpDmxx--_dOvP9YoGpypsW3reWLTmnggDSRxBnCa8UV8uDPcdA1weyy4kBB9stMpW-zvitKRHucaEAfJtaP7FyudqoFXY_4KCh_AmOtst317rhIFIceykh7HRQxyBfIIjZbgaAyR3_DYTdOivM2wGpZYB4T1FYWst_oPBuiQ4FgOoizXuH2P5-9MfwZurbQyhAiEPDOprNyOLjkTet2JjH9VWlDl0c5yd8gGm50izxMtOoy4O5JNOHIwRR84UxfYOOMxkF5CKOMo2bko98p5j7z6l3UUVcxSbsexbag-w1Yb9ZmqNTUYYYlM-lPz_DjpV3Yb0YaavYUfZfV1V8VpVw7GMq5YnbhZJKA-BNYeTytxs5FPA1RwshT7JwOUImJKqKbt3EhO1oRRO_7c80hf1nr5ljIFIMawUfYiD9DY0sqwWI9RsSYdQaE3yhABGFd0gtyDmc5picZN38R9gzZyi0DU8RM0b2uR3YEjf-62tUbfnc8lyTAbE67oi4rm9gu_dMpIPnkFzuG2wjT5JHQu6rSTkjojXvoMFUL3W-29pS4F_awpXuvEMl7jXMqjA9Qqlk_w8mvdYAecHVbOf0PXC5V_qxfXS8_jf4ktVZsjIdO2IbNBLNnUAaVAAar0yEd7e3UGGVWIbLHeCCYGK5t3TiimIP9jMK90gsdwOwJ5sZYGrARYRHXczkKsQ-SukF69PmNjufp6kMppMk9NtO2ZYkMpJtSogrXxJIeqUJaawPQ8NlVw6meiJhLJ0uMTpWMMeaCVE2UC1_5rjnxanUkAujHW9KnrPLeJPL8cFcaTU2Nz13T8mL-F40T47CdO-xxJF8SZWMWiRxOtHcTN56WaftJ3Bj9Z0vN2r_dbPz9cWDUhzzLFWlaaj4vmD1ZWGcvqiqsek3qq8Hsuq8xFa8Lar_vGaa8iCgt2a4uOEnuya5NK2NlEfqZAfkggjsYZgebFidW2mXXEXOgHik4UobIaSsuYz9_tLzYK4yc-rQMxRVKIvg8MLXfg5oucPXCl-RsABZM40Ssnh8WdIrb59gud-5ZrgLk3_1MuqN2yQC2jxqBm6A9CG_qxJbQIJ80tvj8MvYm4c43m49IGwxHValAj44qu6MVVzW0saXWUizGq91wsGhq-j27M8CEHt2k8bJFulBq7LdCHOAgUdJ8T-d1DMgaPOGZx68IFNaTl7jjGqXiJZ9VNDQ62Gn5kWA6XR37sEyeQGXF8WaTNcNOegcJDE7fRSG2wytZ4JOVBaPpNqoj3wzsvZwnu6orMUWxSEJhdzxW8XQ2THTyGjNGzq0jLBMLibVZAKrLuxk6wY2smc10jvCJZiTLJUhJIZlw8MKqjcGwzy5t_q2G_gzh2zzxK66sZNm3hhViQYpiUjlYpW1YCw4CLAlJNxm32lEgdHinD3GYRGTW1J4uCQ3Y-LwFfZTOqPQEjW2tD1npRLpVw9eArnFvg2M_bkN1bNiY8F5w2wXcMYDUeXncwTjc04XNx5OCc3lFcn8KyON4wEINs_yUFtDgjF-ZBmVvGpdzVifKB9Rslcuh9r8yCFqb2ODWIOmih-pmAQbeqOFPtC_OoSU2hcAgk6KIBX_8eR9bVGGFpZnP0sZ31V77Kxp0MRUg-xYzsDYhS04rSk9NHTE9iH6rTc4DN6WgXhZVq9Bau8rLFk0KmGrNRCchRDPRgjRLlPKJnFDjNkMrF2EuJxxr4tXMvRpQ_dsQWN3vTTecW2tBpTjjff8BXOqUEzC5j7I-XFKhG8Qa_isHUlxfMx7JZvNX3S0pHBnCp-XLs2dRon-O2LD-_ZEYp-EOFTMjSYb-iK3-xMvP0VhSJWYT42HHiM77zizESuF-Pd1SwevqBPlb3I4mhLekMuofihhKDkN17iskV7hkf1zx3r2sLsf_Q5oH74HklPLcgu9n9fSN9_d4YVIONxK3bTJNAJRdeiy_WKAVITr5MQaVTVzIDuFSAIcXR0xjnvpNV1hugZGU2yQ-UWKZmpuzvuoeO2vV2_MXISdjaxEYLVjn-R5SXWSdxfUJHSLUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGDhgeIykwNA'
-_SELF_TEST_SSH_PK = 'eZZhZ6tRZmmQE9pbMn3N01xUH9ghV2YYuCxxg7GTUHD1JXrcUkXLheAaAPLKcWYGZU44GdyHMqAPG14kVOsjDKgUZia_VXls1vsiNiPbvJlctXTDKB37BEA2djnkWr5nOkzy-JYPUUMIYzA7m0VM-f3sxDAQhV9KUK6cVIpoGkpI5fSyGfCvPGbGvMn7mHB5K28ng7gcT4WxDncxaDk8t4jeRvRV0ycR25yOasyRI_9q2SOIhqfSbXZ8GD1ZiH8HvG2ojSK32mkXVk0-2rm8ubXs8uldcJdEg-6unx82GKbGyxfPj0C9WNP-6LrzK6clfRBkAFabBEJwM9t0S1SeEDskd65gj4QeEiIJivAqkayBDgQY3Lztup7-pckrJsIQ_QQN08WrxAQdtkyrRxNTd9dKP5wMKRWGbUgRzp7WHZTchZhz1gVAvs6KjO8M_Vnyqw84WdNFSTeNnOsNHiDMszJuMvYxOF-7-RE7Qae4K7lkqP5eQpcBS0cRacZ2xv0IhlEZIESq6bnVhYkstPl43DHT-UaeMZMas3W8V4cMBdBakt7UA4Oy_kS6pw-8_4IOrU7tbCr_H3Lp4ZW06fyy41G1RdWVZXraTm0onupjno4O3cTXOkLdEywkmFUcLLUG-c5lODLxxCclrOWuS1xj1bqDjJ09extags3ShWWJa0qBtezeahDMKn_FcK2Q4Z9KU8bXzU7P83By8chRF2WF40JMnxtNuMfkv5HBcgd4BPobVblZL3FG_snH1p6LDTxeb__4K2t74Xfk7ZrbXJUWNxSjHdWd-rsTyOwV0NyBbn-jiEEhCDuBzJzai-MxXrcODgCVIM-Q-PLV_ZW95iKS9mfuqVqisWWokw1B0x4ZhPO4QF1LDo8vYc7kwsc4TFav83QqSTscFQy8bTfbZeLnys2TeqCAXkCMovzBRR3xYIBSieiVp3LqIidnt6iI9Zy01g27-3mkDYjVO3pUEmHaY3NVwtiEt_-2xTQnus59YOXXAJCMMWN9yzUI4gBGYsROJ4TQUiLec3OXSclhTuYlh7kNzSpNjVJE6evL7AM2WQ87pc5n4eE9UvIAGH17ixmxRB5N8QUmOWVqvUTUAdyAdsV6NIMhjpkNdgL4KFhSCoC2B1QrdRX8gWBkYRCXQ-lWjBya-UH5yEPGGe0S3gEaMVd8izS4icHIiHdnGsNsNHzCTV9IxHiMpwdRjcFMF9mOMIZGuVJ6MYQlXf397K3izW4iLXYkggl_-PzUpe7ZpyYEBCs_YFBIgBsZ015nVxHJ27VTxpV7UjRyMAx92Eibmc9TUAgxm1O2lpLE24bHkibBHwKCF5biQOQgR_2YAIVLnFEGWa3XWz46DDdbP6KC239k6viMgZMH4RBt7XpBcbmdPPR4CcR4GvjxI4s9Z491iirjxPA2SClI1TFb2S5-ZTVTjQE0ldSrMB3RGPrRm4YwyL1lVa3gCaCTaQamlazyQFoPOcxawr4RdvoABJzN7MZnK-PWTVrP5Wn759PBOOLwVNhg0lgbu1nEItdsHjUV1iSP_nHajuospsnFXyaAjGjhXIqBPcNhdiCpCbcQIEMvHWvGfAOIe-DLBO0r6G6-Fi3C75u9ysD_lhoio7BR0CtjXtYOO8yFMy_hFAooU-153oZ9LGM9e0TZci6xxQ4FTNX0-uKnyp21j-Pko_eKhxXj3U7gtvv3nMPVyv4pdYx94FcqfPQqAtFZdEeSICSIWO8S4rgBOKkTY4POwmuIzQ6niQVzAq-J_J2ykbHeCLGxuQV9rzSU3FQzjNQFyvgt'
-_SELF_TEST_SSH_SIG = 'kG6BVxnwxl5fxQNPlfu7phhYLEFyQtA0qSHuLS9bRo0889V_bHMS93s2-QRv2us422F-8bIFAkKoS_wjKVcGtIsNMuiOkjJBRev5XHztO4W30JYTrQ7jMEFw07T2o_U4pI6pDLMRgj6kag74vWEkO4ZsX0GycQnWto4-5sxM7NgRQQARvQbNRnsaykshywb_a1ncDFdr5qtcwNlNzuXylUuE9cfv6oHZ-5bqTOOuA3wYhqLQHeTMg6eD8YJZJjpYGB2CKGqLJ4J7OI0D1ao58kkduN5OAZ18KisJ28MtWcTb0aGTNX0GRM4-6fCHj02JDM7sXFrvY3pfrV_2pR8mtcUouVTRtMZV1e0CF2_X5471vsn5MYr10ZLO0d-_bqxcrGMmDbeU5fCuSQIsvkLvPT2mb2GjuVLbiwsgRD3ndnRNZfllGtfv2P2A2OEJXQqTMlDW6KxannYQmjGxvD2pwfTTdt8apP3rtPNXXOg6QhWNrth7gjjUounAunivZnXlV0xLQQLZyhDnycVlR0BiXLO9SrQjkerWmnJj8ViLeY5hh_ckwbUvC-N_jMN1qlNziFO3TqZ9SWrYg0B2e5DHZMo0OKrxC8GBxMiTcp5OH15F_MKgFvbguaHP1cuewwfUNLd_QKkf-bA4KVEVW0-2hjfAz8A8z2HtYIUCmsjERPGAO0RdFPln690EXWUufdjimMdCOL8QnBlw0iUKCm--wTDmWY_lFDnlb37G2FCV_9RHzj-z5DsEQK44_AEtr_44pm6w6SNM5WR-FpneH-mNHKn6LqJCB5a6C7UZj8QojW5pxPGi12vKVxbz49-l6PQ7s1weyhzjcGoOoS2ug96jMGh9vTumeLBbaxrgIb_cL-fvvGkEXBWoBxSLL58OerRbQ7QhCsH3vDE5gM6YqD2WOqaS3aETP9ewcd-kNramFWp_Ra3hduDmlNr6VYcVPXVLgpYKiRD0n3AucBuWwXTgB25HM9Ki32oeymt50mJbfZ6Sy5RGwLD17_GtjilvK7yH2B0NonA_eTyGK5T_WXK0RJ6dKGt7ExFZNzLGOBdaFz9i2T5dV50Eo1RlSx2oEbVDmuu1oF5VwOaI9g_4BKQqKzVw8ZKEIbvfD0KvPUfq3a64jibz8GRbHxapfoUrWWZdi8edz83hUgl5eSdSKFx4yaZTXDUBmi38tYmDN6OhzkpwCsulrQ_FU-CLp2UcLUpsdcTxK0Wq91R8IBxxGge6RYSh0NvkpsS2vahCJd0UFkpXlOKoKkAzPHSMK3DrdVxMJZ96miGvZ5NNcuW7lWcRkB0XUeawnjYZM19fuqcLn-xlS1LN3H69KHFQlv0wyPsYqe7nuUEeJSEAma7ttTRkrL8kOCIrdGekpVBqJcH37NwVMy-tJVQUOKiAUvWdOLO7RMJCcpxyxuLsBVWtYGY1WhroOPccjqT_48CdkCyYf-S1WMxVwEdyaZNllMIwfaUS8YGPkhvpE95jRlH_dM3ifqFurutv99NnzJp_9LYNellzOeNbwSouQXYU8_QzhPUIp9Vv0n_f4RWu48WqTQ5Bn7MyB4btrHbqssBjwoM6QSk_0g1Gsy_jkyDXbjyjZPha1kbDexvjNoWVrBOUz2o5Fp25LEfO4c4Mn-8zR0d25bB_4onuchcbM-OnoOKTayvwDb5pTJHjfEWMiSeb8_7G1nvUXPxbWyJZ9gwGlkMW_X7D7YsROpgKe8jKJiy7yykW0JtIYjllI82lWYK6UWw8ctylJzPtgggX5GZQ_TvsFP-BGcrm-BG4D4t2bI7qqUcq4p3EGXZZkEoXSkY7YoZJ74qX381nGhVHyhexpAifCKSH2voIiaLxdwqN0GdcYlrxlkwDRs7c7bsO4YZ4hYlQ0jYiRXnT1slPpIuCv9PBT-c8_FxdbgVLxtHR_O0-ExZ20qGpN0jQlBRXKGG0HaLEpLM9i_xlRKYY_09eB6p-Ihkb8ZDyFTnr0sAFSyj8SYiRVRhmmmncb5R_bBWFb6oIe8p2cNy4f799MtlzFbkgSmmIliPxlSx8TOf55CMQ2MIS8_NWkMAkFQZEUo7HmJ_An7cH516RwQAmcmZhvtkKE6B_cHp9n1RXp7VRjM9NRR_AlWolLuCtGB6BsdXCL-2B8hzRB9tLL0hlFf0ncz-XP4Uy0ZBhhE0OTSeYIwLP8_wgjaIN7uBMriwUmbjMwWxBTV7lGmeRbh4zzjZeHlIwTThNkypv6PibH8RtNpPPBmwlW1ThLAWzU3abVkC7ZXTh3Ikw7RGD4TyTAVlh3-67-hLAq-Y9SJWfARS4Kafplo_zJ24-8fj0rFhCuUHrWQRhZOUDfm9X5WJOOoZ_HZXqm9kpsAvwIwRn1E32yDqqP4ADvq34F0JPdABN981413OL8UHVrILBvNGzq8WO9itSIAqDLm3xMTX8P2ThgrvJU6u4JdNzz9B5UDUQrtim_oB9clQn2tgacViJhhL2mzP-P8sjTTN8nNTUAZizTxwCJetlE-7Y8sDOinTw8Q1HOVzYsx6kjJMcrstrnKlI5NnnqswpsIuahhsPVwXtTG8SiyFqqzKixZA1CXzvT_KHgGvppqwJvp5U6dNJphej2N2uSw97-T_m90Bs1Zm1lNJyNEbunEbR9XiNGN1eGyK4W8ews5g2Y2SldigeUvVK-3Ohn02YLDosIA0nUvcwFIU1uKv_0jSdy-m5WSqDbfJqqk3a8gnXMQLiRVlrBPRbDmvH7lN1WXy9Bnm4z2aTpEsO_7JktssKHIZ-evlwZA2Gip3wZQybWzOIGBDJSiReBZrbj86w55kMnECfILOlbyyoS3PnjjgFNDwhTqVAV-CYgRmjD6JCOV1xrxtcjnTyKIFwM5vjSZHq5JfT3FKInm299m1i3EydF7xo_YSqxuhcQoAB8yzYn53jad7_NTDEhV74yp6tLUXeAaDB0C6lZTjCNHM1-x9Y07Jocvs6Rb14xN8la10tjEnOVR_PyJOikmwsjYk8ykUxzRzSRBPSasNeIcPtPkDuaJA2QqszGoDY_xEb_PxrqERkOoS8xvkwIWhfLGiz2FoCaodFmdWHiDw-K2rjIhvMQtabHLBkK1e9pWEPhOnk-faH2jhJYGzMcHbSw8gbJTE7TmaBlpmyu8ILEhseKy8yQUNXW6TI1ucVIj5LVm5xdZWzuMHn8yI_TlRsbXJ0d4uSqri5utTY3urr9wAAAAAAAAAAAAAAAAAAAAAAAAwbKT5EqlU_1UauRDcdmDJFA6f1ygyni2zINSm4XX9d3bi7kwmfXAIjX7vvFnFuSA8hbGALfSasjoKc3_zME_3zbJkC'
+_SELF_TEST_M87_PK = 'ErWsg52syqSmyVlAU1UpgjUlBuvY0JJIfIri1UxQ08Y4GFasWXos-Kp6i5WHqmTMv0Qw2VVzx-z3BmVctD4ndplG3yDmbSbDBzC0VjHiU3f0SXRpjZMjgShm_DrxnxW_Vi04NKD6l3sf4JT3Qj1y7PnxC-g4LhMenBXiXcHRJn9-3L_ZEF_QSD2Iw3ghkGcsfPMAOfKtbmZlgzrfeDKKLHSVAC-DS6Aj8cHusSrPBjUfF6GYKEsHczAuOTi1MQV3RaWaCND6dJw7G2zSetAcfQdaJDX0kR_U0tJQJzeOVc2UDF96CVEzRfK0h6douglSFwaic8p7vS901jkUcV2dlKyxxY8GkWBLDhXrJWLt_pZEXWp8lq-ppnT_4oAndfxM2ceHqIST2FKedURguXm1xiPDDjpXW0X8pmrlUOE3FylsrpgTScp4uxYUaxl11Gt-jv1hhzON6uEYDrlj61Pt8K3D9QIMAmxLROPGqlEvLEsB7H45Ysb_cYMTZd2CDhkWmuEPaP-Fms8sphcr2wYwBicOYxf6SNBlDGgjIL6MK2p_uRRsbMZ7yjDxQbO6bbMKGNG_yiXt0pV7hjg8WJZ2okFnl3geWJEIgabGViTJLPxwCHOzinOY8XLW4-o73DzMxDNOqC5HW5adpbGjmRsSBIdN19xsOobPLS5KcRsEdlsX6589PiDuokdcEH5ZURCDdHo00RP6JpG2CIHZEiKBktoL34LP5wKkvz-DU-pHvY_Nn14tlo1lyG0Lsph6kXi94dsyP0VZ2_ssKuX3x4XGDR8V2FPIOSz38d4_jSKze5dPqu2cKriXGE7kArFCGyfXdGoL010ZM0xeNdSSgbLm-wqqRcr3f8_D80dbwhnYkIuOVLyqC3LAJ4X8wy1lZ-7hJVPq3W5sHK7l0FW2i4YA9B_f2ZRE8q1iR3U9igFieSPNgba2b-HyO2kZbATcnf2OIavTxyqzlN7PQKWzSwWqVKx-ABdZOz_6y5YWsSossAcW8wOzkkV_vltLd5_9Hm973K2yzdubhumJaL8rcz5D2SxB9YgRG7OosdALNBqLml7PZ254ogSjeMVgI3rOzHG0t4liYToVPFkuVGrtzLm_NxrSIgKHuvQDyHnAPelBs05YnvW-CV491uipAHEje0S8DqHWMFqetqxKwMrzp7R0U-fgpImfkoYYM4Srono3jbqkQaPA7IMB4I3HKIBnF8JP_yfhi5c6DbuKNBNvl9DICZYBGbuI8V2kG_lTXZfjAyOzgFqP41PMVKOE1Ve1WLS2d8Hx8PIxEpGL9Q-csdc_547J3K-Gy8RMqNJrOlNkyEspc4twm1I8V3hhyFWCio9-yksyugBzKDzXEDeuW0H0tJ5C0BwOGkV7Xrmsv49C8WN2pQ_rlVJdWPj2X9rHfHZpQX7sS4Gs4LRFSoytasYAC08kGwg3xvCUmKBV-JKFT21xqWgwWzW5jvmisMzXLj9EI1Qckbuvg--SHkgu33kgMFeq881BveCRtpkVwDeuPp9osFjkMfxkr8Qw6qa3t6NIUHCWmxe_TGzF8fVgBcPenUJsdi5xo8le2rP6ereIeKT9ZPYKXLXiGRe_K9Ui-ZqcXMxW_BbDfXefozHXzPm02VeuWM98Gv6w9kl6SS4ZcDBqBoz9a_dC93SszhxzkF1m8aUMmECVhCrh13sJeBteDq0cYaCbe_HxwPySXfnVgyTFs3vQ_pXftDOPsl9JFT6oQR2zlg-A3D7_GyeC8MEHgT_oCMzCD-RwyG-rTs5Oa_TUucCDTQYRYNQoWeuplDdCPtqr1hGA9hUkFPBwB_FbJ3_xGYBOECXEsicZOTcCbsVOOjGvbCsZwQJ8Fj4dvvy8QEZSHmuqJce7aEGCs7M8aji8QwsTakjx3koYhhcaY19jqF4Dm48B2p0FKTelM54DOXoUK2E5HcbF1P1tVgryFZkmxtKJ7_nl0BdO0Yfzpdb-e1zx3zRziB1Ht3G99Tmpelxyk4ERoyenFJaVNbNV5YQu_kt4-Z1Fh3C4YiW-_uZfB2UhRDwAy2M6e9G03qFsm9X1VETAW__3mHUDmaN7RcFMJsGabmzmZA77d8FGpjZ_G5C7vLxUZAidx6ElWEEIqVIblKdCg_4mInY47-EhmbSmBOqeFUvk7snFu2BsrtsnynTwIGjLXLkxjVtOjrEYS3LJ9iM_UgXtTGT-bSWLcFGQxnr_1ptqvWl8Zs4gDRjkKeBQuM77siWAnTKFve4hRDKvWAwPv1mjPjqNkgm-y8C32hJAKOjmywP2krjzQwubWQNggRxIdC67rPtcDfYzmBwqdYR8oMqwfFUlayYlw464N1GquwipVIiOKO-XjPn3aMcwcMAJhoRcmuRaRN8U3iSl7hEvwVSVo2m3sFy3T2tzwVnoUBohmFFoL1sojTtEXNoesWwNZRuQgQkN9lXJQw74joYXJoPIVUonYj-NewtC_el3KhXqD1lbOce-fhSgNCpSjbuORKfiM9f3VBUEM-FDJrb2kyx4_lEzzMsXewvzSaGGpyD5tdA-kwU840FDkhi2CMMHfpGRMFiZ1k1jGy01EwM2rMVyZLaJLJJUw7ANDXc1Sfk5YnCpQ_b6aLDygWcLTjNQ9PBm1PzuuCYKDNtw_dhHenpvSxNLxf36UHrH82YieKLfcV2-NcvviHvFNxVJ7xprzGtMkaLHQ9-gw9WsFBpiy9nZj5yZSE6Ihzai5dpvIEcPVVUU5Vc11GkcxMnCocvwmDOdZ-P_FdpH1DGnit6XTPqnkk_Ql-BWSz2VTAl1-_1uAmxT9FPocHtqGjfPHnq9JutA_AtLqEzmcYYafzYjkgvCqdKSLOerMvF7QU5obsEeoz4vXUMhUlkt-6I13M83GuvjahTCYPHthjSwYpcJN5D6yN5y7sun9qD4B7lmzuD_h6LBMWymhubNzC6JX_uKwvbv8xWVcHOdZjSMum4H88qepGkL8Xw7hBGbk5-bmQV4QRssEVYSEZxLtPju57VAcDgtD4oWdtEWWzGkc6ok0A60WL4enb61iq6l5tqXHYrE_TVZ74nWPFeIUwcFaIOu8nUAJ-mewZwkwLiEnjUNTyvArg6fwLnX4ByWspK0g-fpqFR_thWeXW1lPpP1-uC_CC302bcNLxg1BFDX0tvHzmdLbBLsQgyak5N8l7ZICEilhfskNvS4Am9a-MwGiyFaL6S1MI7irfUjiQA9SNsIUCzJbO3d3rbTRfQ_RcPwG5B9_wROa38E5LH2w0BSK3jzfG4UY7u7Wu1CBXaXhg1UcQRiV4Kg5ZAjwyRc-hoklruqfpQb11rYnzGFxN5GqN8IZyogkIpcup2PnZ4sQ61t9FwW3nGzQUwJLJDu6OVRe5q6MqBJBVAkUSDDgrdahlKB8Fj-lL2EBmhmQ-mWrqDAVaOsv8BEl7HAF4C1bQAT_JgMz7NnzxGgclVGzRR1pPORXCaraQz3yisa'
+_SELF_TEST_M87_SIG = 'gK5Ora7lnXFeWBC5o1jvOFKNJM6Yc4KLm0xlbP98XgVrenhCaCS3rHehYxZDlxVE3fri21J97TSvsPR74hNeFMyI_d72pQY1c7oDgYsk03p3V3dUm2-SUuBOU_FwtzfuJnSYRLFT3LhbpDPhXe2Ji3Fw6_BeQafflPJmUovxS4fPwVJPA3qWT701-bSL9dXVpNhYwluzJGm1yttJm5GUivo7p1uSJQXqjGVhuL0WE9faIrSGFPmFZt4zqxW5w_TBpzHvlWoOfWymHdCu7JzOCzBzCJwn0quMMqyMeRk67077hKSwVLn2bA1QnVzPHKpMBXsQIpJmeHl2Lr5Pj_vfDPGwf-2RUHotRrsM6ELkkZzbKbEfXS3P-Y3BA9aiNB9fQf0R_SRt17BXG3qF1s8nlejCKMv95T0K5d2qLunzoYrsujnxFeYaRJOzkf6cAMd1XFdai8OKvmRW5A0OBvQWw6RWB7VZjW2W0oHcJdxrqE8q3khZqjd9AnChVPzyPMDwXjRZ-v5y359e7niyS8ESUbLmsZ_U9-nfgQ8gn5JX_xWxOr_bAPrGG7ozdchKyKZXGKWxXVOCNJnCc79a0FV9N1G3O7WrzsiLYQ_eA0uxB9lEIXFJDN5HnIPeSWpSi5AYqxlz3wYyx98pN8YUzGraCI3yqzVp_mg-ZRSiYmnZWVfstpmIL9Cu7CkCVWiwnWR_3kpoloxsR68hVZJvKuoYoJ1E8Z_-0izijjpAKKIn90E288azvvE2ZBV5ea1UO0v8f5pqZeCB-09sskrA_moDM1SlURmLsKooeAf6nLqiToROuimWV0t4Onk1lAaIMA8u17Pm1osodwlNFhRok8I8-L_vXtkNv9tI2Cpjl5ZYZ9pjBSR4Qw2T1o3QsvZDEj5nqoiIcmu_G1nkK8KNylOjGgq7pkK9dhBBytP7jgXrhqDQaYMR-iW3e8cXzxPCtMVAKo4hM8sC8XiRHvOjyPpwgGnifkyTWwZIyZOyfR3rgrrnGlYrmUqBVQxsvz90qidcSen6STXeaqn5fHqV-CtzHwk392PnfmgRoC9EUQOhKAZ2yvjUz4lTegaxz2vf9ABI6B09hNHMyCiJG9pz872rsqM_Wm_lGB_LSGjG0XhoHFKabuOexO8EXKwydy0L4W_1yVsoiCd94sRVFWzi0eflg7Wspi-NEcZvok8AFUXp4ivlGv74mhvHKVjGJmUHHm_dDQWYCpdXjASoeubOU7lwG1KFUNhJYpeYrcES5QrYDPVHGQ6aGQ5g94dZgy_EQMuqIZt7HO1spo88ySEPaxdwpFv0I4pX9DZRKV-BX5aUx32y862BVRlMI6hzxqiIkZDqPUsv7YemIY9-1uiWq7Xc6ykjdIQFHFx47M8_-btTPWhNBM7Ww1c-vOXJUFJQAt4FCh6T4UYxFDd5cSZGtsWj1MsiKhMaDxUPMYm9s7OC2o1Y69_pYKSPc1SBVbtr-vi6ABE0EcK92sTSKwa1ylrmK9jpv-kK9jXk-n7dpUN2YkByS02djzng-R_5pj0h57xL0UDJq3abt3qMK-83v6oYyLFXfhnAq5bya8lonWtoWLaYXK9pTuyAO_PcGYGShk_UrzNZ4P-xcfK6zNEo1jxjZIn8rNaRWU5N_nILju8V-Bnmj7gMK9728QKH8dXMpFluJ4ZwtlKF1pQEVVUkiXH6nQMsdyDiZcFz5ToQqEgPqC7GUJipS_3qTxxo-9U9u8hBm6yaJ8C_KZVMGYlzcs_xKrBzBQTQZ20fHtEcMskggHbFUchmNZTRdmnvQcWixqZZ0jj8bMd_aL1BGDGHf-14G2fdLytCXrxdS7P-qIhYD0ufLrqCCIs_8Zu3Q7545eVt6IBPHOauPjlXJYWnwGFTq_0wEBABzno3tLWtjjmn85Y2wrQ5DR5wBkTmLx4DudGkt3FI0iQ-vRehRg97vRQw7EzmKszmyHdjgUWJqhrfWPlfzvTllVIuZUwIsACjHtRa_aKiP70rwiIYC4hnhf6p_beNW-WI-_TgnTq-EAsxHvQnFvmacK6ceWfDQeCyiwSxlqFnkxsspiKUbGUtezyWOH7DHVV6nYQPMaoW2sZDjDFcEsNvFzTwGQA84Cmuk2LLwoHUEw7bRP1P-UlA6I3X4JBKgM16Yq_7xS4EBlNDOzjQyU14ghuHgP_6Go5ZQdRpdu1yX-QeaQkrtwUMrsv5wogY9MS85iDD-bw3anJAsgJQ0h5O3IFx_mKtilwc7uV7TjrnNVrpDJ9oxLgBdlpL1JOxIx49cmglpVAOOgEaCX4cHPeDLz5Job3oYMeL1pXBuGiRfjt01zKIum1EhFTLu_pjfejWUU_Xfd_LwSBMF0fuHBvvobUArAqzzm_6cfXxG0iIcQeLa5zHEpuETj3C_bLQOVGKSEEGWY6S5L0Ay-pC7GUw8mkr--VJtu0SKyAQZ6dnokbF3q2DixPYErOFkK2103WjP54-ZuPIhcAn2YzkRRHQ6xVP27fI3akHykfUiReK1wUZIJm_IV5WqMAXHAmEL50epQUFGkmd1dR9vW7yTU3lXKeIZQtMQVi-Jt-R_jChDOQq67K_3Uxq5aMvjasR0yzZ3iCLjKz5IkP349_ZQW7SGN5x40dvJSVNMaXyiKUG_j4u33HwD33Sb5RByc5NPj42Y6UzZYq8dYsPPo7iB_lL0jPWexNy7pEw3PNReRUcCrj79embLy7O9ZWstI1tOmpyJ9wHp-bIKtSCElvLe6ZmndjZkMWRTE789bckbq8mqyUsYxvoJeRQc2dLnVTE6tOjT0F31ygBeiC2HJ9RYKlWNZkEbwKtZ990r_45hgNYhO0vPaBQ6pfnc1laiXR0mprvrPCBFQ6d09NagPktiydgTAMvzjATVsdMWgl27NYXTQgqgWYUlvAi4DdcB3aIkiPQ3UzguNj4-g7RpOYIzH0-4K8301Kfw675a1_EXR82A7BU2sfPeOat9eh_OTF8ytlqHVMk3F8FS0u1ErAP6Ckp16gmyq0avP-6kDojCGWF41qNh1P2Ov73uOzySgaBo2K7XZP6g0yhtq_0bmLPpjTLMVMt9NnrJaB8Om6rCL0ji1AJEpBCTeiW8mB-ONeXUe5_NOGpkvf8nfkDtp7xUBeZHGMewJSoYWoBbPA18ttzBTHOAOSDuBiYmzvitXbd24CzpkZKYXVR0rJWtOE1yXmxxwlR2cEYupGk-qclznQgu5RZSmZccmASc9WeK-kZRNo2lox82zDopxZ7b0p4dUkxT1a8UPKlQ94-rWR8XFHBKy2KBN92_bfvThquhhrldhGPPJ4zkvO0ihdZzXAfdL8l8tHTO1tswXpdA4WyHm3lIv0nH2cpF_tuEyY1wuXCYKd0cfvctKnV6yac69nyMhkw09jzneoQtbtTXl9BRgzdUGSehHKEQPhXXR5ojeGvjerHUKALpJJHO0QRpXPtkWcu8nbKVtghiFhXbPoTUHZLa0HpTbAZ1RmdOOqYsGNG8FYFHlunAAiMIm7ee088tC6c19tD52L_fRPZNw73mlQpLK6YhsPWNzsMj7AnCTPYNDm-63zmlvIvK8VhiyId5RmXsEHJw77iTGXfTBCwiFfhtQHwilma5T3rV-fUBMavyDx36-8VkLmD8dXW5SJOxDaBxqkTEU92FjWMoIrlMwqxnLMiqLgJqTeI0wuVt1254uTOpQBnhEDnql2qWwzk96kQhbJOsqL1-bgeVijHxqz2ypG0h7P3DHOHDhlnNmg87hibZ_uT2zC50MX5EhptV4BvMZ5fkKCjRZd8LfjjepU5QLt6Sx0RdAuTXTd0gs3CJ5xhp29sEc1s2tO4ofkYWrhJ2oZf3kwyjX63PrVfKscE9G5rqPN14HEVUxHAWueUIvEYYJTees8xqUG23LCn8Gr_yHGRp-qZv2PlkIHGqqjdl-O0RCi2qipaDcXYmMFXCNEcygEVY2JFLmbaxQDZ1PRvFVyygzajRn28DVkpDyHwATByroQA69hziRjLU8XRLTQdA-DMi3OcCzSdl-mvcJR0tCyVwZ3Lsxt25Lw8bUB6XxX1ikMcBL50bbnzBcHhZrJVtoeXvuG1QaL4JkzNO9PYyFgc9ExUZlVXKIe99atDKP0g30NQFkCBGcrhewhYJbOJWPJo6kOeS06Zd2ZqrFO4ytnwvTkvS-egmUnRTJfeil_p_28hu0DkKWHD77_SGqQBsso131_j6PgLJpi3AN64z4YIqat9ik129pi3Sd0ZKCPe91Qy6aIXZarFL-rkiBeqFjZL5s1q8CStQD5Vkx1QuCzAQdPirml88GyLBxnw8Kjd4PbWcgNWRvnfLerGQMpB_8ye0vZ5kDIPQdAvn4dvoqSihtRbnmEC2MznC_LL3wP4lRfCKkw37erOyP0FMhBUMAUtPr2Qk0l4i1CFNg1RejGqkpR51Mt8bwL4kM0ICJ-oY8iuJ8aIae7yTBO0Jd9g1MujpBdRIKsjDcAPTr0333kst-woWGjVgKiy0I29zeYlevIBCdsLhKOk-kWgHCT55eebgkT5an1InQqwm3VkhJGTivhpXLVxQNfptg1IkS8O-mc_9ymujTaEkeO5QpblxlTghFNr7VPNWpoKD-onZmyydbR3vEUwSos1lqbGy12RgM8swkZbOnEMZIbzonaMm1oqiDCfyMKKfIN_k2u9Myh81asiuSmI1usf-PdJwKXEtaojVQwdurP7ZtubkdPcafmVSta9NYc22Q1iQzFPc5zzMswLijm_PF7J5OtZTfOWvUZB6K0_xkLlrMfrqOjYMzCXdQCgn_MOrkRRn3JCNkhestjFD9CcmGYQ-rhISFOCIc4l0pFA2sS73Rh8kp9Y6YpeWVD4GKn_iyh7cJqZuRb5q7QT_g1OpnGDnRFvYj-6ApBwqO_jVPrF-ErcK3lgtTXgtMVpNYaUN3lBRXg1OtMbqm1LhbpX4NX6v_fRH94igCKvoqWx9XUPpnxktBQHX5qF5RgaZKU66ymg2oo8IopRsLXbljWXBom-_WKzzRM-fmLjH6SGNFjxHGggB_VQag5FygmH7wgMwBpqYhyhYKWE1VwFhV1ww-wWvXU9XVbwmc8QpdZxBs4lY7lURR_3lRy7n-yPEEhq3x1DbDwFcAhJm6tQIA1FvN_6VQ4x2Bzk_EFwkXsI3nN4X_i9_YlSrTcWD6ZK_4c50KaIid2pxn0LpFYvHzHgCNN-V1hUDfu5Z5dlFyvX19jl7rg9s5ykPojgFQ81WNRXa1S0FmoJVXVm5hT1Ksj7lkbGUlvYJMA3Wd6kk3BpAvxHSMc-CKTd0P50o9gVWnDLPoPDuh0LwJDCaD4UUqOhyQ_F6iI8QGSsN3sdTKBJ8ZBKprxKLzI_KJk3lqvRvqP2YymhXAJDxf3gB92czkOozOSHuaYAoiwFGrrq8bSSd4Sz2p37MxFBWThSVSBniEg5Ga-kMQlf3Zq3I6ll1SOK-zuXk9k45u-r-5vdQaltSSl04nJ1EHCoUfKE1yz_Fnp-KY_j_DX_gEnfKus9DSAy25Xs3JRT_2CmOG7QiIW6xsqUShL0ZqoxaqdWyqxjMae6Ozo24Z3fu3lUEcri4u7YQYCmLwJB1bPQB0whNiVwAlvkJm2ST8SWpfHduCixa29YgXzHQBSbHsP-EO5tu3RcDISxWdetT7Rne-3mfJvsTkemRS8FSHwavKPxeuze1iavhbqlPZaWjHgBZPpxPjMBe-LCnSH3V9L5QxNVH1ART7F4ZCayIPlj-iEiDjx0WcKMQZg2-VKf0WtnGPlmDMaC1-HZ3HDW34FgxWfB8sJAks4z7oCJ04bOgV3NHjeR8UKE9Avqu4GmNNdzCfhDepxnirtQMrzCrtgOn-qqnVONHcJF0X6Sov1fB71Xo_gzoshWO9MRV7YzoQ0JbwC7VYzTz6Hxje4vAWnfhoXb-a9H0IXBDQybDbUW9AS4FU4QeA1JrPoMOYIDkq_wPHkbbBh9JIc82cGKk446xCc-G9xqiOMtyLqMEDMfZIlxysZepRDIS6cn44ExJhMEa9bZFhyTyg159Df1t89NVZIQZF4WNiTiid-dFg33yApw5wnGy5jj8TNbcIqUocjX4w4UOoLF29_n9C9wien9IDFVrMfjS1Jpz-wrR5fL2WhqcoKet9nt9zhtcXeys8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAIERYcISYvNg'
+_SELF_TEST_SSH_PK = '9fihcKsnNPrOpnnOGgXAunT4pKeC37ax4p95W9IvbQLDJw-6K6y0KQAEgtL5qxjwYf9Ci_N8CUdO8nIjbsCifj3IG39XkK8StcfpUkJSX14fj4cFyBlPcrfNyI6aFZGKhn5BXvT2TzBG46z84_XBizfxqtK3GU7v1ft3T83icfqS0jcqkmhXjTPnE8JtvjyTsI_Eg7DJ4xtmIZHyeEC0mnQwy-yuTBFIk24W0vR3WYI7jm9L6Y047xfrsCpKM0BDl46vIIaDs_MfO5HkIJ6RmdBj6v64cHM0VBU4ieRbtRIoV5d5N_hy7K7CY3xXke27RSYbfl1nXK84gnnnRPwEZR-FDQfHRiyw_8SltPmtOlFCGD0rdyctIpGmj-jWjQ8Hv-Wfg0croqajJa5LWWehDWLtfEdzJ8i66qbEwr4WTNHB_aOA9Nln2K0j2jWJP8SpI3t8cdT0rltlFGBQDz26Bqx3WbiqNyg-ehKJ7fcKIAkl6bxCW78mTAGAW1_SA_SlBZPy4l-qgiISKV-Nq6ZONG1nEQMusotkESEpXrYEgInJPcXGt6KTxBRSm1Ne9k7fZaiyj7ATy5b-Xv6nAxObq4-F7rF0Pu5pHdXBpjDrTNFgGbuDUD2iMs1MM2058nf2UeoQSqxvZjpyaL8H9yoInHDjWkCGhDTs50hzTYfkuo0cv3A-AedpHMh0_HZxnp_JjWxea7j1fGQgDaPBCzksjfRalqRfk_Lej9FhXagMD34v0xf9TMylrCHi0AS6UasnbnuomZqyGZEK5y0kgaWwjiJhwwjnOGaa-6KZ3VkL3A8mb3S87HZ4ZfoqlsLrpUWPdlX7rjBrVDdgcKwi95JUC5GtFzdqjG7XraMgBeg0_pBYacxF-FBD9Os5JFn-PGI9r1cN1-dN8Rt-kwQ_VjSrLdexN-6SvMmlF12vxB8o4-yQy_CxWFCRy4c9rqfrxm0BEDXif06E3WnbUnZOMpnZeCTOy0CZ5DJGutYplPdtk9S82kAlL1AtDfjJgTXPYQkGsV6hg6_wyk2_lrla4PHSPqmia2PcKwxnHN1l6sq5qOYLmW9w-O99CZUomGsLCGumeM07dN_nuj0BhJGDOMqk9fZ4DoFHT4Rl-DKg1VgdHRNN2LrcYMJBNcitlcyD_ilyisSM2IN1Uob1UBpLFPi1NIsVOo1zjOvPebQTyyv1AoQE3chN6SJ4eBodH-zbj5NFAqO1a0tjK3mAzOl5cdyE3FLKbihZDb2HJaWpwT2TrC-_nxjp1Ij4CiHDmeUy36CUYeDp91Y1FqNXSjt4eqqRcwZLsZCVqxQYh0VqcEEPdKisey780MAQIwz0f7TNvJd1C9PMW3Ht8hlBP8xQdt4u_KPTSypg2-G1b3yYVWSmVtbWSdxuS-i_8wkBkUA3MctaQdEugDwF8ELtWewEN7mpRA2WP3RZXfF6rrqv4Lok8ypTreIIKNFkYZnXAetZAfkAbmL6QIqyUA-xR8nxt6jdUQ1FZzw8UNZEkdciVi-Hqwi3Q0ZbIymA0uwCwtvO0vwRKze_UfB3zK1vqqJ0ZnqxPRV66gQnmiLib7EjMM7hiH5_1r8vHp1uib4Xpx0Q76nZuTuzmnGL4EzTu0eumDygmlp4acJUq1dfbejnmwk2VvKhDk6UBgCNigRObglEPyjdDlVE-pUH_ytpuoEXUV-RKlQEUygaKpqWFlrrGIPUIqEoSAODm6vxdiC48vKEPtMXWiAhsZOq2GDc2NdsvIO5wq2dRlXKgVNtOLAUG5WStDa42z1kqJk6vhRagG2Rxxfq'
+_SELF_TEST_SSH_SIG = 'JrVb7Z-MHxIptKQawOJfxxHolyH8LljaSgh77ufD1AJpsn9SjeWCFXHIet4UIvf7YK3-FGkbYwkJFBgW3IO8Epjtc55dsyzI0uOt7jBG6iu8-rhaGA3giyp4ypkzsuN3S1yZfa4odAv7U7FbYNBI0HxQ0cQQOveA68n35sF099BE-Zn4gn6mj0TzHnkPIkgogWk__KWz6Lkx7ksTXDDVa1porI9hpK0y32JOM_ietmbqEFEp-3m2J4dvpQNFpweTHdEy-kqXSfjZdKDfmDl6FXZQB1YgE3My-5DRGzsopU2j_ij6Vjp5tfyId95zYQ1M4iZrMAzmdMdL0_0zbLPP7wchPBUbMfNKjO5v5pkgUJq2BjrIqXhMTEquZgmmtd-BWLPo72QgmrPBjJKpKIK1pHb0PgWqkz7St_itbSUEjmJuuMKtA3V6D01gtYQGef-Vvnle7gsDBdm7rLEYd01Q26YlJZyBFZH6KWllQoIBse6EPxfyzElg9Suaklrye2GjiSBDmOx8ZWK4vehGaOeHQ7zqUJBlGS2eUsz66k7oZG56cWZahxKs3Citv0mYlNnKGE_wMil7puyr9Rqqs7QMAqn_tpV9aIXCc7ikwmoSf0r3QzKwKskKQPvtadWaWmmKf-O6Y4GwbmhkTakjmMr8pViD85IH6LXJVmZttk6yPf3vj8Fq2L860cvjp_D73d-oFhfq_Wour413tvYcIwIERUaSBRpNJ9wg6-0KfM3MQg8l3E9zl3DOELaGn3LJbOTDE_w77nAEEkgdDeFpgSZMnQ0ln3YVO7rOYUfMrycMuCiCS5ygG1dQJaNWw4ay6Kr_J9F5lr7a6RlLMZtyOEfTOkNpxZL_2FRfiFvduVWIPTDbLDdwL_EjNyk7uZLyMhg5lcmCHSu2_IvJ9pHX2ddKxNAL-9LKKwtOPOnBf0a9msOSVfmMmkBMMHskK09lPGaaqVr_OBEOWz6u_P4BE9eB1m9ZJF9bMJj9lYqvKWn5JkzMyjFnElFgGJS80RZzsh2G7Mgz4bj-x_Tchdw59g0o7XlnsHEm2sbZhsvLTE_ilmjr34mLe1iZag8HEhrfac_I791X1M-3RammIbnt1CwqIgEkvUYspsso0lhxJW9mFDDF-W35LjOtQJW7dkkQQUIN4mjgyikl1RpZte3ocO4hIVttJvq72csemlxplOiVWk9qvaM4iEvIPzIlx8LD6OyYP9cuagRcp-USRgGaLMwWUgPckLYQXIVmdLH0s-ScT3a-ESlaLH1Yxfxhrv6VMMPbrN6r_jPf6w4WqperZcQgj1wGbBFiWT4hqwyWQmxvPk-MlRCmLpwfljYgypRmT1uecidr3yTeHHCX4MOCxQWirTAFEv44tUVnVp0ufDVATcWHxCRcigdsDUsuqCzj_On-y3259pPgTyLnLEA1ij53rigxjNL-hLNTIdhM124YQOlzt0aXmo6nFvQ3LqSOPBTPLu9oIb0lhmN8NoPgaS4-wQSdzVni-lZpJAB87MjO36ky650cOOVZumlzWJ9GpAu6NluJTVFLfvt9lXCxLE960NdCJkxjTtjW_JziHURDJsGIWfgjDK2vRp78k_LA1aL3qDKJk429q71JrlGhunqYO7-4Omr_vZgveeYKKs-4wMvL3Bfud6XGMj2QzjveAB6Vo1Ajebsg6iVf-0-1Pi57cACiGztlbTTFeJltnse_Ze7Br3UOeFuzbEQ1-nhEn-a-FuOPLFhdDV6JHg88YXyHXeR_Hf_lfg7EPhOr6YP11vIbC7KkmxUUFYM3ijnq_8uokvTPTt6NGKyZmk-uGdEpEt7hL7qe9KwGGZnY4UU79gHABB1R_nColOIcaXuejv3iWUh73AJ2QE9LOHChE4OfrH1VAHgRadxd2bzA1rk6PoDdxpBsTko8pUmoznMfBlDeM8SoNl2kiJcj6wHls0-VSdWGJ2TeVjat8SafBWoXpJUIskbx4l9nV7MDXSwDgPYprWppr4CNn6mYwLy1V9g7GWZTBS-l2DnpvedtKsEi6_M0BkqQGeHQfBHPWI5l6EaKtszDqXWZ29AzIyNjsUEWUps090TT90NbiTgLmc0LJAwzDwVLfHEBmeUcme2yT3ncE28bEMakziRigzgLS2qs2rMBoxPex1lkEX1Vm1guGp_TL_xRf__9HUpmKvW72pkrJZfIALtNlEPoRNWzb0VKXl_inM71ifGMgOu223lQy2p1482Sb4dtpu6QZSZo-PAAoZARjcXpDxbXrltjECbKyYs7YPU9HVaELCi_Z4DQooLy4jSWmPHUVS5jqwtBjSX8Lzd9l0dZJTnAi2T_qpefdZwYBq_v1qWTVWAA04hFI4AvGdsQhuMCO9LwmQm7428k2o8sIxMdueSPHCF0FhfVa-q5pchNxSuLOSJBoGXHKUQFDV-lzNmqzICd8VDTMD9e2m_FrNr-9ZyfYcXhHjW5PqjB27VVDVnGKCoc1P4mHPwbyzCTKkAo8lY7r-s2nAZcG79Zl20DmvetYaPXpRGptvH2QC3HzAi6U5dTXMn-YMmsu38PNXUiOE73keXeLZJLXB41wgnKYgm8Lxi_flPjlYFl99UBJWRuGBaNZlGepOqAaOPlKbTDzkKrkg7ZjpQIyuuKoNbKN4Gv7l_EdJyqE-fIGiscK2-tsxOMI780uLoHatcinKKy-a3P6QHIH1Qs1ajn-7YJYnUZJzqzS5m9TtPdGSgxjihYaYn7LIZwdwJ998h-taObRFcP2pVASvd5H-ry8oVBBul0FSA5sBGhuMuhkmnFblplKHWTw5Cev_1zaNojZRfd9SxHb6MzOeJSd4DEDwNKBHVb8H-hX-9Tx2svw8tz0KbzS3lGkda-EVBjayKD9J-EX9lN4psGLRRjkkOJlqEkyph33Iz5Zd7mx71KKRBmtnATs3lgoUVdr-RIE7bKjdE0d1nwnkRhJH6JHXgc4O4aC7q4-6vqMO4Fd6MRS4e3tI4OU9JfhhLAkf8JOq8RChx4hxx9hcpv8e3THVZ0k7-vKtkcS48WR-MStno53tz2Xx8MpJIRbrStRbXOpec3joxTtkbKGYzEcv5ixrSxGS82LD3jxLeaGKmxY13FXtwTtYxXRvcz7v69H6cGIChEYXyCjKm3xNHW5_wJEx8jNzo-REtUVVtxiZOYnJ-tvN7g5ggYIS42RkhaaKqxu87b7Q8XHSIpTV5ldHalrNLU9gAAAAAAAAAAAAAAAA8mNURhO8oUe5hJRP5YI-lrfDsa149UX8nI-_y-v-rdeJ6pZCJJdw7FfWXl_y4BMglMXIcM4is4bFyYK2BR6Kj8slgK'
+
+
+def _has_lf_or_tab(node: Any) -> bool:
+    if isinstance(node, str):
+        return "\n" in node or "\t" in node
+    if isinstance(node, dict):
+        return any(_has_lf_or_tab(k) or _has_lf_or_tab(v) for k, v in node.items())
+    if isinstance(node, list):
+        return any(_has_lf_or_tab(x) for x in node)
+    return False
 
 
 def parse_strict_evidence_bytes(raw: bytes | str) -> tuple[dict[str, Any] | None, str | None]:
-    """Parse RC1 evidence strictly via SPEC-01 (no duplicate keys, no floats, no NaN, no null)."""
-    return cv._parse_strict_json(raw, forbid_null=True)
+    """Parse RC1 evidence strictly via SPEC-01 (no duplicate keys, no floats, no NaN, no null, no LF/TAB in strings)."""
+    parsed, err = cv._parse_strict_json(raw, forbid_null=True)
+    if err is not None or parsed is None:
+        return parsed, err
+    if _has_lf_or_tab(parsed):
+        return None, "WIRE_STRING"
+    return parsed, None
+
+
+def validate_rc1_release_config(cfg: dict[str, Any]) -> list[str]:
+    """Enforce DEC-01 release readiness in non-self-test RC1 gate mode (forbids draft status/version & unpinned SealLink)."""
+    errs = speclint.validate_release_config(cfg)
+    if cfg.get("status") == "draft":
+        errs.append(
+            f"RC1 gate refuses draft status (version={cfg.get('version')!r}, status='draft') (DEC-01)"
+        )
+    sl_pin = cfg.get("seallink_pin", {})
+    sl_commit = sl_pin.get("commit") if isinstance(sl_pin, dict) else None
+    if (
+        not isinstance(sl_pin, dict)
+        or sl_pin.get("status") != "pinned"
+        or not isinstance(sl_commit, str)
+        or not speclint.HEX40_RE.match(sl_commit)
+        or sl_commit == "0" * 40
+    ):
+        errs.append("RC1 gate requires seallink_pin.status='pinned' with non-zero 40-hex commit (DEC-01)")
+    return errs
 
 
 def _has_null(node: Any) -> bool:
@@ -125,6 +180,11 @@ def evaluate_rc1_evidence(
         return ["evidence root must be a JSON object"]
     if _has_null(evidence):
         errors.append("forbidden null value in signed curator-rc1-evidence/2 bundle")
+    if _has_lf_or_tab(evidence):
+        errors.append("forbidden LF/TAB control character inside curator-rc1-evidence/2 string")
+    extra_top = sorted(set(evidence.keys()) - ALLOWED_EVIDENCE_KEYS)
+    if extra_top:
+        errors.append(f"unexpected top-level evidence keys (closed set): {extra_top!r}")
     try:
         _jcs_bytes(evidence)
     except ValueError as exc:
@@ -152,8 +212,8 @@ def evaluate_rc1_evidence(
     if not isinstance(ndjson_sha, str) or not HEX64_RE.match(ndjson_sha) or ndjson_sha != expected_ndjson_sha:
         errors.append("canonical_ndjson_sha256 mismatch with reference verifier")
     diff_sha = evidence.get("differential_digest_sha256")
-    if not isinstance(diff_sha, str) or not HEX64_RE.match(diff_sha):
-        errors.append("missing or malformed differential_digest_sha256 (must be 64 lowercase hex)")
+    if not isinstance(diff_sha, str) or not HEX64_RE.match(diff_sha) or diff_sha == "0" * 64:
+        errors.append("missing, zero, or malformed differential_digest_sha256 (must be non-zero 64 lowercase hex)")
 
     impls = evidence.get("implementations")
     if not isinstance(impls, dict) or not impls:
@@ -168,10 +228,14 @@ def evaluate_rc1_evidence(
     class_ndjson_map.setdefault("all", expected_ndjson_sha)
 
     # Validate EVERY entry in evidence["implementations"] (never silently ignore non-required entries!)
+    resolved_classes: dict[str, str] = {}
     for impl_name, entry in sorted(impls.items()):
         if not isinstance(entry, dict):
             errors.append(f"{impl_name}: malformed implementation entry (must be object)")
             continue
+        extra_impl = sorted(set(entry.keys()) - ALLOWED_IMPL_KEYS)
+        if extra_impl:
+            errors.append(f"{impl_name}: unexpected implementation entry keys (closed set): {extra_impl!r}")
         if entry.get("status") != "pass":
             errors.append(f"{impl_name}: status={entry.get('status')!r} (must be 'pass'; fail/unknown/incomplete refused)")
 
@@ -184,6 +248,7 @@ def evaluate_rc1_evidence(
             impl_cls = "all"
 
         if impl_cls is not None:
+            resolved_classes[impl_name] = impl_cls
             if impl_name in FULL_OR_LAUNCH_IMPLS and impl_cls == "core-store":
                 errors.append(f"{impl_name}: conformance_class='core-store' is insufficient (requires 'core-launch' or 'all')")
             cls_expected = class_ndjson_map.get(impl_cls)
@@ -209,6 +274,12 @@ def evaluate_rc1_evidence(
                 if not isinstance(skip, str) or skip not in CLOSED_SKIP_CLASSES:
                     errors.append(f"{impl_name}: unregistered skip class {skip!r} (outside closed skip registry)")
 
+    # D6-HIGH-01: At least one required implementation (e.g., go-curator) MUST cover conformance_class == "all"
+    if not any(resolved_classes.get(req_impl) == "all" for req_impl in REQUIRED_IMPLS):
+        errors.append(
+            "at least one required implementation (go-curator or python-cocoaskills) must cover conformance_class='all' (0% optional-module RC1 coverage forbidden)"
+        )
+
     if not isinstance(pinned_signers, dict) or not pinned_signers:
         errors.append("missing mandatory non-empty pinned_signers map (fail-closed)")
         return errors
@@ -225,6 +296,9 @@ def evaluate_rc1_evidence(
     for a in atts:
         if not isinstance(a, dict):
             errors.append("malformed attestation entry")
+            continue
+        if set(a.keys()) != ALLOWED_ATTESTATION_KEYS:
+            errors.append(f"attestation entry must contain ONLY closed keys {sorted(ALLOWED_ATTESTATION_KEYS)!r} (got {sorted(a.keys())!r})")
             continue
         sid = a.get("signer_id")
         alg = a.get("alg")
@@ -301,18 +375,55 @@ def run_self_test() -> int:
         return 1
     min_diff = max(1, int(floor.get("floors", {}).get("min_differential_scenarios", 15)))
 
-    # Strict SPEC-01 JSON parsing tests (no duplicate keys, no floats, no NaN, no null)
+    # Strict SPEC-01 JSON parsing tests (no duplicate keys, no floats, no NaN, no null, no LF/TAB in strings)
     strict_bad_inputs = [
         ("duplicate_key", '{"type":"curator-rc1-evidence/2","type":"curator-rc1-evidence/2"}', "WIRE_DUPLICATE"),
         ("float_value", '{"differential_scenarios_passed":15.0}', "WIRE_NUMBER"),
         ("nan_value", '{"differential_scenarios_passed":NaN}', "WIRE_JSON"),
         ("null_value", '{"extra":null}', "WIRE_MEMBER"),
+        ("lf_in_evidence_string", '{"type":"curator-rc1-evidence/2","version":"2.0.0-rc.1\\n"}', "WIRE_STRING"),
+        ("tab_in_evidence_string", '{"type":"curator-rc1-evidence/2","version":"2.0.0-rc.1\\t"}', "WIRE_STRING"),
     ]
     for label, raw_txt, exp_code in strict_bad_inputs:
         parsed, perr = parse_strict_evidence_bytes(raw_txt)
         if parsed is not None or perr != exp_code:
             print(f"RC1 self-test FAILED: strict parse {label} expected {exp_code}, got ({parsed!r}, {perr!r})", file=sys.stderr)
             return 1
+
+    # DEC-01 release-config guard self-tests: ("2.0.0-rc.1", "draft"), "0"*40 commit, placeholder domain, open Core rule
+    valid_rc1_cfg: dict[str, Any] = {
+        "protocol": "Curator",
+        "version": "2.0.0-rc.1",
+        "status": "rc",
+        "spec_base_url": "https://curator.relux.dev/spec/v2",
+        "domain_status": "finalized",
+        "seallink_pin": {
+            "version": "1.0.0-draft.25",
+            "status": "pinned",
+            "commit": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
+        },
+    }
+    rc1_ok_errs = validate_rc1_release_config(valid_rc1_cfg)
+    if rc1_ok_errs:
+        print(f"RC1 self-test FAILED: valid rc1 config rejected: {rc1_ok_errs}", file=sys.stderr)
+        return 1
+    dec01_bad_cfgs: list[tuple[str, dict[str, Any], dict[str, dict[str, str]] | None]] = [
+        ("rc1_with_draft_status", {**valid_rc1_cfg, "version": "2.0.0-rc.1", "status": "draft"}, None),
+        ("draft_with_rc_status", {**valid_rc1_cfg, "version": "2.0.0-draft.6", "status": "rc"}, None),
+        ("all_zero_40hex_commit", {**valid_rc1_cfg, "seallink_pin": {**valid_rc1_cfg["seallink_pin"], "commit": "0" * 40}}, None),
+        ("pending_seallink_pin_in_rc1", {**valid_rc1_cfg, "seallink_pin": {"version": "1.0.0-draft.25", "status": "pending-upstream-draft25", "commit": None}}, None),
+        ("placeholder_domain_in_rc1", {**valid_rc1_cfg, "domain_status": "placeholder-pending-oq-001"}, None),
+        ("example_url_in_rc1", {**valid_rc1_cfg, "spec_base_url": "https://curator.example/spec/v2"}, None),
+        ("open_core_rule_in_rc1", valid_rc1_cfg, {"CR-WIRE-001": {"doc": "spec/SPEC-01-wire-and-crypto.md", "state": "open"}}),
+    ]
+    for label, bcfg, brules in dec01_bad_cfgs:
+        r_errs = speclint.validate_release_config(bcfg, rules=brules)
+        if not r_errs:
+            print(f"RC1 self-test FAILED: DEC-01 fail-open on {label}", file=sys.stderr)
+            return 1
+    if not validate_rc1_release_config(cfg):
+        print("RC1 self-test FAILED: validate_rc1_release_config failed to reject current draft spec-config.json", file=sys.stderr)
+        return 1
 
     test_pins: dict[str, dict[str, str]] = {
         "relux-release-pqc": {"alg": "ml-dsa-87", "pubkey": _SELF_TEST_M87_PK},
@@ -532,6 +643,50 @@ def run_self_test() -> int:
         ("dummy_bytes_m87_sig", {**good, "attestations": [{"signer_id": "relux-release-pqc", "alg": "ml-dsa-87", "sig": dummy_m87}, good["attestations"][1]]}, min_diff),
         ("unpinned_signer_id", {**good, "attestations": [{"signer_id": "rogue-signer", "alg": "ml-dsa-87", "sig": _SELF_TEST_M87_SIG}, good["attestations"][1]]}, min_diff),
         ("non_hex_diff_digest", {**good, "differential_digest_sha256": "zz" * 32}, min_diff),
+        ("all_zero_diff_digest", {**good, "differential_digest_sha256": "00" * 32}, min_diff),
+        (
+            "core_launch_only_zero_optional_coverage",
+            {
+                **good,
+                "implementations": {
+                    "go-curator": {
+                        **good["implementations"]["go-curator"],
+                        "conformance_class": "core-launch",
+                        "canonical_ndjson_sha256": "55" * 32,
+                    },
+                    "python-cocoaskills": {
+                        **good["implementations"]["python-cocoaskills"],
+                        "conformance_class": "core-store",
+                        "canonical_ndjson_sha256": "44" * 32,
+                    },
+                },
+            },
+            min_diff,
+        ),
+        (
+            "extra_unsigned_attestation_key",
+            {
+                **good,
+                "attestations": [
+                    {**good["attestations"][0], "unsigned_note": "smuggled"},
+                    good["attestations"][1],
+                ],
+            },
+            min_diff,
+        ),
+        ("extra_top_level_evidence_key", {**good, "extra_unverified": "x"}, min_diff),
+        (
+            "extra_impl_entry_key",
+            {
+                **good,
+                "implementations": {
+                    **good["implementations"],
+                    "go-curator": {**good["implementations"]["go-curator"], "extra_flag": True},
+                },
+            },
+            min_diff,
+        ),
+        ("lf_in_repo_commit_locator", {**good, "repo_commit_locator": ("00" * 20) + "\n"}, min_diff),
     ]
     for name, bad, md in bad_cases:
         berrs = evaluate_rc1_evidence(
@@ -548,14 +703,14 @@ def run_self_test() -> int:
             print(f"RC1 self-test FAILED: fail-open on negative case {name}", file=sys.stderr)
             return 1
 
-    # Verify per-class matching succeeds cleanly on impl checks (only signature mismatch on modified unsigned body)
+    # Verify per-class matching succeeds cleanly when at least one required impl covers "all"
     per_class_bundle = {
         **good,
         "implementations": {
             "go-curator": {
                 **good["implementations"]["go-curator"],
-                "conformance_class": "core-launch",
-                "canonical_ndjson_sha256": "55" * 32,
+                "conformance_class": "all",
+                "canonical_ndjson_sha256": "11" * 32,
             },
             "python-cocoaskills": {
                 **good["implementations"]["python-cocoaskills"],
@@ -564,8 +719,8 @@ def run_self_test() -> int:
             },
             "rust-core": {
                 "status": "pass",
-                "conformance_class": "all",
-                "canonical_ndjson_sha256": "11" * 32,
+                "conformance_class": "core-launch",
+                "canonical_ndjson_sha256": "55" * 32,
                 "differential_scenarios_passed": min_diff,
                 "crossover_relay_status": "pass",
                 "platform_skips": [],
@@ -626,6 +781,13 @@ def main() -> int:
 
     cfg = json.loads((ROOT / "spec-config.json").read_text(encoding="utf-8"))
     floor = json.loads((ROOT / "conformance" / "floor.json").read_text(encoding="utf-8"))
+
+    # DEC-01: non-self-test RC1 gate MUST refuse draft status and unpinned/all-zero SealLink commit
+    cfg_errs = validate_rc1_release_config(cfg)
+    if cfg_errs:
+        for e in cfg_errs:
+            print(f"RC1 REFUSE: {e}", file=sys.stderr)
+        return 1
 
     evidence, ev_err = parse_strict_evidence_bytes(args.evidence.read_bytes())
     if ev_err is not None or evidence is None:

@@ -42,12 +42,12 @@
     "TrustState": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["type", "log_high_water_marks", "durable_closures"],
+      "required": ["type", "anchor_set_digest", "log_high_water_marks", "durable_closures"],
       "properties": {
         "type": { "const": "curator-trust-state/2" },
         "anchor_set_digest": {
           "$ref": "curator-common.schema.json#/$defs/TaggedDigest",
-          "description": "Persisted canonical curator-anchor-set-digest/2 digest of the active trust_anchors[] set; curator trust reanchor --log-id MUST require new_anchor_set_digest != persisted.anchor_set_digest and clear ONLY log:<log_id> closures."
+          "description": "Required persisted canonical curator-anchor-set-digest/2 digest of the active trust_anchors[] set (sorted by key_id with each anchor's roles[] sorted lexicographically); curator trust reanchor --log-id MUST require new_anchor_set_digest != persisted.anchor_set_digest and clear ONLY log:<log_id> closures."
         },
         "log_high_water_marks": {
           "type": "array",
@@ -59,7 +59,7 @@
             "properties": {
               "log_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
               "checkpoint_seq": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
-              "tree_size": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+              "tree_size": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
               "revocation_state_seq": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
               "batch_root": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
               "checkpoints_root": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
@@ -119,7 +119,7 @@
       }
     },
     "ConsumedLaunches": {
-      "description": "Bounded single-use LaunchSpec replay-prevention ledger (<manager-home>/state/consumed-launches.json, serialized under locks/trust.lock). When pruning entries at capacity (4096), pruned_before_unix MUST monotonically advance to max(pruned_before_unix, max(evicted.consumed_at_unix), max(evicted.issued_at_unix)); any LaunchSpec with issued_at_unix <= pruned_before_unix, issued_at_unix > now_utc + clock_skew_seconds, or now_utc > expires_at_unix refuses SESSION_OPERATION_CONFLICT.",
+      "description": "Bounded single-use LaunchSpec replay-prevention ledger (<manager-home>/state/consumed-launches.json, max_bytes: 2097152, serialized under locks/trust.lock acquired BEFORE home-<home_id>.lock). Core MUST prune oldest entries whenever serialized size exceeds 1572864 bytes OR entry count reaches 4096, monotonically advancing pruned_before_unix = max(pruned_before_unix, max(evicted.consumed_at_unix), max(evicted.issued_at_unix)); any local LaunchSpec with issued_at_unix <= pruned_before_unix, issued_at_unix > now_utc (clock_skew_seconds = 0), expires_at_unix < issued_at_unix, expires_at_unix > issued_at_unix + 300, or now_utc > expires_at_unix refuses SESSION_OPERATION_CONFLICT.",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "pruned_before_unix", "entries"],
@@ -172,7 +172,7 @@
       }
     },
     "ClaimsIndex": {
-      "description": "Cross-implementation workspace, pending worktree_new (parent_dir_file_id, leaf_hex), and opaque exclusive-claim index at <manager-home>/state/claims.json serialized strictly under <manager-home>/locks/claims.lock (D3-B1, T-HIGH-01). claims[] MUST be sorted lexicographically by (key_kind, key).",
+      "description": "Cross-implementation workspace, pending worktree_new (parent_dir_file_id, leaf_hex), and opaque exclusive-claim index at <manager-home>/state/claims.json serialized strictly under <manager-home>/locks/claims.lock (D3-B1, T-HIGH-01). claims[] MUST carry unique lease_id values and be sorted in ascending ASCII lexicographic total order of (key_kind, key, lease_id).",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "claims"],
@@ -211,7 +211,8 @@
                   "required": ["workspace_file_id"],
                   "properties": {
                     "key": { "pattern": "^file_id:(linux|darwin|windows):(0|[1-9][0-9]{0,38}):(0|[1-9][0-9]{0,38})$" }
-                  }
+                  },
+                  "not": { "anyOf": [{ "required": ["parent_dir_file_id"] }, { "required": ["leaf_hex"] }] }
                 }
               },
               {
@@ -220,15 +221,18 @@
                   "required": ["parent_dir_file_id", "leaf_hex"],
                   "properties": {
                     "key": { "pattern": "^parent_leaf:(linux|darwin|windows):(0|[1-9][0-9]{0,38}):(0|[1-9][0-9]{0,38}):[0-9a-f]{16,64}$" }
-                  }
+                  },
+                  "not": { "required": ["workspace_file_id"] }
                 }
               },
               {
                 "if": { "required": ["key_kind"], "properties": { "key_kind": { "const": "opaque_claim" } } },
                 "then": {
                   "properties": {
-                    "key": { "pattern": "^opaque:[a-z0-9][a-z0-9:._-]{0,127}$" }
-                  }
+                    "key": { "pattern": "^opaque:[a-z0-9][a-z0-9:._-]{0,127}$" },
+                    "mode": { "const": "exclusive" }
+                  },
+                  "not": { "anyOf": [{ "required": ["workspace_file_id"] }, { "required": ["parent_dir_file_id"] }, { "required": ["leaf_hex"] }] }
                 }
               }
             ]

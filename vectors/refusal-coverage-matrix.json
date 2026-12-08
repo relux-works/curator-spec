@@ -386,8 +386,12 @@
       },
       "inputs": {
         "containment_available": true,
+        "has_package_resolved": true,
         "op": "build_swiftpm",
-        "platform": "darwin"
+        "platform": "darwin",
+        "source_files": [
+          "Package.swift"
+        ]
       },
       "module": "build-swiftpm-v1",
       "platforms": [
@@ -1275,7 +1279,9 @@
       "inputs": {
         "l3_digest_matches": true,
         "operation": "store_publish",
-        "store_publish_phase": "renamed_unsealed"
+        "sealed_before_verify": true,
+        "store_publish_phase": "renamed_unsealed",
+        "target_present": true
       },
       "module": "core",
       "platforms": [
@@ -1304,7 +1310,9 @@
       "inputs": {
         "l3_digest_matches": false,
         "operation": "store_publish",
-        "store_publish_phase": "renamed_unsealed"
+        "sealed_before_verify": true,
+        "store_publish_phase": "renamed_unsealed",
+        "target_present": true
       },
       "module": "core",
       "platforms": [
@@ -2519,7 +2527,7 @@
     {
       "case_id": "rcm-pos-env-admit-non-secret-integration-var",
       "conformance_class": "core-launch",
-      "description": "Non-secret passthrough OTEL_SERVICE_NAME and explicit LaunchSpec.integration_env A2A_AGENT admitted",
+      "description": "Non-secret passthrough OTEL_SERVICE_NAME and explicit LaunchSpec.integration_env A2A_AGENT admitted when allowlisted",
       "expected": {
         "outputs": {
           "env_admitted": true
@@ -2530,6 +2538,9 @@
       "inputs": {
         "explicit_integration_vars": [
           "A2A_AGENT"
+        ],
+        "integration_env_allowlist": [
+          "A2A_*"
         ],
         "op": "env_and_secret_check",
         "proposed_env_vars": [
@@ -2629,7 +2640,7 @@
     {
       "case_id": "rcm-pos-script-worker-admit-isolated-flags",
       "conformance_class": "optional-module",
-      "description": "python3-v1 with -E -s -B -X utf8 -X pycache_prefix=<dir> and containment admitted (CSK-1 Layer 2 / B10)",
+      "description": "python3-v1 with -E -s -B -P -X utf8 -X pycache_prefix=<dir> -- and containment admitted (CSK-1 Layer 2 / B10)",
       "expected": {
         "outputs": {
           "isolated_flags": true,
@@ -2646,11 +2657,15 @@
           "-E",
           "-s",
           "-B",
+          "-P",
           "-X",
           "utf8",
           "-X",
-          "pycache_prefix=/tmp/empty"
-        ]
+          "pycache_prefix=/srv/curator/leases/sw1/pycache",
+          "--"
+        ],
+        "script_in_sealed_store": true,
+        "site_packages_user_writable": false
       },
       "module": "script-worker-v1",
       "platforms": [
@@ -2680,11 +2695,15 @@
           "-E",
           "-s",
           "-B",
+          "-P",
           "-X",
           "utf8",
           "-X",
-          "pycache_prefix=/tmp/empty"
-        ]
+          "pycache_prefix=/srv/curator/leases/sw1/pycache",
+          "--"
+        ],
+        "script_in_sealed_store": true,
+        "site_packages_user_writable": false
       },
       "module": "script-worker-v1",
       "platforms": [
@@ -3418,5 +3437,5 @@
   ],
   "protocol": "Curator",
   "suite": "refusal-coverage-matrix",
-  "version": "2.0.0-draft.5"
+  "version": "2.0.0-draft.6"
 }

@@ -28,10 +28,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import curator_pqc as pqc  # noqa: E402
 import curator_verifier as cv  # noqa: E402
 from _draft5_vectors import build_draft5_security_cases, build_draft5_wire_cases  # noqa: E402
-from _go_vendor_fixtures import XCRYPTO_SHA3_V0380_FILES, XSYS_UNIX_V0430_FILES  # noqa: E402
-from _pqc_kats import DRAFT5_KATS, PQC_KATS  # noqa: E402
+from _draft6_vectors import build_draft6_security_cases  # noqa: E402
+from _go_vendor_fixtures import XCRYPTO_SHA3_V0380_FILES, XSYS_CPU_V0430_FILES, XSYS_UNIX_V0430_FILES  # noqa: E402
+from _pqc_kats import DRAFT5_KATS, DRAFT6_KATS, PQC_KATS  # noqa: E402
 
 ALL_PLATFORMS = ["linux", "darwin", "windows"]
+
+
+def _with_real_lock_digest(doc: dict[str, Any]) -> dict[str, Any]:
+    out = dict(doc)
+    body = {k: v for k, v in out.items() if k != "lock_digest"}
+    out["lock_digest"] = "sha256:" + hashlib.sha256(
+        b"curator-lock-digest/2\x00" + cv.jcs_encode(body).encode("utf-8")
+    ).hexdigest()
+    return out
+
 
 LAUNCH_ONLY_TYPES = frozenset({
     "curator-provider-envelope/2",
@@ -43,6 +54,9 @@ LAUNCH_ONLY_TYPES = frozenset({
     "curator-session-record/2",
     "curator-session-liveness/2",
     "curator-session-operation/2",
+    "curator-session-capability/2",
+    "curator-env-secret-frame/2",
+    "curator-run-operation/2",
     "curator-qualification-record/2",
     "curator-consumed-launches/2",
     "curator-claims-index/2",
@@ -90,8 +104,19 @@ def _infer_conformance_class(
         "projection_digest",
         "admission_key",
         "run_op",
+        "request_digest",
     ):
         return "core-launch"
+    if runner == "crash_recover":
+        if (
+            inputs.get("operation") == "generation_publish"
+            or inputs.get("step_op") == "publish_dir"
+            or (
+                isinstance(inputs.get("steps"), list)
+                and any(isinstance(s, dict) and s.get("op") == "publish_dir" for s in inputs["steps"])
+            )
+        ):
+            return "core-launch"
     if runner == "policy_eval" and inputs.get("op") == "session_import_policy":
         return "core-launch"
     return "core-store"
@@ -1134,7 +1159,7 @@ def build_locks_suite(ctx: cv.SpecContext) -> dict[str, Any]:
     sample_sha = "d40f2610061ae9c27172af37416f89141acfaced"
 
     def _lock_with_requested(req: dict[str, Any]) -> dict[str, Any]:
-        return {
+        return _with_real_lock_digest({
             "type": "curator-lock/2",
             "spec_version": "2.0.0",
             "scope": "profile",
@@ -1155,7 +1180,7 @@ def build_locks_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                     "tree_digest": sample_digest,
                 }
             ],
-        }
+        })
 
     cases = [
         case(
@@ -1451,7 +1476,7 @@ def build_locks_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             "crash-cp8-store-publish-renamed-unsealed-reseals",
             "crash_recover",
             "CP-8 store_publish crash in renamed_unsealed seals permissions BEFORE L3 verify and finishes (X7/L09/CRIT-06)",
-            {"operation": "store_publish", "store_publish_phase": "renamed_unsealed", "l3_digest_matches": True},
+            {"operation": "store_publish", "store_publish_phase": "renamed_unsealed", "target_present": True, "sealed_before_verify": True, "l3_digest_matches": True},
             {"verdict": "admit", "refusal_code": None, "outputs": {"journal_retained": False, "action": "reseal_before_l3_and_clean"}},
             rule_ids=["CR-LOCK-006", "CR-LOCK-013"],
         ),
@@ -1459,7 +1484,7 @@ def build_locks_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             "crash-cp8-store-publish-renamed-corrupt-quarantines",
             "crash_recover",
             "CP-8 store_publish crash in renamed_unsealed with L3 mismatch refuses STORE_INTEGRITY_FAILED and quarantines (X7/L09)",
-            {"operation": "store_publish", "store_publish_phase": "renamed_unsealed", "l3_digest_matches": False},
+            {"operation": "store_publish", "store_publish_phase": "renamed_unsealed", "target_present": True, "sealed_before_verify": True, "l3_digest_matches": False},
             {"verdict": "refuse", "refusal_code": "STORE_INTEGRITY_FAILED", "outputs": {"action": "quarantine"}},
             rule_ids=["CR-LOCK-006", "CR-LOCK-013"],
             positive_control_id="crash-cp8-store-publish-renamed-unsealed-reseals",
@@ -1919,6 +1944,7 @@ def build_providers_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         "plan_digest": d_a,
         "launch_id": op_id,
         "issued_at_unix": 1765000000,
+        "expires_at_unix": 1765000300,
         "host_id": "native",
         "owner": "operator",
         "session_mode": "new",
@@ -2132,11 +2158,12 @@ def build_providers_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "env-admit-non-secret-integration-var",
             "provider_gate",
-            "Non-secret passthrough OTEL_SERVICE_NAME and explicit LaunchSpec.integration_env A2A_AGENT admitted",
+            "Non-secret passthrough OTEL_SERVICE_NAME and explicit LaunchSpec.integration_env A2A_AGENT admitted when allowlisted",
             {
                 "op": "env_and_secret_check",
                 "proposed_env_vars": ["OTEL_SERVICE_NAME"],
                 "explicit_integration_vars": ["A2A_AGENT"],
+                "integration_env_allowlist": ["A2A_*"],
             },
             {"verdict": "admit", "refusal_code": None, "outputs": {"env_admitted": True}},
             rule_ids=["CR-PROV-004"],
@@ -2454,9 +2481,10 @@ def build_homes_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "network-qualified-gateway-contract-a-valid",
             "wire_validate",
-            "Unified signed curator-qualification-record/2 Gateway Contract A record passes schema",
-            {"doc": valid_net_qual},
+            "Unified signed curator-qualification-record/2 Gateway Contract A record passes schema under harness-qualification-v1",
+            {"doc": valid_net_qual, "enabled_modules": ["core", "harness-qualification-v1"]},
             {"verdict": "admit", "refusal_code": None, "outputs": {"type": "curator-qualification-record/2"}},
+            module="harness-qualification-v1",
             rule_ids=["CR-HOME-006"],
         ),
         case(
@@ -2742,7 +2770,7 @@ def build_homes_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             "resume-pinned-in-place-without-private-projection-refuses",
             "home_launch_gate",
             "resume_policy=pinned in shared in-place home without generation-addressed projection refuses SESSION_GENERATION_MISMATCH",
-            {"op": "lease_and_exec", "resume_policy": "pinned", "worktree_mode": "in-place", "generation_addressed_projection": False},
+            {"op": "lease_and_exec", "resume_policy": "pinned", "generation_addressed_projection": False},
             {"verdict": "refuse", "refusal_code": "SESSION_GENERATION_MISMATCH"},
             rule_ids=["CR-HOME-009"],
             positive_control_id="resume-rebind-reference-admits-reference-only-drift",
@@ -3125,7 +3153,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
     )["outputs"]["project_id"]
 
     # Pure-core portable curator-lock/2 without mcp_pin (for core-store pretty/CRLF read vectors)
-    valid_core_lock = {
+    valid_core_lock = _with_real_lock_digest({
         "type": "curator-lock/2",
         "spec_version": "2.0.0",
         "scope": "project",
@@ -3144,10 +3172,10 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                 "tree_digest": d_b,
             }
         ],
-    }
+    })
 
     # Unified portable curator-lock/2 carrying mcp_pin (NO machine-local project_id; endpoint MCP omits tree_digest, S-02, D2-B03)
-    valid_mcp_lock = {
+    valid_mcp_lock = _with_real_lock_digest({
         "type": "curator-lock/2",
         "spec_version": "2.0.0",
         "scope": "project",
@@ -3173,7 +3201,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                 },
             }
         ],
-    }
+    })
 
     go_asm_doc = json.loads((ROOT / "data" / "go-audited-vendor-asm.json").read_text(encoding="utf-8"))
     go_asm_entry = go_asm_doc["entries"][0]
@@ -3284,8 +3312,8 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "script-worker-admit-isolated-flags",
             "profile_gate",
-            "python3-v1 with -E -s -B -X utf8 -X pycache_prefix=<dir> and containment admitted (CSK-1 Layer 2 / B10)",
-            {"op": "script_worker", "python_flags": ["-E", "-s", "-B", "-X", "utf8", "-X", "pycache_prefix=/tmp/empty"], "containment_required": True, "containment_available": True},
+            "python3-v1 with -E -s -B -P -X utf8 -X pycache_prefix=<dir> -- and containment admitted (CSK-1 Layer 2 / B10)",
+            {"op": "script_worker", "python_flags": ["-E", "-s", "-B", "-P", "-X", "utf8", "-X", "pycache_prefix=/srv/curator/leases/sw1/pycache", "--"], "site_packages_user_writable": False, "script_in_sealed_store": True, "containment_required": True, "containment_available": True},
             {"verdict": "admit", "refusal_code": None, "outputs": {"script_admitted": True, "isolated_flags": True}},
             module="script-worker-v1",
             rule_ids=["PR-SCRP-002", "PR-SCRP-004"],
@@ -3293,8 +3321,8 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "script-worker-refuse-missing-isolation-flags",
             "profile_gate",
-            "python3-v1 missing required -E -s isolation flags refuses PROVIDER_PROTOCOL_ERROR (B10)",
-            {"op": "script_worker", "python_flags": ["-B", "-X", "utf8", "pycache_prefix=/tmp/empty"]},
+            "python3-v1 missing required -E -s -P isolation flags refuses PROVIDER_PROTOCOL_ERROR (B10)",
+            {"op": "script_worker", "python_flags": ["-B", "-X", "utf8", "pycache_prefix=/srv/curator/leases/sw1/pycache"]},
             {"verdict": "refuse", "refusal_code": "PROVIDER_PROTOCOL_ERROR"},
             module="script-worker-v1",
             rule_ids=["PR-SCRP-002"],
@@ -3304,7 +3332,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             "script-worker-refuse-containment-unavailable-in-hardened",
             "profile_gate",
             "Mandatory OS containment unavailable for script worker refuses CONTAINMENT_UNAVAILABLE",
-            {"op": "script_worker", "python_flags": ["-E", "-s", "-B", "-X", "utf8", "-X", "pycache_prefix=/tmp/empty"], "containment_required": True, "containment_available": False},
+            {"op": "script_worker", "python_flags": ["-E", "-s", "-B", "-P", "-X", "utf8", "-X", "pycache_prefix=/srv/curator/leases/sw1/pycache", "--"], "site_packages_user_writable": False, "script_in_sealed_store": True, "containment_required": True, "containment_available": False},
             {"verdict": "refuse", "refusal_code": "CONTAINMENT_UNAVAILABLE"},
             module="script-worker-v1",
             rule_ids=["PR-SCRP-004"],
@@ -3355,7 +3383,16 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             "build-go-scan-surface-admit-closed-dir-g12-c17",
             "profile_gate",
             "Closed declared-directory Go scan surface computes deterministic scan_surface_digest (closes G12-C17)",
-            {"op": "build_go", "scan_files": ["go.mod", "go.sum", "cmd/tool/main.go"], "go_mod_replaces": ["./internal/sub"]},
+            {
+                "op": "build_go",
+                "scan_files": [
+                    {"path": "go.mod", "sha256": h_a},
+                    {"path": "go.sum", "sha256": h_b},
+                    {"path": "cmd/tool/main.go", "sha256": h_bin},
+                ],
+                "go_mod_replaces": ["./internal/sub"],
+                "build_env": go_hermetic_env,
+            },
             {"verdict": "admit", "refusal_code": None, "outputs": {"build_admitted": True}},
             module="build-go-v1",
             rule_ids=["PR-BLDG-002"],
@@ -3377,7 +3414,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             "build-swiftpm-admit-darwin-contained",
             "profile_gate",
             "SwiftPM build on darwin inside OS containment admitted",
-            {"op": "build_swiftpm", "platform": "darwin", "containment_available": True},
+            {"op": "build_swiftpm", "platform": "darwin", "source_files": ["Package.swift"], "has_package_resolved": True, "containment_available": True},
             {"verdict": "admit", "refusal_code": None, "outputs": {"build_admitted": True}},
             module="build-swiftpm-v1",
             platforms=["darwin"],
@@ -3398,7 +3435,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             "build-swiftpm-refuse-unconfined-package-swift",
             "profile_gate",
             "SwiftPM build without OS containment refuses CONTAINMENT_UNAVAILABLE",
-            {"op": "build_swiftpm", "platform": "darwin", "containment_available": False},
+            {"op": "build_swiftpm", "platform": "darwin", "source_files": ["Package.swift"], "has_package_resolved": True, "containment_available": False},
             {"verdict": "refuse", "refusal_code": "CONTAINMENT_UNAVAILABLE"},
             module="build-swiftpm-v1",
             platforms=["darwin"],
@@ -3409,7 +3446,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             "build-rust-admit-locked-offline-contained",
             "profile_gate",
             "Offline Cargo build with Cargo.lock and OS containment admitted",
-            {"op": "build_rust", "has_cargo_lock": True, "containment_available": True},
+            {"op": "build_rust", "source_files": ["Cargo.toml"], "has_cargo_lock": True, "containment_available": True},
             {"verdict": "admit", "refusal_code": None, "outputs": {"build_admitted": True}},
             module="build-rust-v1",
             rule_ids=["PR-BLDR-002", "PR-BLDR-003"],
@@ -3418,7 +3455,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             "build-rust-refuse-missing-cargo-lock",
             "profile_gate",
             "Cargo build missing Cargo.lock refuses MANIFEST_INVALID",
-            {"op": "build_rust", "has_cargo_lock": False},
+            {"op": "build_rust", "source_files": ["Cargo.toml"], "has_cargo_lock": False},
             {"verdict": "refuse", "refusal_code": "MANIFEST_INVALID"},
             module="build-rust-v1",
             rule_ids=["PR-BLDR-002"],
@@ -3428,7 +3465,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             "build-rust-refuse-containment-unavailable",
             "profile_gate",
             "Cargo build without OS containment for build.rs/proc-macros refuses CONTAINMENT_UNAVAILABLE",
-            {"op": "build_rust", "has_cargo_lock": True, "containment_available": False},
+            {"op": "build_rust", "source_files": ["Cargo.toml"], "has_cargo_lock": True, "containment_available": False},
             {"verdict": "refuse", "refusal_code": "CONTAINMENT_UNAVAILABLE"},
             module="build-rust-v1",
             rule_ids=["PR-BLDR-003"],
@@ -3514,7 +3551,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             "project-context-refuse-unapproved-candidate-copy",
             "profile_gate",
             "Changed repo candidate_copy_digest without explicit approval refuses INTERACTION_REQUIRED",
-            {"op": "project_context_gate", "approved_digest": d_a, "candidate_digest": d_b, "explicit_approve": False},
+            {"op": "project_context_gate", "workspace_trusted": True, "approved_digest": d_a, "candidate_digest": d_b, "explicit_approve": False},
             {"verdict": "refuse", "refusal_code": "INTERACTION_REQUIRED"},
             module="project-context-v1",
             rule_ids=["PR-PCTX-003"],
@@ -3614,8 +3651,6 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {
                 "op": "harness_qual",
                 "qualification_record_present": True,
-                "recorded_semver": "2.1.4",
-                "current_semver": "2.1.9",
                 "recorded_resume_format": "jsonl-v2",
                 "current_resume_format": "jsonl-v2",
             },
@@ -3650,8 +3685,6 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {
                 "op": "harness_qual",
                 "qualification_record_present": True,
-                "recorded_semver": "0.172.0",
-                "current_semver": "0.173.0",
                 "recorded_resume_format": "jsonl-v1",
                 "current_resume_format": "sqlite-v1",
                 "backward_compat_certified": False,
@@ -3665,8 +3698,8 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "attended-ssh-admit-qualified-interactive-tty",
             "profile_gate",
-            "Policy-enabled attended FIDO SSH on interactive TTY with built-in FIDO provider admitted",
-            {"op": "attended_ssh", "policy_enabled": True, "headless": False, "tty_available": True, "builtin_fido_provider": True, "posture": "hardened", "variant_qualified": True},
+            "Policy-enabled attended FIDO SSH on interactive TTY with built-in FIDO provider and OpenSSH >= 10.6 admitted",
+            {"op": "attended_ssh", "policy_enabled": True, "headless": False, "tty_available": True, "builtin_fido_provider": True, "openssh_version": "10.6", "posture": "hardened", "variant_qualified": True},
             {"verdict": "admit", "refusal_code": None, "outputs": {"attended_ssh_admitted": True}},
             module="attended-ssh-v1",
             rule_ids=["PR-ASSH-002", "PR-ASSH-003"],
@@ -3789,6 +3822,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                 "state_record_content_addr": smt_rev_content_addr,
                 "state_record_kind": "revocation",
                 "state_seq": 7,
+                "prev_record_id": h_a,
                 "bitmap_hex": smt_empty_bitmap,
                 "siblings": [],
                 "expected_denials_root": smt_revoked_root,
@@ -4400,7 +4434,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             "lease-refuse-pinned-policy-reference-drift",
             "home_launch_gate",
             "resume_policy=pinned refuses even reference-only skill change without --rebind-generation",
-            {"op": "lease_and_exec", "resume_policy": "pinned", "worktree_mode": "worktree", "resume_reference_only_changed": True},
+            {"op": "lease_and_exec", "resume_policy": "pinned", "resume_reference_only_changed": True},
             {"verdict": "refuse", "refusal_code": "SESSION_GENERATION_MISMATCH"},
             rule_ids=["CR-HOME-009"],
             positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
@@ -4568,7 +4602,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             "build-go-refuse-containment-unavailable",
             "profile_gate",
             "Go build requiring OS containment when unavailable refuses CONTAINMENT_UNAVAILABLE",
-            {"op": "build_go", "scan_files": ["go.mod", "main.go"], "containment_required": True, "containment_available": False},
+            {"op": "build_go", "scan_files": [{"path": "go.mod", "sha256": h_a}, {"path": "main.go", "sha256": h_b}], "build_env": go_hermetic_env, "containment_required": True, "containment_available": False},
             {"verdict": "refuse", "refusal_code": "CONTAINMENT_UNAVAILABLE"},
             module="build-go-v1",
             rule_ids=["PR-BLDG-005"],
@@ -4578,7 +4612,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             "build-swiftpm-refuse-plugin",
             "profile_gate",
             "SwiftPM build requesting command/build plugin refuses ARTIFACT_POLICY_DENIED",
-            {"op": "build_swiftpm", "platform": "darwin", "uses_swiftpm_plugin": True},
+            {"op": "build_swiftpm", "platform": "darwin", "source_files": ["Package.swift"], "has_package_resolved": True, "uses_swiftpm_plugin": True},
             {"verdict": "refuse", "refusal_code": "ARTIFACT_POLICY_DENIED"},
             module="build-swiftpm-v1",
             platforms=["darwin"],
@@ -4589,7 +4623,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             "build-rust-refuse-unsigned-in-hardened",
             "profile_gate",
             "Rust Cargo build with unsigned source in hardened posture refuses ARTIFACT_POLICY_DENIED",
-            {"op": "build_rust", "has_cargo_lock": True, "posture": "hardened", "source_signed": False},
+            {"op": "build_rust", "source_files": ["Cargo.toml"], "has_cargo_lock": True, "posture": "hardened", "source_signed": False},
             {"verdict": "refuse", "refusal_code": "ARTIFACT_POLICY_DENIED"},
             module="build-rust-v1",
             rule_ids=["PR-BLDR-003"],
@@ -4897,7 +4931,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             "sec-crit06-cp8-thawed-post-rename-seals-before-l3",
             "crash_recover",
             "CRIT-06: CP-8 crash right after rename() while journal still says thawed_for_rename seals BEFORE L3 verify and finishes",
-            {"operation": "store_publish", "store_publish_phase": "thawed_for_rename", "target_present": True, "l3_digest_matches": True},
+            {"operation": "store_publish", "store_publish_phase": "thawed_for_rename", "target_present": True, "sealed_before_verify": True, "l3_digest_matches": True},
             {"verdict": "admit", "refusal_code": None, "outputs": {"journal_retained": False, "action": "reseal_before_l3_and_clean"}},
             rule_ids=["CR-LOCK-006", "CR-LOCK-013"],
         ),
@@ -5270,6 +5304,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {
                 "doc": {
                     "type": "curator-trust-state/2",
+                    "anchor_set_digest": d_a,
                     "log_high_water_marks": [
                         {
                             "log_id": h_a,
@@ -5635,7 +5670,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "sec-crypto-valid-window-and-exact-lengths-admit",
             "crypto_policy",
-            "ML-DSA-87 within validity window with canonical base64url 2592-byte pubkey and 4627-byte sig admitted",
+            "ML-DSA-87 within validity window with canonical base64url 2592-byte pubkey, 4627-byte sig, and real digest_hex admitted",
             {
                 "alg": "ml-dsa-87",
                 "required_role": "registry_witness",
@@ -5646,6 +5681,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                 "clock_skew_seconds": 300,
                 "pubkey": PQC_KATS["ml-dsa-87"]["pubkey"],
                 "sig": PQC_KATS["ml-dsa-87"]["sig"],
+                "digest_hex": PQC_KATS["ml-dsa-87"]["digest_hex"],
             },
             {"verdict": "admit", "refusal_code": None},
             rule_ids=["CR-WIRE-007"],
@@ -5759,7 +5795,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             "sec-recover-thawed-target-corrupt-quarantined",
             "crash_recover",
             "CRIT-06: Crash in thawed_for_rename with target already present and failing L3 digest quarantines with STORE_INTEGRITY_FAILED",
-            {"operation": "store_publish", "store_publish_phase": "thawed_for_rename", "target_present": True, "l3_digest_matches": False},
+            {"operation": "store_publish", "store_publish_phase": "thawed_for_rename", "target_present": True, "sealed_before_verify": True, "l3_digest_matches": False},
             {"verdict": "refuse", "refusal_code": "STORE_INTEGRITY_FAILED", "outputs": {"journal_retained": False, "action": "quarantine"}},
             rule_ids=["CR-LOCK-008"],
             positive_control_id="sec-crit06-cp8-thawed-post-rename-seals-before-l3",
@@ -6195,6 +6231,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                     "plan_digest": d_a,
                     "launch_id": "e" * 32,
                     "issued_at_unix": 1765000000,
+                    "expires_at_unix": 1765000300,
                     "host_id": "native",
                     "host_provider_digest": h_bin,
                     "owner": "station:dev8",
@@ -6297,8 +6334,6 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {
                 "op": "harness_qual",
                 "qualification_record_present": True,
-                "recorded_semver": "0.172.0",
-                "current_semver": "0.173.0",
                 "recorded_resume_format": "jsonl-v2",
                 "current_resume_format": "jsonl-v2",
             },
@@ -6640,6 +6675,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                     "plan_digest": d_a,
                     "launch_id": "e" * 32,
                     "issued_at_unix": 1765000000,
+                    "expires_at_unix": 1765000300,
                     "host_id": "native",
                     "owner": "operator",
                     "session_mode": "new",
@@ -7308,6 +7344,8 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                 "state_record_content_addr": smt_rein_content_addr,
                 "state_record_kind": "reinstatement",
                 "state_seq": 3,
+                "prev_record_id": h_a,
+                "signer_roles": ["revocation_authority"],
                 "bitmap_hex": smt_2sib_bitmap_hex,
                 "siblings": [smt_sib_255.hex(), smt_sib_7.hex()],
                 "expected_denials_root": smt_reinstated_2sib_root,
@@ -7327,6 +7365,8 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                 "state_record_content_addr": smt_rein_content_addr,
                 "state_record_kind": "reinstatement",
                 "state_seq": 1,
+                "prev_record_id": h_a,
+                "signer_roles": ["revocation_authority"],
                 "bitmap_hex": smt_empty_bitmap,
                 "siblings": [],
                 "expected_denials_root": smt_absent_root,
@@ -7883,13 +7923,14 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "sec-d4-p256-mldsa65-admitted-in-core-without-registry-module",
             "crypto_policy",
-            "SealLink draft.25: p256+ml-dsa-65 (hardware P-256 + ML-DSA-65 hybrid, Cat 3) admits in Core without enabling registry-service-v1",
+            "SealLink draft.25: p256+ml-dsa-65 (hardware P-256 + ML-DSA-65 hybrid, Cat 3) admits in Core with real digest_hex without enabling registry-service-v1",
             {
                 "alg": "p256+ml-dsa-65",
                 "min_suite": "pqc-or-hybrid",
                 "enabled_modules": ["core"],
                 "pubkey": PQC_KATS["p256+ml-dsa-65"]["pubkey"],
                 "sig": PQC_KATS["p256+ml-dsa-65"]["sig"],
+                "digest_hex": PQC_KATS["p256+ml-dsa-65"]["digest_hex"],
             },
             {"verdict": "admit", "refusal_code": None, "outputs": {"alg": "p256+ml-dsa-65", "suite_tier": "pqc-or-hybrid"}},
             rule_ids=["CR-WIRE-007"],
@@ -7897,13 +7938,14 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "sec-d3p2-slh-dsa-sha2-128s-admitted-in-core-pqc-only",
             "crypto_policy",
-            "PQC-L2: slh-dsa-sha2-128s admits in Core MTI under pqc-only without optional modules",
+            "PQC-L2: slh-dsa-sha2-128s admits in Core MTI under pqc-only with real digest_hex without optional modules",
             {
                 "alg": "slh-dsa-sha2-128s",
                 "min_suite": "pqc-only",
                 "enabled_modules": ["core"],
                 "pubkey": PQC_KATS["slh-dsa-sha2-128s"]["pubkey"],
                 "sig": PQC_KATS["slh-dsa-sha2-128s"]["sig"],
+                "digest_hex": PQC_KATS["slh-dsa-sha2-128s"]["digest_hex"],
             },
             {"verdict": "admit", "refusal_code": None, "outputs": {"alg": "slh-dsa-sha2-128s", "suite_tier": "pqc-only"}},
             rule_ids=["CR-WIRE-007"],
@@ -8057,6 +8099,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                     "plan_digest": d_a,
                     "launch_id": "c" * 32,
                     "issued_at_unix": 1765000000,
+                    "expires_at_unix": 1765000300,
                     "host_id": "native",
                     "owner": "operator",
                     "session_mode": "new",
@@ -8315,6 +8358,24 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             smt_rev_content_addr=smt_rev_content_addr,
             smt_revoked_root=smt_revoked_root,
             valid_reg_ckpt=valid_reg_ckpt,
+        )
+    )
+    cases.extend(
+        build_draft6_security_cases(
+            ctx,
+            case,
+            d_a=d_a,
+            d_b=d_b,
+            h_a=h_a,
+            h_b=h_b,
+            h_bin=h_bin,
+            proj_id=proj_id,
+            smt_denial_key=smt_denial_key,
+            smt_empty_bitmap=smt_empty_bitmap,
+            smt_absent_root=smt_absent_root,
+            smt_rev_content_addr=smt_rev_content_addr,
+            smt_revoked_root=smt_revoked_root,
+            valid_core_lock=valid_core_lock,
         )
     )
     return {
@@ -8746,7 +8807,7 @@ def _build_draft4_cases(
                         "domain_tag": "seallink-release/1",
                         "domain_prefix": "seallink-v1",
                         "required_role": "release_issuer",
-                        "message_bytes_b64": base64.b64encode(bytes.fromhex(kat_mldsa65["digest_hex"])).decode("ascii"),
+                        "message_bytes_b64": base64.urlsafe_b64encode(bytes.fromhex(kat_mldsa65["digest_hex"])).decode("ascii").rstrip("="),
                         "signature": {"alg": "ml-dsa-65", "key_id": "pub-1", "sig": kat_mldsa65["sig"]},
                         "anchor": {"key_id": "pub-1", "alg": "ml-dsa-65", "pubkey": kat_mldsa65["pubkey"], "roles": ["release_issuer"]},
                         "crypto_policy": {"min_suite": "pqc-only", "min_pq_category": 3},
@@ -8791,7 +8852,7 @@ def _build_draft4_cases(
                     "operation_id": "c" * 32,
                     "verdict": "refuse",
                     "refusal_code": "CRYPTO_SIGNATURE_INVALID",
-                    "reason": "signature_verification_failed",
+                    "reason": "signature_verify_failed",
                     "payload": {},
                 }
             },
@@ -9210,8 +9271,8 @@ def _build_draft4_cases(
         case(
             "sec-d4-env-explicit-integration-a2a-admit",
             "provider_gate",
-            "Draft.4: A2A_AGENT passed strictly via LaunchSpec.integration_env (explicit_integration_vars) admits cleanly",
-            {"op": "env_and_secret_check", "proposed_env_vars": ["OTEL_SERVICE_NAME"], "explicit_integration_vars": ["A2A_AGENT", "A2A_SESSION_ID"]},
+            "Draft.4: A2A_AGENT passed strictly via LaunchSpec.integration_env (explicit_integration_vars) admits when allowlisted",
+            {"op": "env_and_secret_check", "proposed_env_vars": ["OTEL_SERVICE_NAME"], "explicit_integration_vars": ["A2A_AGENT", "A2A_SESSION_ID"], "integration_env_allowlist": ["A2A_*"]},
             {"verdict": "admit", "refusal_code": None, "outputs": {"env_admitted": True}},
             rule_ids=["CR-PROV-004"],
         ),
@@ -9256,12 +9317,11 @@ def _build_draft4_cases(
         case(
             "sec-d4-lease-pinned-worktree-shared-bypass-closed",
             "home_launch_gate",
-            "Draft.4: resume_policy=pinned on shared home with worktree_mode='worktree' (without generation_addressed_projection) refuses SESSION_GENERATION_MISMATCH",
+            "Draft.4: resume_policy=pinned on shared home without generation_addressed_projection refuses SESSION_GENERATION_MISMATCH",
             {
                 "op": "lease_and_exec",
                 "lease_mode": "shared",
                 "concurrent_home_safe": True,
-                "worktree_mode": "worktree",
                 "resume_policy": "pinned",
                 "generation_addressed_projection": False,
             },
@@ -9380,11 +9440,12 @@ def _build_draft4_cases(
         case(
             "sec-d4-script-worker-writable-site-packages-with-s-admit",
             "profile_gate",
-            "Draft.4: User-writable host site-packages with -S isolation flag admits cleanly",
+            "Draft.4: User-writable host site-packages with -S -P -- isolation flags admits cleanly",
             {
                 "op": "script_worker",
-                "python_flags": ["-E", "-s", "-S", "-B", "-X", "utf8", "-X", "pycache_prefix=/tmp/py"],
+                "python_flags": ["-E", "-s", "-S", "-B", "-P", "-X", "utf8", "-X", "pycache_prefix=/srv/curator/leases/sw1/pycache", "--"],
                 "site_packages_user_writable": True,
+                "script_in_sealed_store": True,
             },
             {"verdict": "admit", "refusal_code": None, "outputs": {"script_admitted": True, "isolated_flags": True}},
             module="script-worker-v1",
@@ -9396,7 +9457,9 @@ def _build_draft4_cases(
             "Draft.4: script-worker-v1 forbids inline -c execution flag (closed flag allowlist) with PASSTHROUGH_ARG_DENIED",
             {
                 "op": "script_worker",
-                "python_flags": ["-E", "-s", "-B", "-X", "utf8", "-X", "pycache_prefix=/tmp/py", "-c"],
+                "python_flags": ["-E", "-s", "-B", "-P", "-X", "utf8", "-X", "pycache_prefix=/srv/curator/leases/sw1/pycache", "-c", "--"],
+                "site_packages_user_writable": False,
+                "script_in_sealed_store": True,
             },
             {"verdict": "refuse", "refusal_code": "PASSTHROUGH_ARG_DENIED"},
             module="script-worker-v1",
@@ -9441,6 +9504,7 @@ def _build_draft4_cases(
                 "operation": "generation_publish",
                 "target_present": True,
                 "staging_file_id_matches": True,
+                "sealed_before_verify": True,
                 "generation_manifest_matches": True,
                 "all_files_and_binaries_match": True,
             },
@@ -9638,6 +9702,8 @@ def _build_draft4_cases(
                 "state_record_content_addr": smt_rein_content_addr,
                 "state_record_kind": "reinstatement",
                 "state_seq": 3,
+                "prev_record_id": h_a,
+                "signer_roles": ["revocation_authority"],
                 "checkpoint_revocation_state_seq": 5,
                 "local_tombstone_active": True,
                 "bitmap_hex": smt_2sib_bitmap_hex,
@@ -9703,7 +9769,7 @@ def _build_draft4_cases(
             "core",
             {
                 "kind": "protected_commands",
-                "inventory_version": "2.0.0-draft.5",
+                "inventory_version": "2.0.0-draft.6",
                 "commands": ["git", "sh"],
                 "reserved_prefixes": ["curator-", "csk-", "git-"],
                 "windows_executable_suffixes": [".exe", ".msi", ".scr"],

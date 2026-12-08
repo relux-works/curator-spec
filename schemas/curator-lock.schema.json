@@ -140,7 +140,7 @@
             "toolchain_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
             "source_tree_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
             "scan_surface_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
-            "vendored_exceptions_used": { "type": "array", "maxItems": 64, "items": { "$ref": "curator-common.schema.json#/$defs/Hex64" } },
+            "vendored_exceptions_used": { "type": "array", "maxItems": 64, "items": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" } },
             "output_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
             "containment_profile": { "$ref": "curator-common.schema.json#/$defs/SafeName" }
           }
@@ -150,10 +150,22 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["server_kind", "auth_mode", "definition_digest", "exposure_class"],
+          "allOf": [
+            {
+              "if": { "required": ["server_kind"], "properties": { "server_kind": { "const": "endpoint" } } },
+              "then": { "required": ["endpoint_url"], "not": { "required": ["package_ref"] } },
+              "else": { "required": ["package_ref"], "not": { "required": ["endpoint_url"] } }
+            },
+            {
+              "if": { "required": ["auth_mode"], "properties": { "auth_mode": { "const": "broker_ref" } } },
+              "then": { "required": ["credential_ref_id"] },
+              "else": { "not": { "required": ["credential_ref_id"] } }
+            }
+          ],
           "properties": {
             "server_kind": { "type": "string", "enum": ["package", "endpoint"] },
             "package_ref": { "type": "string", "minLength": 1, "maxLength": 256 },
-            "endpoint_url": { "type": "string", "minLength": 10, "maxLength": 512, "pattern": "^https://([A-Za-z0-9][A-Za-z0-9._-]*|\\[[0-9a-fA-F:]+\\])(:[1-9][0-9]{0,4})?(/[A-Za-z0-9._~/-]*)?$" },
+            "endpoint_url": { "type": "string", "minLength": 10, "maxLength": 512, "pattern": "^https://([A-Za-z0-9][A-Za-z0-9.-]*|\\[[0-9a-fA-F:]+\\])(:[1-9][0-9]{0,4})?(/[A-Za-z0-9._~/-]*)?$" },
             "auth_mode": { "type": "string", "enum": ["none", "broker_ref", "browser_sso_mediated"] },
             "credential_ref_id": { "type": "string", "minLength": 1, "maxLength": 128 },
             "carrier_rel_path": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },

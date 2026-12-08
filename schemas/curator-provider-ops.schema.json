@@ -451,7 +451,7 @@
       }
     },
     "TrustVerifierVerifySignatureRequest": {
-      "description": "Signature verification request for trust-verifier/1 supporting either a single SignatureEntry OR a SealLinkSignatureSet (mutually exclusive) over exact 32-byte digest_32B encoded in unpadded base64url (43 chars) or strict padded base64 (44 chars).",
+      "description": "Signature verification request for trust-verifier/1 supporting either a single SignatureEntry (requiring a single-key pubkey TrustAnchor, forbidding policy_sha256-only anchors) OR a SealLinkSignatureSet (mutually exclusive; if both anchor.policy_sha256 and pinned_policy_sha256 are supplied, verifiers MUST verify BOTH match SHA256(JCS(signature_set.policy))) over exact 32-byte digest_32B encoded strictly as unpadded 43-char base64url.",
       "type": "object",
       "additionalProperties": false,
       "required": ["domain_tag", "domain_prefix", "required_role", "message_bytes_b64", "anchor", "crypto_policy", "now_utc"],
@@ -466,13 +466,16 @@
         "message_bytes_b64": {
           "type": "string",
           "minLength": 43,
-          "maxLength": 44,
-          "pattern": "^([A-Za-z0-9_-]{43}|[A-Za-z0-9+/]{43}=)$",
-          "description": "Exact 32-byte digest_32B encoded as unpadded base64url (43 chars) or strict padded base64 (44 chars)."
+          "maxLength": 43,
+          "pattern": "^[A-Za-z0-9_-]{43}$",
+          "description": "Exact 32-byte digest_32B encoded strictly as unpadded RFC 4648 §5 base64url (43 chars, canonical zero trailing bits)."
         },
         "signature": { "$ref": "curator-common.schema.json#/$defs/SignatureEntry" },
         "signature_set": { "$ref": "curator-common.schema.json#/$defs/SealLinkSignatureSet" },
-        "pinned_policy_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "pinned_policy_sha256": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64",
+          "description": "Optional additional policy_sha256 pin for signature_set requests; when present alongside anchor.policy_sha256 or anchor.pubkey, BOTH pins MUST match without conflict (CRYPTO_KEY_INVALID otherwise)."
+        },
         "anchor": { "$ref": "curator-common.schema.json#/$defs/TrustAnchor" },
         "crypto_policy": { "$ref": "#/$defs/CryptoPolicyParam" },
         "now_utc": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
@@ -481,6 +484,12 @@
       "oneOf": [
         {
           "required": ["signature"],
+          "properties": {
+            "anchor": {
+              "required": ["alg", "pubkey"],
+              "not": { "required": ["policy_sha256"] }
+            }
+          },
           "not": {
             "anyOf": [
               { "required": ["signature_set"] },
@@ -510,7 +519,7 @@
       }
     },
     "TrustVerifierResultBody": {
-      "description": "Role-attributed trust-verifier/1 verification result body; transparency-log fields (log_id, checkpoint_seq, tree_size, checkpoints_root, batch_root, denials_root, revocation_state_seq, checkpoint_digest, checkpoint_age_seconds) are required whenever anchor_type != 'signed-git-registry'.",
+      "description": "Role-attributed trust-verifier/1 verification result body strictly for the 4 trust-verdict operations (verify-artifact, verify-bundle, check-revocation, sync-state); admission is 2-valued ('admit' | 'refuse' per SPEC-01 §4), transparency-log fields are required whenever anchor_type != 'signed-git-registry', and verification_tier + anchor_height are required whenever anchor_type == 'seallink-ledger' (PR-SLNK-004).",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -526,7 +535,7 @@
       "properties": {
         "log_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
         "observation": { "$ref": "curator-common.schema.json#/$defs/ObservationKind" },
-        "admission": { "$ref": "curator-common.schema.json#/$defs/Verdict" },
+        "admission": { "type": "string", "enum": ["admit", "refuse"] },
         "obligations": {
           "type": "array",
           "maxItems": 32,
@@ -544,7 +553,7 @@
         },
         "anchor_type": { "type": "string", "enum": ["https-witness", "offline-bundle", "seallink-ledger", "signed-git-registry"] },
         "checkpoint_seq": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
-        "tree_size": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "tree_size": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
         "checkpoints_root": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
         "batch_root": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
         "denials_root": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
@@ -579,6 +588,20 @@
               "revocation_state_seq",
               "checkpoint_digest",
               "checkpoint_age_seconds"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": ["anchor_type"],
+            "properties": {
+              "anchor_type": { "const": "seallink-ledger" }
+            }
+          },
+          "then": {
+            "required": [
+              "verification_tier",
+              "anchor_height"
             ]
           }
         }
@@ -642,56 +665,97 @@
       }
     },
     "TrustVerifierSyncStateResponse": { "$ref": "#/$defs/TrustVerifierResultBody" },
+    "EnvSecretFrame": {
+      "description": "Uniform closed exec-time secret frame (curator-env-secret-frame/2, max 65536 bytes) transmitted verbatim over inherited_fd, scm_rights, or Windows ephemeral_named_pipe. Values are strict canonical padded RFC 4648 base64 (zero NUL bytes after decode, supporting multiline values such as ANTHROPIC_CUSTOM_HEADERS); keys MUST equal LaunchSpec.env_secret_bindings[].env_var identically.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "env_secrets_b64"],
+      "properties": {
+        "type": { "const": "curator-env-secret-frame/2" },
+        "env_secrets_b64": {
+          "type": "object",
+          "maxProperties": 16,
+          "propertyNames": { "pattern": "^[A-Z][A-Z0-9_]{0,63}$" },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$",
+            "maxLength": 21848
+          }
+        }
+      }
+    },
     "SessionHostSpawnRequest": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["operation_id", "request_digest", "session_id", "launch_id", "fencing_token", "launch_spec"],
+      "required": ["operation_id", "session_id", "launch_id", "fencing_token", "launch_spec", "read_capability_token", "control_capability_token"],
       "properties": {
         "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
-        "request_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
         "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
         "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
         "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
         "launch_spec": { "$ref": "curator-launch-spec.schema.json" },
+        "read_capability_token": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64",
+          "description": "Core-minted 256-bit read-only capability token persisted in 0600 curator-session-capability/2; MUST be distinct from control_capability_token (DEC-07)."
+        },
+        "control_capability_token": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64",
+          "description": "Core-minted 256-bit mutating control capability token persisted in 0600 curator-session-capability/2; MUST be distinct from read_capability_token (DEC-07)."
+        },
         "env_secret_channel": {
           "type": "string",
-          "enum": ["inherited_fd", "scm_rights", "duplicate_handle"],
-          "description": "Transport-aware exec-time env-secret channel carrying compact JCS {\"env_secrets\": {...}} (<= 64 KiB): 'inherited_fd' (+ env_secret_fd 5..64) for stdio-json, 'scm_rights' (1 read-only pipe FD via Unix SCM_RIGHTS) for uds-ndjson, or 'duplicate_handle' (+ env_secret_handle) for Windows named-pipe-ndjson."
+          "enum": ["inherited_fd", "scm_rights", "ephemeral_named_pipe"],
+          "description": "Transport-aware exec-time env-secret channel carrying closed curator-env-secret-frame/2 (<= 65536 bytes): 'inherited_fd' (+ env_secret_fd 5..64) for stdio-json, 'scm_rights' (1 read-only pipe FD via Unix SCM_RIGHTS) for uds-ndjson, or 'ephemeral_named_pipe' (+ env_secret_pipe_name + env_secret_pipe_nonce) for Windows named-pipe-ndjson (DEC-08)."
         },
         "env_secret_fd": { "type": "integer", "minimum": 5, "maximum": 64 },
-        "env_secret_handle": {
-          "$ref": "curator-common.schema.json#/$defs/UnsignedDecimal128",
-          "description": "Windows duplicated GENERIC_READ pipe handle transferred into the host PID verified by GetNamedPipeServerProcessId when env_secret_channel == 'duplicate_handle'."
+        "env_secret_pipe_name": {
+          "type": "string",
+          "pattern": "^\\\\\\\\\\.\\\\pipe\\\\curator-sec-[0-9a-f]{64}$",
+          "description": "Windows single-use named pipe path (`\\\\.\\pipe\\curator-sec-<64-hex>`) created with FILE_FLAG_FIRST_PIPE_INSTANCE | PIPE_REJECT_REMOTE_CLIENTS and owner-only DACL when env_secret_channel == 'ephemeral_named_pipe'."
+        },
+        "env_secret_pipe_nonce": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64",
+          "description": "256-bit single-use handshake nonce verified by Core (after GetNamedPipeClientProcessId matches the spawned host PID) before writing curator-env-secret-frame/2 when env_secret_channel == 'ephemeral_named_pipe'."
         },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       },
       "allOf": [
         {
           "if": { "required": ["env_secret_channel"], "properties": { "env_secret_channel": { "const": "inherited_fd" } } },
-          "then": { "required": ["env_secret_fd"], "not": { "required": ["env_secret_handle"] } }
+          "then": {
+            "required": ["env_secret_fd"],
+            "not": { "anyOf": [{ "required": ["env_secret_pipe_name"] }, { "required": ["env_secret_pipe_nonce"] }] }
+          }
         },
         {
           "if": { "required": ["env_secret_channel"], "properties": { "env_secret_channel": { "const": "scm_rights" } } },
-          "then": { "not": { "anyOf": [{ "required": ["env_secret_fd"] }, { "required": ["env_secret_handle"] }] } }
+          "then": { "not": { "anyOf": [{ "required": ["env_secret_fd"] }, { "required": ["env_secret_pipe_name"] }, { "required": ["env_secret_pipe_nonce"] }] } }
         },
         {
-          "if": { "required": ["env_secret_channel"], "properties": { "env_secret_channel": { "const": "duplicate_handle" } } },
-          "then": { "required": ["env_secret_handle"], "not": { "required": ["env_secret_fd"] } }
+          "if": { "required": ["env_secret_channel"], "properties": { "env_secret_channel": { "const": "ephemeral_named_pipe" } } },
+          "then": {
+            "required": ["env_secret_pipe_name", "env_secret_pipe_nonce"],
+            "not": { "required": ["env_secret_fd"] }
+          }
         },
         {
           "if": { "required": ["env_secret_fd"] },
           "then": { "required": ["env_secret_channel"], "properties": { "env_secret_channel": { "const": "inherited_fd" } } }
         },
         {
-          "if": { "required": ["env_secret_handle"] },
-          "then": { "required": ["env_secret_channel"], "properties": { "env_secret_channel": { "const": "duplicate_handle" } } }
+          "if": { "required": ["env_secret_pipe_name"] },
+          "then": { "required": ["env_secret_channel"], "properties": { "env_secret_channel": { "const": "ephemeral_named_pipe" } } }
+        },
+        {
+          "if": { "required": ["env_secret_pipe_nonce"] },
+          "then": { "required": ["env_secret_channel"], "properties": { "env_secret_channel": { "const": "ephemeral_named_pipe" } } }
         }
       ]
     },
     "SessionHostSpawnResponse": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["session_id", "launch_id", "fencing_token", "kernel_identity", "frozen_capabilities", "read_capability_token", "control_capability_token"],
+      "required": ["session_id", "launch_id", "fencing_token", "kernel_identity", "frozen_capabilities"],
       "properties": {
         "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
         "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
@@ -699,8 +763,7 @@
         "kernel_identity": { "$ref": "curator-common.schema.json#/$defs/KernelProcessIdentity" },
         "frozen_capabilities": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z0-9_/-]{1,64}$" } },
         "effective_env_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
-        "read_capability_token": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
-        "control_capability_token": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "incarnation_nonce": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     },
@@ -725,7 +788,7 @@
         "kernel_identity": { "$ref": "curator-common.schema.json#/$defs/KernelProcessIdentity" },
         "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
         "turn_observation_state": { "type": "string", "enum": ["running", "awaiting_user_input", "unknown"] },
-        "exit_code": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "exit_code": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
         "signal": { "type": "string", "minLength": 1, "maxLength": 32 },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
@@ -738,10 +801,26 @@
         "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
         "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
         "read_only": { "type": "boolean" },
+        "read_capability_token": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "control_capability_token": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
         "cols": { "type": "integer", "minimum": 1, "maximum": 1000 },
         "rows": { "type": "integer", "minimum": 1, "maximum": 1000 },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
-      }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["read_only"], "properties": { "read_only": { "const": true } } },
+          "then": {
+            "required": ["read_capability_token"],
+            "not": { "anyOf": [{ "required": ["control_capability_token"] }, { "required": ["fencing_token"] }] }
+          },
+          "else": {
+            "required": ["control_capability_token", "fencing_token"],
+            "not": { "required": ["read_capability_token"] }
+          }
+        }
+      ]
     },
     "SessionHostAttachResponse": {
       "type": "object",
@@ -749,16 +828,17 @@
       "required": ["outcome"],
       "properties": {
         "outcome": { "type": "string", "enum": ["attached", "detached", "session_exited"] },
-        "exit_code": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "exit_code": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     },
     "SessionHostEventsRequest": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["session_id"],
+      "required": ["session_id", "read_capability_token"],
       "properties": {
         "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
+        "read_capability_token": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
         "after_cursor": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
         "limit": { "type": "integer", "minimum": 1, "maximum": 1024 },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
@@ -919,7 +999,7 @@
       "required": ["state"],
       "properties": {
         "state": { "type": "string", "enum": ["exited", "unknown"] },
-        "exit_code": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "exit_code": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
         "signal": { "type": "string", "minLength": 1, "maxLength": 32 },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }

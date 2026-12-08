@@ -1507,11 +1507,11 @@
     {
       "case_id": "wire-d5-jcs-pretty-lockfile-nested-golden",
       "conformance_class": "core-store",
-      "description": "Draft.5 jcs_pretty: portable curator-lock/2 nested objects and arrays golden",
+      "description": "Draft.5/6 jcs_pretty: portable curator-lock/2 nested objects and arrays golden with real lock_digest",
       "expected": {
         "outputs": {
-          "jcs_pretty": "{\n  \"entries\": [\n    {\n      \"manifest_mode\": \"manifest\",\n      \"resource_id\": {\n        \"dir\": \"skills/demo\",\n        \"kind\": \"skill\",\n        \"name\": \"demo\",\n        \"scope\": \"project\",\n        \"source_id\": \"git:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"\n      },\n      \"tree_digest\": \"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"\n    }\n  ],\n  \"lock_digest\": \"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"scope\": \"project\",\n  \"spec_version\": \"2.0.0\",\n  \"type\": \"curator-lock/2\"\n}\n",
-          "sha256": "129b3bc89f30444f39462345a5d1a712118bbc57218026fe37a2bd2b2f717d54"
+          "jcs_pretty": "{\n  \"entries\": [\n    {\n      \"manifest_mode\": \"manifest\",\n      \"resource_id\": {\n        \"dir\": \"skills/demo\",\n        \"kind\": \"skill\",\n        \"name\": \"demo\",\n        \"scope\": \"project\",\n        \"source_id\": \"git:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"\n      },\n      \"tree_digest\": \"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"\n    }\n  ],\n  \"lock_digest\": \"sha256:c523e93abe9bd8e86f9f6d739ef68f2c1d1b61ca65be5e7be1105452fcf1752f\",\n  \"scope\": \"project\",\n  \"spec_version\": \"2.0.0\",\n  \"type\": \"curator-lock/2\"\n}\n",
+          "sha256": "9248508d0047037e1ba6dc4fdcfe4480f8bb868127605d18169ff105b7a40ed9"
         },
         "refusal_code": null,
         "verdict": "admit"
@@ -1531,7 +1531,7 @@
               "tree_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
             }
           ],
-          "lock_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "lock_digest": "sha256:c523e93abe9bd8e86f9f6d739ef68f2c1d1b61ca65be5e7be1105452fcf1752f",
           "scope": "project",
           "spec_version": "2.0.0",
           "type": "curator-lock/2"
@@ -1576,5 +1576,5 @@
   ],
   "protocol": "Curator",
   "suite": "wire-jcs-and-hashes",
-  "version": "2.0.0-draft.5"
+  "version": "2.0.0-draft.6"
 }

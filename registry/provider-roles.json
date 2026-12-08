@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Unified Out-of-Process Provider Role Registry (SPEC-05). Every single operation across all 7 roles declares explicit request_schema and response_schema $ref pointers into schemas/curator-provider-ops.schema.json (enforced 100% by tools/speclint.py).",
   "protocol": "Curator",
-  "version": "2.0.0-draft.5",
+  "version": "2.0.0-draft.6",
   "envelope_type": "curator-provider-envelope/2",
   "ops_schema": "schemas/curator-provider-ops.schema.json",
   "max_payload_bytes": 4194304,
@@ -73,12 +73,12 @@
         "sync-state": {"request": "TrustVerifierSyncStateRequest", "response": "TrustVerifierSyncStateResponse"}
       },
       "default_timeout_ms": 30000,
-      "description": "Unified 3-valued cryptographic trust verifier returning full anti-equivocation roots, verification_tier, algorithms_used, and signer_key_ids across signed-git-registry, registry-service-v1, and seallink-trust-v1."
+      "description": "Unified 3-valued cryptographic trust verifier returning full anti-equivocation roots, verification_tier, algorithms_used, witness_key_ids, notary_key_ids, and optional release_issuer_key_id across signed-git-registry, registry-service-v1, and seallink-trust-v1."
     },
     {
       "id": "session-host",
       "protocol": "session-host/1",
-      "module": "core",
+      "module": "session-host-v1",
       "transports": ["stdio-json", "uds-ndjson", "named-pipe-ndjson"],
       "operations": ["describe", "spawn", "status", "attach", "events", "read-tail", "deliver", "send", "keys", "stop", "reconcile"],
       "operation_schemas": {
@@ -95,7 +95,7 @@
         "reconcile": {"request": "SessionHostReconcileRequest", "response": "SessionHostReconcileResponse"}
       },
       "default_timeout_ms": 30000,
-      "description": "Process/PTY/GUI session execution backend (incl. gui-host-v1 capability profile) executing LaunchSpec verbatim with WAL-persisted operation_id idempotency, capability_token auth, fencing_token enforcement, fd-4 uint32_be refusal framing, and optional turn-observation/1."
+      "description": "Process/PTY/GUI session execution backend (incl. gui-host-v1 capability profile) executing LaunchSpec verbatim with WAL-persisted operation_id idempotency, split read_capability_token/control_capability_token auth, fencing_token enforcement, fd-4 uint32_be refusal framing, curator-env-secret-frame/2 secret delivery, and optional turn-observation/1."
     },
     {
       "id": "credential-broker",

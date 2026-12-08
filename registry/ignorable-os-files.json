@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Authoritative Ignorable OS Metadata File Registry (SPEC-03, FS-7, B-05, HIGH-01). Valid ONLY during runtime filesystem walk of materialized trees (NEVER inside committed Git trees or downloaded archives!). C0-containing names (macOS Icon<CR>) are represented cleanly via name_hex to obey SPEC-01 WIRE_STRING.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.5",
+  "version": "2.0.0-draft.6",
   "rules": {
     "regular_files_only": true,
     "runtime_walk_only_never_in_archives": true,
