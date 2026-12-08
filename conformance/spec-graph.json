@@ -38,7 +38,7 @@
     "tool-provisioning-v1",
     "v1-compat-v1"
   ],
-  "normative_tree_sha256": "df285267b738d4e02ece29ea5d457d2fa230aa330408ca8b94ba1574bd219a68",
+  "normative_tree_sha256": "d704c049da91c1703e896bd31b2d88823be597d8aa0cfbbe31ed474367cda451",
   "protocol": "Curator",
   "rules": {
     "CR-ARCH-001": {
