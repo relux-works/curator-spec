@@ -100,7 +100,13 @@
       "minLength": 2,
       "maxLength": 128,
       "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*(/(\\*([A-Za-z0-9._-]+(\\*[A-Za-z0-9._-]+)*\\*?)?|[A-Za-z0-9_][A-Za-z0-9._-]*(\\*[A-Za-z0-9._-]+)*\\*?))*$",
-      "description": "Safe relative disposable cleanup pattern anchored by a concrete non-dot, non-wildcard root segment; strictly RE2-safe regex banning '*', '**', '/*', './*', '..', '.git*', bare '.*', and '**' in any deeper segment."
+      "not": {
+        "anyOf": [
+          { "pattern": "\\.\\." },
+          { "pattern": "\\.[Gg][Ii][Tt]" }
+        ]
+      },
+      "description": "Safe relative disposable cleanup pattern anchored by a concrete non-dot, non-wildcard root segment; strictly RE2-safe schema banning '*', '**', '/*', './*', any '..' substring (including 'foo/*..', 'foo/*../bar'), bare '.*', '**' in any deeper segment, and any case-insensitive '.git' segment, prefix, or suffix (including 'foo/*.git', 'foo/.git*')."
     },
     "KnobAddress": {
       "type": "array",

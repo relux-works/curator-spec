@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Authoritative Resource Kind, Resume Class & Closed Package Root Registry (SPEC-02, SPEC-03, SPEC-06; simplified per S-04).",
   "protocol": "Curator",
-  "version": "2.0.0-draft.6",
+  "version": "2.0.0-draft.7",
   "resume_classes": ["reference", "capability", "system"],
   "kinds": [
     {"id": "skill", "module": "core", "resume_class": "reference", "description": "Inert skill package (SKILL.md + closed roots; dependencies.skills[].mode transition runtime -> full enters system_digest)."},

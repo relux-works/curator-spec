@@ -75,6 +75,20 @@ HELPER_TO_RUNNERS: dict[str, tuple[str, ...]] = {
     "_validate_w3_wire_semantics": ("wire_validate",),
     "_matches_denied_selector": ("home_launch_gate",),
     "_check_sig_alg_policy": ("crypto_policy",),
+    "_compare_semver": ("policy_eval", "wire_validate"),
+    "_parse_semver_for_compare": ("policy_eval", "wire_validate"),
+    "_compare_semver_tuple": ("policy_eval", "wire_validate", "git_resolve_and_delta", "dependency_resolve"),
+    "_iter_toml_bare_value_tokens": ("digest_compute",),
+    "_extract_seallink_verified_materials": ("crypto_policy", "trust_proof_gate"),
+    "_extract_sub_verified_materials": ("crypto_policy", "trust_proof_gate"),
+    "_strip_transport_proxy_env": ("http_redirects", "git_resolve_and_delta"),
+    "_has_leaked_transport_proxy_env": ("http_redirects", "git_resolve_and_delta"),
+    "_expected_ssh_host_key_alias": ("git_resolve_and_delta",),
+    "_ascii_star_glob_match": ("provider_gate", "home_launch_gate"),
+    "_decode_canonical_padded_b64": ("wire_validate", "profile_gate"),
+    "_is_shared_tmp_path": ("profile_gate",),
+    "_v1_extract_ref_pin": ("v1_translate",),
+    "_get_refusal_codes": ("verdict_compose",),
 }
 
 

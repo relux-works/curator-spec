@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import ipaddress
 import json
 import re
 import sys
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -23,7 +25,17 @@ RULE_DECL_RE = re.compile(
 REASON_TOKEN_RE = re.compile(r"^[a-z0-9_]+\Z")
 OBJ_TYPE_RE = re.compile(r"`(curator-[a-z0-9-]+/2)(?:#[^`]+)?`")
 HEX40_RE = re.compile(r"^[0-9a-f]{40}\Z")
-DRAFT_VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+-draft\.[0-9]+\Z")
+DRAFT_VERSION_RE = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-draft\.[0-9]+\Z")
+RC_VERSION_RE = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-rc\.[1-9][0-9]*\Z")
+FINAL_VERSION_RE = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\Z")
+SEMVER_STRICT_RE = re.compile(
+    r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
+    r"(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?"
+    r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?\Z"
+)
+MIN_SEALLINK_VERSION = "1.0.0-draft.26"
+RESERVED_NON_DRAFT_TLDS = ("example", "test", "invalid", "localhost")
+RESERVED_RFC2606_DOMAINS = ("example.com", "example.net", "example.org")
 STALE_TOKENS = (
     "trust/trust.lock",
     ".agents/.curator.lock",
@@ -191,11 +203,106 @@ def check_schema_rules(node: Any, path_str: str, errors: list[str]) -> None:
             check_schema_rules(item, f"{path_str}[{i}]", errors)
 
 
+def _parse_semver_strict(ver: Any) -> tuple[tuple[int, int, int], tuple[str, ...]] | None:
+    """Parse strict SemVer 2.0.0 version into ((major, minor, patch), prerelease_identifiers)."""
+    if not isinstance(ver, str):
+        return None
+    m = SEMVER_STRICT_RE.match(ver)
+    if not m:
+        return None
+    core = (int(m.group(1)), int(m.group(2)), int(m.group(3)))
+    pre_raw = m.group(4)
+    if pre_raw is None:
+        return core, ()
+    parts = tuple(pre_raw.split("."))
+    for p in parts:
+        if not p:
+            return None
+        if p.isdigit() and len(p) > 1 and p.startswith("0"):
+            return None
+    return core, parts
+
+
+def _compare_semver_strict(a: Any, b: Any) -> int | None:
+    """Compare two strict SemVer 2.0.0 §11 strings. Returns -1, 0, +1, or None if invalid."""
+    pa = _parse_semver_strict(a)
+    pb = _parse_semver_strict(b)
+    if pa is None or pb is None:
+        return None
+    if pa[0] != pb[0]:
+        return -1 if pa[0] < pb[0] else 1
+    pre_a, pre_b = pa[1], pb[1]
+    if not pre_a and not pre_b:
+        return 0
+    if not pre_a:
+        return 1
+    if not pre_b:
+        return -1
+    for ia, ib in zip(pre_a, pre_b):
+        if ia == ib:
+            continue
+        a_num = ia.isdigit()
+        b_num = ib.isdigit()
+        if a_num and b_num:
+            return -1 if int(ia) < int(ib) else 1
+        if a_num != b_num:
+            return -1 if a_num else 1
+        return -1 if ia < ib else 1
+    if len(pre_a) != len(pre_b):
+        return -1 if len(pre_a) < len(pre_b) else 1
+    return 0
+
+
+def _is_forbidden_non_draft_base_url(base_url: Any) -> str | None:
+    """Return error reason if spec_base_url is invalid for a non-draft (rc/final) release."""
+    if not isinstance(base_url, str) or not base_url:
+        return "empty or non-string spec_base_url"
+    parts = urlsplit(base_url)
+    if parts.scheme != "https":
+        return f"spec_base_url must use https:// (got scheme={parts.scheme!r})"
+    if not parts.netloc or "@" in parts.netloc:
+        return f"spec_base_url has missing host or forbidden userinfo ({base_url!r})"
+    host = (parts.hostname or "").rstrip(".").lower()
+    if not host:
+        return f"spec_base_url missing hostname ({base_url!r})"
+    try:
+        ipaddress.ip_address(host)
+        return f"spec_base_url forbids IP literal host ({host!r})"
+    except ValueError:
+        pass
+    labels = host.split(".")
+    if labels[-1] in RESERVED_NON_DRAFT_TLDS:
+        return f"spec_base_url forbids RFC 2606 / reserved host ({host!r})"
+    if host in RESERVED_RFC2606_DOMAINS or any(host.endswith("." + d) for d in RESERVED_RFC2606_DOMAINS):
+        return f"spec_base_url forbids RFC 2606 reserved domain ({host!r})"
+    if "." not in host:
+        return f"spec_base_url requires a fully-qualified public domain ({host!r})"
+    return None
+
+
+def load_normative_rules(root: Path = ROOT) -> dict[str, dict[str, str]]:
+    """Collect all CR-*/PR-* normative rules and their states from spec/SPEC-*.md and profiles/PROFILE-*.md."""
+    rules: dict[str, dict[str, str]] = {}
+    mds: list[Path] = []
+    if (root / "spec").is_dir():
+        mds.extend(sorted((root / "spec").glob("SPEC-*.md")))
+    if (root / "profiles").is_dir():
+        mds.extend(sorted((root / "profiles").glob("PROFILE-*.md")))
+    for md in mds:
+        rel = md.relative_to(root).as_posix()
+        text = md.read_text(encoding="utf-8")
+        for m in RULE_DECL_RE.finditer(text):
+            rid, state = m.group(1), m.group(2)
+            if rid not in rules:
+                rules[rid] = {"doc": rel, "state": state}
+    return rules
+
+
 def validate_release_config(
     cfg: dict[str, Any],
     rules: dict[str, dict[str, str]] | None = None,
 ) -> list[str]:
-    """Enforce DEC-01 version<->status parity and non-draft RC1/final release gates."""
+    """Enforce DEC-01/DEC-12 version<->status parity and non-draft RC1/final release gates."""
     errs: list[str] = []
     version = cfg.get("version")
     spec_status = cfg.get("status")
@@ -206,7 +313,16 @@ def validate_release_config(
         errs.append("spec-config.json: missing seallink_pin.version")
         seallink_pin = {}
 
+    sl_ver = seallink_pin.get("version")
+    sl_cmp = _compare_semver_strict(sl_ver, MIN_SEALLINK_VERSION)
+    if sl_ver is not None and (sl_cmp is None or sl_cmp < 0):
+        errs.append(
+            f"spec-config.json: seallink_pin.version={sl_ver!r} MUST satisfy strict SemVer >= {MIN_SEALLINK_VERSION!r} (DEC-12)"
+        )
+
     is_draft_ver = isinstance(version, str) and bool(DRAFT_VERSION_RE.match(version))
+    is_rc_ver = isinstance(version, str) and bool(RC_VERSION_RE.match(version))
+    is_final_ver = isinstance(version, str) and bool(FINAL_VERSION_RE.match(version))
     if is_draft_ver and spec_status != "draft":
         errs.append(
             f"spec-config.json: draft version {version!r} MUST have status='draft' (got {spec_status!r}) (DEC-01)"
@@ -225,10 +341,10 @@ def validate_release_config(
     )
 
     if is_draft_ver and spec_status == "draft":
-        if sl_status == "pending-upstream-draft25":
+        if sl_status == "pending-upstream-draft26":
             if sl_commit is not None:
                 errs.append(
-                    "spec-config.json: seallink_pin.commit must be null when status is 'pending-upstream-draft25'"
+                    "spec-config.json: seallink_pin.commit must be null when status is 'pending-upstream-draft26'"
                 )
         elif sl_status == "pinned":
             if not is_valid_commit:
@@ -237,10 +353,22 @@ def validate_release_config(
                 )
         else:
             errs.append(
-                f"spec-config.json: seallink_pin.status must be 'pending-upstream-draft25' or 'pinned' during draft (got {sl_status!r})"
+                f"spec-config.json: seallink_pin.status must be 'pending-upstream-draft26' or 'pinned' during draft (got {sl_status!r})"
             )
     else:
-        # Non-draft version or status (rc* / final): hard-fail all draft placeholders & open Core rules!
+        # Non-draft version or status (rc* / final): hard-fail all draft placeholders, bad URLs, old SealLink pins & open Core rules!
+        if spec_status not in ("rc", "final"):
+            errs.append(
+                f"spec-config.json: non-draft release MUST have status in ('rc', 'final') (got {spec_status!r}) (DEC-01)"
+            )
+        elif spec_status == "rc" and not is_rc_ver:
+            errs.append(
+                f"spec-config.json: status='rc' requires version matching X.Y.Z-rc.N (N >= 1) (got {version!r}) (DEC-01)"
+            )
+        elif spec_status == "final" and not is_final_ver:
+            errs.append(
+                f"spec-config.json: status='final' requires bare X.Y.Z version (got {version!r}) (DEC-01)"
+            )
         if sl_status != "pinned" or not is_valid_commit:
             errs.append(
                 f"spec-config.json: non-draft release (version={version!r}, status={spec_status!r}) requires seallink_pin.status='pinned' with non-zero 40-hex commit (DEC-01)"
@@ -249,10 +377,9 @@ def validate_release_config(
             errs.append(
                 f"spec-config.json: non-draft release forbids placeholder domain_status={domain_status!r} (DEC-01)"
             )
-        if not isinstance(base_url, str) or not base_url or ".example" in base_url:
-            errs.append(
-                f"spec-config.json: non-draft release forbids '.example' spec_base_url={base_url!r} (DEC-01)"
-            )
+        url_err = _is_forbidden_non_draft_base_url(base_url)
+        if url_err is not None:
+            errs.append(f"spec-config.json: non-draft release invalid spec_base_url: {url_err} (DEC-01)")
         if rules is not None:
             open_core = sorted(
                 rid
@@ -575,6 +702,11 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
                 "ccc",
                 "canonical_decomp",
                 "canonical_comp",
+                "idna_nfkc_changed_ranges",
+                "combining_mark_ranges",
+                "general_category_disallowed_ranges",
+                "bidi_rtl_ranges",
+                "bidi_ltr_ranges",
             ):
                 if not u151.get(req_k):
                     errors.append(f"data/unicode-15.1-fold.json: missing/empty {req_k!r}")
@@ -782,6 +914,75 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
                         dname = sref.split("#/$defs/", 1)[1]
                         if dname not in cli_defs:
                             errors.append(f"conformance/differential-scenarios.json: verb_data_schema_refs[{vname!r}] missing $defs/{dname} in curator-cli-envelope.schema.json")
+            # W4.2 Gate 5: DEC-06 differential-scenario guard (valid impl_a_class/impl_b_class, core-store forbids generation_publish & home_lease, valid refusal codes)
+            valid_diff_classes = {"core-store", "core-launch", "standard-manager"}
+            forbidden_core_store_ops = ("generation_publish", "home_lease")
+            for scen in ds_doc.get("scenarios", []):
+                sid = scen.get("id", "<unknown>")
+                cls_a = scen.get("impl_a_class")
+                cls_b = scen.get("impl_b_class")
+                if cls_a not in valid_diff_classes:
+                    errors.append(f"conformance/differential-scenarios.json: {sid} invalid impl_a_class={cls_a!r} (DEC-06)")
+                if cls_b not in valid_diff_classes:
+                    errors.append(f"conformance/differential-scenarios.json: {sid} invalid impl_b_class={cls_b!r} (DEC-06)")
+                fix = scen.get("fixture") if isinstance(scen.get("fixture"), dict) else {}
+                kind_s = scen.get("kind")
+
+                def _text_chunks(val: Any) -> str:
+                    if isinstance(val, str):
+                        return val
+                    if isinstance(val, list):
+                        return " ".join(_text_chunks(x) for x in val)
+                    if isinstance(val, dict):
+                        return " ".join(_text_chunks(v) for v in val.values())
+                    return ""
+
+                if cls_a == "core-store":
+                    a_chunks = [fix.get("step_a"), fix.get("impl_a_actions")]
+                    if kind_s == "differential":
+                        a_chunks.extend([fix.get("commands"), fix.get("actions")])
+                    a_txt = _text_chunks(a_chunks)
+                    for forb in forbidden_core_store_ops:
+                        if forb in a_txt:
+                            errors.append(f"conformance/differential-scenarios.json: {sid} impl_a_class='core-store' forbids {forb!r} (DEC-06)")
+                if cls_b == "core-store":
+                    b_chunks = [fix.get("step_b"), fix.get("impl_b_actions")]
+                    if kind_s == "differential":
+                        b_chunks.extend([fix.get("commands"), fix.get("actions")])
+                    b_txt = _text_chunks(b_chunks)
+                    for forb in forbidden_core_store_ops:
+                        if forb in b_txt:
+                            errors.append(f"conformance/differential-scenarios.json: {sid} impl_b_class='core-store' forbids {forb!r} (DEC-06)")
+                exp_s = scen.get("expect") if isinstance(scen.get("expect"), dict) else {}
+                for ek, ev in exp_s.items():
+                    if "refusal_code" in ek and ev is not None and ev not in refusal_codes:
+                        errors.append(f"conformance/differential-scenarios.json: {sid} expect.{ek} references unregistered refusal_code {ev!r}")
+
+    # W4.2 Gate 1: schemas/README.md exact count & complete object-type coverage
+    schemas_readme_path = ROOT / "schemas" / "README.md"
+    if not schemas_readme_path.is_file():
+        errors.append("schemas/README.md: missing")
+    else:
+        srm_text = schemas_readme_path.read_text(encoding="utf-8")
+        m_types = re.search(r"\((\d+)/(\d+)\s+types\)", srm_text)
+        if not m_types:
+            errors.append("schemas/README.md: missing '(N/N types)' object-type count declaration")
+        else:
+            n_cov, n_tot = int(m_types.group(1)), int(m_types.group(2))
+            if n_cov != len(object_types) or n_tot != len(object_types):
+                errors.append(
+                    f"schemas/README.md: declared ({n_cov}/{n_tot} types) != registry/object-types.json count ({len(object_types)}/{len(object_types)})"
+                )
+        m_schemas = re.search(r"All\s+(\d+)\s+schemas\b", srm_text)
+        if not m_schemas:
+            errors.append("schemas/README.md: missing 'All N schemas' schema count declaration")
+        elif int(m_schemas.group(1)) != len(schema_files):
+            errors.append(
+                f"schemas/README.md: declared All {m_schemas.group(1)} schemas != actual {len(schema_files)} schema files"
+            )
+        for tid in sorted(object_types.keys()):
+            if f"`{tid}`" not in srm_text:
+                errors.append(f"schemas/README.md: missing registered object type `{tid}`")
 
     # Verify 45/45 provider-roles.json operations <-> schemas/curator-provider-ops.schema.json & module IDs <-> modules.json parity
     if "provider-roles.json" in registries and "schemas/curator-provider-ops.schema.json" in schema_docs:
@@ -978,9 +1179,13 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
             ):
                 if wcode not in registered_warnings:
                     errors.append(f"{vrel}: {cid} unregistered warning code {wcode!r}")
-            for rid in case.get("rule_ids", []):
-                if rid not in rules:
-                    errors.append(f"{vrel}: {cid} references unknown rule {rid!r}")
+            rids = case.get("rule_ids")
+            if not isinstance(rids, list) or not rids:
+                errors.append(f"{vrel}: {cid} missing non-empty rule_ids[]")
+            else:
+                for rid in rids:
+                    if rid not in rules:
+                        errors.append(f"{vrel}: {cid} references unknown rule {rid!r}")
         for case in suite_cases:
             cid = case.get("case_id", "<unknown>")
             verdict = case.get("expected", {}).get("verdict")
@@ -1093,6 +1298,293 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
         for uk in sorted(used_rkinds - reg_kinds):
             errors.append(f"registry/resource-kinds.json: missing ResourceID.kind {uk!r} used in vectors/*.json")
 
+    # W4.2 Gate 2: Permanent stale literal ban across normative files
+    stale_normative_files: list[Path] = []
+    excluded_norm = {p.rstrip("/") for p in cfg.get("excluded_non_normative", [])}
+    for norm_root in (
+        "spec",
+        "profiles",
+        "registry",
+        "schemas",
+        "data",
+        "conformance",
+        "vectors/RUNNERS.md",
+        "spec-config.json",
+        "README.md",
+        "CONFORMANCE.md",
+        "GOVERNANCE.md",
+    ):
+        tpath = ROOT / norm_root
+        if tpath.is_file():
+            stale_normative_files.append(tpath)
+        elif tpath.is_dir():
+            for child in sorted(tpath.rglob("*")):
+                if not child.is_file():
+                    continue
+                rel_c = child.relative_to(ROOT).as_posix()
+                if any(rel_c == ex or rel_c.startswith(ex + "/") for ex in excluded_norm):
+                    continue
+                if emit_graph and rel_c == "conformance/spec-graph.json":
+                    continue
+                stale_normative_files.append(child)
+    stale_literal_checks = (
+        (re.compile(r"draft\.?25", re.I), "stale 'draft.25'/'draft25' reference"),
+        (re.compile(r"CURATOR_PYCACHE_PREFIX"), "stale 'CURATOR_PYCACHE_PREFIX' reference"),
+        (
+            re.compile(
+                r"(?:exact\s+25[^\n]{0,80}\.gitattributes|\.gitattributes[^\n]{0,80}exact\s+25|25\s+UTF-8\s+bytes[^\n]{0,40}curator-lock\.json)",
+                re.I,
+            ),
+            "stale 'exact 25' .gitattributes byte count (canonical is 24 bytes)",
+        ),
+        (re.compile(r"SPEC-02\s+§3\.6"), "dead citation 'SPEC-02 §3.6' (use SPEC-02 §4.1)"),
+    )
+    for nfp in sorted(set(stale_normative_files)):
+        nrel = nfp.relative_to(ROOT).as_posix()
+        try:
+            ntext = nfp.read_text(encoding="utf-8")
+        except Exception:
+            continue
+        for s_re, s_desc in stale_literal_checks:
+            if s_re.search(ntext):
+                errors.append(f"{nrel}: forbidden stale literal ({s_desc})")
+
+    # W4.2 Gate 3: Wire & CLI schema parity on ALL wire_validate admit vectors (incl. CliData* allOf bindings)
+    if has_jsonschema:
+        try:
+            from referencing import Registry as _RefRegistry, Resource as _RefResource  # type: ignore
+
+            _schema_reg = _RefRegistry()
+            for _sdoc in schema_docs.values():
+                if isinstance(_sdoc, dict) and isinstance(_sdoc.get("$id"), str):
+                    _schema_reg = _schema_reg.with_resource(_sdoc["$id"], _RefResource.from_contents(_sdoc))
+            _prov_role_by_proto = {
+                r.get("protocol"): r for r in registries.get("provider-roles.json", {}).get("roles", []) if isinstance(r, dict)
+            }
+            for cid, case in sorted(all_vector_ids.items()):
+                if case.get("runner") != "wire_validate" or case.get("expected", {}).get("verdict") != "admit":
+                    continue
+                cinp = case.get("inputs", {})
+                obj_val: Any = None
+                if "doc" in cinp:
+                    obj_val = cinp["doc"]
+                elif "raw_text" in cinp and isinstance(cinp["raw_text"], str):
+                    try:
+                        obj_val = json.loads(cinp["raw_text"])
+                    except Exception as exc:
+                        errors.append(f"wire_validate admit {cid}: failed to parse raw_text JSON: {exc}")
+                        continue
+                elif "raw_hex" in cinp and isinstance(cinp["raw_hex"], str):
+                    try:
+                        obj_val = json.loads(bytes.fromhex(cinp["raw_hex"]).decode("utf-8"))
+                    except Exception as exc:
+                        errors.append(f"wire_validate admit {cid}: failed to parse raw_hex JSON: {exc}")
+                        continue
+                if not isinstance(obj_val, dict):
+                    errors.append(f"wire_validate admit {cid}: parsed payload is not a JSON object")
+                    continue
+                obj_t = obj_val.get("type")
+                if not isinstance(obj_t, str) and isinstance(obj_val.get("payload"), dict):
+                    obj_t = obj_val["payload"].get("type")
+                if not isinstance(obj_t, str) or obj_t not in object_types:
+                    errors.append(f"wire_validate admit {cid}: unregistered type {obj_t!r}")
+                    continue
+                sref = object_types[obj_t]["schema"]
+                spath_p, sfrag = sref.split("#", 1) if "#" in sref else (sref, "")
+                if sfrag:
+                    target_sc: dict[str, Any] = {
+                        "$schema": schema_draft,
+                        "$ref": f"{base_url}/schemas/{Path(spath_p).name}#{sfrag}",
+                    }
+                else:
+                    target_sc = schema_docs[spath_p]
+                val_errs = list(jsonschema.Draft202012Validator(target_sc, registry=_schema_reg).iter_errors(obj_val))
+                if val_errs:
+                    errors.append(
+                        f"wire_validate admit {cid} ({obj_t}): Draft 2020-12 schema mismatch: {val_errs[0].message}"
+                    )
+                if obj_t == "curator-provider-envelope/2" and obj_val.get("verdict") != "refuse":
+                    rmeta = _prov_role_by_proto.get(obj_val.get("role"))
+                    op_bind = (rmeta or {}).get("operation_schemas", {}).get(obj_val.get("operation"))
+                    direction = obj_val.get("direction")
+                    if isinstance(op_bind, dict) and direction in ("request", "response"):
+                        op_ref = op_bind.get(direction, "")
+                        op_def = op_ref[len("#/$defs/"):] if op_ref.startswith("#/$defs/") else op_ref
+                        op_sc = {
+                            "$schema": schema_draft,
+                            "$ref": f"{base_url}/schemas/curator-provider-ops.schema.json#/$defs/{op_def}",
+                        }
+                        op_errs = list(jsonschema.Draft202012Validator(op_sc, registry=_schema_reg).iter_errors(obj_val.get("payload")))
+                        if op_errs:
+                            errors.append(
+                                f"wire_validate admit {cid} (provider-op {obj_val.get('role')}:{obj_val.get('operation')}:{direction}): schema mismatch: {op_errs[0].message}"
+                            )
+        except Exception as exc:
+            errors.append(f"W4.2 Gate 3 schema parity check failed unexpectedly: {exc}")
+
+    # W4.2 Gate 4: Un-resigned verify_trust_ticket refusal guard (ML-DSA-65 sigs must pass on non-crypto refusal fixtures)
+    vtt_crypto_exempt = {
+        "CRYPTO_SIGNATURE_INVALID",
+        "CRYPTO_KEY_INVALID",
+        "CRYPTO_SUITE_POLICY_DENIED",
+        "CRYPTO_ALG_DENIED",
+        "CRYPTO_ALG_UNSUPPORTED",
+        "WIRE_MEMBER",
+    }
+    try:
+        tools_dir_str = str(ROOT / "tools")
+        if tools_dir_str not in sys.path:
+            sys.path.insert(0, tools_dir_str)
+        import curator_pqc as _pqc  # type: ignore
+        import curator_verifier as _cv  # type: ignore
+
+        def _verify_seallink_sig_lint(rec: dict[str, Any], allow_lf: bool = False) -> str | None:
+            if not isinstance(rec, dict) or not isinstance(rec.get("payload"), dict) or not isinstance(rec.get("signatures"), dict):
+                return "missing payload/signatures"
+            pol = rec["signatures"].get("policy")
+            sigs = rec["signatures"].get("sigs")
+            if not isinstance(pol, dict) or not isinstance(sigs, list) or not sigs:
+                return "missing signatures.policy/sigs"
+            alg = pol.get("alg")
+            pks = pol.get("pks", [])
+            rtype = rec["payload"].get("type")
+            if not isinstance(alg, str) or not isinstance(rtype, str) or not isinstance(pks, list):
+                return "invalid alg/type/pks"
+            try:
+                canon = _cv.jcs_encode(rec["payload"], allow_lf=allow_lf).encode("utf-8")
+            except Exception as exc:
+                return f"jcs_encode failed: {exc}"
+            dig = _cv.h_tag(rtype, canon)
+            for se in sigs:
+                if not isinstance(se, dict) or type(se.get("i")) is not int or not (0 <= se["i"] < len(pks)):
+                    return "invalid sig index"
+                ok, reason = _pqc.verify_encoded_signature(
+                    alg, pks[se["i"]], se.get("sig", ""), dig, encoding="base64url", domain_prefix="seallink-v1"
+                )
+                if not ok:
+                    return f"{rtype} sig[{se['i']}] failed ({reason})"
+            return None
+
+        def _verify_ckpt_sigs_lint(ckpt: dict[str, Any], anchors_by_id: dict[str, dict[str, Any]], label: str) -> str | None:
+            if not isinstance(ckpt, dict) or not isinstance(ckpt.get("witness_signatures"), list) or not ckpt["witness_signatures"]:
+                return f"{label}: missing witness_signatures"
+            body = {k: v for k, v in ckpt.items() if k != "witness_signatures"}
+            try:
+                canon = _cv.jcs_encode(body).encode("utf-8")
+            except Exception as exc:
+                return f"{label}: jcs_encode failed: {exc}"
+            dig = _cv.h_tag("curator-registry-checkpoint/2", canon)
+            for ws in ckpt["witness_signatures"]:
+                if not isinstance(ws, dict):
+                    return f"{label}: non-object witness signature"
+                kid = ws.get("key_id")
+                alg = ws.get("alg")
+                anc = anchors_by_id.get(kid) if isinstance(kid, str) else None
+                if not isinstance(anc, dict) or not isinstance(alg, str):
+                    return f"{label}: witness key_id={kid!r} not in trust_anchors"
+                if "signature_set" in ws and isinstance(ws["signature_set"], dict):
+                    pol = ws["signature_set"].get("policy", {})
+                    pks = pol.get("pks", [])
+                    for se in ws["signature_set"].get("sigs", []):
+                        ok, reason = _pqc.verify_encoded_signature(alg, pks[se["i"]], se.get("sig", ""), dig, encoding="base64url", domain_prefix="curator-v2")
+                        if not ok:
+                            return f"{label}: witness threshold sig failed ({reason})"
+                else:
+                    pk_str = anc.get("pubkey", "")
+                    ok, reason = _pqc.verify_encoded_signature(alg, pk_str, ws.get("sig", ""), dig, encoding="base64url", domain_prefix="curator-v2")
+                    if not ok:
+                        return f"{label}: witness sig for {kid!r} failed ({reason})"
+            return None
+
+        for cid, case in sorted(all_vector_ids.items()):
+            if case.get("runner") != "trust_proof_gate":
+                continue
+            cinp = case.get("inputs", {})
+            if cinp.get("op") != "verify_trust_ticket":
+                continue
+            exp = case.get("expected", {})
+            if exp.get("verdict") not in ("refuse", "close", "pending_close"):
+                continue
+            if exp.get("refusal_code") in vtt_crypto_exempt:
+                continue
+            ticket = cinp.get("ticket")
+            if not isinstance(ticket, dict):
+                errors.append(f"verify_trust_ticket refusal {cid}: ticket must be a dict")
+                continue
+            anchors_list = cinp.get("trust_anchors", [])
+            anchors_by_id = {
+                a["key_id"]: a for a in anchors_list if isinstance(a, dict) and isinstance(a.get("key_id"), str)
+            }
+            rel_err = _verify_seallink_sig_lint(ticket.get("release"), allow_lf=False)
+            if rel_err:
+                errors.append(f"verify_trust_ticket refusal {cid} ({exp.get('refusal_code')}): un-resigned release ({rel_err})")
+            for ni, nrec in enumerate(ticket.get("notarizations", [])):
+                nerr = _verify_seallink_sig_lint(nrec, allow_lf=True)
+                if nerr:
+                    errors.append(f"verify_trust_ticket refusal {cid} ({exp.get('refusal_code')}): un-resigned notarizations[{ni}] ({nerr})")
+            for si, srec in enumerate(ticket.get("state_records", [])):
+                serr = _verify_seallink_sig_lint(srec, allow_lf=False)
+                if serr:
+                    errors.append(f"verify_trust_ticket refusal {cid} ({exp.get('refusal_code')}): un-resigned state_records[{si}] ({serr})")
+            ck_err = _verify_ckpt_sigs_lint(ticket.get("checkpoint"), anchors_by_id, "checkpoint")
+            if ck_err:
+                errors.append(f"verify_trust_ticket refusal {cid} ({exp.get('refusal_code')}): un-resigned {ck_err}")
+            rip = ticket.get("release_inclusion_proof")
+            if isinstance(rip, dict) and "entry_checkpoint" in rip:
+                ec_err = _verify_ckpt_sigs_lint(rip["entry_checkpoint"], anchors_by_id, "release.entry_checkpoint")
+                if ec_err:
+                    errors.append(f"verify_trust_ticket refusal {cid} ({exp.get('refusal_code')}): un-resigned {ec_err}")
+            for ni, np in enumerate(ticket.get("notarization_inclusion_proofs", [])):
+                if isinstance(np, dict) and "entry_checkpoint" in np:
+                    ec_err = _verify_ckpt_sigs_lint(np["entry_checkpoint"], anchors_by_id, f"notarization_inclusion_proofs[{ni}].entry_checkpoint")
+                    if ec_err:
+                        errors.append(f"verify_trust_ticket refusal {cid} ({exp.get('refusal_code')}): un-resigned {ec_err}")
+    except Exception as exc:
+        errors.append(f"W4.2 Gate 4 verify_trust_ticket signature guard failed: {exc}")
+
+    # W4.2 Gate 6: RUNNERS.md <-> tools/curator_verifier.py default-parity guard
+    verifier_path = ROOT / "tools" / "curator_verifier.py"
+    if runners_md_path.is_file() and verifier_path.is_file():
+        rmd_txt = runners_md_path.read_text(encoding="utf-8")
+        ver_txt = verifier_path.read_text(encoding="utf-8")
+        default_parity_checks = (
+            (
+                'mode?="full"' in rmd_txt,
+                'r.get("mode", "full")' in ver_txt and 'r.get("mode", "runtime")' not in ver_txt,
+                'dependency_resolve mode?="full"',
+            ),
+            (
+                "has_package_resolved?=false" in rmd_txt,
+                'inp.get("has_package_resolved", False)' in ver_txt and 'inp.get("has_package_resolved", True)' not in ver_txt,
+                "build_swiftpm has_package_resolved?=false",
+            ),
+            (
+                "has_cargo_lock?=false" in rmd_txt,
+                'inp.get("has_cargo_lock", False)' in ver_txt and 'inp.get("has_cargo_lock", True)' not in ver_txt,
+                "build_rust has_cargo_lock?=false",
+            ),
+            (
+                "sealed_before_verify?=false" in rmd_txt and "sealed_before_verify=true" not in rmd_txt,
+                'inp.get("sealed_before_verify", False)' in ver_txt and 'inp.get("sealed_before_verify", True)' not in ver_txt,
+                "crash_recover sealed_before_verify?=false (CP-8 & CP-10)",
+            ),
+            (
+                'phase?="preimage_verified"' in rmd_txt,
+                'inp.get("phase", "preimage_verified")' in ver_txt,
+                'crash_recover phase?="preimage_verified"',
+            ),
+            (
+                'lease_mode?="shared"' not in rmd_txt and "NO implicit" in rmd_txt,
+                'inp.get("lease_mode", "shared")' not in ver_txt and 'inp.get("lease_mode") == "shared"' in ver_txt,
+                'lease_and_exec lease_mode has NO "shared" default',
+            ),
+        )
+        for doc_ok, code_ok, desc in default_parity_checks:
+            if not doc_ok:
+                errors.append(f"W4.2 Gate 6 default parity: vectors/RUNNERS.md drifted from {desc}")
+            if not code_ok:
+                errors.append(f"W4.2 Gate 6 default parity: tools/curator_verifier.py drifted from {desc}")
+
     # 7. Validate legacy-p1-tracker.json (19 P1 obligations & version parity)
     p1_path = ROOT / "conformance" / "legacy-p1-tracker.json"
     p1_summary: dict[str, int] = {"planned": 0, "rule-authored": 0, "vectored": 0}
@@ -1200,6 +1692,20 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
             errors.append(
                 "conformance/spec-graph.json is out of date; run `make graph` to regenerate"
             )
+    # W4.2 Gate 7: Verify every vector's rule_ids[] exist in conformance/spec-graph.json#rules
+    if graph_path.is_file():
+        try:
+            graph_on_disk = graph if emit_graph else load_json(graph_path)
+            graph_rules = graph_on_disk.get("rules", {})
+            if isinstance(graph_rules, dict):
+                for cid, case in sorted(all_vector_ids.items()):
+                    for rid in case.get("rule_ids", []):
+                        if rid not in graph_rules:
+                            errors.append(
+                                f"W4.2 Gate 7 rule coverage: vector {cid!r} rule_id {rid!r} missing from conformance/spec-graph.json"
+                            )
+        except Exception as exc:
+            errors.append(f"conformance/spec-graph.json: invalid JSON during Gate 7 check: {exc}")
 
     for w in warnings:
         print(f"WARN: {w}", file=sys.stderr)

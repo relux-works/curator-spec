@@ -53,8 +53,12 @@
       "allOf": [
         {
           "if": {
-            "required": ["mcp_pin"],
+            "required": ["resource_id", "mcp_pin"],
             "properties": {
+              "resource_id": {
+                "required": ["kind"],
+                "properties": { "kind": { "const": "mcp" } }
+              },
               "mcp_pin": {
                 "required": ["server_kind"],
                 "properties": { "server_kind": { "const": "endpoint" } }
@@ -63,6 +67,19 @@
           },
           "then": { "not": { "required": ["tree_digest"] } },
           "else": { "required": ["tree_digest"] }
+        },
+        {
+          "if": {
+            "required": ["resource_id"],
+            "properties": {
+              "resource_id": {
+                "required": ["kind"],
+                "properties": { "kind": { "const": "mcp" } }
+              }
+            }
+          },
+          "then": { "required": ["mcp_pin"] },
+          "else": { "not": { "required": ["mcp_pin"] } }
         }
       ],
       "properties": {

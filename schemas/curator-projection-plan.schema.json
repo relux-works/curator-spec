@@ -28,7 +28,7 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["surface", "interaction"],
+        "required": ["surface", "interaction", "rewrites_live"],
         "properties": {
           "surface": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
           "interaction": { "type": "string", "enum": ["none", "shadows", "merges"] },

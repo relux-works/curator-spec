@@ -2143,11 +2143,14 @@ def build_draft5_security_cases(
                 "claims_lock_held": True,
                 "already_start_requested": False,
                 "lease_id": "a" * 32,
+                "fencing_token": 1,
                 "parent_leaf_key": "parent_leaf:linux:2049:881000:deadbeef01234567",
-                "workspace_file_id": {"platform": "linux", "volume_id": "2049", "file_id": "881234"},
+                "workspace_file_id": {"platform": "linux", "boot_id": "boot-01", "volume_id": "2049", "file_id": "881234"},
                 "existing_claims": [
                     {
                         "lease_id": "a" * 32,
+                        "fencing_token": 1,
+                        "mode": "exclusive",
                         "key_kind": "parent_leaf",
                         "key": "parent_leaf:linux:2049:881000:deadbeef01234567",
                     }
@@ -2286,7 +2289,7 @@ def build_draft5_security_cases(
             rule_ids=["CR-PROV-008", "CR-PROV-009"],
         ),
         case_fn(
-            "sec-d5-wire-session-host-spawn-duplicate-handle-admit",
+            "sec-d5-wire-session-host-spawn-ephemeral-named-pipe-admit",
             "wire_validate",
             "Draft.5/6 W3.3 (DEC-08): SessionHostSpawnRequest with Windows env_secret_channel='ephemeral_named_pipe' + pipe name & nonce passes schema",
             {

@@ -1,7 +1,7 @@
 {
-  "$comment": "Curator v2 Authoritative Cryptographic Algorithm Registry (SPEC-01) aligned 100% bit-for-bit with SealLink v1.0.0-draft.25. Exact 7 Core mti_pq algorithms (ml-dsa-44, ml-dsa-65, ml-dsa-87, slh-dsa-sha2-128s, slh-dsa-sha2-192s, p256+ml-dsa-65, ssh-mldsa44-ed25519) encoded strictly as unpadded RFC 4648 §5 base64url with canonical zero trailing bits. ALL L2 roles (grant/cred/notary/release, checkpoints, qualifications) are 100% Post-Quantum ONLY by default. bip340 is completely removed from ALL L2 signatures. Classical secp256k1 (ecdsa-secp256k1-bip66) is strictly isolated inside Namecoin L1 rolling_owner + hashlocked_* UTXO scripts where L2 role policies publish strictly as {'p': '<sha256_of_JCS(ThresholdPolicy)>'}. Transport KEM uses ml-kem-768 / x25519+ml-kem-768.",
+  "$comment": "Curator v2 Authoritative Cryptographic Algorithm Registry (SPEC-01) aligned 100% bit-for-bit with SealLink v1.0.0-draft.26. Exact 7 Core mti_pq algorithms (ml-dsa-44, ml-dsa-65, ml-dsa-87, slh-dsa-sha2-128s, slh-dsa-sha2-192s, p256+ml-dsa-65, ssh-mldsa44-ed25519) encoded strictly as unpadded RFC 4648 §5 base64url with canonical zero trailing bits. ALL L2 roles (grant/cred/notary/release, checkpoints, qualifications) are 100% Post-Quantum ONLY by default. bip340 is completely removed from ALL L2 signatures. Classical secp256k1 (ecdsa-secp256k1-bip66) is strictly isolated inside Namecoin L1 rolling_owner + hashlocked_* UTXO scripts where L2 role policies publish strictly as {'p': '<sha256_of_JCS(ThresholdPolicy)>'}. Transport KEM uses ml-kem-768 / x25519+ml-kem-768.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.6",
+  "version": "2.0.0-draft.7",
   "suite_tier_order": ["transitional", "pqc-or-hybrid", "pqc-only"],
   "algorithms": [
     {
@@ -34,7 +34,7 @@
       "suite_tier": "pqc-only",
       "pq_category": 3,
       "encoding": "base64url",
-      "standard": "NIST FIPS 204 ML-DSA-65 (Cat 3; SealLink v1.0.0-draft.25 & Curator v2 L2 role default across grant/cred/notary/release/checkpoints/qualifications; ML-DSA.Verify(pk, digest_32B, sig, ctx='<prefix>:ml-dsa-65'))",
+      "standard": "NIST FIPS 204 ML-DSA-65 (Cat 3; SealLink v1.0.0-draft.26 & Curator v2 L2 role default across grant/cred/notary/release/checkpoints/qualifications; ML-DSA.Verify(pk, digest_32B, sig, ctx='<prefix>:ml-dsa-65'))",
       "pubkey_bytes": 1952,
       "pubkey_b64url_len": 2603,
       "sig_bytes": 3309,
@@ -74,7 +74,7 @@
       "suite_tier": "pqc-only",
       "pq_category": 1,
       "encoding": "base64url",
-      "standard": "NIST FIPS 205 SLH-DSA-SHA2-128s (Cat 1; SealLink v1.0.0-draft.25 & Curator v2 100-year zero-lattice cold root default; SLH-DSA.Verify(digest_32B, sig, ctx='<prefix>:slh-dsa-sha2-128s', pk))",
+      "standard": "NIST FIPS 205 SLH-DSA-SHA2-128s (Cat 1; SealLink v1.0.0-draft.26 & Curator v2 100-year zero-lattice cold root default; SLH-DSA.Verify(digest_32B, sig, ctx='<prefix>:slh-dsa-sha2-128s', pk))",
       "pubkey_bytes": 32,
       "pubkey_b64url_len": 43,
       "sig_bytes": 7856,
@@ -114,7 +114,7 @@
       "suite_tier": "pqc-or-hybrid",
       "pq_category": 3,
       "encoding": "base64url",
-      "standard": "SealLink v1.0.0-draft.25 hardware+PQ AND-hybrid default (Apple Secure Enclave / Android StrongBox / TPM 2.0 / YubiKey 5 PIV + FIPS 204 ML-DSA-65): pk = p256_compressed_33B || mldsa65_pk_1952B (1985B); sig = p256_lowS_raw_64B || mldsa65_sig_3309B (3373B). P-256 verifies SHA256(ctx || digest_32B) and ML-DSA-65 verifies digest_32B with ctx='<prefix>:p256+ml-dsa-65'. BOTH halves MUST verify.",
+      "standard": "SealLink v1.0.0-draft.26 hardware+PQ AND-hybrid default (Apple Secure Enclave / Android StrongBox / TPM 2.0 / YubiKey 5 PIV + FIPS 204 ML-DSA-65): pk = p256_compressed_33B || mldsa65_pk_1952B (1985B); sig = p256_lowS_raw_64B || mldsa65_sig_3309B (3373B). P-256 verifies SHA256(ctx || digest_32B) and ML-DSA-65 verifies digest_32B with ctx='<prefix>:p256+ml-dsa-65'. BOTH halves MUST verify.",
       "hash": "sha256",
       "pubkey_bytes": 1985,
       "pubkey_b64url_len": 2647,
@@ -205,7 +205,7 @@
       "suite_tier": "pqc-or-hybrid",
       "pq_category": 5,
       "encoding": "base64url",
-      "standard": "Reserved Cat-5 SSH composite signing slot (aligned with SealLink draft.25 ssh-composite-cat5; promotion gate: IETF RFC + stock OpenSSH ssh -Q key + live -Y sign golden)",
+      "standard": "Reserved Cat-5 SSH composite signing slot (aligned with SealLink draft.26 ssh-composite-cat5; promotion gate: IETF RFC + stock OpenSSH ssh -Q key + live -Y sign golden)",
       "usage": ["future_sshsig_cat5"]
     },
     {
@@ -219,7 +219,7 @@
       "suite_tier": "pqc-only",
       "pq_category": 5,
       "encoding": "base64url",
-      "standard": "Reserved FIPS 205 Cat-5 SLH-DSA-SHA2-256s slot (aligned with SealLink draft.25)",
+      "standard": "Reserved FIPS 205 Cat-5 SLH-DSA-SHA2-256s slot (aligned with SealLink draft.26)",
       "usage": ["future_trust_root"]
     },
     {
@@ -233,7 +233,7 @@
       "suite_tier": "pqc-only",
       "pq_category": 5,
       "encoding": "base64url",
-      "standard": "Reserved FIPS 205 Cat-5 SLH-DSA-SHAKE-256s slot (moved from MTI to reserved in draft.4 for 100% SealLink v1.0.0-draft.25 parity and compact ticket budgets)",
+      "standard": "Reserved FIPS 205 Cat-5 SLH-DSA-SHAKE-256s slot (moved from MTI to reserved in draft.4 for 100% SealLink v1.0.0-draft.26 parity and compact ticket budgets)",
       "usage": ["future_trust_root"]
     },
     {
@@ -417,7 +417,7 @@
       "suite_tier": "pqc-only",
       "pq_category": 1,
       "encoding": "hex",
-      "standard": "RFC 5869 HKDF-SHA-256 (aligned with SealLink v1.0.0-draft.25)",
+      "standard": "RFC 5869 HKDF-SHA-256 (aligned with SealLink v1.0.0-draft.26)",
       "digest_bytes": 32,
       "quantum_safe": true,
       "ecc_independent": true,

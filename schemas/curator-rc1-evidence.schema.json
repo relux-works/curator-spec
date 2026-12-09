@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://curator.example/spec/v2/schemas/curator-rc1-evidence.schema.json",
+  "title": "Curator v2 Pre-RC1 / Release-Candidate Multi-Implementation Conformance Evidence Bundle (curator-rc1-evidence/2; GOVERNANCE.md §4, CONFORMANCE.md §5)",
+  "description": "Closed Draft 2020-12 schema for signed curator-rc1-evidence/2 release-gate evidence bundles. Zero null members and zero LF/TAB characters permitted; verified via tools/verify_rc1_gate.py over digest_32B = H_tag('curator-rc1-evidence/2', JCS(evidence without top-level 'attestations')) under domain_prefix = 'curator-v2'.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "version",
+    "repo_commit_locator",
+    "normative_tree_sha256",
+    "vectors_tree_sha256",
+    "canonical_ndjson_sha256",
+    "differential_digest_sha256",
+    "implementations",
+    "attestations"
+  ],
+  "properties": {
+    "type": { "const": "curator-rc1-evidence/2" },
+    "version": { "$ref": "curator-common.schema.json#/$defs/Semver" },
+    "repo_commit_locator": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9._:/-]+$",
+      "description": "Informational Git commit locator (e.g., 40-hex SHA-1 or 64-hex SHA-256 OID); NEVER treated as a cryptographic security root."
+    },
+    "normative_tree_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+    "vectors_tree_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+    "canonical_ndjson_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+    "differential_digest_sha256": {
+      "$ref": "curator-common.schema.json#/$defs/Hex64",
+      "not": { "const": "0000000000000000000000000000000000000000000000000000000000000000" }
+    },
+    "implementations": {
+      "type": "object",
+      "minProperties": 2,
+      "maxProperties": 16,
+      "required": ["go-curator", "python-cocoaskills"],
+      "propertyNames": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+      "properties": {
+        "go-curator": {
+          "allOf": [
+            { "$ref": "#/$defs/ImplementationEvidence" },
+            { "properties": { "conformance_class": { "enum": ["all", "core-launch"] } } }
+          ]
+        },
+        "rust-core": {
+          "allOf": [
+            { "$ref": "#/$defs/ImplementationEvidence" },
+            { "properties": { "conformance_class": { "enum": ["all", "core-launch"] } } }
+          ]
+        }
+      },
+      "additionalProperties": { "$ref": "#/$defs/ImplementationEvidence" }
+    },
+    "attestations": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 16,
+      "items": { "$ref": "#/$defs/Rc1Attestation" },
+      "allOf": [
+        {
+          "contains": {
+            "required": ["alg"],
+            "properties": {
+              "alg": { "$ref": "curator-common.schema.json#/$defs/PQRoleAlgorithm" }
+            }
+          }
+        },
+        {
+          "contains": {
+            "required": ["alg"],
+            "properties": {
+              "alg": { "const": "ssh-mldsa44-ed25519" }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "ImplementationEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "canonical_ndjson_sha256",
+        "differential_scenarios_passed",
+        "crossover_relay_status"
+      ],
+      "properties": {
+        "status": { "const": "pass" },
+        "conformance_class": {
+          "type": "string",
+          "enum": ["all", "core-store", "core-launch"]
+        },
+        "canonical_ndjson_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "differential_scenarios_passed": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+        "crossover_relay_status": { "const": "pass" },
+        "platform_skips": {
+          "type": "array",
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["os_darwin_only", "os_windows_only", "hardware_fido_absent"]
+          }
+        }
+      }
+    },
+    "Rc1Attestation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["signer_id", "alg", "sig"],
+      "properties": {
+        "signer_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "alg": {
+          "type": "string",
+          "enum": [
+            "ml-dsa-44",
+            "ml-dsa-65",
+            "ml-dsa-87",
+            "slh-dsa-sha2-128s",
+            "slh-dsa-sha2-192s",
+            "p256+ml-dsa-65",
+            "ssh-mldsa44-ed25519"
+          ]
+        },
+        "sig": { "$ref": "curator-common.schema.json#/$defs/Base64Url" }
+      }
+    }
+  }
+}

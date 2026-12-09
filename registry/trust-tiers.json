@@ -1,10 +1,10 @@
 {
   "$comment": "Curator v2 Authoritative 4-Tier Trust Registry (SPEC-04, PROFILE-tool-provisioning-v1, PROFILE-registry-service-v1, PROFILE-seallink-trust-v1; reconciled per B-05).",
   "protocol": "Curator",
-  "version": "2.0.0-draft.6",
+  "version": "2.0.0-draft.7",
   "tiers": [
     {"id": "builtin-catalog", "rank": 1, "module": "tool-provisioning-v1", "allowed_in_hardened_default": false, "pqc_native": false, "description": "Manager-bundled curated tool catalog (Aqua / curated PyPI) with mandatory digest verification; disabled by default in hardened via tools.builtin_catalog=false."},
-    {"id": "signed-git-registry", "rank": 2, "module": "core", "allowed_in_hardened_default": true, "pqc_native": true, "description": "Operator-signed Git index/revocation repository verified via git verify-commit / git verify-tag with gpg.format=ssh, explicit gpg.ssh.allowedSignersFile generated from pinned git_commit_signer TrustAnchors, namespace 'git', and OpenSSH >= 10.6 ssh-mldsa44-ed25519 Git SSHSIG (strict cofactorless Ed25519 + ML-DSA-44 composite per SPEC-01 §3.5.3)."},
+    {"id": "signed-git-registry", "rank": 2, "module": "core", "allowed_in_hardened_default": true, "pqc_native": true, "description": "Operator-signed Git index/revocation repository (requiring Git >= 2.34.0) verified with gpg.format=ssh, explicit gpg.ssh.program=<qualified-ssh-keygen>=10.6 injected via GIT_CONFIG_COUNT, explicit gpg.ssh.allowedSignersFile generated from pinned git_commit_signer TrustAnchors, namespace 'git', and Core-native strict cofactorless Ed25519 + ML-DSA-44 SSHSIG verification (never trusting git verify-commit alone; SPEC-01 §3.5.3)."},
     {"id": "registry-service-v1", "rank": 3, "module": "registry-service-v1", "allowed_in_hardened_default": true, "pqc_native": true, "description": "Centralized or federated PQC-native HTTPS transparency & revocation service (preferring ML-KEM-768 TLS 1.3 transport) built on canonical SealLink data types with PQC https-witness checkpoints and offline bundles."},
     {"id": "seallink-trust-v1", "rank": 4, "module": "seallink-trust-v1", "allowed_in_hardened_default": true, "pqc_native": true, "description": "Decentralized SealLink PROFILE-artifact-v1 verification (seallink-ledger anchor, Tier-1 ChainView / Tier-2 SPV) with PQC-by-default L2 PQRoleAlgorithm ThresholdPolicy roles (ml-dsa-44/65/87, slh-dsa-sha2-128s/192s, p256+ml-dsa-65) published to Namecoin strictly as {'p':'<sha256>'} and secp256k1 isolated strictly to L1 rolling_owner + UTXO seals."}
   ]

@@ -52,6 +52,11 @@
       "pattern": "^[a-z0-9][a-z0-9-]{0,62}/[1-9][0-9]{0,3}$",
       "description": "Registry-backed provider role protocol identifier (validated against registry/provider-roles.json)."
     },
+    "ModuleID": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$",
+      "description": "Registry-backed conformance module identifier validated against registry/modules.json (CONFORMANCE.md §1.1)."
+    },
     "Semver": {
       "type": "string",
       "minLength": 5,
@@ -142,19 +147,19 @@
     "SignatureAlgorithm": {
       "type": "string",
       "pattern": "^[a-z0-9][a-z0-9._+-]{1,63}$",
-      "description": "Registry-backed signature algorithm ID validated against registry/crypto-algorithms.json (aligned with SealLink v1.0.0-draft.25)."
+      "description": "Registry-backed signature algorithm ID validated against registry/crypto-algorithms.json (aligned with SealLink v1.0.0-draft.26)."
     },
     "PQRoleAlgorithm": {
       "type": "string",
       "enum": ["ml-dsa-44", "ml-dsa-65", "ml-dsa-87", "slh-dsa-sha2-128s", "slh-dsa-sha2-192s", "p256+ml-dsa-65"],
-      "description": "SealLink v1.0.0-draft.25 PQ-ONLY ThresholdPolicy algorithm set (pq_category >= 1 by JSON Schema; bip340 and classical algorithms strictly forbidden)."
+      "description": "SealLink v1.0.0-draft.26 PQ-ONLY ThresholdPolicy algorithm set (min_role_pq_category >= 1 by JSON Schema; bip340 and classical algorithms strictly forbidden)."
     },
     "Base64Url": {
       "type": "string",
       "pattern": "^[A-Za-z0-9_-]+$",
       "minLength": 1,
       "maxLength": 65536,
-      "description": "Strict unpadded RFC 4648 §5 base64url string (canonical zero trailing bits enforced at verification, SealLink draft.25 SL-WIRE-012)."
+      "description": "Strict unpadded RFC 4648 §5 base64url string (canonical zero trailing bits enforced at verification, SealLink draft.26 SL-WIRE-012)."
     },
     "EncodedKeyOrSig": {
       "type": "string",
@@ -164,7 +169,7 @@
       "description": "Canonical unpadded base64url (for all mti_pq algorithms) or lowercase hex (strictly for opt-in legacy-ecc-v1)."
     },
     "SealLinkThresholdPolicy": {
-      "description": "SealLink v1.0.0-draft.25 PQ-ONLY ThresholdPolicy (mandatory alg, m-of-n pks[] in strict unpadded base64url, max_n enforced per algorithm; published on Namecoin L1 strictly as {'p': SHA256(JCS(ThresholdPolicy))}).",
+      "description": "SealLink v1.0.0-draft.26 PQ-ONLY ThresholdPolicy (mandatory alg, m-of-n pks[] in strict unpadded base64url, per-algorithm max_n bounds enforced by schema and verifier: ml-dsa-44/65 & p256+ml-dsa-65 <= 16, ml-dsa-87 <= 12, slh-dsa-sha2-128s <= 8, slh-dsa-sha2-192s <= 4; published on Namecoin L1 strictly as {'p': SHA256(JCS(ThresholdPolicy))}).",
       "type": "object",
       "additionalProperties": false,
       "required": ["alg", "m", "pks"],
@@ -178,10 +183,24 @@
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/Base64Url" }
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["alg"], "properties": { "alg": { "const": "ml-dsa-87" } } },
+          "then": { "properties": { "m": { "maximum": 12 }, "pks": { "maxItems": 12 } } }
+        },
+        {
+          "if": { "required": ["alg"], "properties": { "alg": { "const": "slh-dsa-sha2-128s" } } },
+          "then": { "properties": { "m": { "maximum": 8 }, "pks": { "maxItems": 8 } } }
+        },
+        {
+          "if": { "required": ["alg"], "properties": { "alg": { "const": "slh-dsa-sha2-192s" } } },
+          "then": { "properties": { "m": { "maximum": 4 }, "pks": { "maxItems": 4 } } }
+        }
+      ]
     },
     "SealLinkIndexedSig": {
-      "description": "SealLink v1.0.0-draft.25 indexed signature entry referencing policy.pks[i] in strictly ascending index order.",
+      "description": "SealLink v1.0.0-draft.26 indexed signature entry referencing policy.pks[i] in strictly ascending index order.",
       "type": "object",
       "additionalProperties": false,
       "required": ["i", "sig"],
@@ -191,7 +210,7 @@
       }
     },
     "SealLinkSignatureSet": {
-      "description": "SealLink v1.0.0-draft.25 wrapped-envelope signatures object pairing PQ-ONLY ThresholdPolicy with strictly ascending indexed sigs[].",
+      "description": "SealLink v1.0.0-draft.26 wrapped-envelope signatures object pairing PQ-ONLY ThresholdPolicy with strictly ascending indexed sigs[].",
       "type": "object",
       "additionalProperties": false,
       "required": ["policy", "sigs"],
@@ -216,7 +235,7 @@
       }
     },
     "TrustAnchor": {
-      "description": "Role-scoped, rotatable cryptographic trust anchor supporting strictly mutually exclusive (XOR) single-key (alg + pubkey) OR SealLink threshold-policy (policy_sha256 + optional PQRoleAlgorithm alg) forms, with role separation forbidding both git_maintainer + git_commit_signer (D-06) and release_issuer + notary on the same anchor.",
+      "description": "Role-scoped, rotatable cryptographic trust anchor supporting strictly mutually exclusive (XOR) single-key (alg + pubkey) OR SealLink threshold-policy (policy_sha256 + optional PQRoleAlgorithm alg) forms, with role separation forbidding both git_maintainer + git_commit_signer (D-06) AND any combination of two or more trust-log roles from {release_issuer, notary, registry_witness, revocation_authority} on the same anchor (WIRE_MEMBER on wire schema validation; CRYPTO_KEY_INVALID on runtime anchor evaluation).",
       "type": "object",
       "additionalProperties": false,
       "required": ["key_id", "roles"],
@@ -243,10 +262,10 @@
                 ]
               },
               {
-                "allOf": [
-                  { "contains": { "const": "release_issuer" } },
-                  { "contains": { "const": "notary" } }
-                ]
+                "contains": {
+                  "enum": ["release_issuer", "notary", "registry_witness", "revocation_authority"]
+                },
+                "minContains": 2
               }
             ]
           }
@@ -271,6 +290,12 @@
           "not": { "required": ["pubkey"] }
         }
       ]
+    },
+    "TrustAnchorList": {
+      "description": "Combined effective trust_anchors[] list bounded at 96 entries (up to 64 System Policy + 32 Machine Config anchors).",
+      "type": "array",
+      "maxItems": 96,
+      "items": { "$ref": "#/$defs/TrustAnchor" }
     },
     "SignatureEntry": {
       "type": "object",
@@ -377,16 +402,35 @@
         "critical": {
           "type": "object",
           "maxProperties": 16,
-          "propertyNames": { "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+/[a-z0-9][a-z0-9._-]{0,63}$" },
+          "propertyNames": { "maxLength": 256, "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+/[a-z0-9][a-z0-9._-]{0,63}$" },
           "additionalProperties": { "$ref": "#/$defs/ExtensionPayload" }
         },
         "non_critical": {
           "type": "object",
           "maxProperties": 32,
-          "propertyNames": { "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+/[a-z0-9][a-z0-9._-]{0,63}$" },
+          "propertyNames": { "maxLength": 256, "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+/[a-z0-9][a-z0-9._-]{0,63}$" },
           "additionalProperties": { "$ref": "#/$defs/ExtensionPayload" }
         }
       }
+    },
+    "RecoveryAction": {
+      "description": "Closed 13-value transactional journal crash-recovery action enum (SPEC-03 CR-LOCK-013, SPEC-07 CliDataRecover).",
+      "type": "string",
+      "enum": [
+        "clean_committed",
+        "clean_noop",
+        "clean_staging",
+        "complete_delete_and_clean",
+        "finalize_committed",
+        "operator_inspect",
+        "quarantine",
+        "reseal_before_l3_and_clean",
+        "reseal_generation_and_clean",
+        "retain_journal",
+        "roll_forward_remaining_steps",
+        "rollback_all_staging",
+        "rollback_staging"
+      ]
     }
   }
 }

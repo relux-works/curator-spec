@@ -11,7 +11,12 @@
     "sources": {
       "type": "object",
       "maxProperties": 128,
-      "propertyNames": { "not": { "const": "self" } },
+      "propertyNames": {
+        "allOf": [
+          { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+          { "not": { "const": "self" } }
+        ]
+      },
       "additionalProperties": { "$ref": "#/$defs/SourceDecl" }
     },
     "skills": { "type": "array", "maxItems": 256, "items": { "$ref": "#/$defs/SkillSelection" } },

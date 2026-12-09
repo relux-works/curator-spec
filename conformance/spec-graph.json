@@ -3,14 +3,14 @@
     "crypto_algorithms": 25,
     "modules": 17,
     "mti_pqc_signatures": 7,
-    "object_types": 45,
+    "object_types": 47,
     "provider_roles": 7,
     "refusal_codes": 75,
     "refusal_coverage_pct": 100.0,
     "registries": 16,
     "rules": 153,
-    "schemas": 26,
-    "vector_cases": 1549,
+    "schemas": 27,
+    "vector_cases": 1919,
     "vector_suites": 9
   },
   "legacy_p1_obligations": {
@@ -38,7 +38,7 @@
     "tool-provisioning-v1",
     "v1-compat-v1"
   ],
-  "normative_tree_sha256": "d704c049da91c1703e896bd31b2d88823be597d8aa0cfbbe31ed474367cda451",
+  "normative_tree_sha256": "fda04cbdffa849a4c20f7c5c31507a93a057c67ecd5515552d19b0a70a78295e",
   "protocol": "Curator",
   "rules": {
     "CR-ARCH-001": {
@@ -654,7 +654,7 @@
       "state": "decided"
     }
   },
-  "seallink_pin": "1.0.0-draft.25",
+  "seallink_pin": "1.0.0-draft.26",
   "spec_base_url": "https://curator.example/spec/v2",
-  "version": "2.0.0-draft.6"
+  "version": "2.0.0-draft.7"
 }

@@ -659,6 +659,8 @@
         "verdict": "admit"
       },
       "inputs": {
+        "expected_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "observed_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "op": "tool_provision",
         "posture": "standard",
         "uses_builtin_catalog": true
@@ -3437,5 +3439,5 @@
   ],
   "protocol": "Curator",
   "suite": "refusal-coverage-matrix",
-  "version": "2.0.0-draft.6"
+  "version": "2.0.0-draft.7"
 }

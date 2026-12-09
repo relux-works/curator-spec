@@ -3,7 +3,7 @@
 
 Normative schemas, field masks, and scenario definitions are loaded directly from:
   - `schemas/curator-cli-envelope.schema.json#/$defs/CliData*` (10 closed verb `data` schemas)
-  - `conformance/differential-scenarios.json` (field mask, state surface, and 15 scenarios)
+  - `conformance/differential-scenarios.json` (field mask, state surface, and 18 scenarios)
 
 Provides:
   1. Byte-identical canonical JCS NDJSON comparator (`--compare <a.ndjson> <b.ndjson>`)
@@ -11,9 +11,9 @@ Provides:
   2. Concrete closed host-dependent field masking (`SPEC-07 §6`) normalizing ONLY:
      - KernelFileID (`volume_id`, `file_id`, `boot_id`, `volume_uuid`; preserving `platform`),
      - KernelProcessIdentity (`boot_id`, `pid`, `start_time`, `uid`, `pid_namespace_id`),
-     - `claims.json` `file_id:*` and `parent_leaf:*` keys (preserving `platform` and `leaf_hex`),
+     - `claims.json` `file_id:*` and `parent_leaf:*` keys (preserving `platform`, `leaf_hex`, AND exact array order — unsorted `claims.json` MUST fail!),
      - host root prefixes with strict `/` segment boundary checks,
-     - `test_mode`, and
+     - `test_mode` and CLI envelope free-text strings (`warnings[].message`, `remedy`, `data.checks[].detail` ONLY — preserving codes/statuses!), and
      - (when comparing across differing temporary roots) derived `scope-project-<root_hash32>` /
        `roots/<root_hash32>/{ownership,project-context}.json` hashes and self-consistent
        `LaunchSpec.plan_digest` ONLY (never arbitrary recursive `plan_digest` keys!).
@@ -223,6 +223,7 @@ def mask_differential_object(
                 if "pid_namespace_id" in node:
                     masked_pid["pid_namespace_id"] = "<MASKED>"
                 return masked_pid
+            is_cli_envelope = node.get("type") == "curator-cli-envelope/2"
             is_launch_spec = node.get("type") == "curator-launch-spec/2"
             mask_this_plan_digest = (
                 differing_temp_roots
@@ -240,23 +241,40 @@ def mask_differential_object(
                 v = node[k]
                 if k == "test_mode" and isinstance(v, bool):
                     out[k] = "<MASKED>"
+                elif is_cli_envelope and k == "remedy" and isinstance(v, str):
+                    out[k] = "<MASKED_FREE_TEXT>"
+                elif is_cli_envelope and k == "warnings" and isinstance(v, list):
+                    masked_warns: list[Any] = []
+                    for w in v:
+                        if isinstance(w, dict):
+                            mw = _walk(w)
+                            if isinstance(mw.get("message"), str):
+                                mw["message"] = "<MASKED_FREE_TEXT>"
+                            masked_warns.append(mw)
+                        else:
+                            masked_warns.append(_walk(w))
+                    out[k] = masked_warns
+                elif is_cli_envelope and k == "data" and isinstance(v, dict):
+                    md = _walk(v)
+                    if isinstance(md.get("checks"), list):
+                        masked_checks: list[Any] = []
+                        for chk in md["checks"]:
+                            if isinstance(chk, dict):
+                                mc = dict(chk)
+                                if isinstance(mc.get("detail"), str):
+                                    mc["detail"] = "<MASKED_FREE_TEXT>"
+                                masked_checks.append(mc)
+                            else:
+                                masked_checks.append(chk)
+                        md["checks"] = masked_checks
+                    out[k] = md
                 elif k == "plan_digest" and mask_this_plan_digest:
                     out[k] = "<MASKED_PLAN_DIGEST>"
                 elif k == "key" and is_claim_entry and isinstance(v, str):
                     out[k] = _mask_claim_key(v)
                 else:
                     out[k] = _walk(v)
-            if node.get("type") == "curator-claims-index/2" and isinstance(out.get("claims"), list):
-                out["claims"] = sorted(
-                    out["claims"],
-                    key=lambda c: (
-                        str(c.get("key_kind", "")),
-                        str(c.get("key", "")),
-                        str(c.get("lease_id", "")),
-                    )
-                    if isinstance(c, dict)
-                    else ("", "", ""),
-                )
+            # NEVER blindly re-sort curator-claims-index/2#claims[]: unsorted claims.json MUST fail differential parity!
             return out
         return node
 
@@ -450,7 +468,12 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
         "envelope.json": {
             "type": "curator-cli-envelope/2",
             "test_mode": True,
-            "data": {"workspace_path": "/tmp/run-a/repo"},
+            "remedy": "Run curator project update --path /tmp/run-a/repo",
+            "warnings": [{"code": "LOCK_FORMAT_NON_CANONICAL", "message": "Impl A wording for non-canonical lockfile"}],
+            "data": {
+                "workspace_path": "/tmp/run-a/repo",
+                "checks": [{"name": "store_l3", "status": "ok", "detail": "Verified 12 files in 4ms"}],
+            },
         },
     }
     snap_b = {
@@ -478,16 +501,16 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
             "type": "curator-claims-index/2",
             "claims": [
                 {
-                    "key_kind": "parent_leaf",
-                    "key": "parent_leaf:linux:9999:5555:deadbeef01234567",
-                    "mode": "exclusive",
-                    "lease_id": "1" * 32,
-                },
-                {
                     "key_kind": "file_id",
                     "key": "file_id:linux:9999:2002",
                     "mode": "shared",
                     "lease_id": "2" * 32,
+                },
+                {
+                    "key_kind": "parent_leaf",
+                    "key": "parent_leaf:linux:9999:5555:deadbeef01234567",
+                    "mode": "exclusive",
+                    "lease_id": "1" * 32,
                 },
             ],
         },
@@ -499,7 +522,12 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
         "envelope.json": {
             "type": "curator-cli-envelope/2",
             "test_mode": False,
-            "data": {"workspace_path": "/tmp/run-b/repo"},
+            "remedy": "Execute `curator project update` to refresh",
+            "warnings": [{"code": "LOCK_FORMAT_NON_CANONICAL", "message": "Impl B alternate wording"}],
+            "data": {
+                "workspace_path": "/tmp/run-b/repo",
+                "checks": [{"name": "store_l3", "status": "ok", "detail": "All L3 digests OK in 9ms"}],
+            },
         },
     }
     ok_eq, info_eq = compare_masked_snapshots(
@@ -563,6 +591,44 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
     if ok_bad:
         return False, "masked comparator failed to detect unmasked lock_digest divergence!"
 
+    # Verify unsorted state/claims.json IS caught (NEVER silently re-sorted!)
+    snap_b_unsorted = json.loads(json.dumps(snap_b))
+    snap_b_unsorted["state/claims.json"]["claims"].reverse()
+    ok_unsorted, _ = compare_masked_snapshots(
+        snap_a,
+        snap_b_unsorted,
+        ctx_a={"manager_home": "/tmp/run-a/home", "project_root": "/tmp/run-a/repo"},
+        ctx_b={"manager_home": "/tmp/run-b/home", "project_root": "/tmp/run-b/repo"},
+        differing_temp_roots=True,
+    )
+    if ok_unsorted:
+        return False, "masked comparator erroneously re-sorted unsorted state/claims.json!"
+
+    # Verify semantic warning code & doctor check status are NOT masked behind free-text masking!
+    snap_b_wcode = json.loads(json.dumps(snap_b))
+    snap_b_wcode["envelope.json"]["warnings"][0]["code"] = "CONCURRENCY_IN_PLACE_SHARED"
+    ok_wcode, _ = compare_masked_snapshots(
+        snap_a,
+        snap_b_wcode,
+        ctx_a={"manager_home": "/tmp/run-a/home", "project_root": "/tmp/run-a/repo"},
+        ctx_b={"manager_home": "/tmp/run-b/home", "project_root": "/tmp/run-b/repo"},
+        differing_temp_roots=True,
+    )
+    if ok_wcode:
+        return False, "masked comparator erroneously masked warnings[].code!"
+
+    snap_b_cstatus = json.loads(json.dumps(snap_b))
+    snap_b_cstatus["envelope.json"]["data"]["checks"][0]["status"] = "error"
+    ok_cstatus, _ = compare_masked_snapshots(
+        snap_a,
+        snap_b_cstatus,
+        ctx_a={"manager_home": "/tmp/run-a/home", "project_root": "/tmp/run-a/repo"},
+        ctx_b={"manager_home": "/tmp/run-b/home", "project_root": "/tmp/run-b/repo"},
+        differing_temp_roots=True,
+    )
+    if ok_cstatus:
+        return False, "masked comparator erroneously masked checks[].status!"
+
     # Verify every normative CliData* schema in schemas/curator-cli-envelope.schema.json validates positive + rejects extra field
     sample_valid: dict[str, dict[str, Any]] = {
         "status": {"scope": "project", "project_id": proj_id, "currentness": "current", "lock_digest": digest_lock, "pending_recovery": False},
@@ -605,13 +671,19 @@ def run_self_test(suites: list[str] | None = None) -> int:
         )
         return 1
 
-    # Verify unique scenario IDs, valid scenario kinds, and valid verb data schemas
+    # Verify unique scenario IDs, valid scenario kinds, conformance classes, fixture/expect contracts, and valid verb data schemas
     seen: set[str] = set()
     for sc in DIFFERENTIAL_SCENARIOS:
         if (
             sc["id"] in seen
             or sc["kind"] not in ("differential", "crossover-relay", "host-relay")
+            or sc.get("impl_a_class") not in ("core-store", "core-launch")
+            or sc.get("impl_b_class") not in ("core-store", "core-launch")
             or sc.get("data_schema") not in VERB_DATA_SCHEMAS
+            or not isinstance(sc.get("fixture"), dict)
+            or not sc["fixture"]
+            or not isinstance(sc.get("expect"), dict)
+            or not sc["expect"]
         ):
             print(f"differential_gate FAILED: invalid scenario {sc!r}", file=sys.stderr)
             return 1
@@ -624,7 +696,7 @@ def run_self_test(suites: list[str] | None = None) -> int:
         return 1
 
     # Run reference verifier twice and verify exact NDJSON parity + catch single-line mutation
-    cmd = [sys.executable, str(ROOT / "tools" / "curator_verifier.py"), "--emit-ndjson"]
+    cmd = [sys.executable, "-B", str(ROOT / "tools" / "curator_verifier.py"), "--emit-ndjson"]
     if suites:
         cmd.extend(suites)
     proc = subprocess.run(

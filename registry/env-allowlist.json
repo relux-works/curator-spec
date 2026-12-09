@@ -1,7 +1,7 @@
 {
-  "$comment": "Curator v2 Authoritative Per-OS Environment Allowlist, Explicit Denylist & Reserved Variables (SPEC-05, SPEC-06; hardened for case-insensitive matching across all platforms). Ambient TLS CA roots, PATH, OpenSSL/toolchain/home-redirect vars, A2A_* ambient inheritance, DBUS_SESSION_BUS_ADDRESS, XDG_RUNTIME_DIR (Core synthesizes a private empty 0700 dir on Linux instead), Unix SHELL, and Windows profile/shell/PATHEXT variables are NEVER inherited; DISPLAY/WAYLAND_DISPLAY are gated strictly to gui-host-v1; Core synthesizes required paths from trusted policy/home roots.",
+  "$comment": "Curator v2 Authoritative Per-OS Environment Allowlist, Explicit Denylist & Reserved Variables (SPEC-05, SPEC-06; hardened for ASCII case-insensitive matching across all platforms). Ambient TLS CA roots, PATH, OpenSSL/toolchain/home-redirect vars, A2A_* ambient inheritance, DBUS_SESSION_BUS_ADDRESS, XDG_RUNTIME_DIR (Core synthesizes a private empty 0700 dir on Linux instead), Unix SHELL, EDITOR/VISUAL, and Windows SystemRoot/WINDIR/profile/shell/PATHEXT variables are NEVER inherited; DISPLAY/WAYLAND_DISPLAY are gated strictly to gui-host-v1; Core synthesizes required paths and CURATOR_STORE_ROOT/CURATOR_PYTHON3 from trusted policy/home roots.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.6",
+  "version": "2.0.0-draft.7",
   "allowlist_common": [
     "LANG",
     "LC_ALL",
@@ -28,7 +28,7 @@
     "no_proxy",
     "all_proxy"
   ],
-  "transport_acquisition_strips_proxy_env": false,
+  "transport_acquisition_strips_proxy_env": true,
   "transport_forbids_netrc": true,
   "core_synthesized_vars": [
     "PATH",
@@ -40,13 +40,19 @@
     "LOCALAPPDATA",
     "USERPROFILE",
     "PROGRAMDATA",
+    "SystemRoot",
+    "WINDIR",
     "SHELL",
     "ComSpec",
     "PATHEXT",
     "PYTHONPYCACHEPREFIX",
     "CURATOR_SESSION_ID",
-    "CURATOR_LAUNCH_ID"
+    "CURATOR_LAUNCH_ID",
+    "CURATOR_STORE_ROOT",
+    "CURATOR_PYTHON3"
   ],
+  "core_synthesized_curator_vars_rule": "CURATOR_STORE_ROOT and CURATOR_PYTHON3 (alongside CURATOR_SESSION_ID and CURATOR_LAUNCH_ID) are explicitly synthesized by Core for host-independent generation launchers (DEC-13) and are exempt from the ambient CURATOR_* denylist ONLY when synthesized by Core; manifests, profiles, overlays, providers, and env.passthrough_allowlist MUST NEVER supply them (ENV_RESERVED_NAME). On Windows, SystemRoot and WINDIR are likewise synthesized strictly from trusted OS APIs (GetWindowsDirectoryW / SHGetKnownFolderPath) and NEVER inherited from the invoking shell.",
+  "wildcard_matching_rule": "Patterns in explicit_denylist_patterns, integration_reserved_patterns, and System Policy integration_env_patterns use exact ASCII-only '*' glob semantics: after ASCII-only uppercasing ('a'..'z' -> 'A'..'Z'), '*' matches zero or more ASCII characters, while '?' and '[...]' carry NO special wildcard meaning (zero regex). Exact env.passthrough_allowlist names MUST match RE2 regex '^[A-Z][A-Z0-9_]{0,63}$' (zero wildcards). All value_pattern fields in qualification records MUST use RE2-safe regex dialect (forbidding lookarounds and backreferences).",
   "core_never_exports_to_child": [
     "CURATOR_FENCING_TOKEN",
     "OSC7577_TOKEN"
@@ -55,12 +61,10 @@
     "A2A_*"
   ],
   "integration_env_provenance_rule": "Values for env.integration_allowlist (e.g. A2A_AGENT, A2A_SESSION_ID, A2A_CONFIG_DIR) MUST come strictly from explicit LaunchSpec.integration_env / session bindings and replay from curator-session-record/2 — NEVER via env.passthrough_allowlist, manifests, profiles, or invoking-shell inheritance.",
-  "python_bytecode_rule": "Core launches set PYTHONPYCACHEPREFIX=<lease-private empty directory> (plus PYTHONUTF8=1 on Windows) and strip all other PYTHON* variables; script-worker-v1 runs `<qualified-python3> -E -s -B -X utf8 -X pycache_prefix=<fresh-0700-dir> -- <verified-script-path>` (adding `-S` in BOTH standard and hardened whenever host site-packages is user-writable); sealed Python tools in generations/<digest>/tool-libs/<tool>/site-packages run strictly via `-I -S -B -X utf8 -X pycache_prefix=<fresh-0700-dir>` with zero symlinks.",
+  "python_bytecode_rule": "Core launches set PYTHONPYCACHEPREFIX=<lease-private empty directory> (plus PYTHONUTF8=1 on Windows) and strip all other PYTHON* variables; script-worker-v1 runs `<qualified-python3> -E -s -B -P -X utf8 -X pycache_prefix=<fresh-0700-dir> -- <verified-script-path>` (adding `-S` in BOTH standard and hardened whenever host site-packages is user-writable); sealed Python tools in generations/<digest>/tool-libs/<tool>/site-packages run strictly via `-I -S -B -P -X utf8 -X pycache_prefix=<fresh-0700-dir>` with zero symlinks.",
   "allowlist_interactive": [
     "TERM_PROGRAM",
     "WT_SESSION",
-    "EDITOR",
-    "VISUAL",
     "__CF_USER_TEXT_ENCODING"
   ],
   "allowlist_gui_host": [
@@ -73,8 +77,6 @@
     "LOGNAME"
   ],
   "allowlist_windows": [
-    "SystemRoot",
-    "WINDIR",
     "PROCESSOR_ARCHITECTURE"
   ],
   "explicit_denylist_patterns": [
@@ -83,6 +85,7 @@
     "SSH_AGENT_PID",
     "SSH_ASKPASS",
     "SSH_ASKPASS_REQUIRE",
+    "SSH_SK_PROVIDER",
     "GNUPGHOME",
     "GIT_*",
     "*_ASKPASS",
@@ -118,6 +121,7 @@
     "CLAUDE_CONFIG_DIR",
     "CLAUDE_ENV_FILE",
     "CLAUDE_CODE_SHELL_PREFIX",
+    "CLAUDE_CODE_GIT_BASH_PATH",
     "CODEX_HOME",
     "*_BASE_URL",
     "*_API_BASE",
@@ -131,8 +135,18 @@
     "UV_*",
     "BASH_ENV",
     "BASH_FUNC_*",
+    "BASH_LOADABLES_PATH",
     "BASHOPTS",
     "SHELLOPTS",
+    "AWKLIBPATH",
+    "MAKEFLAGS",
+    "MAKESHELL",
+    "RSYNC_RSH",
+    "CLOUDSDK_PYTHON",
+    "LIBRARY_PATH",
+    "CFLAGS",
+    "LDFLAGS",
+    "CLASSPATH",
     "PSModulePath",
     "ENV",
     "SHINIT",
@@ -154,7 +168,18 @@
     "_JAVA_OPTIONS",
     "JDK_JAVA_OPTIONS",
     "DOTNET_STARTUP_HOOKS",
+    "COR_PROFILER",
+    "COR_PROFILER_PATH",
+    "CORECLR_PROFILER",
+    "CORECLR_PROFILER_PATH",
     "CORECLR_PROFILER*",
+    "ASAN_OPTIONS",
+    "TSAN_OPTIONS",
+    "UBSAN_OPTIONS",
+    "SOCKS_PROXY",
+    "FTP_PROXY",
+    "SystemRoot",
+    "WINDIR",
     "GOFLAGS",
     "GODEBUG",
     "GOINSECURE",

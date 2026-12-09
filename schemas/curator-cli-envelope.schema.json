@@ -67,12 +67,12 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["kind", "scope", "refusal_code", "status"],
+        "required": ["kind", "closure_scope", "refusal_code", "status"],
         "properties": {
           "kind": { "const": "durable_close" },
-          "scope": { "type": "string", "pattern": "^(log|target|rel|act|cred):[0-9a-f]{64}$" },
+          "closure_scope": { "type": "string", "pattern": "^(log|target|rel|act|cred):[0-9a-f]{64}$" },
           "refusal_code": { "type": "string", "enum": ["TRUST_LOG_COMPROMISED", "TRUST_REVOKED_PERMANENT"] },
-          "status": { "type": "string", "enum": ["committed", "pending_readonly", "commit_failed"] }
+          "status": { "type": "string", "enum": ["committed", "pending_readonly", "pending_close", "commit_failed"] }
         }
       }
     },
@@ -91,13 +91,152 @@
     },
     "remedy": { "type": "string", "minLength": 1, "maxLength": 1024 },
     "data": {
-      "type": "object",
-      "maxProperties": 64,
-      "additionalProperties": {}
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "maxProperties": 64,
+          "additionalProperties": {}
+        }
+      ]
     },
     "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
   },
+  "allOf": [
+    {
+      "if": { "required": ["verdict"], "properties": { "verdict": { "const": "admit" } } },
+      "then": { "properties": { "data": { "not": { "type": "null" } } } }
+    },
+    {
+      "if": { "required": ["verdict"], "properties": { "verdict": { "enum": ["refuse", "close", "pending_close"] } } },
+      "then": {
+        "properties": {
+          "data": {
+            "oneOf": [
+              { "type": "null" },
+              { "$ref": "#/$defs/CliRefusalData" }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["verdict", "verb"],
+        "properties": {
+          "verdict": { "const": "admit" },
+          "verb": { "enum": ["status", "profile status", "project status", "env status"] }
+        }
+      },
+      "then": { "properties": { "data": { "$ref": "#/$defs/CliDataStatus" } } }
+    },
+    {
+      "if": {
+        "required": ["verdict", "verb"],
+        "properties": {
+          "verdict": { "const": "admit" },
+          "verb": { "const": "doctor" }
+        }
+      },
+      "then": { "properties": { "data": { "$ref": "#/$defs/CliDataDoctor" } } }
+    },
+    {
+      "if": {
+        "required": ["verdict", "verb"],
+        "properties": {
+          "verdict": { "const": "admit" },
+          "verb": { "enum": ["install", "update", "profile install", "profile update", "project install", "project update"] }
+        }
+      },
+      "then": { "properties": { "data": { "$ref": "#/$defs/CliDataInstallOrUpdate" } } }
+    },
+    {
+      "if": {
+        "required": ["verdict", "verb"],
+        "properties": {
+          "verdict": { "const": "admit" },
+          "verb": { "const": "plan" }
+        }
+      },
+      "then": { "properties": { "data": { "$ref": "#/$defs/CliDataPlan" } } }
+    },
+    {
+      "if": {
+        "required": ["verdict", "verb"],
+        "properties": {
+          "verdict": { "const": "admit" },
+          "verb": { "enum": ["exec", "run", "resume"] }
+        }
+      },
+      "then": { "properties": { "data": { "$ref": "#/$defs/CliDataExecOrRun" } } }
+    },
+    {
+      "if": {
+        "required": ["verdict", "verb"],
+        "properties": {
+          "verdict": { "const": "admit" },
+          "verb": { "const": "gc" }
+        }
+      },
+      "then": { "properties": { "data": { "$ref": "#/$defs/CliDataGc" } } }
+    },
+    {
+      "if": {
+        "required": ["verdict", "verb"],
+        "properties": {
+          "verdict": { "const": "admit" },
+          "verb": { "const": "recover" }
+        }
+      },
+      "then": { "properties": { "data": { "$ref": "#/$defs/CliDataRecover" } } }
+    },
+    {
+      "if": {
+        "required": ["verdict", "verb"],
+        "properties": {
+          "verdict": { "const": "admit" },
+          "verb": { "const": "session status" }
+        }
+      },
+      "then": { "properties": { "data": { "$ref": "#/$defs/CliDataSessionStatus" } } }
+    },
+    {
+      "if": {
+        "required": ["verdict", "verb"],
+        "properties": {
+          "verdict": { "const": "admit" },
+          "verb": { "const": "session deliver" }
+        }
+      },
+      "then": { "properties": { "data": { "$ref": "#/$defs/CliDataSessionDeliver" } } }
+    },
+    {
+      "if": {
+        "required": ["verdict", "verb"],
+        "properties": {
+          "verdict": { "const": "admit" },
+          "verb": { "enum": ["session convert", "session adopt"] }
+        }
+      },
+      "then": { "properties": { "data": { "$ref": "#/$defs/CliDataSessionConvert" } } }
+    }
+  ],
   "$defs": {
+    "CliRefusalData": {
+      "description": "Closed structured diagnostic data payload permitted on non-admit CLI verdicts (refuse, close, pending_close) alongside null (SPEC-07 CR-CLI-002, DEC-10).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "recovery_class": { "type": "string", "enum": ["none", "retry_safe", "reconcile_first"] },
+        "reason": { "type": "string", "pattern": "^[a-z0-9_]{1,64}$" },
+        "detail": { "type": "string", "maxLength": 1024 },
+        "actions": {
+          "type": "array",
+          "maxItems": 256,
+          "items": { "$ref": "curator-common.schema.json#/$defs/RecoveryAction" }
+        }
+      }
+    },
     "CliDataStatus": {
       "type": "object",
       "additionalProperties": false,
@@ -173,7 +312,7 @@
       "properties": {
         "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
         "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
-        "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "operation_id": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,128}$" },
         "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
         "generation_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
         "lease_state": {
@@ -213,7 +352,7 @@
         "actions": {
           "type": "array",
           "maxItems": 256,
-          "items": { "type": "string", "minLength": 1, "maxLength": 64 }
+          "items": { "$ref": "curator-common.schema.json#/$defs/RecoveryAction" }
         }
       }
     },

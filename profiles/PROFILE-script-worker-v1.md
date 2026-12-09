@@ -1,6 +1,6 @@
 # PROFILE-script-worker-v1: White-Box Skill Script Execution (`python3-v1`)
 
-- **Version:** `2.0.0-draft.6`
+- **Version:** `2.0.0-draft.7`
 - **Status:** `decided`
 - **Module ID:** `script-worker-v1` (registered in [`registry/modules.json`](../registry/modules.json))
 - **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-02`](../spec/SPEC-02-manifests-and-scopes.md), [`SPEC-03`](../spec/SPEC-03-state-locks-and-store.md), [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md)
@@ -32,7 +32,7 @@ This profile specifies deterministic, read-only execution of white-box skill hel
 
 ## 4. Deterministic Execution Algorithm
 
-- `PR-SCRP-002` (`decided`) **Closed-Set Interpreter Isolation Flags (`CSK-1` Layer 2, `B10`):** Core MUST resolve the pinned Python 3 interpreter from qualified fixed roots (NEVER ambient `PATH` and NEVER macOS `/usr/bin/python3` `xcrun` shim, `SPEC-06` `CR-HOME-003`), MUST verify that the interpreter's system `site-packages` directory passes privileged non-writable owner/ACL custody (`SPEC-01 CR-WIRE-004`, defaulting fail-closed `site_packages_user_writable == true` unless verified non-writable!), and **whenever `site-packages` is user-writable (in BOTH `standard` AND `hardened` postures!) MUST pass `-S`** so untrusted `.pth` files cannot execute at interpreter startup! Core MUST validate Python flags strictly through a **closed-set token parser** accepting ONLY single unbundled tokens in `{"-E", "-s", "-B", "-P", "-S"}`, `("-X", "utf8")` or `"-Xutf8"`, `("-X", "pycache_prefix=<abs_path>")` or `"-Xpycache_prefix=<abs_path>"`, and **MANDATORY terminal `"--"`** (requiring ALL of `-E`, `-s`, `-B`, **`-P`**, `-X utf8`, `-X pycache_prefix=<abs_path>`, and terminal `"--"`). Both `<abs_path>` in `pycache_prefix` AND `script_path` MUST be clean non-escaping absolute POSIX (`/abs/dir`, rejecting `/`, `//` UNC, `\`, `.`, `..`, C0/C1/`Cf`/unassigned, and shared `/tmp`, `/var/tmp`, `/private/tmp`, `/private/var/tmp`, `/dev/shm`) or Windows (`C:\abs\dir`, rejecting `\\` UNC, `/`, `.`, `..`, controls, and `C:\Windows\Temp`) paths. Zero duplicates, zero bundled short flags (`-Ec`, `-Bm` -> `PASSTHROUGH_ARG_DENIED`), zero `-c`/`-m` invocations or post-`"--"` arguments (`PASSTHROUGH_ARG_DENIED`), and zero unrecognized flags (`-i`, `-Xdev`, `--check-hash-based-pycs=never` -> `PROVIDER_PROTOCOL_ERROR`) are permitted:
+- `PR-SCRP-002` (`decided`) **Closed-Set Interpreter Isolation Flags (`CSK-1` Layer 2, `B10`):** Core MUST resolve the pinned Python 3 interpreter from qualified fixed roots (NEVER ambient `PATH` and NEVER macOS `/usr/bin/python3` `xcrun` shim, `SPEC-06` `CR-HOME-003`), MUST verify that the interpreter's system `site-packages` directory passes privileged non-writable owner/ACL custody (`SPEC-01 CR-WIRE-004`, defaulting fail-closed `site_packages_user_writable == true` unless verified non-writable!), and **whenever `site-packages` is user-writable (in BOTH `standard` AND `hardened` postures!) MUST pass `-S`** so untrusted `.pth` files cannot execute at interpreter startup! Core MUST validate Python flags strictly through a **closed-set token parser** accepting ONLY single unbundled tokens in `{"-E", "-s", "-B", "-P", "-S"}`, `("-X", "utf8")` or `"-Xutf8"`, `("-X", "pycache_prefix=<abs_path>")` or `"-Xpycache_prefix=<abs_path>"`, and **MANDATORY terminal `"--"`** (requiring ALL of `-E`, `-s`, `-B`, **`-P`**, `-X utf8`, `-X pycache_prefix=<abs_path>`, and terminal `"--"`). Both `<abs_path>` in `pycache_prefix` AND `script_path` MUST be clean non-escaping absolute POSIX (`/abs/dir`, rejecting `/`, `//` UNC/multi-slash, `\`, `.`, `..`, C0/C1/`Cf`/unassigned, and shared `/tmp`, `/var/tmp`, `/private/tmp`, `/private/var/tmp`, `/dev/shm`) or Windows (`C:\abs\dir`, rejecting `\\` UNC, `/`, `.`, `..`, controls, and case-insensitive Windows shared temp paths `<drive>:\Windows\Temp`, `\Windows\Temp`, `%TEMP%`, `%TMP%`, `AppData\Local\Temp`) paths. Zero duplicates, zero bundled short flags (`-Ec`, `-Bm` -> `PASSTHROUGH_ARG_DENIED`), zero `-c`/`-m` invocations or post-`"--"` arguments (`PASSTHROUGH_ARG_DENIED`), and zero unrecognized flags (`-i`, `-Xdev`, `--check-hash-based-pycs=never` -> `PROVIDER_PROTOCOL_ERROR`) are permitted; **flag-scan refusal precedence:** `PASSTHROUGH_ARG_DENIED` (`-c`, `-m`, bundled `-c`/`-m`, or any token after `"--"`) MUST return immediately during token scanning, taking strict precedence over deferred `PROVIDER_PROTOCOL_ERROR` (duplicate/unrecognized flags or missing required flags):
   ```text
   <qualified-python3> -E -s -B -P [-S] -X utf8 -X pycache_prefix=<fresh-empty-0700-dir> -- <verified-script-path> [args...]
   ```
@@ -47,11 +47,12 @@ This profile specifies deterministic, read-only execution of white-box skill hel
 ## 5. Exact Refusal Precedence Order
 
 1. `MODULE_UNSUPPORTED` — `script-worker-v1` disabled.
-2. `TREE_UNSAFE` / `MANIFEST_INVALID` — script path escapes `scripts/`, is a symlink, or fails `RelPosixPath`.
-3. `ENV_RESERVED_NAME` / `SECRET_CARRIER_FORBIDDEN` — forbidden env variable or secret passed to script.
-4. `CONTAINMENT_UNAVAILABLE` — mandatory OS containment unavailable or failed post-start.
-5. `STORE_INTEGRITY_FAILED` — materialized script digest disagrees with locked `curator-lock/2`.
-6. `RESOURCE_LIMIT_EXCEEDED` / `TRANSPORT_TIMEOUT` — output cap or wall-clock deadline exceeded.
+2. `TREE_UNSAFE` / `MANIFEST_INVALID` — script path escapes `scripts/`, is a symlink, fails `RelPosixPath`, or uses shared temp / escaping absolute `script_path`.
+3. `PASSTHROUGH_ARG_DENIED` -> `PROVIDER_PROTOCOL_ERROR` — forbidden `-c`/`-m`/bundled/post-`--` interpreter args take strict precedence over deferred duplicate/unrecognized/missing required isolation flags (`-E`, `-s`, `-B`, `-P`, `-X utf8`, `-X pycache_prefix=<abs>`, `--`, and `-S` when `site-packages` is user-writable).
+4. `ENV_RESERVED_NAME` / `SECRET_CARRIER_FORBIDDEN` — forbidden env variable or secret passed to script.
+5. `CONTAINMENT_UNAVAILABLE` — mandatory OS containment unavailable or failed post-start.
+6. `STORE_INTEGRITY_FAILED` — materialized script not in sealed read-only store or digest disagrees with locked `curator-lock/2`.
+7. `RESOURCE_LIMIT_EXCEEDED` / `TRANSPORT_TIMEOUT` — output cap or wall-clock deadline exceeded.
 
 ---
 

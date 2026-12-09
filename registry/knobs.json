@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Typed Configuration Knob Registry (SPEC-04, CRIT-04, H-03, HIGH-02). 100% synchronized with schemas/curator-config-system.schema.json#/$defs/SystemKnobs (enforced by tools/speclint.py). Every non-unrestricted knob set in System Policy enforces monotone_direction unconditionally regardless of locks[].",
   "protocol": "Curator",
-  "version": "2.0.0-draft.6",
+  "version": "2.0.0-draft.7",
   "knobs": [
     {"address": ["security", "posture"], "type": "enum", "values": ["standard", "hardened"], "default": "standard", "hardened_default": "hardened", "monotone_direction": "ascending", "module": "core", "description": "Overall security posture (standard < hardened)."},
     {"address": ["crypto", "min_suite"], "type": "enum", "values": ["transitional", "pqc-or-hybrid", "pqc-only"], "default": "pqc-or-hybrid", "hardened_default": "pqc-or-hybrid", "monotone_direction": "ascending", "module": "core", "description": "Minimum signature suite tier scoped strictly to artifact and registry authenticity."},

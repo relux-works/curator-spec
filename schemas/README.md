@@ -1,10 +1,10 @@
 # Curator v2 Closed JSON Schemas (`schemas/`)
 
-All 26 schemas in this directory follow **JSON Schema Draft 2020-12** with strict `additionalProperties: false`, RE2-safe regex patterns, pure ASCII keys, reverse-DNS recursive `extensions`, and registry-backed open grammar for evolution axes (verified mechanically by [`tools/speclint.py`](../tools/speclint.py)). Every canonical object type in [`registry/object-types.json`](../registry/object-types.json) (42/42 types) maps to an exact closed schema or `#/$defs/<Type>` fragment here, and every registered operation in [`registry/provider-roles.json`](../registry/provider-roles.json) (45/45 operations) maps 1-to-1 into [`curator-provider-ops.schema.json`](curator-provider-ops.schema.json).
+All 27 schemas in this directory follow **JSON Schema Draft 2020-12** with strict `additionalProperties: false`, RE2-safe regex patterns, pure ASCII keys, reverse-DNS recursive `extensions`, and registry-backed open grammar for evolution axes (verified mechanically by [`tools/speclint.py`](../tools/speclint.py)). Every canonical object type in [`registry/object-types.json`](../registry/object-types.json) (47/47 types) maps to an exact closed schema or `#/$defs/<Type>` fragment here, and every registered operation in [`registry/provider-roles.json`](../registry/provider-roles.json) (45/45 operations) maps 1-to-1 into [`curator-provider-ops.schema.json`](curator-provider-ops.schema.json).
 
 | Schema | Owning Spec / Profile | Canonical Object Types |
 | --- | --- | --- |
-| [`curator-common.schema.json`](curator-common.schema.json) | `SPEC-01` | Common `$defs` (`Uint53`, `PositiveUint53`, `UnsignedDecimal128`, `TaggedDigest`, `SafeName`, `ProjectID`, `RoleID`, `KernelFileID`, `KernelProcessIdentity`, `TrustAnchor`, `SealLinkThresholdPolicy`, `SealLinkSignatureSet`, `ContainmentSpec`, `ArtifactIdentity`, `EntryValue`, `Extensions`) |
+| [`curator-common.schema.json`](curator-common.schema.json) | `SPEC-01` | Common `$defs` (`Uint53`, `PositiveUint53`, `UnsignedDecimal128`, `TaggedDigest`, `SafeName`, `ProjectID`, `RoleID`, `KernelFileID`, `KernelProcessIdentity`, `TrustAnchor`, `SealLinkThresholdPolicy`, `SealLinkSignatureSet`, `ContainmentSpec`, `ArtifactIdentity`, `EntryValue`, `Extensions`, `RecoveryAction`) |
 | [`curator-skill.schema.json`](curator-skill.schema.json) | `SPEC-02` | `curator-skill/2` |
 | [`curator-skillfile.schema.json`](curator-skillfile.schema.json) | `SPEC-02` | `curator-skillfile/2` |
 | [`curator-context-manifest.schema.json`](curator-context-manifest.schema.json) | `SPEC-02` | `curator-context-manifest/2` |
@@ -17,16 +17,17 @@ All 26 schemas in this directory follow **JSON Schema Draft 2020-12** with stric
 | [`curator-config-machine.schema.json`](curator-config-machine.schema.json) | `SPEC-04` | `curator-config-machine/2`, `curator-config-profile/2` |
 | [`curator-workspace-trust.schema.json`](curator-workspace-trust.schema.json) | `SPEC-04` | `curator-workspace-trust/2` (subject-scoped `DigestConsent`, two-way `worktree_derived`) |
 | [`curator-provider-envelope.schema.json`](curator-provider-envelope.schema.json) | `SPEC-05` | `curator-provider-envelope/2` |
-| [`curator-provider-ops.schema.json`](curator-provider-ops.schema.json) | `SPEC-05` | Closed per-operation request/response `$defs` for all 45/45 operations across all 7 provider roles (1-to-1 with [`registry/provider-roles.json`](../registry/provider-roles.json)) |
+| [`curator-provider-ops.schema.json`](curator-provider-ops.schema.json) | `SPEC-05` | `curator-env-secret-frame/2` + closed per-operation request/response `$defs` for all 45/45 operations across all 7 provider roles (1-to-1 with [`registry/provider-roles.json`](../registry/provider-roles.json)) |
 | [`curator-projection-plan.schema.json`](curator-projection-plan.schema.json) | `SPEC-05` | `curator-projection-plan/2` (with explicit content carriers) |
 | [`curator-launch-spec.schema.json`](curator-launch-spec.schema.json) | `SPEC-05` / `SPEC-06` | `curator-launch-spec/2` |
 | [`curator-generation-manifest.schema.json`](curator-generation-manifest.schema.json) | `SPEC-06` | `curator-generation-manifest/2` |
 | [`curator-home-marker.schema.json`](curator-home-marker.schema.json) | `SPEC-06` | `curator-home-marker/2` |
 | [`curator-home-lease.schema.json`](curator-home-lease.schema.json) | `SPEC-06` | `curator-home-lease/2` |
-| [`curator-session.schema.json`](curator-session.schema.json) | `SPEC-06` / `PROFILE-session-host-v1` | `curator-session-record/2`, `curator-session-liveness/2`, `curator-session-operation/2` |
+| [`curator-session.schema.json`](curator-session.schema.json) | `SPEC-06` / `SPEC-07` / `PROFILE-session-host-v1` | `curator-session-record/2`, `curator-session-liveness/2`, `curator-session-operation/2`, `curator-session-capability/2`, `curator-run-operation/2`, `curator-run-request/2` |
 | [`curator-session-import.schema.json`](curator-session-import.schema.json) | `PROFILE-session-import-v1` | `curator-import-bundle/2`, `curator-import-receipt/2` |
 | [`curator-qualification.schema.json`](curator-qualification.schema.json) | `SPEC-06` / `PROFILE-harness-qualification-v1` | `curator-qualification-record/2` (unified signed `harness` / `gui_bundle` / `ssh_client`) |
 | [`curator-cli-envelope.schema.json`](curator-cli-envelope.schema.json) | `SPEC-07` | `curator-cli-envelope/2` |
 | [`curator-trust-records.schema.json`](curator-trust-records.schema.json) | `PROFILE-registry-service-v1` / `PROFILE-seallink-trust-v1` | `curator-registry-checkpoint/2`, `curator-registry-consistency/2`, `curator-registry-entries-page/2`, `curator-trust-ticket/2`, `curator-offline-bundle/2`, `seallink-release/1`, `seallink-notary/1`, `seallink-log-revocation/1`, `seallink-log-reinstatement/1`, `seallink-ticket/1` |
 | [`curator-project-context.schema.json`](curator-project-context.schema.json) | `PROFILE-project-context-v1` | `curator-project-context/2` |
+| [`curator-rc1-evidence.schema.json`](curator-rc1-evidence.schema.json) | `GOVERNANCE` / `CONFORMANCE` | `curator-rc1-evidence/2` |
 | [`runner-contract.schema.json`](runner-contract.schema.json) | `CONFORMANCE.md` | Executable conformance vector suite contract |

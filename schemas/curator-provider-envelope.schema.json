@@ -56,6 +56,41 @@
     {
       "if": { "required": ["direction"], "properties": { "direction": { "const": "response" } } },
       "then": { "required": ["verdict"] }
+    },
+    {
+      "if": {
+        "required": ["direction", "role", "operation"],
+        "properties": {
+          "direction": { "const": "request" },
+          "role": { "const": "session-host/1" },
+          "operation": { "enum": ["spawn", "deliver", "send", "keys", "stop", "reconcile"] }
+        }
+      },
+      "then": {
+        "required": ["binding"],
+        "properties": {
+          "binding": {
+            "required": ["session_id", "fencing_token", "request_digest"]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["direction", "role", "operation"],
+        "properties": {
+          "direction": { "const": "request" },
+          "role": { "const": "session-host/1" },
+          "operation": { "enum": ["spawn", "deliver", "send", "keys", "stop"] }
+        }
+      },
+      "then": {
+        "properties": {
+          "binding": {
+            "required": ["launch_id"]
+          }
+        }
+      }
     }
   ]
 }

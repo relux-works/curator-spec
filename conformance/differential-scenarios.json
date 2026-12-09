@@ -1,7 +1,7 @@
 {
-  "$comment": "Curator v2 Normative Differential Field Mask, Verb Data Schema Pointers & 15-Scenario Relay Catalog (SPEC-07 §6, CONFORMANCE.md §3). Normative authority moved out of tools/differential_gate.py into conformance/ + schemas/curator-cli-envelope.schema.json#/$defs/.",
+  "$comment": "Curator v2 Normative Differential Field Mask, Verb Data Schema Pointers & 18-Scenario Relay Catalog (SPEC-07 §6, CONFORMANCE.md §3). Normative authority moved out of tools/differential_gate.py into conformance/ + schemas/curator-cli-envelope.schema.json#/$defs/.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.6",
+  "version": "2.0.0-draft.7",
   "pinned_ambient_env": {
     "CURATOR_FIXED_UNIX": "1765000000",
     "CURATOR_FIXED_UUID_SEED": "00000000000000000000000000000001",
@@ -9,6 +9,8 @@
     "LC_ALL": "C.UTF-8"
   },
   "normative_state_surface": [
+    ".agents/.gitattributes",
+    ".agents/.gitignore",
     ".agents/curator-lock.json",
     "projects/<project_id>/roots/<root_hash32>/ownership.json",
     "projects/<project_id>/roots/<root_hash32>/project-context.json",
@@ -51,7 +53,10 @@
       "file_id": "file_id:<platform>:<MASKED>:<MASKED>",
       "parent_leaf": "parent_leaf:<platform>:<MASKED>:<MASKED>:<leaf_hex>"
     },
+    "claims_preserve_order": true,
     "envelope_mask_fields": ["test_mode"],
+    "free_text_mask_fields": ["warnings[].message", "remedy", "checks[].detail"],
+    "free_text_mask_rule": "cli_envelope_free_text_only",
     "differing_temp_roots_derived_masks": [
       "locks/scope-project-<ROOT_HASH32>.lock",
       "projects/<project_id>/roots/<ROOT_HASH32>/ownership.json",
@@ -76,107 +81,346 @@
     {
       "id": "diff-01-readonly-home-purity",
       "kind": "differential",
-      "data_schema": "status",
-      "description": "status/doctor/--dry-run hash entire isolated HOME before & after; zero bytes written",
+      "impl_a_class": "core-store",
+      "impl_b_class": "core-launch",
+      "data_schema": "doctor",
+      "description": "doctor/status/--dry-run hash entire isolated HOME before & after; zero bytes written and CliDataDoctor parity",
+      "fixture": {
+        "scope": "profile",
+        "commands": ["doctor --json", "status --json", "profile install --dry-run --json"]
+      },
+      "expect": {
+        "verdict": "admit",
+        "refusal_code": null,
+        "zero_home_writes": true,
+        "state_parity": true
+      },
       "rules": ["CR-ARCH-006", "CR-PROV-003"]
     },
     {
       "id": "diff-02-project-install-lock-ownership-parity",
       "kind": "differential",
+      "impl_a_class": "core-store",
+      "impl_b_class": "core-launch",
       "data_schema": "install_or_update",
-      "description": "Project Skillfile.json install emits byte-identical curator-lock/2 and per-root curator-ownership/2",
+      "description": "Project Skillfile.json install emits byte-identical curator-lock/2, .agents/.gitattributes (24B), .agents/.gitignore (15B), and per-root curator-ownership/2",
+      "fixture": {
+        "scope": "project",
+        "commands": ["project init", "project update --json", "project install --json"]
+      },
+      "expect": {
+        "verdict": "admit",
+        "refusal_code": null,
+        "state_parity": true
+      },
       "rules": ["CR-LOCK-001", "CR-LOCK-002", "CR-LOCK-003"]
     },
     {
       "id": "diff-03-relay-go-writes-python-verifies",
       "kind": "crossover-relay",
+      "impl_a_class": "core-launch",
+      "impl_b_class": "core-store",
       "data_schema": "status",
-      "description": "Go curator installs profile & home; Python cocoaskills verifies L3 digest and status cleanly",
+      "description": "core-launch Impl A installs profile & home; core-store Impl B verifies L3 digest and status cleanly without mutating generations/",
+      "fixture": {
+        "scope": "profile",
+        "step_a": "profile update && env materialize",
+        "step_b": "profile status --check --json"
+      },
+      "expect": {
+        "verdict": "admit",
+        "refusal_code": null,
+        "currentness": "current",
+        "state_parity": true
+      },
       "rules": ["CR-LOCK-006", "CR-HOME-001"]
     },
     {
-      "id": "diff-04-relay-python-writes-go-updates-under-lease",
+      "id": "diff-04-relay-launch-a-leases-g1-launch-b-publishes-g2",
       "kind": "crossover-relay",
+      "impl_a_class": "core-launch",
+      "impl_b_class": "core-launch",
       "data_schema": "install_or_update",
-      "description": "Python creates generation G1 + live lease; Go publishes G2 without mutating leased G1",
-      "rules": ["CR-HOME-002", "CR-HOME-008"]
+      "description": "core-launch Impl A creates generation G1 + active live lease; core-launch Impl B publishes G2 (pinning pending_generation_digest as GC root) without mutating leased G1 (DEC-06)",
+      "fixture": {
+        "scope": "profile",
+        "step_a": "run --harness fake-harness (holds live G1 lease)",
+        "step_b": "profile update --json (publishes G2, records pending_generation_digest)"
+      },
+      "expect": {
+        "verdict": "admit",
+        "refusal_code": null,
+        "live_g1_unmutated": true,
+        "pending_generation_gc_protected": true
+      },
+      "rules": ["CR-HOME-002", "CR-HOME-008", "CR-LOCK-012"]
     },
     {
       "id": "diff-05-relay-cp3-cp4-crash-recovery",
       "kind": "crossover-relay",
+      "impl_a_class": "core-store",
+      "impl_b_class": "core-launch",
       "data_schema": "recover",
       "description": "Impl A crashes at CP-3/CP-4 journal phase; Impl B deterministically rolls back staging",
+      "fixture": {
+        "scope": "project",
+        "step_a": "project update --test-crash-at CP-3",
+        "step_b": "recover --json"
+      },
+      "expect": {
+        "verdict": "admit",
+        "refusal_code": null,
+        "actions": ["rollback_staging"],
+        "state_parity": true
+      },
       "rules": ["CR-LOCK-013"]
     },
     {
       "id": "diff-06-relay-cp8-store-publish-recovery",
       "kind": "crossover-relay",
+      "impl_a_class": "core-store",
+      "impl_b_class": "core-launch",
       "data_schema": "recover",
       "description": "Impl A crashes in thawed_for_rename/renamed_unsealed store_publish; Impl B reseals read-only before L3",
+      "fixture": {
+        "scope": "profile",
+        "step_a": "profile update --test-crash-at CP-8",
+        "step_b": "recover --json"
+      },
+      "expect": {
+        "verdict": "admit",
+        "refusal_code": null,
+        "actions": ["reseal_before_l3_and_clean"],
+        "state_parity": true
+      },
       "rules": ["CR-LOCK-006", "CR-LOCK-013"]
     },
     {
       "id": "diff-07-entry-ownership-foreign-refusal",
       "kind": "differential",
+      "impl_a_class": "core-store",
+      "impl_b_class": "core-launch",
       "data_schema": "install_or_update",
       "description": "Co-owned .mcp.json foreign same-name entry refuses OWNERSHIP_CONFLICT with zero mutation",
+      "fixture": {
+        "scope": "project",
+        "setup": "pre-populated foreign .mcp.json entry colliding with managed server name",
+        "commands": ["project install --json"]
+      },
+      "expect": {
+        "verdict": "refuse",
+        "refusal_code": "OWNERSHIP_CONFLICT",
+        "zero_file_mutation": true
+      },
       "rules": ["CR-LOCK-003", "PR-MCPV-005"]
     },
     {
       "id": "diff-08-cow-worktree-shared-home-exclusive-claim",
       "kind": "crossover-relay",
+      "impl_a_class": "core-launch",
+      "impl_b_class": "core-launch",
       "data_schema": "exec_or_run",
       "description": "CoW worktree session holds workspace_claim; second impl refuses LEASE_CONFLICT cleanly",
+      "fixture": {
+        "scope": "project",
+        "step_a": "run --workspace worktree (holds exclusive workspace claim)",
+        "step_b": "run --workspace in-place on same worktree"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "refusal_code": "LEASE_CONFLICT",
+        "claims_sorted_parity": true
+      },
       "rules": ["CR-HOME-004", "CR-HOME-008"]
     },
     {
       "id": "diff-09-resume-rebind-reference-vs-confirm-all",
       "kind": "differential",
+      "impl_a_class": "core-launch",
+      "impl_b_class": "core-launch",
       "data_schema": "exec_or_run",
       "description": "Standard rebind_reference auto-rebinds reference skill edits; hardened confirm_all refuses SESSION_GENERATION_MISMATCH",
+      "fixture": {
+        "scope": "profile",
+        "setup": "reference-only skill edit between G1 and G2",
+        "commands": ["resume (standard)", "resume (hardened)"]
+      },
+      "expect": {
+        "standard_verdict": "admit",
+        "hardened_verdict": "refuse",
+        "hardened_refusal_code": "SESSION_GENERATION_MISMATCH"
+      },
       "rules": ["CR-HOME-009"]
     },
     {
       "id": "diff-10-offline-converter-core-receipt",
       "kind": "differential",
+      "impl_a_class": "core-launch",
+      "impl_b_class": "core-launch",
       "data_schema": "session_convert",
-      "description": "3-stage session convert produces byte-identical curator-import-receipt/2 and refuses target collision",
+      "description": "3-stage session convert produces byte-identical curator-import-receipt/2 (with required target_generation_digest) and refuses target collision",
+      "fixture": {
+        "scope": "profile",
+        "commands": ["session convert --json", "session convert (target collision)"]
+      },
+      "expect": {
+        "verdict": "admit",
+        "collision_refusal_code": "IMPORT_FAILED",
+        "state_parity": true
+      },
       "rules": ["PR-SIMP-003", "PR-SIMP-004"]
     },
     {
       "id": "diff-11-host-lost-spawn-ack-reconcile",
       "kind": "host-relay",
+      "impl_a_class": "core-launch",
+      "impl_b_class": "core-launch",
       "data_schema": "session_status",
       "description": "curator-fake-host/1 drops spawn ACK; Core reconciles by operation_id and binds or refuses LEASE_RECONCILE_REQUIRED",
+      "fixture": {
+        "test_double": "curator-fake-host/1",
+        "fault": "drop_spawn_ack",
+        "commands": ["run --host fake-host", "session reconcile --json"]
+      },
+      "expect": {
+        "verdict": "admit",
+        "reconcile_parity": true
+      },
       "rules": ["CR-PROV-008", "CR-HOME-008", "PR-SESS-002"]
     },
     {
       "id": "diff-12-host-stale-fencing-token-rejected",
       "kind": "host-relay",
+      "impl_a_class": "core-launch",
+      "impl_b_class": "core-launch",
       "data_schema": "session_deliver",
       "description": "Stale controller sending lower fencing_token to deliver/send/keys/stop refuses LEASE_CONFLICT (recovery_class=none)",
+      "fixture": {
+        "test_double": "curator-fake-host/1",
+        "fault": "stale_fencing_token"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "refusal_code": "LEASE_CONFLICT",
+        "recovery_class": "none"
+      },
       "rules": ["CR-PROV-008", "PR-SESS-002"]
     },
     {
       "id": "diff-13-host-idempotent-deliver-replay",
       "kind": "host-relay",
+      "impl_a_class": "core-launch",
+      "impl_b_class": "core-launch",
       "data_schema": "session_deliver",
       "description": "Replaying deliver with identical (operation_id, request_digest) returns byte-identical WAL receipt; altered digest refuses SESSION_OPERATION_CONFLICT",
+      "fixture": {
+        "test_double": "curator-fake-host/1",
+        "commands": ["session deliver --operation-id op1 (same digest)", "session deliver --operation-id op1 (altered digest)"]
+      },
+      "expect": {
+        "replay_verdict": "admit",
+        "altered_refusal_code": "SESSION_OPERATION_CONFLICT"
+      },
       "rules": ["CR-PROV-008", "PR-SESS-002"]
     },
     {
       "id": "diff-14-host-child-signal-exit-and-fd4",
       "kind": "host-relay",
+      "impl_a_class": "core-launch",
+      "impl_b_class": "core-launch",
       "data_schema": "exec_or_run",
       "description": "curator-fake-harness/1 exiting with signal N propagates 128+N verbatim; pre-exec fd-4 u32be+JCS record classifies Curator refusal",
+      "fixture": {
+        "test_double": "curator-fake-harness/1",
+        "cases": ["child_signal_exit", "fd4_pre_exec_refusal"]
+      },
+      "expect": {
+        "signal_exit_propagated": true,
+        "fd4_classified_as": "curator_refusal"
+      },
       "rules": ["CR-CLI-005", "PR-SESS-003"]
     },
     {
       "id": "diff-15-v1-v2-workspace-coexistence",
       "kind": "differential",
+      "impl_a_class": "core-launch",
+      "impl_b_class": "core-launch",
       "data_schema": "exec_or_run",
       "description": "Live legacy v1 launcher session in checkout blocks v2 run with LEASE_CONFLICT (reason=v1_session_live) with zero writes",
+      "fixture": {
+        "scope": "project",
+        "setup": "live legacy v1 launcher lock/session in workspace"
+      },
+      "expect": {
+        "verdict": "refuse",
+        "refusal_code": "LEASE_CONFLICT",
+        "reason": "v1_session_live",
+        "zero_home_writes": true
+      },
       "rules": ["CR-HOME-008", "CR-HOME-010"]
+    },
+    {
+      "id": "diff-16-relay-core-store-update-core-launch-lazy-gen-publish",
+      "kind": "crossover-relay",
+      "impl_a_class": "core-store",
+      "impl_b_class": "core-launch",
+      "data_schema": "exec_or_run",
+      "description": "core-store Impl A runs profile update (updating lock & sealed store without publishing generations/); core-launch Impl B runs curator run and lazily executes journaled generation_publish on idle home before launch",
+      "fixture": {
+        "scope": "profile",
+        "step_a": "profile update --json (core-store; zero generations/ writes)",
+        "step_b": "run --harness fake-harness --json (core-launch; lazy generation_publish then launch)"
+      },
+      "expect": {
+        "verdict": "admit",
+        "refusal_code": null,
+        "lazy_generation_published": true,
+        "state_parity": true
+      },
+      "rules": ["CR-LOCK-002", "CR-LOCK-008", "CR-HOME-009"]
+    },
+    {
+      "id": "diff-17-relay-fresh-clone-adoption-and-agents-bin-refusal",
+      "kind": "crossover-relay",
+      "impl_a_class": "core-store",
+      "impl_b_class": "core-launch",
+      "data_schema": "install_or_update",
+      "description": "Fresh Git clone with canonical .agents/.gitattributes (24B) & .agents/.gitignore (15B) adopts cleanly across core-store/core-launch, while any committed .agents/bin/* file or tampered .gitattributes refuses OWNERSHIP_CONFLICT with zero writes (DEC-05/09)",
+      "fixture": {
+        "scope": "project",
+        "cases": [
+          "clean_fresh_clone_adoption",
+          "committed_agents_bin_file_present",
+          "tampered_gitattributes_filter_injection"
+        ]
+      },
+      "expect": {
+        "clean_verdict": "admit",
+        "committed_bin_refusal_code": "OWNERSHIP_CONFLICT",
+        "tampered_gitattributes_refusal_code": "OWNERSHIP_CONFLICT"
+      },
+      "rules": ["CR-LOCK-003", "CR-LOCK-006"]
+    },
+    {
+      "id": "diff-18-relay-worktree-create-crash-recovery",
+      "kind": "crossover-relay",
+      "impl_a_class": "core-launch",
+      "impl_b_class": "core-launch",
+      "data_schema": "recover",
+      "description": "core-launch Impl A crashes mid-worktree_create (both pre- and post-rekey_parent_leaf); core-launch Impl B executes unlock -> force-remove, conditional branch delete (created_by_core && at base_commit && not checked out elsewhere), session ref delete, claim cleanup, and journal removal",
+      "fixture": {
+        "scope": "project",
+        "step_a": "run --workspace worktree --test-crash-at worktree_create (pre-rekey and post-rekey)",
+        "step_b": "recover --json"
+      },
+      "expect": {
+        "verdict": "admit",
+        "refusal_code": null,
+        "actions": ["rollback_staging"],
+        "worktree_unlocked_and_removed": true,
+        "claims_cleaned": true
+      },
+      "rules": ["CR-LOCK-008", "CR-LOCK-013", "CR-HOME-008"]
     }
   ]
 }

@@ -6,7 +6,7 @@
 
 ## 1. Zero-Rewrite Upgrade Path from HTTPS Registry to SealLink
 
-Curator v2 is designed so organizations can start with a lightweight internal PQC-signed HTTPS registry (`PROFILE-registry-service-v1`) on Day 1 and later anchor the exact same signed artifacts on decentralized SealLink (`PROFILE-seallink-trust-v1`, pinned to `1.0.0-draft.25`) with **zero re-signing**:
+Curator v2 is designed so organizations can start with a lightweight internal PQC-signed HTTPS registry (`PROFILE-registry-service-v1`) on Day 1 and later anchor the exact same signed artifacts on decentralized SealLink (`PROFILE-seallink-trust-v1`, pinned to `1.0.0-draft.26`) with **zero re-signing**:
 
 1. **Identical Artifact Target IDs:** Every skill, tool, and qualification record computes `target_sha256 = H_tag("seallink-artifact-id/1", JCS({"digest", "scheme"}))` (strictly excluding `params`).
 2. **Identical Wrapped Signed Envelopes:** Both profiles share `{"payload": ..., "signatures": SealLinkSignatureSet}` for `seallink-release/1`, `seallink-notary/1`, `seallink-log-revocation/1`, and `seallink-log-reinstatement/1` (Restricted RFC 8785 JCS, zero `null` members, strict unpadded `base64url`).

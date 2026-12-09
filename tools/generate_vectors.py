@@ -29,6 +29,7 @@ import curator_pqc as pqc  # noqa: E402
 import curator_verifier as cv  # noqa: E402
 from _draft5_vectors import build_draft5_security_cases, build_draft5_wire_cases  # noqa: E402
 from _draft6_vectors import build_draft6_security_cases  # noqa: E402
+from _draft7_vectors import build_draft7_security_cases  # noqa: E402
 from _go_vendor_fixtures import XCRYPTO_SHA3_V0380_FILES, XSYS_CPU_V0430_FILES, XSYS_UNIX_V0430_FILES  # noqa: E402
 from _pqc_kats import DRAFT5_KATS, DRAFT6_KATS, PQC_KATS  # noqa: E402
 
@@ -1935,7 +1936,7 @@ def build_providers_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"rel_path": "CLAUDE.md", "write_class": "whole_file", "syntax": "raw", "content_utf8": "# Context\n", "content_digest": d_a},
             {"rel_path": "settings.json", "write_class": "entry_owned", "syntax": "json", "entry_path": ["permissions"], "entry_value": {"mode": "prompt"}, "content_digest": d_a},
         ],
-        "native_surface_interactions": [{"surface": "CLAUDE.md", "interaction": "merges"}],
+        "native_surface_interactions": [{"surface": "CLAUDE.md", "interaction": "merges", "rewrites_live": True}],
         "third_party_hook_paths": ["hooks/a2a.json"],
         "harness_owned_paths": ["projects", "todos"],
     }
@@ -2241,8 +2242,18 @@ def build_providers_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                     "fidelity_class": "tool_faithful",
                     "dropped_state_classes": ["memory", "reasoning_signatures"],
                     "events": [
-                        {"seq": 0, "role": "user", "content_sha256": h_bin, "text": "Hello"},
-                        {"seq": 1, "role": "assistant", "content_sha256": h_bin, "text": "Hi"},
+                        {
+                            "seq": 0,
+                            "role": "user",
+                            "content_sha256": hashlib.sha256(cv.jcs_encode({"role": "user", "seq": 0, "text": "Hello"}).encode("utf-8")).hexdigest(),
+                            "text": "Hello",
+                        },
+                        {
+                            "seq": 1,
+                            "role": "assistant",
+                            "content_sha256": hashlib.sha256(cv.jcs_encode({"role": "assistant", "seq": 1, "text": "Hi"}).encode("utf-8")).hexdigest(),
+                            "text": "Hi",
+                        },
                     ],
                 },
                 "enabled_modules": ["core", "harness-qualification-v1", "session-import-v1"],
@@ -2293,6 +2304,7 @@ def build_providers_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                     "bundle_digest": d_a,
                     "target_home_id": op_id,
                     "target_lock_digest": d_a,
+                    "target_generation_digest": d_a,
                     "target_native_session_id": "codex-native-001",
                     "publication_mode": "official_harness_import",
                     "fidelity_class": "tool_faithful",
@@ -2371,7 +2383,13 @@ def build_homes_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         "materialization_mode": "generation",
         "protected_tool_dir": "bin",
         "store_refs": [d_a],
-        "exported_commands": [{"command": "colab", "owner": "colab-g4", "binary_digest": d_b}],
+        "exported_commands": [
+            {
+                "command": "colab",
+                "owner": cv.jcs_encode({"dir": "", "kind": "build", "name": "colab-g4", "scope": "profile", "source_id": "git:" + ("a" * 32)}),
+                "binary_digest": d_b,
+            }
+        ],
         "files": [{"path": "CLAUDE.md", "digest": d_b, "mode": "0444", "resume_class": "system"}],
     }
     valid_home_marker = {
@@ -2406,6 +2424,7 @@ def build_homes_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         "plan_digest": d_b,
         "session_key": {"runtime_id": "claude-code", "session_id": "ses-0123456789abcdef"},
         "supervisor": {"boot_id": "boot-01", "pid": 4242, "start_time": "1765000001", "uid": "501"},
+        "workspace_file_id": {"platform": "linux", "boot_id": "boot-01", "volume_id": "2049", "file_id": "881234"},
         "created_at_unix": 1765000000,
     }
     valid_liveness = {
@@ -2857,7 +2876,7 @@ def build_cli_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         "test_mode": True,
         "obligations": [],
         "warnings": [],
-        "data": {"status": "healthy"},
+        "data": {"checks": [{"name": "store_integrity", "status": "ok"}], "pending_recovery": False},
     }
     cases = [
         case(
@@ -3281,7 +3300,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             "tool-builtin-catalog-admitted-in-standard-g12-c35",
             "profile_gate",
             "Standard posture defaults tools.builtin_catalog=true and admits catalog-pinned tool (closes G12-C35)",
-            {"op": "tool_provision", "posture": "standard", "uses_builtin_catalog": True},
+            {"op": "tool_provision", "posture": "standard", "uses_builtin_catalog": True, "expected_digest": d_a, "observed_digest": d_a},
             {"verdict": "admit", "refusal_code": None, "outputs": {"tool_admitted": True, "builtin_catalog": True}},
             module="tool-provisioning-v1",
             rule_ids=["PR-TOOL-002"],
@@ -3291,7 +3310,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             "tool-builtin-catalog-disabled-in-hardened-g12-c35",
             "profile_gate",
             "Hardened posture defaults tools.builtin_catalog=false and refuses ARTIFACT_POLICY_DENIED without System pin (closes G12-C35)",
-            {"op": "tool_provision", "posture": "hardened", "uses_builtin_catalog": True},
+            {"op": "tool_provision", "posture": "hardened", "uses_builtin_catalog": True, "expected_digest": d_a, "observed_digest": d_a},
             {"verdict": "refuse", "refusal_code": "ARTIFACT_POLICY_DENIED"},
             module="tool-provisioning-v1",
             rule_ids=["PR-TOOL-002"],
@@ -5340,6 +5359,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                     "bundle_digest": d_a,
                     "target_home_id": "d" * 32,
                     "target_lock_digest": d_a,
+                    "target_generation_digest": d_a,
                     "target_native_session_id": "native-001",
                     "publication_mode": "create_only_seed",
                     "fidelity_class": "tool_faithful",
@@ -6302,6 +6322,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                     "plan_digest": d_b,
                     "session_key": {"runtime_id": "codex", "session_id": "ses-0123456789abcdef"},
                     "holder": {"boot_id": "boot-01", "pid": 512, "start_time": "1765000001", "uid": "501"},
+                    "workspace_file_id": {"platform": "linux", "boot_id": "boot-01", "volume_id": "2049", "file_id": "881234"},
                     "created_at_unix": 1765000000,
                 }
             },
@@ -7597,8 +7618,8 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                     "protected_tool_dir": "bin",
                     "store_refs": [d_b, d_a],
                     "exported_commands": [
-                        {"command": "zcmd", "owner": "s2", "binary_digest": d_b},
-                        {"command": "acmd", "owner": "s1", "binary_digest": d_a},
+                        {"command": "zcmd", "owner": cv.jcs_encode({"dir": "", "kind": "build", "name": "s2", "scope": "profile", "source_id": "git:" + ("b" * 32)}), "binary_digest": d_b},
+                        {"command": "acmd", "owner": cv.jcs_encode({"dir": "", "kind": "build", "name": "s1", "scope": "profile", "source_id": "git:" + ("a" * 32)}), "binary_digest": d_a},
                     ],
                     "files": [
                         {"path": "skills/b/SKILL.md", "digest": d_b, "mode": "0444", "resume_class": "reference"},
@@ -7621,8 +7642,8 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                             "protected_tool_dir": "bin",
                             "store_refs": sorted([d_a, d_b]),
                             "exported_commands": [
-                                {"command": "acmd", "owner": "s1", "binary_digest": d_a},
-                                {"command": "zcmd", "owner": "s2", "binary_digest": d_b},
+                                {"command": "acmd", "owner": cv.jcs_encode({"dir": "", "kind": "build", "name": "s1", "scope": "profile", "source_id": "git:" + ("a" * 32)}), "binary_digest": d_a},
+                                {"command": "zcmd", "owner": cv.jcs_encode({"dir": "", "kind": "build", "name": "s2", "scope": "profile", "source_id": "git:" + ("b" * 32)}), "binary_digest": d_b},
                             ],
                             "files": [
                                 {"path": "skills/a/SKILL.md", "digest": d_a, "mode": "0444", "resume_class": "reference"},
@@ -8222,6 +8243,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                     "pinned_generation_digest": d_a,
                     "plan_digest": d_b,
                     "supervisor": {"boot_id": "boot-uuid-1", "pid": 4242, "start_time": "1765000000123", "uid": "501"},
+                    "workspace_file_id": {"platform": "linux", "boot_id": "boot-uuid-1", "volume_id": "2049", "file_id": "881234"},
                     "created_at_unix": 1765000000,
                 }
             },
@@ -8247,7 +8269,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                     "pending_recovery": True,
                     "evidence_class": "observed",
                     "complete": True,
-                    "obligations": [{"kind": "durable_close", "scope": "log:" + h_a, "refusal_code": "TRUST_LOG_COMPROMISED", "status": "pending_readonly"}],
+                    "obligations": [{"kind": "durable_close", "closure_scope": "log:" + h_a, "refusal_code": "TRUST_LOG_COMPROMISED", "status": "pending_readonly"}],
                     "warnings": [],
                     "data": {},
                 }
@@ -8375,6 +8397,19 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             smt_absent_root=smt_absent_root,
             smt_rev_content_addr=smt_rev_content_addr,
             smt_revoked_root=smt_revoked_root,
+            valid_core_lock=valid_core_lock,
+        )
+    )
+    cases.extend(
+        build_draft7_security_cases(
+            ctx,
+            case,
+            d_a=d_a,
+            d_b=d_b,
+            h_a=h_a,
+            h_b=h_b,
+            h_bin=h_bin,
+            proj_id=proj_id,
             valid_core_lock=valid_core_lock,
         )
     )
@@ -8777,7 +8812,7 @@ def _build_draft4_cases(
                             "key_id": "rev-auth-1",
                             "alg": "ml-dsa-65",
                             "pubkey": kat_mldsa65["pubkey"],
-                            "roles": ["revocation_authority", "registry_witness"],
+                            "roles": ["revocation_authority"],
                             "log_id": h_a,
                         }
                     ],
@@ -9769,7 +9804,7 @@ def _build_draft4_cases(
             "core",
             {
                 "kind": "protected_commands",
-                "inventory_version": "2.0.0-draft.6",
+                "inventory_version": "2.0.0",
                 "commands": ["git", "sh"],
                 "reserved_prefixes": ["curator-", "csk-", "git-"],
                 "windows_executable_suffixes": [".exe", ".msi", ".scr"],
@@ -9783,10 +9818,11 @@ def _build_draft4_cases(
                 "kind": "l2_inventory",
                 "entries": [
                     {"kind": "F", "path": "SKILL.md", "mode": "0644", "size": 12},
+                    {"kind": "D", "path": "assets"},
                     {"kind": "D", "path": "assets/empty"},
                 ],
             },
-            "Draft.4 SPEC-01 §3.4.3: curator-l2-inventory/2 with both F and leaf empty D entries golden",
+            "Draft.4 SPEC-01 §3.4.3: curator-l2-inventory/2 with both F and parent+child D entries golden",
         ),
         (
             "sec-d4-digest-system-digest-golden",
@@ -9794,13 +9830,16 @@ def _build_draft4_cases(
             {
                 "kind": "system_digest",
                 "effective_context_digest": d_a,
-                "full_mode_skills": ["z-skill", "a-skill"],
+                "full_mode_skills": [
+                    cv.jcs_encode({"dir": "", "kind": "skill", "name": "z-skill", "scope": "profile", "source_id": "git:" + ("b" * 32)}),
+                    cv.jcs_encode({"dir": "", "kind": "skill", "name": "a-skill", "scope": "profile", "source_id": "git:" + ("a" * 32)}),
+                ],
                 "files": [
                     {"path": "CLAUDE.md", "mode": "0444", "digest": d_b, "resume_class": "system"},
                     {"path": "refs/guide.md", "mode": "0444", "digest": d_a, "resume_class": "reference"},
                 ],
             },
-            "Draft.4 SPEC-01 §3.4.3: curator-system-digest/2 golden (includes only system-class files)",
+            "Draft.4 SPEC-01 §3.4.3: curator-system-digest/2 golden (includes only system-class files and canonical JCS(ResourceID) full_mode_skills)",
         ),
         (
             "sec-d4-digest-capability-digest-golden",
@@ -9808,10 +9847,10 @@ def _build_draft4_cases(
             {
                 "kind": "capability_digest",
                 "files": [{"path": "bin/mytool", "mode": "0555", "digest": d_a, "resume_class": "capability"}],
-                "exported_commands": [{"command": "mytool", "owner": "pkg", "binary_digest": d_a}],
+                "exported_commands": [{"command": "mytool", "owner": cv.jcs_encode({"dir": "", "kind": "build", "name": "pkg", "scope": "profile", "source_id": "git:" + ("a" * 32)}), "binary_digest": d_a}],
                 "mcp_pins": [{"name": "docs", "approval_digest": d_b}],
-                "tool_receipts": [{"id": "rg", "artifact_digest": d_a}],
-                "build_receipts": [{"id": "mytool", "artifact_digest": d_b}],
+                "tool_receipts": [{"id": cv.jcs_encode({"dir": "", "kind": "tool", "name": "rg", "scope": "profile", "source_id": "catalog:builtin"}), "artifact_digest": d_a}],
+                "build_receipts": [{"id": cv.jcs_encode({"dir": "", "kind": "build", "name": "mytool", "scope": "profile", "source_id": "git:" + ("b" * 32)}), "artifact_digest": d_b}],
             },
             "Draft.4 SPEC-01 §3.4.3: curator-capability-digest/2 golden",
         ),

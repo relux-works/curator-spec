@@ -52,6 +52,7 @@
         "log_high_water_marks": {
           "type": "array",
           "maxItems": 128,
+          "description": "Sorted in deterministic ascending ASCII order of log_id (SPEC-03 §3.4).",
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -70,7 +71,8 @@
         },
         "durable_closures": {
           "type": "array",
-          "maxItems": 4096,
+          "maxItems": 1024,
+          "description": "Sorted in deterministic ascending ASCII order of closure_scope; bounded at 1024 items so serialized TrustState fits cleanly inside the 524288-byte max_bytes cap (SPEC-03 §3.4).",
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -101,6 +103,10 @@
         "generation_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
         "lock_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
         "previous_generation_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "pending_generation_digest": {
+          "$ref": "curator-common.schema.json#/$defs/TaggedDigest",
+          "description": "Optional deferred newly published generation digest (G2) protected as an explicit GC root while active leases hold G1; cleared atomically once generation_digest swaps to G2 (SPEC-03 §4.7)."
+        },
         "updated_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
@@ -111,7 +117,7 @@
       "required": ["type", "lock_tier", "holder", "operation", "acquired_at_unix"],
       "properties": {
         "type": { "const": "curator-lock-holder/2" },
-        "lock_tier": { "type": "string", "enum": ["claims", "trust", "scope", "store", "generation", "home"] },
+        "lock_tier": { "type": "string", "enum": ["trust", "home", "claims", "scope", "store", "generation"] },
         "holder": { "$ref": "curator-common.schema.json#/$defs/KernelProcessIdentity" },
         "operation": { "type": "string", "minLength": 1, "maxLength": 128 },
         "acquired_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
@@ -119,7 +125,7 @@
       }
     },
     "ConsumedLaunches": {
-      "description": "Bounded single-use LaunchSpec replay-prevention ledger (<manager-home>/state/consumed-launches.json, max_bytes: 2097152, serialized under locks/trust.lock acquired BEFORE home-<home_id>.lock). Core MUST prune oldest entries whenever serialized size exceeds 1572864 bytes OR entry count reaches 4096, monotonically advancing pruned_before_unix = max(pruned_before_unix, max(evicted.consumed_at_unix), max(evicted.issued_at_unix)); any local LaunchSpec with issued_at_unix <= pruned_before_unix, issued_at_unix > now_utc (clock_skew_seconds = 0), expires_at_unix < issued_at_unix, expires_at_unix > issued_at_unix + 300, or now_utc > expires_at_unix refuses SESSION_OPERATION_CONFLICT.",
+      "description": "Bounded single-use LaunchSpec replay-prevention ledger (<manager-home>/state/consumed-launches.json, max_bytes: 2097152, serialized under locks/trust.lock [rank 0] acquired BEFORE home-<home_id>.lock [rank 1]). entries[] MUST be sorted in deterministic ascending order of (issued_at_unix, launch_id). Core MUST prune oldest entries whenever serialized size exceeds 1572864 bytes OR entry count reaches 4096, monotonically advancing pruned_before_unix = max(pruned_before_unix, max(evicted.issued_at_unix)); any local LaunchSpec with issued_at_unix <= pruned_before_unix, issued_at_unix > now_utc (clock_skew_seconds = 0), expires_at_unix < issued_at_unix, expires_at_unix > issued_at_unix + 300, or now_utc > expires_at_unix refuses SESSION_OPERATION_CONFLICT.",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "pruned_before_unix", "entries"],
@@ -172,7 +178,7 @@
       }
     },
     "ClaimsIndex": {
-      "description": "Cross-implementation workspace, pending worktree_new (parent_dir_file_id, leaf_hex), and opaque exclusive-claim index at <manager-home>/state/claims.json serialized strictly under <manager-home>/locks/claims.lock (D3-B1, T-HIGH-01). claims[] MUST carry unique lease_id values and be sorted in ascending ASCII lexicographic total order of (key_kind, key, lease_id).",
+      "description": "Cross-implementation workspace, pending worktree_new (parent_dir_file_id, leaf_hex), and opaque exclusive-claim index at <manager-home>/state/claims.json serialized strictly under <manager-home>/locks/claims.lock (D3-B1, T-HIGH-01, D7-CRIT-03). claims[] MUST carry unique (key_kind, key, lease_id) tuples (allowing one lease to hold a workspace claim plus up to 16 opaque exclusive_claims[]) and be sorted in strict ascending ASCII lexicographic total order of (key_kind, key, lease_id).",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "claims"],
@@ -220,7 +226,8 @@
                 "then": {
                   "required": ["parent_dir_file_id", "leaf_hex"],
                   "properties": {
-                    "key": { "pattern": "^parent_leaf:(linux|darwin|windows):(0|[1-9][0-9]{0,38}):(0|[1-9][0-9]{0,38}):[0-9a-f]{16,64}$" }
+                    "key": { "pattern": "^parent_leaf:(linux|darwin|windows):(0|[1-9][0-9]{0,38}):(0|[1-9][0-9]{0,38}):[0-9a-f]{16,64}$" },
+                    "mode": { "const": "exclusive" }
                   },
                   "not": { "required": ["workspace_file_id"] }
                 }

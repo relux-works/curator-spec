@@ -1,6 +1,6 @@
 # PROFILE-tool-provisioning-v1: Declarative Prebuilt CLI Tool Provisioning
 
-- **Version:** `2.0.0-draft.6`
+- **Version:** `2.0.0-draft.7`
 - **Status:** `decided`
 - **Module ID:** `tool-provisioning-v1` (registered in [`registry/modules.json`](../registry/modules.json))
 - **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-02`](../spec/SPEC-02-manifests-and-scopes.md), [`SPEC-03`](../spec/SPEC-03-state-locks-and-store.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md), [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md)
@@ -41,20 +41,26 @@ This profile specifies deterministic, prebuilt CLI tool provisioning for `depend
 
 - `PR-TOOL-002` (`decided`) **Built-In Catalog Switch (`G12-C35`):** The built-in tool catalog is controlled strictly by the monotone boolean System/Machine knob `tools.builtin_catalog` in [`registry/knobs.json`](../registry/knobs.json) (`true` in `standard`, **unconditionally forced `false` in `hardened`**, `false_wins`). When `tools.builtin_catalog == false` (or `posture == "hardened"`), resolving a tool that relies on the built-in catalog without an explicit System-approved catalog pin (`explicit_system_catalog_pin == true`) or signed trust ticket MUST refuse `ARTIFACT_POLICY_DENIED` (`reason: "builtin_catalog_disabled"`). Built-in catalog entries NEVER bypass `crypto.min_suite` or `allowed_endpoints`.
 - `PR-TOOL-003` (`decided`) **Core-Owned Extraction & Verification:** `tool-provider/1` downloads the raw archive or binary into a Core-allocated `0700` staging directory. Core independently:
-  1. Verifies the raw artifact digest **FIRST, fail-closed** against the locked or catalog-pinned `expected_digest` (omitted or mismatched `observed_digest` MUST immediately refuse `CRYPTO_DIGEST_MISMATCH`);
+  1. Verifies the raw artifact digest **FIRST, fail-closed** against a mandatory locked or catalog-pinned `expected_digest` (omitted, non-string, or mismatched `expected_digest` or `observed_digest` MUST immediately refuse `CRYPTO_DIGEST_MISMATCH`);
   2. Runs archive/tree adversary validation per `SPEC-01` `CR-WIRE-005` and `SPEC-03` `CR-LOCK-005` (no symlinks, hardlinks, reparse points, path escapes, Unicode `Cf`, Windows 8.3/device names, ignorable OS files inside archives, case-fold/NFC-NFD collisions, duplicate ZIP member entries, or limit overflows);
   3. Calls `trust-verifier/1` when required by posture/tier;
   4. Publishes into the read-only content-addressed store via journaled `store_publish` (`CP-8`) and checks exported command names against [`SPEC-03`](../spec/SPEC-03-state-locks-and-store.md) `CR-LOCK-007` (`PROTECTED_CMD_COLLISION`, `PROTECTED_INVENTORY_UNAVAILABLE`).
-- `PR-TOOL-004` (`decided`) **Symlink-Free Sealed PyPI Curated Wheel Discipline & Canonical Launcher Wrapper Templates (`H-14`, `DEC-05`):**
+- `PR-TOOL-004` (`decided`) **Symlink-Free Sealed PyPI Curated Wheel Discipline & Host-Independent Launcher Wrapper Templates (`H-14`, `DEC-05`, `DEC-09`, `DEC-13`):**
   1. Curated Python CLI tools MUST pin strictly immutable prebuilt wheel archives and lockfile digests (`--no-build`, `--require-hashes`, zero `sdist` execution) inside the content-addressed store and `curator-lock/2`. **PEP 427 / Archive Bans:** Core MUST unconditionally refuse (`TREE_UNSAFE` / `ARTIFACT_POLICY_DENIED`) any wheel containing **`*.data/data/*`**, **`*.data/scripts/*`**, or **`*.data/headers/*`** installation payloads, ANY **`.pth`** file anywhere inside the archive, OR **duplicate ZIP member names** (including case-fold collisions), and MUST NEVER invoke `site.addsitedir`!
-  2. **Virtual environments (`uv venv` / `venv` symlinks) are FORBIDDEN inside immutable `generations/`** (`SPEC-01 §3.3.3` zero-symlink invariant!). Instead, Core extracts verified wheel contents strictly without symlinks into sealed read-only `<manager-home>/generations/<alg>/<hex>/tool-libs/<tool>/site-packages/` (`0555`/`0444`) and generates a deterministic static Core launcher in `bin/<tool>` (or `bin/<cmd>` for direct store binaries) using the exact canonical byte templates below (matching `DEC-05` `.agents/bin/<cmd>`):
-     - **Direct Store Binary Launcher (`bin/<cmd>`):**
-       - POSIX (`mode 0755`, LF): `#!/bin/sh\nexec '<posix-sq-escaped-abs-store-target>' "$@"\n` (escaping every single quote `'` strictly as `'\''`)
-       - Windows (`<cmd>.cmd`, CRLF): `@echo off\r\n"<abs-store-target>" %*\r\n`
-     - **Sealed PyPI Wheel Launcher (`bin/<tool>`):** invokes `<qualified-python3> -I -S -B -P -X utf8 -X pycache_prefix=<fresh-0700-dir>` injecting ONLY `<generation>/tool-libs/<tool>/site-packages` after stdlib (zero `.pth` execution, zero `site.addsitedir`) before invoking the pinned entry point:
-       - POSIX (`mode 0755`, LF): `#!/bin/sh\nexec '<posix-sq-escaped-qualified-python3>' -I -S -B -P -X utf8 -X "pycache_prefix=${CURATOR_PYCACHE_PREFIX}" -- '<posix-sq-escaped-sealed-entrypoint>' "$@"\n`
-       - Windows (`<tool>.cmd`, CRLF): `@echo off\r\n"<qualified-python3>" -I -S -B -P -X utf8 -X "pycache_prefix=%CURATOR_PYCACHE_PREFIX%" -- "<sealed-entrypoint>" %*\r\n`
-     (keeping store and generation digests 100% host-independent and symlink-free!).
+  2. **Virtual environments (`uv venv` / `venv` symlinks) are FORBIDDEN inside immutable `generations/`** (`SPEC-01 §3.3.3` zero-symlink invariant!). Instead, Core extracts verified wheel contents strictly without symlinks into sealed read-only `<manager-home>/generations/<alg>/<hex>/tool-libs/<tool>/site-packages/` (`0555`/`0444`) and generates deterministic static **host-independent** Core launchers in `<manager-home>/generations/<alg>/<hex>/bin/` (ZERO host-absolute paths in any file hashed into `curator-generation-digest/2`!). At launch time, Core synthesizes `CURATOR_STORE_ROOT`, `CURATOR_PYTHON3`, and `PYTHONPYCACHEPREFIX` (`registry/env-allowlist.json#core_synthesized_vars`, exempt from ambient `CURATOR_*` denylist):
+     - **Direct Store Binary Launcher (`generations/<alg>/<hex>/bin/<cmd>`):**
+       - POSIX (`mode 0755`, LF): `#!/bin/sh\nexec "${CURATOR_STORE_ROOT:?}/<alg>/<hex>/<rel_posix_path>" "$@"\n`
+       - Windows (`<cmd>.cmd`, CRLF): `@echo off\r\n"%CURATOR_STORE_ROOT%\<alg>\<hex>\<rel_win_path>" %*\r\n`
+     - **Sealed PyPI Wheel Launcher (`generations/<alg>/<hex>/bin/<tool>` + `tool-libs/<tool>/entrypoint.py`):** invokes `${CURATOR_PYTHON3}` with `-I -S -B -P -X utf8 -X pycache_prefix=${PYTHONPYCACHEPREFIX}` injecting ONLY `<generation>/tool-libs/<tool>/site-packages` after stdlib (zero `.pth` execution, zero `site.addsitedir`) before invoking the pinned entry point:
+       - POSIX (`mode 0755`, LF): `#!/bin/sh\nGEN_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)\nexec "${CURATOR_PYTHON3:?}" -I -S -B -P -X utf8 -X "pycache_prefix=${PYTHONPYCACHEPREFIX:?}" -- "$GEN_DIR/tool-libs/<tool>/entrypoint.py" "$@"\n`
+       - Windows (`<tool>.cmd`, CRLF): `@echo off\r\n"%CURATOR_PYTHON3%" -I -S -B -P -X utf8 -X "pycache_prefix=%PYTHONPYCACHEPREFIX%" -- "%~dp0..\tool-libs\<tool>\entrypoint.py" %*\r\n`
+       - Normative `<sealed-entrypoint>` (`tool-libs/<tool>/entrypoint.py`, `mode 0444`, LF):
+         `import os, sys, importlib\nsys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "site-packages"))\n_m = importlib.import_module("<module_name>")\nraise SystemExit(getattr(_m, "<attr_name>")())\n`
+         where `<module_name>` MUST match `^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$` and `<attr_name>` MUST match `^[A-Za-z_][A-Za-z0-9_]*$`.
+     - **Machine-Local Project `.agents/bin/<cmd>` Launchers (`DEC-05`, `DEC-09` — NEVER hashed into `generation_digest`, NEVER committed to Git):** use exact `<abs-store-target> = kernel_canonical(<manager-home>) + "/store/" + alg + "/" + hex + "/" + RelPosixPath` (`/` on POSIX, `\` without `\\?\` on Windows):
+       - POSIX (`mode 0755`, LF): `#!/bin/sh\nexec '<posix-sq-escaped-abs-store-target>' "$@"\n` (escaping every single quote `'` as `'\''`)
+       - Windows (`<cmd>.cmd`, CRLF): `@echo off\r\n"<win-cmd-escaped-abs-store-target>" %*\r\n` (escaping every literal `%` in `<abs-store-target>`/`<qualified-python3>`/`<entrypoint>` as `%%`, and refusing `TREE_UNSAFE` (`reason = "illegal_path_character"`) if any path component contains `!`, `^`, `"`, `&`, `|`, `<`, `>`, `\r`, `\n`, or `%` inside untrusted package-controlled `RelPosixPath`).
+     (See `SPEC-03 §4.2.5` for the complete export-to-store-path mapping table across `tool`, `build`, and `script`; store and generation digests remain 100% host-independent and symlink-free!)
 - `PR-TOOL-005` (`decided`) **D-PATH Export Atomicity:** Provisioned tool binaries are exposed strictly through the immutable generation `protected_tool_dir` (`SPEC-06` `CR-HOME-002`). Missing exported binaries during home verification refuse `HOME_REPAIR_REQUIRED` (`reason: "exported_command_missing"`).
 
 ---

@@ -14,9 +14,14 @@
     "sources": {
       "type": "object",
       "maxProperties": 32,
-      "propertyNames": { "not": { "const": "self" } },
+      "propertyNames": {
+        "allOf": [
+          { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+          { "not": { "const": "self" } }
+        ]
+      },
       "additionalProperties": { "$ref": "curator-skillfile.schema.json#/$defs/GitEndpoint" },
-      "description": "Optional canonical Git endpoint map for portable transitive SkillDep.source resolution ('self' is reserved for same-commit intra-monorepo refs and forbidden here)."
+      "description": "Optional canonical Git endpoint map for portable transitive SkillDep.source resolution (SafeName keys only; 'self' is reserved for same-commit intra-monorepo refs and forbidden here)."
     },
     "entrypoints": {
       "type": "object",
@@ -136,7 +141,8 @@
           "minLength": 1,
           "maxLength": 256,
           "pattern": "^(\\.|\\./[A-Za-z0-9_][A-Za-z0-9_-]*(\\.[A-Za-z0-9_-]+)*(/[A-Za-z0-9_][A-Za-z0-9_-]*(\\.[A-Za-z0-9_-]+)*)*)$",
-          "description": "Relative package path inside source_dir (strictly '.' or './<segments>'); RE2-safe grammar bans meta-patterns (all, std, cmd), wildcards ('...' anywhere), leading '-' flags, leading/trailing dots, '..', and backslashes."
+          "not": { "pattern": "(^|/)[Vv][Ee][Nn][Dd][Oo][Rr]($|/)" },
+          "description": "Relative package path inside source_dir (strictly '.' or './<segments>'); RE2-safe schema bans meta-patterns (all, std, cmd), wildcards ('...' anywhere), leading '-' flags, leading/trailing dots, '..', backslashes, and any ASCII case-insensitive 'vendor' path segment."
         },
         "repo_url": {
           "$ref": "curator-skillfile.schema.json#/$defs/GitEndpoint",

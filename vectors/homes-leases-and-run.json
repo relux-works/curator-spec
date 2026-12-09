@@ -20,7 +20,7 @@
             {
               "binary_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
               "command": "colab",
-              "owner": "colab-g4"
+              "owner": "{\"dir\":\"\",\"kind\":\"build\",\"name\":\"colab-g4\",\"scope\":\"profile\",\"source_id\":\"git:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}"
             }
           ],
           "files": [
@@ -135,7 +135,13 @@
             "start_time": "1765000001",
             "uid": "501"
           },
-          "type": "curator-home-lease/2"
+          "type": "curator-home-lease/2",
+          "workspace_file_id": {
+            "boot_id": "boot-01",
+            "file_id": "881234",
+            "platform": "linux",
+            "volume_id": "2049"
+          }
         }
       },
       "module": "core",
@@ -1133,5 +1139,5 @@
   ],
   "protocol": "Curator",
   "suite": "homes-leases-and-run",
-  "version": "2.0.0-draft.6"
+  "version": "2.0.0-draft.7"
 }

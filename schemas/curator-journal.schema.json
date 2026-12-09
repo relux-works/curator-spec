@@ -9,21 +9,28 @@
     "type": { "const": "curator-journal/2" },
     "tx_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
     "operation": { "type": "string", "enum": ["scope_commit", "entry_commit", "store_publish", "store_gc", "generation_publish", "home_project", "worktree_create", "config_write", "session_import", "migrate_v1"] },
-    "phase": { "type": "string", "enum": ["prepared", "staging_written", "preimage_verified", "committed", "cleaned"] },
+    "phase": { "type": "string", "enum": ["prepared", "staging_written", "preimage_verified", "committing", "committed", "cleaned"] },
     "store_publish_phase": { "type": "string", "enum": ["staged_sealed", "thawed_for_rename", "renamed_unsealed", "sealed"] },
+    "worktree_meta": { "$ref": "#/$defs/WorktreeJournalMeta" },
     "created_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
     "lock_keys": {
       "type": "array",
       "minItems": 1,
       "maxItems": 16,
       "uniqueItems": true,
-      "items": { "type": "string", "pattern": "^[a-z0-9._-]{1,128}\\.lock$" },
-      "description": "Mandatory ordered set of lock filenames under <manager-home>/locks/ sorted by global lock tier (claims.lock, trust.lock, scope-profile-<name>.lock, scope-project-<32-hex>.lock, store.lock, generation.lock, home-<home_id>.lock). Auto-recovery may recover ONLY journals whose lock_keys[] are ALL currently held exclusively by the caller."
+      "items": {
+        "type": "string",
+        "maxLength": 160,
+        "pattern": "^(trust|claims|store|generation|home-[0-9a-f]{32,64}|scope-project-[0-9a-f]{32}|scope-profile-[a-z0-9]([a-z0-9._-]{0,126}[a-z0-9_-])?)\\.lock$"
+      },
+      "description": "Mandatory ordered set of canonical lock filenames under <manager-home>/locks/ restricted to the 7 canonical lock patterns and sorted by global 6-level lock tier rank (trust.lock [0], home-<home_id>.lock [1], claims.lock [2], scope-profile-<name>.lock / scope-project-<32-hex>.lock [3], store.lock [4], generation.lock [5]). Auto-recovery may recover ONLY journals whose lock_keys[] are ALL currently held exclusively by the caller."
     },
     "holder": { "$ref": "curator-common.schema.json#/$defs/KernelProcessIdentity" },
     "linearization_step_index": {
-      "$ref": "curator-common.schema.json#/$defs/Uint53",
-      "description": "Commit-point step index (0 for single-step and standard multi-step where steps[0] is the linearization rename)."
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 255,
+      "description": "Commit-point step index bounded strictly to 0..255 and < len(steps) (0 for single-step and standard multi-step where steps[0] is the linearization rename)."
     },
     "steps": {
       "type": "array",
@@ -42,9 +49,58 @@
       "if": { "required": ["operation"], "properties": { "operation": { "const": "store_publish" } } },
       "then": { "required": ["store_publish_phase"] },
       "else": { "not": { "required": ["store_publish_phase"] } }
+    },
+    {
+      "if": { "required": ["operation"], "properties": { "operation": { "const": "worktree_create" } } },
+      "then": { "required": ["worktree_meta"] },
+      "else": { "not": { "required": ["worktree_meta"] } }
+    },
+    {
+      "if": {
+        "required": ["phase"],
+        "properties": { "phase": { "enum": ["staging_written", "preimage_verified", "committing", "committed"] } }
+      },
+      "then": {
+        "properties": {
+          "steps": {
+            "items": {
+              "if": {
+                "required": ["op"],
+                "properties": { "op": { "enum": ["replace", "create", "publish_dir"] } }
+              },
+              "then": { "required": ["staging_path", "staging_file_id", "staging_digest"] }
+            }
+          }
+        }
+      }
     }
   ],
   "$defs": {
+    "WorktreeJournalMeta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_id", "leaf_hex", "created_by_core"],
+      "description": "Closed crash-recovery metadata required exclusively on operation == 'worktree_create' journals (SPEC-03 §3.4 & §4.4, D7-HIGH-09).",
+      "properties": {
+        "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
+        "leaf_hex": { "type": "string", "pattern": "^[0-9a-f]{16,64}$" },
+        "created_by_core": { "type": "boolean" },
+        "branch_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}(/[A-Za-z0-9][A-Za-z0-9._-]{0,127}){0,7}$"
+        },
+        "base_commit": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
+        "worktree_path": { "type": "string", "minLength": 1, "maxLength": 1024 }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["created_by_core"], "properties": { "created_by_core": { "const": true } } },
+          "then": { "required": ["branch_name", "base_commit"] }
+        }
+      ]
+    },
     "JournalStep": {
       "type": "object",
       "additionalProperties": false,
@@ -53,7 +109,7 @@
         "op": {
           "type": "string",
           "enum": ["replace", "create", "delete_file", "delete_tree", "publish_dir"],
-          "description": "Explicit atomic step mutation kind (mandatory; never omitted)."
+          "description": "Explicit canonical atomic step mutation kind (mandatory; no undocumented aliases)."
         },
         "parent_dir_file_id": { "$ref": "curator-common.schema.json#/$defs/KernelFileID" },
         "target_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
@@ -72,7 +128,35 @@
             { "type": "null" }
           ]
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["op"],
+            "properties": { "op": { "enum": ["replace", "create", "publish_dir"] } }
+          },
+          "then": { "required": ["staging_path"] }
+        },
+        {
+          "if": {
+            "required": ["op"],
+            "properties": { "op": { "enum": ["delete_file", "delete_tree"] } }
+          },
+          "then": {
+            "required": ["target_file_id"],
+            "properties": {
+              "target_file_id": { "$ref": "curator-common.schema.json#/$defs/KernelFileID" }
+            },
+            "not": {
+              "anyOf": [
+                { "required": ["staging_path"] },
+                { "required": ["staging_file_id"] },
+                { "required": ["staging_digest"] }
+              ]
+            }
+          }
+        }
+      ]
     }
   }
 }

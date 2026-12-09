@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Authoritative Conformance Module Registry (CONFORMANCE.md §1.1). Every optional profile maps 1-to-1 to a module ID here with explicit dependency graph (`requires`). Disabled modules MUST fail closed with MODULE_UNSUPPORTED and preserve safe absence.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.6",
+  "version": "2.0.0-draft.7",
   "disabled_refusal_code": "MODULE_UNSUPPORTED",
   "modules": [
     {
@@ -9,14 +9,14 @@
       "kind": "core",
       "requires": [],
       "owning_doc": "spec/SPEC-00-architecture.md",
-      "description": "Mandatory Curator v2 Core (SPEC-00..07): Restricted JCS, PQC-first crypto (7 Core MTI PQC algorithms aligned with SealLink v1.0.0-draft.25), 2-scope algebra (project + profile with reserved 'default'), byte-compatible locks/ownership/journals/store GC, immutable generations + leased-live homes + CoW worktrees, typed monotone config, 7 provider contracts, plan/exec/run/resume, and CLI contract."
+      "description": "Mandatory Curator v2 Core (SPEC-00..07): Restricted JCS, PQC-first crypto (7 Core MTI PQC algorithms aligned with SealLink v1.0.0-draft.26), 2-scope algebra (project + profile with reserved 'default'), byte-compatible locks/ownership/journals/store GC, immutable generations + leased-live homes + CoW worktrees, typed monotone config, 7 provider contracts, plan/exec/run/resume, and CLI contract."
     },
     {
       "id": "v1-compat-v1",
       "kind": "optional",
       "requires": [],
       "owning_doc": "spec/SPEC-02-manifests-and-scopes.md",
-      "description": "Optional deterministic legacy Curator v1 manifest translation (agent-skill.json schema 3/8/10, csk-skill.json, Skillfile v1/v2, agent-context.json, v1 MCP, skill-build.json -> canonical v2 JCS). Included in standard-manager; NOT required by pure v2 core-store or core-launch implementations."
+      "description": "Optional deterministic legacy Curator v1 manifest translation (agent-skill.json schema 1..10, csk-skill.json schema 1..8, Skillfile.json schema 1..3, agent-context.json schema 1..2 -> canonical v2 JCS; agents/runtime.json refused; DEC-11). Included in standard-manager; NOT required by pure v2 core-store or core-launch implementations."
     },
     {
       "id": "tool-provisioning-v1",
@@ -30,7 +30,7 @@
       "kind": "optional",
       "requires": [],
       "owning_doc": "profiles/PROFILE-script-worker-v1.md",
-      "description": "White-box skill scripts (python3-v1): python -E -s -B -X pycache_prefix=<empty-dir>, read-only skill trees, stripped inherited PATH, bounded capabilities."
+      "description": "White-box skill scripts (python3-v1): python -E -s -B -P -X utf8 -X pycache_prefix=<empty-dir> (plus -S when site-packages is user-writable), read-only skill trees, stripped inherited PATH, bounded capabilities."
     },
     {
       "id": "build-go-v1",
@@ -93,14 +93,14 @@
       "kind": "optional",
       "requires": [],
       "owning_doc": "profiles/PROFILE-registry-service-v1.md",
-      "description": "Centralized/federated PQC-native HTTPS transparency & revocation registry byte-compatible with SealLink v1.0.0-draft.25 canonical log/SMT256 proofs and https-witness checkpoints."
+      "description": "Centralized/federated PQC-native HTTPS transparency & revocation registry byte-compatible with SealLink v1.0.0-draft.26 canonical log/SMT256 proofs and https-witness checkpoints."
     },
     {
       "id": "seallink-trust-v1",
       "kind": "optional",
       "requires": ["registry-service-v1"],
       "owning_doc": "profiles/PROFILE-seallink-trust-v1.md",
-      "description": "Decentralized SealLink v1.0.0-draft.25 PROFILE-artifact-v1 verification (seallink-ledger anchor, Tier-1 ChainView & Tier-2 SPV) behind trust-verifier/1."
+      "description": "Decentralized SealLink v1.0.0-draft.26 PROFILE-artifact-v1 verification (seallink-ledger anchor, Tier-1 ChainView & Tier-2 SPV) behind trust-verifier/1."
     },
     {
       "id": "attended-ssh-v1",

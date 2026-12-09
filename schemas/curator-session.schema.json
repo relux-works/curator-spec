@@ -1,13 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://curator.example/spec/v2/schemas/curator-session.schema.json",
-  "title": "Curator v2 Session Records, Liveness, Split Capabilities & WAL-Persisted Operations (SPEC-06, SPEC-07, PROFILE-session-host-v1; DEC-07)",
+  "title": "Curator v2 Session Records, Liveness, Split Capabilities, WAL Operations & RunRequest (SPEC-06, SPEC-07, PROFILE-session-host-v1; DEC-07)",
   "oneOf": [
     { "$ref": "#/$defs/SessionRecord" },
     { "$ref": "#/$defs/SessionLiveness" },
     { "$ref": "#/$defs/SessionOperation" },
     { "$ref": "#/$defs/SessionCapabilityRecord" },
-    { "$ref": "#/$defs/RunOperationRecord" }
+    { "$ref": "#/$defs/RunOperationRecord" },
+    { "$ref": "#/$defs/RunRequest" }
   ],
   "$defs": {
     "SessionRecord": {
@@ -50,7 +51,13 @@
         "workspace_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
         "workspace_file_id": { "$ref": "curator-common.schema.json#/$defs/KernelFileID" },
         "worktree_mode": { "type": "string", "enum": ["in-place", "worktree"] },
-        "worktree_branch": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "worktree_branch": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*(/[A-Za-z0-9][A-Za-z0-9_-]*)*$",
+          "description": "Safe Git branch name forbidding leading '-', '..', '.lock', and empty segments (matching curator-launch-spec/2#worktree.branch)."
+        },
         "runtime_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
         "harness_build_digest": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
         "native_session_ids": { "type": "array", "maxItems": 64, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 128 } },
@@ -136,12 +143,16 @@
         "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
         "read_capability_token": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
         "control_capability_token": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "broker_capability_token": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64",
+          "description": "Optional Core-minted 256-bit credential-broker/1 capability token (distinct from read_capability_token and control_capability_token; DEC-07)."
+        },
         "created_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     },
     "RunOperationRecord": {
-      "description": "Idempotent top-level `curator run --operation-id` operation ledger record stored at <manager-home>/state/operations/run-<op_hash32>.json under claims.lock (SPEC-07 §3.1, decoupled from per-attempt launch_id).",
+      "description": "Idempotent top-level `curator run --operation-id` operation ledger record stored at <manager-home>/state/operations/run-<op_hash32>.json under claims.lock (SPEC-07 §3.1, decoupled from per-attempt launch_id; persists result_envelope & result_digest on completed/refused for deterministic byte-identical replay).",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -154,7 +165,7 @@
       ],
       "properties": {
         "type": { "const": "curator-run-operation/2" },
-        "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "operation_id": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,128}$" },
         "run_op_key": { "type": "string", "pattern": "^run-[0-9a-f]{32}$" },
         "request_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
         "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
@@ -163,10 +174,81 @@
         "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
         "state": { "type": "string", "enum": ["in_flight", "completed", "refused", "uncertain", "tombstoned"] },
         "result_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "result_envelope": { "$ref": "curator-cli-envelope.schema.json" },
         "created_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
         "updated_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
-      }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["state"], "properties": { "state": { "enum": ["completed", "refused"] } } },
+          "then": { "required": ["result_digest", "result_envelope"] }
+        },
+        {
+          "if": { "required": ["result_envelope"] },
+          "then": { "required": ["result_digest"] }
+        }
+      ]
+    },
+    "RunRequest": {
+      "description": "Closed machine-caller request object for `curator run --request -` / `--request-fd N` and canonical normalized preimage for flag-only `curator run --operation-id` request_digest computation (curator-run-request/2, SPEC-07 §3.1).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "const": "curator-run-request/2" },
+        "target": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "profile": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "harness": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "host": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "workspace": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "cwd": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "env": {
+          "type": "object",
+          "maxProperties": 64,
+          "propertyNames": { "pattern": "^[A-Z][A-Z0-9_]{0,63}$" },
+          "additionalProperties": { "type": "string", "maxLength": 4096 }
+        },
+        "worktree_mode": { "type": "string", "enum": ["in-place", "worktree"] },
+        "worktree_branch": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*(/[A-Za-z0-9][A-Za-z0-9_-]*)*$"
+        },
+        "full_copy": { "type": "boolean" },
+        "pin_generation": { "type": "boolean" },
+        "no_defaults": { "type": "boolean" },
+        "operation_id": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,128}$" },
+        "owner": { "type": "string", "pattern": "^(operator|[a-z][a-z0-9._-]{0,63}:[a-z0-9][a-z0-9._-]{0,63})$" },
+        "integration_env": {
+          "type": "object",
+          "maxProperties": 32,
+          "propertyNames": { "pattern": "^[A-Z][A-Z0-9_]{0,63}$" },
+          "additionalProperties": { "type": "string", "maxLength": 1024 }
+        },
+        "exclusive_claims": {
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9:._-]{0,127}$" }
+        },
+        "passthrough_argv": {
+          "type": "array",
+          "maxItems": 512,
+          "items": { "type": "string", "maxLength": 4096 }
+        },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["worktree_branch"] },
+          "then": {
+            "required": ["worktree_mode"],
+            "properties": { "worktree_mode": { "const": "worktree" } }
+          }
+        }
+      ]
     }
   }
 }

@@ -60,6 +60,7 @@
         "bundle_digest",
         "target_home_id",
         "target_lock_digest",
+        "target_generation_digest",
         "target_native_session_id",
         "publication_mode",
         "fidelity_class",

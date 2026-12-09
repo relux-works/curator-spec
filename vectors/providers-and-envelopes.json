@@ -99,6 +99,7 @@
           "native_surface_interactions": [
             {
               "interaction": "merges",
+              "rewrites_live": true,
               "surface": "CLAUDE.md"
             }
           ],
@@ -797,13 +798,13 @@
           ],
           "events": [
             {
-              "content_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "content_sha256": "042eaeda93a66343dccd0eef98e6f6b2e1cb27817ff9cf1e018c552f8007ff64",
               "role": "user",
               "seq": 0,
               "text": "Hello"
             },
             {
-              "content_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "content_sha256": "ed1b9887db9f0885d42785b73ea746dbfbe04e3c9b6200e7617138907bdb4084",
               "role": "assistant",
               "seq": 1,
               "text": "Hi"
@@ -902,6 +903,7 @@
           "source_session_id": "ses-0123456789abcdef",
           "state": "published",
           "target_build_digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "target_generation_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "target_home_id": "dddddddddddddddddddddddddddddddd",
           "target_lock_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "target_native_session_id": "codex-native-001",
@@ -1029,5 +1031,5 @@
   ],
   "protocol": "Curator",
   "suite": "providers-and-envelopes",
-  "version": "2.0.0-draft.6"
+  "version": "2.0.0-draft.7"
 }

@@ -9,8 +9,13 @@
       "required": ["min_suite"],
       "properties": {
         "min_suite": { "type": "string", "enum": ["transitional", "pqc-or-hybrid", "pqc-only"] },
-        "min_pq_category": { "type": "integer", "enum": [0, 1, 2, 3, 5] },
+        "min_pq_category": {
+          "type": "integer",
+          "enum": [0, 1, 2, 3, 5],
+          "description": "Minimum NIST PQC security category floor (0 permits transitional classical under min_suite == 'transitional'; SealLink L2 role policies enforce min_role_pq_category >= 1)."
+        },
         "denied_algorithms": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "$ref": "curator-common.schema.json#/$defs/SignatureAlgorithm" } },
+        "enabled_modules": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "$ref": "curator-common.schema.json#/$defs/ModuleID" } },
         "witness_threshold": { "type": "integer", "minimum": 1, "maximum": 16 },
         "notary_quorum": { "type": "integer", "minimum": 1, "maximum": 16 },
         "clock_skew_seconds": { "type": "integer", "minimum": 1, "maximum": 3600 },
@@ -43,7 +48,7 @@
       "properties": {
         "provider_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
         "role": { "$ref": "curator-common.schema.json#/$defs/RoleID" },
-        "protocol_version": { "type": "string", "pattern": "^[1-9][0-9]*\\.[0-9]+$" },
+        "protocol_version": { "type": "string", "maxLength": 32, "pattern": "^[1-9][0-9]*\\.[0-9]+$" },
         "runtime": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
         "operations": { "type": "array", "minItems": 1, "maxItems": 32, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$" } },
         "capabilities": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z0-9_/-]{1,64}$" } },
@@ -359,13 +364,25 @@
     "BuildDriverBuildRequest": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["source_dir", "scratch_dir", "output_dir", "build_plan", "containment_spec"],
+      "required": ["source_dir", "scratch_dir", "output_dir", "build_plan", "containment_spec", "build_env"],
       "properties": {
         "source_dir": { "type": "string", "minLength": 1, "maxLength": 1024 },
         "scratch_dir": { "type": "string", "minLength": 1, "maxLength": 1024 },
         "output_dir": { "type": "string", "minLength": 1, "maxLength": 1024 },
         "build_plan": { "$ref": "#/$defs/BuildDriverPlanBuildResponse" },
         "containment_spec": { "$ref": "curator-common.schema.json#/$defs/ContainmentSpec" },
+        "build_env": {
+          "type": "object",
+          "maxProperties": 64,
+          "propertyNames": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$" },
+          "additionalProperties": { "type": "string", "maxLength": 4096 },
+          "description": "Mandatory explicit hermetic build environment map passed to build-driver/1 (PROFILE-build-go-v1 PR-BLDG-003, PROFILE-build-rust-v1, PROFILE-build-swiftpm-v1)."
+        },
+        "go_compiler": {
+          "type": "string",
+          "enum": ["gc"],
+          "description": "Optional Go compiler selector for build-go-v1 ('gc' only; non-'gc' compilers such as 'gccgo' refuse ARTIFACT_POLICY_DENIED)."
+        },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     },
@@ -412,7 +429,7 @@
       "required": ["version", "download_url"],
       "properties": {
         "version": { "type": "string", "minLength": 1, "maxLength": 64 },
-        "download_url": { "type": "string", "pattern": "^https://([A-Za-z0-9][A-Za-z0-9.-]*|\\[[0-9a-fA-F:]+\\])(:[1-9][0-9]{0,4})?/[A-Za-z0-9._~/-]*$" },
+        "download_url": { "type": "string", "maxLength": 2048, "pattern": "^https://([A-Za-z0-9][A-Za-z0-9.-]*|\\[[0-9a-fA-F:]+\\])(:[1-9][0-9]{0,4})?/[A-Za-z0-9._~/-]*$" },
         "expected_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
         "artifact_identity": { "$ref": "curator-common.schema.json#/$defs/ArtifactIdentity" },
         "catalog": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
@@ -424,7 +441,7 @@
       "additionalProperties": false,
       "required": ["download_url", "staging_dir", "timeouts", "allowed_hosts"],
       "properties": {
-        "download_url": { "type": "string", "pattern": "^https://([A-Za-z0-9][A-Za-z0-9.-]*|\\[[0-9a-fA-F:]+\\])(:[1-9][0-9]{0,4})?/[A-Za-z0-9._~/-]*$" },
+        "download_url": { "type": "string", "maxLength": 2048, "pattern": "^https://([A-Za-z0-9][A-Za-z0-9.-]*|\\[[0-9a-fA-F:]+\\])(:[1-9][0-9]{0,4})?/[A-Za-z0-9._~/-]*$" },
         "staging_dir": { "type": "string", "minLength": 1, "maxLength": 1024 },
         "timeouts": {
           "type": "object",
@@ -451,12 +468,18 @@
       }
     },
     "TrustVerifierVerifySignatureRequest": {
-      "description": "Signature verification request for trust-verifier/1 supporting either a single SignatureEntry (requiring a single-key pubkey TrustAnchor, forbidding policy_sha256-only anchors) OR a SealLinkSignatureSet (mutually exclusive; if both anchor.policy_sha256 and pinned_policy_sha256 are supplied, verifiers MUST verify BOTH match SHA256(JCS(signature_set.policy))) over exact 32-byte digest_32B encoded strictly as unpadded 43-char base64url.",
+      "description": "Signature verification request for trust-verifier/1 (DEC-02) supporting either a single SignatureEntry (requiring a single-key pubkey TrustAnchor, forbidding policy_sha256-only anchors) OR a SealLinkSignatureSet (mutually exclusive; if both anchor.policy_sha256 and pinned_policy_sha256 are supplied, verifiers MUST verify BOTH match SHA256(JCS(signature_set.policy))) over exact 32-byte digest_32B encoded strictly as unpadded 43-char base64url. required_role and now_utc are optional (if anchor.revoked_at_unix is set while now_utc is omitted, verifiers MUST fail closed with CRYPTO_KEY_INVALID); when delegating raw KATs without a key_id, Core synthesizes anchor.key_id = 'kat-ephemeral-key'.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["domain_tag", "domain_prefix", "required_role", "message_bytes_b64", "anchor", "crypto_policy", "now_utc"],
+      "required": ["domain_tag", "domain_prefix", "message_bytes_b64", "anchor", "crypto_policy"],
       "properties": {
-        "domain_tag": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "domain_tag": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128,
+          "pattern": "^(curator|seallink)-[a-z0-9-]+/[1-9][0-9]{0,3}$",
+          "description": "Registered Curator or SealLink canonical domain/object type tag (e.g., 'seallink-release/1', 'curator-registry-checkpoint/2', or 'seallink-kat/1' / 'curator-kat/2' for raw KAT delegation)."
+        },
         "domain_prefix": { "type": "string", "enum": ["seallink-v1", "curator-v2"] },
         "required_role": {
           "type": "string",
@@ -504,6 +527,7 @@
       ]
     },
     "TrustVerifierVerifySignatureResponse": {
+      "description": "Closed response for trust-verifier/1 verify-signature; canonical registered refusal_code per SPEC-01 §3.5.4 is REQUIRED whenever valid == false and FORBIDDEN whenever valid == true.",
       "type": "object",
       "additionalProperties": false,
       "required": ["valid", "alg", "key_id"],
@@ -516,10 +540,20 @@
         "refusal_code": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{2,63}$" },
         "warning_code": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{2,63}$" },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
-      }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["valid"], "properties": { "valid": { "const": false } } },
+          "then": { "required": ["refusal_code"] }
+        },
+        {
+          "if": { "required": ["valid"], "properties": { "valid": { "const": true } } },
+          "then": { "not": { "required": ["refusal_code"] } }
+        }
+      ]
     },
     "TrustVerifierResultBody": {
-      "description": "Role-attributed trust-verifier/1 verification result body strictly for the 4 trust-verdict operations (verify-artifact, verify-bundle, check-revocation, sync-state); admission is 2-valued ('admit' | 'refuse' per SPEC-01 §4), transparency-log fields are required whenever anchor_type != 'signed-git-registry', and verification_tier + anchor_height are required whenever anchor_type == 'seallink-ledger' (PR-SLNK-004).",
+      "description": "Role-attributed trust-verifier/1 verification result body strictly for the 4 trust-verdict operations (verify-artifact, verify-bundle, check-revocation, sync-state); admission is 2-valued ('admit' | 'refuse' per SPEC-01 §4), transparency-log fields are required whenever anchor_type != 'signed-git-registry', verification_tier + anchor_height are required whenever anchor_type == 'seallink-ledger' (PR-SLNK-004), and admission == 'admit' forbids observation == 'unavailable', forbids non-empty durable_close obligations, requires algorithms_used.minItems >= 1, and requires witness_verified == true on witness-backed anchors.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -604,6 +638,35 @@
               "anchor_height"
             ]
           }
+        },
+        {
+          "if": {
+            "required": ["admission"],
+            "properties": {
+              "admission": { "const": "admit" }
+            }
+          },
+          "then": {
+            "properties": {
+              "observation": { "enum": ["present", "absent"] },
+              "obligations": { "maxItems": 0 },
+              "algorithms_used": { "minItems": 1 }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["admission", "anchor_type"],
+            "properties": {
+              "admission": { "const": "admit" },
+              "anchor_type": { "enum": ["https-witness", "offline-bundle", "seallink-ledger"] }
+            }
+          },
+          "then": {
+            "properties": {
+              "witness_verified": { "const": true }
+            }
+          }
         }
       ]
     },
@@ -615,12 +678,13 @@
         "artifact_identity": { "$ref": "curator-common.schema.json#/$defs/ArtifactIdentity" },
         "ticket": { "$ref": "curator-trust-records.schema.json#/$defs/TrustTicket" },
         "seallink_ticket": { "$ref": "curator-trust-records.schema.json#/$defs/SealLinkTicketRef" },
-        "trust_anchors": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "$ref": "curator-common.schema.json#/$defs/TrustAnchor" } },
+        "trust_anchors": { "type": "array", "minItems": 1, "maxItems": 96, "items": { "$ref": "curator-common.schema.json#/$defs/TrustAnchor" } },
         "trust_state": { "$ref": "curator-state-internal.schema.json#/$defs/TrustState" },
         "crypto_policy": { "$ref": "#/$defs/CryptoPolicyParam" },
         "now_utc": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
-      }
+      },
+      "not": { "required": ["ticket", "seallink_ticket"] }
     },
     "TrustVerifierVerifyArtifactResponse": { "$ref": "#/$defs/TrustVerifierResultBody" },
     "TrustVerifierVerifyBundleRequest": {
@@ -629,7 +693,7 @@
       "required": ["bundle", "trust_anchors", "trust_state", "crypto_policy", "now_utc"],
       "properties": {
         "bundle": { "$ref": "curator-trust-records.schema.json#/$defs/OfflineBundle" },
-        "trust_anchors": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "$ref": "curator-common.schema.json#/$defs/TrustAnchor" } },
+        "trust_anchors": { "type": "array", "minItems": 1, "maxItems": 96, "items": { "$ref": "curator-common.schema.json#/$defs/TrustAnchor" } },
         "trust_state": { "$ref": "curator-state-internal.schema.json#/$defs/TrustState" },
         "crypto_policy": { "$ref": "#/$defs/CryptoPolicyParam" },
         "now_utc": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
@@ -640,10 +704,10 @@
     "TrustVerifierCheckRevocationRequest": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["target_sha256", "trust_state", "now_utc"],
+      "required": ["target_sha256", "trust_state", "crypto_policy", "now_utc"],
       "properties": {
         "target_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
-        "trust_anchors": { "type": "array", "maxItems": 64, "items": { "$ref": "curator-common.schema.json#/$defs/TrustAnchor" } },
+        "trust_anchors": { "type": "array", "maxItems": 96, "items": { "$ref": "curator-common.schema.json#/$defs/TrustAnchor" } },
         "trust_state": { "$ref": "curator-state-internal.schema.json#/$defs/TrustState" },
         "crypto_policy": { "$ref": "#/$defs/CryptoPolicyParam" },
         "now_utc": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
@@ -654,10 +718,10 @@
     "TrustVerifierSyncStateRequest": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["endpoint", "trust_anchors", "trust_state", "now_utc"],
+      "required": ["endpoint", "trust_anchors", "trust_state", "crypto_policy", "now_utc"],
       "properties": {
-        "endpoint": { "type": "string", "pattern": "^https://([A-Za-z0-9][A-Za-z0-9.-]*|\\[[0-9a-fA-F:]+\\])(:[1-9][0-9]{0,4})?(/[A-Za-z0-9._~/-]*)?$" },
-        "trust_anchors": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "$ref": "curator-common.schema.json#/$defs/TrustAnchor" } },
+        "endpoint": { "type": "string", "maxLength": 2048, "pattern": "^https://([A-Za-z0-9][A-Za-z0-9.-]*|\\[[0-9a-fA-F:]+\\])(:[1-9][0-9]{0,4})?(/[A-Za-z0-9._~/-]*)?$" },
+        "trust_anchors": { "type": "array", "minItems": 1, "maxItems": 96, "items": { "$ref": "curator-common.schema.json#/$defs/TrustAnchor" } },
         "trust_state": { "$ref": "curator-state-internal.schema.json#/$defs/TrustState" },
         "crypto_policy": { "$ref": "#/$defs/CryptoPolicyParam" },
         "now_utc": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
@@ -685,6 +749,7 @@
       }
     },
     "SessionHostSpawnRequest": {
+      "description": "Verbatim session-host/1 spawn request carrying Core-minted split capability tokens and optional transport-aware env_secret_channel. Supports idempotent lost-spawn replay keyed by (operation_id, binding.request_digest) inside the host startup window authenticated by Core-minted control_capability_token (SPEC-05 §4.5, PROFILE-session-host-v1 §4).",
       "type": "object",
       "additionalProperties": false,
       "required": ["operation_id", "session_id", "launch_id", "fencing_token", "launch_spec", "read_capability_token", "control_capability_token"],
@@ -711,11 +776,11 @@
         "env_secret_pipe_name": {
           "type": "string",
           "pattern": "^\\\\\\\\\\.\\\\pipe\\\\curator-sec-[0-9a-f]{64}$",
-          "description": "Windows single-use named pipe path (`\\\\.\\pipe\\curator-sec-<64-hex>`) created with FILE_FLAG_FIRST_PIPE_INSTANCE | PIPE_REJECT_REMOTE_CLIENTS and owner-only DACL when env_secret_channel == 'ephemeral_named_pipe'."
+          "description": "Windows single-use named pipe path (`\\\\.\\pipe\\curator-sec-<64-hex>`) created in byte-stream mode (PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT) with FILE_FLAG_FIRST_PIPE_INSTANCE | PIPE_REJECT_REMOTE_CLIENTS, owner-only DACL, nMaxInstances = 1, and SECURITY_IDENTIFICATION (zero impersonation) when env_secret_channel == 'ephemeral_named_pipe'."
         },
         "env_secret_pipe_nonce": {
           "$ref": "curator-common.schema.json#/$defs/Hex64",
-          "description": "256-bit single-use handshake nonce verified by Core (after GetNamedPipeClientProcessId matches the spawned host PID) before writing curator-env-secret-frame/2 when env_secret_channel == 'ephemeral_named_pipe'."
+          "description": "256-bit single-use handshake nonce; client writes exact 65 bytes (lowercase 64-ASCII-hex env_secret_pipe_nonce + '\\n' 0x0A), Core verifies GetNamedPipeClientProcessId matches the spawned host PID (or verified job-object descendant) and constant-time nonce equality before writing compact JCS curator-env-secret-frame/2 (<= 65536 B) and closing the write half (FlushFileBuffers + CloseHandle)."
         },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       },
@@ -749,6 +814,20 @@
         {
           "if": { "required": ["env_secret_pipe_nonce"] },
           "then": { "required": ["env_secret_channel"], "properties": { "env_secret_channel": { "const": "ephemeral_named_pipe" } } }
+        },
+        {
+          "if": {
+            "required": ["launch_spec"],
+            "properties": {
+              "launch_spec": {
+                "required": ["env_secret_bindings"],
+                "properties": {
+                  "env_secret_bindings": { "type": "array", "minItems": 1 }
+                }
+              }
+            }
+          },
+          "then": { "required": ["env_secret_channel"] }
         }
       ]
     },
@@ -885,7 +964,7 @@
       "additionalProperties": false,
       "required": ["tail_b64", "truncated"],
       "properties": {
-        "tail_b64": { "type": "string", "pattern": "^[A-Za-z0-9+/]*={0,2}$", "maxLength": 64000 },
+        "tail_b64": { "type": "string", "pattern": "^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$", "maxLength": 64000 },
         "truncated": { "type": "boolean" },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
@@ -942,7 +1021,7 @@
         "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
         "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
         "control_capability_token": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
-        "bytes_b64": { "type": "string", "pattern": "^[A-Za-z0-9+/]*={0,2}$", "maxLength": 60000 },
+        "bytes_b64": { "type": "string", "pattern": "^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$", "maxLength": 60000 },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     },
@@ -1005,6 +1084,7 @@
       }
     },
     "SessionHostReconcileRequest": {
+      "description": "Core-authenticated lost-spawn / crash reconciliation request keyed by (session_id, operation_id, control_capability_token); returns {state: 'not_started'} when the host never accepted/started operation_id, closing SH-1 lost-spawn deadlocks without opening an existence oracle to unauthenticated peers (SPEC-05 §4.5, PROFILE-session-host-v1 §4).",
       "type": "object",
       "additionalProperties": false,
       "required": ["session_id", "operation_id", "fencing_token", "control_capability_token"],
@@ -1019,6 +1099,7 @@
     },
     "SessionHostReconcileResponse": { "$ref": "#/$defs/SessionHostStatusResponse" },
     "CredentialBrokerPrepareLeaseRequest": {
+      "description": "Scoped credential-broker/1 lease preparation authenticated by OS peer credentials plus Core-minted 256-bit broker_capability_token delivered via secret-channel bootstrap at broker spawn (DEC-07, SPEC-05 §4.6).",
       "type": "object",
       "additionalProperties": false,
       "required": ["session_id", "launch_id", "home_id", "runtime_id", "credential_ref", "channel", "capability_token"],
@@ -1046,6 +1127,7 @@
       }
     },
     "CredentialBrokerRevokeLeaseRequest": {
+      "description": "Durable credential-broker/1 revocation tombstone request authenticated by OS peer credentials plus Core-minted 256-bit broker_capability_token (DEC-07, SPEC-05 §4.6).",
       "type": "object",
       "additionalProperties": false,
       "required": ["session_id", "launch_id", "home_id", "credential_ref", "capability_token"],
@@ -1068,6 +1150,7 @@
       }
     },
     "CredentialBrokerResolveEnvSecretRequest": {
+      "description": "In-memory exec-time env_secret_bindings[] resolution request authenticated by OS peer credentials plus Core-minted 256-bit broker_capability_token (DEC-07, SPEC-05 §4.6).",
       "type": "object",
       "additionalProperties": false,
       "required": ["home_id", "runtime_id", "launch_id", "env_var", "credential_ref_id", "capability_token"],
@@ -1082,14 +1165,14 @@
       }
     },
     "CredentialBrokerResolveEnvSecretResponse": {
-      "description": "Binary/multiline-safe ephemeral secret resolution (secret_value_b64 supports multiline values such as ANTHROPIC_CUSTOM_HEADERS without violating WIRE_STRING LF bans).",
+      "description": "Binary/multiline-safe ephemeral secret resolution (secret_value_b64 uses strict canonical padded RFC 4648 base64 decoding to zero NUL bytes, supporting multiline values such as ANTHROPIC_CUSTOM_HEADERS without violating WIRE_STRING LF bans).",
       "type": "object",
       "additionalProperties": false,
       "required": ["env_var", "ephemeral"],
       "properties": {
         "env_var": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$" },
         "secret_value": { "type": "string", "maxLength": 16384 },
-        "secret_value_b64": { "type": "string", "pattern": "^[A-Za-z0-9+/]*={0,2}$", "maxLength": 21848 },
+        "secret_value_b64": { "type": "string", "pattern": "^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$", "maxLength": 21848 },
         "ephemeral": { "const": true },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       },

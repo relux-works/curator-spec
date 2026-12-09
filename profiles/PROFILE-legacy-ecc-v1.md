@@ -1,6 +1,6 @@
 # PROFILE-legacy-ecc-v1: Transitional Verification of Classical Signature Algorithms
 
-- **Version:** `2.0.0-draft.6`
+- **Version:** `2.0.0-draft.7`
 - **Status:** `decided`
 - **Module ID:** `legacy-ecc-v1` (registered in [`registry/modules.json`](../registry/modules.json))
 - **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md)
@@ -9,7 +9,7 @@
 
 ## 1. Scope, Module Tag & Explicit Non-Goals
 
-This profile specifies bounded, opt-in verification of legacy classical signature algorithms (`p384`, `rsa-pss-3072`, `p256`, `ssh-ed25519`, `ed25519` registered with `suite_tier: "transitional"` in [`registry/crypto-algorithms.json`](../registry/crypto-algorithms.json)) solely for transitional verification of historical artifacts and temporary legacy hardware fallback (`p256` / `fido2-es256` until YubiKey PQC ML-DSA deploys). **`bip340` is 100% removed from L2 signatures** (even under `legacy-ecc-v1`) per SealLink `v1.0.0-draft.25`.
+This profile specifies bounded, opt-in verification of legacy classical signature algorithms (`p384`, `rsa-pss-3072`, `p256`, `ssh-ed25519`, `ed25519` registered with `suite_tier: "transitional"` in [`registry/crypto-algorithms.json`](../registry/crypto-algorithms.json)) solely for transitional verification of historical artifacts and temporary legacy hardware fallback (`p256` / `fido2-es256` until YubiKey PQC ML-DSA deploys). **`bip340` is 100% removed from L2 signatures** (even under `legacy-ecc-v1`) per SealLink `v1.0.0-draft.26`.
 
 - `PR-LECC-001` (`decided`) **Double Opt-In Gate (Module + `transitional` Suite):** Classical algorithms are NEVER admitted by default, **`ssh-ed25519` MUST NOT be treated as a target deployment standard**, and classical algorithms are strictly forbidden inside SealLink PQ-only `ThresholdPolicy` objects (`WIRE_MEMBER`). Verifying any `suite_tier: "transitional"` algorithm MUST require BOTH:
   1. `legacy-ecc-v1` module enabled (`MODULE_UNSUPPORTED` if disabled), AND

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Curator v2 / SealLink v1.0.0-draft.25 Pure-Python PQC Verification Engine.
+"""Curator v2 / SealLink v1.0.0-draft.26 Pure-Python PQC Verification Engine.
 
 Implements deterministic, zero-dependency stdlib verification for all 7 Core MTI
 post-quantum / hybrid signature algorithms aligned 100% bit-for-bit with SealLink
-v1.0.0-draft.25 §2–§3:
+v1.0.0-draft.26 §2–§3:
   - NIST FIPS 204: ml-dsa-44, ml-dsa-65, ml-dsa-87 (ML-DSA.Verify with ctx)
   - NIST FIPS 205: slh-dsa-sha2-128s, slh-dsa-sha2-192s (SLH-DSA.Verify with ctx)
   - Hybrid hardware+PQ: p256+ml-dsa-65 (low-S P-256 over SHA256(ctx||digest) AND ML-DSA-65)
@@ -25,7 +25,7 @@ import struct
 from typing import Any
 
 # ---------------------------------------------------------------------------
-# Strict unpadded RFC 4648 §5 base64url (SealLink draft.25 SL-WIRE-012)
+# Strict unpadded RFC 4648 §5 base64url (SealLink draft.26 SL-WIRE-012)
 # ---------------------------------------------------------------------------
 
 B64URL_RE = re.compile(r"^[A-Za-z0-9_-]+\Z")
@@ -1045,7 +1045,7 @@ def slhdsa_verify(alg: str, pk: bytes, msg: bytes, sig: bytes, ctx: bytes = b"")
 
 
 # ---------------------------------------------------------------------------
-# Unified SealLink v1.0.0-draft.25 / Curator v2 Signature Verification API
+# Unified SealLink v1.0.0-draft.26 / Curator v2 Signature Verification API
 # ---------------------------------------------------------------------------
 
 def _ssh_str(b: bytes) -> bytes:
@@ -1124,7 +1124,7 @@ def verify_signature_bytes(
             return (False, "CRYPTO_SIGNATURE_INVALID")
         p256_sig, mldsa_sig = sig_raw[:64], sig_raw[64:]
         ctx = f"{domain_prefix}:p256+ml-dsa-65".encode("ascii")
-        # SealLink draft.25 §3: P-256 half signs SHA256(ctx || digest_32B), ML-DSA-65 signs digest_32B with ctx
+        # SealLink draft.26 §3: P-256 half signs SHA256(ctx || digest_32B), ML-DSA-65 signs digest_32B with ctx
         p256_digest = hashlib.sha256(ctx + digest_32b).digest()
         ok_p256 = p256_verify_prehash(p256_pk, p256_digest, p256_sig)
         ok_pq = mldsa_verify("ml-dsa-65", mldsa_pk, digest_32b, mldsa_sig, ctx)

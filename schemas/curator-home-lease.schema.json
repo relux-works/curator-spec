@@ -65,6 +65,16 @@
   },
   "allOf": [
     {
+      "anyOf": [
+        { "required": ["workspace_file_id"] },
+        { "required": ["pending_worktree_claim"] }
+      ]
+    },
+    {
+      "if": { "required": ["phase"], "properties": { "phase": { "enum": ["start_requested", "bound_pending_native_id", "bound", "releasing", "released"] } } },
+      "then": { "required": ["workspace_file_id"], "not": { "required": ["pending_worktree_claim"] } }
+    },
+    {
       "if": { "required": ["phase"], "properties": { "phase": { "enum": ["prepared", "start_requested"] } } },
       "then": { "required": ["supervisor"] }
     },

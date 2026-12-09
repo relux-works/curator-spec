@@ -32,7 +32,16 @@
         "prompt": { "type": "array", "maxItems": 16, "items": { "type": "string", "maxLength": 128 } },
         "bypass": { "type": "array", "maxItems": 16, "items": { "type": "string", "maxLength": 128 } },
         "bypass_verified": { "type": "boolean" }
-      }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["bypass_verified"], "properties": { "bypass_verified": { "const": true } } },
+          "then": {
+            "required": ["bypass"],
+            "properties": { "bypass": { "type": "array", "minItems": 1 } }
+          }
+        }
+      ]
     },
     "denied_permission_selectors": { "type": "array", "maxItems": 64, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 128 } },
     "denied_passthrough_selectors": { "type": "array", "maxItems": 64, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 128 } },
@@ -156,7 +165,24 @@
   "allOf": [
     {
       "if": { "required": ["subject_kind"], "properties": { "subject_kind": { "const": "harness" } } },
-      "then": { "required": ["allowlisted_native_tail"] }
+      "then": {
+        "required": ["parser_family", "permissions_mapping", "denied_permission_selectors", "denied_passthrough_selectors", "allowlisted_native_tail"],
+        "not": { "anyOf": [{ "required": ["gui_bundle"] }, { "required": ["ssh_fido"] }] }
+      }
+    },
+    {
+      "if": { "required": ["subject_kind"], "properties": { "subject_kind": { "const": "gui_bundle" } } },
+      "then": {
+        "required": ["gui_bundle"],
+        "not": { "required": ["ssh_fido"] }
+      }
+    },
+    {
+      "if": { "required": ["subject_kind"], "properties": { "subject_kind": { "const": "ssh_client" } } },
+      "then": {
+        "required": ["ssh_fido"],
+        "not": { "required": ["gui_bundle"] }
+      }
     }
   ]
 }

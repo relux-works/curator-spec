@@ -1,6 +1,6 @@
 # Curator Specification v2 Governance
 
-- **Version:** `2.0.0-draft.6`
+- **Version:** `2.0.0-draft.7`
 - **Status:** `decided`
 - **Normative Language:** RFC 2119 and RFC 8174
 
@@ -33,7 +33,7 @@ Each normative document tracks empirical maturity:
 
 ### 3.1 Candidate Freeze Policy
 Once `v2.0.0-rc1` is tagged:
-- Any normative change to `spec/`, decided `profiles/PROFILE-*.md`, `registry/`, `schemas/`, `data/`, `CONFORMANCE.md`, `OPEN-QUESTIONS.md`, `vectors/RUNNERS.md`, or `vectors/*.json` invalidates `normative_tree_sha256` / `vectors_tree_sha256` and **MUST** cut a new candidate (`v2.0.0-rc2`, ...) with fresh dual-implementation re-qualification before tagging `v2.0.0`.
+- Any normative change to the exact `spec-config.json#normative_trees` corpus — `spec/`, decided `profiles/PROFILE-*.md` (strictly excluding `profiles/drafts/`), `registry/`, `schemas/`, `data/`, `CONFORMANCE.md`, `conformance/differential-scenarios.json`, `GOVERNANCE.md`, `OPEN-QUESTIONS.md`, `vectors/RUNNERS.md` — or to `vectors/*.json` invalidates `normative_tree_sha256` / `vectors_tree_sha256` and **MUST** cut a new candidate (`v2.0.0-rc2`, ...) with fresh dual-implementation re-qualification before tagging `v2.0.0`.
 - Strictly editorial changes outside those trees may land before `v2.0.0` only if all normative and vector digests remain byte-identical.
 
 ### 3.2 Three-Tier Post-Freeze Governance (After `v2.0.0`)
@@ -43,8 +43,33 @@ Once `v2.0.0-rc1` is tagged:
 
 ---
 
-## 4. Cryptographic Provenance & Signing
+## 4. Cryptographic Provenance, Pre-RC1 Release Gate & Signing
 
 - Release tags are immutable; defective releases are superseded, never rewritten.
 - Transitional release signing uses SSH signatures verified against [`maintainers.allowed_signers`](maintainers.allowed_signers) (source provenance via [`source.allowed_signers`](source.allowed_signers)).
-- Prior to `v2.0.0-rc1`, release artifacts and `SHA256SUMS` MUST additionally carry **PQC detached attestations** (`ml-dsa-87`, `slh-dsa-sha2-128s`, or `slh-dsa-sha2-192s` per `registry/crypto-algorithms.json`) so specification provenance does not rely solely on 256-bit elliptic curves.
+- Prior to `v2.0.0-rc1`, release artifacts and `SHA256SUMS` MUST additionally carry **PQC detached attestations** (`ml-dsa-44`, `ml-dsa-65`, `ml-dsa-87`, `slh-dsa-sha2-128s`, `slh-dsa-sha2-192s`, or `p256+ml-dsa-65` per `registry/crypto-algorithms.json`) alongside OpenSSH `>= 10.6` `ssh-mldsa44-ed25519` so specification provenance does not rely solely on 256-bit elliptic curves.
+
+### 4.1 Non-Draft Release Gate Requirements (`DEC-01`, `DEC-12`)
+Before tagging any non-draft release (`status ∈ {"rc", "final"}`), `tools/speclint.py#validate_release_config` and `tools/verify_rc1_gate.py#validate_rc1_release_config` MUST enforce all of the following fail-closed preconditions:
+1. **Version <-> Status Parity:** `status == "rc"` requires version matching `^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-rc\.[1-9][0-9]*$`; `status == "final"` requires bare `^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`.
+2. **Finalized HTTPS Base URL:** `domain_status` MUST be non-empty and MUST NOT start with `"placeholder"`; `spec_base_url` MUST use `https://` (rejecting `http://`, userinfo, IP literals, `localhost`, and RFC 2606 / reserved hosts `.example`, `.test`, `.invalid`, `.localhost`, `example.com`, `example.net`, `example.org` and their subdomains).
+3. **Pinned SealLink Interop (`>= 1.0.0-draft.26`):** `seallink_pin.status` MUST equal `"pinned"`, `seallink_pin.version` MUST satisfy strict SemVer 2.0.0 §11 `>= 1.0.0-draft.26` (rejecting earlier drafts `< 1.0.0-draft.26` or malformed versions), and `seallink_pin.commit` MUST be a non-all-zero 40-char lowercase hex commit SHA.
+4. **Zero Open Core Rules:** Every rule declared in `spec/SPEC-00..07` MUST have state `"decided"` (zero `open` Core rules; `tools/verify_rc1_gate.py` unconditionally loads normative rules and passes them to `speclint.validate_release_config(cfg, rules=rules)`).
+
+### 4.2 Authoritative Normative Tree, Vector & Differential Digest Preimages
+Every digest in a signed `curator-rc1-evidence/2` bundle ([`schemas/curator-rc1-evidence.schema.json`](schemas/curator-rc1-evidence.schema.json)) MUST match these exact byte preimages bit-for-bit (`||` = byte concatenation, `0x00` = NUL byte, `0x0A` = LF):
+1. **`normative_tree_sha256` (`tools/speclint.py#compute_normative_tree_sha256`):**
+   - Collect every regular file reachable from `spec-config.json#normative_trees` (`spec`, `profiles`, `registry`, `schemas`, `data`, `CONFORMANCE.md`, `conformance/differential-scenarios.json`, `GOVERNANCE.md`, `OPEN-QUESTIONS.md`, `vectors/RUNNERS.md`), excluding any path equal to or nested beneath `spec-config.json#excluded_non_normative` (`profiles/drafts`).
+   - Deduplicate and sort all collected files by repo-relative POSIX path (`rel`, `/` separators) in ascending UTF-8 byte order.
+   - Hash the concatenation over all sorted files of `UTF8(rel) || 0x00 || ASCII(lowercase_hex(SHA256(file_bytes))) || 0x0A` with `SHA-256` and encode as 64-char lowercase hex.
+2. **`vectors_tree_sha256` (`tools/verify_rc1_gate.py#compute_vectors_tree_sha256`):**
+   - Collect every `vectors/*.json` regular file sorted by repo-relative POSIX path (`rel`) in ascending UTF-8 byte order.
+   - Hash the concatenation over all sorted files of `UTF8(rel) || 0x00 || ASCII(lowercase_hex(SHA256(file_bytes))) || 0x0A` with `SHA-256` and encode as 64-char lowercase hex.
+3. **`canonical_ndjson_sha256` (`tools/curator_verifier.py --emit-ndjson [--class core-store | core-launch]`):**
+   - Sort executed vector rows by `(suite, case_id)` in ascending UTF-8 order, serialize each row `{"case_id", "module", "outputs_sha256", "refusal_code", "suite", "verdict"}` using Restricted RFC 8785 JCS separated by `0x0A` with a single trailing `0x0A` (empty byte string if zero rows), and emit `lowercase_hex(SHA256(ndjson_bytes))`.
+4. **`differential_digest_sha256` (`tools/differential_gate.py#compare_masked_snapshots`):**
+   - Apply the normative field mask in `conformance/differential-scenarios.json#field_mask` to each scenario's captured state snapshot (never re-sorting unsorted `claims.json`!), serialize as compact sorted-key UTF-8 JSON (no extra whitespace, raw UTF-8 non-ASCII characters without `\uXXXX` escaping) followed by `0x0A`, verify byte-for-byte equality across participating implementations, and emit the non-zero 64-char lowercase hex `SHA-256` over the concatenated canonical masked snapshot stream.
+
+### 4.3 `conformance/implementer-signers` Layout & `curator-rc1-evidence/2` Attestation Format
+1. **Pin-Set Layout (`conformance/implementer-signers`, passed via `--pinned-signers <path>`):** Strict UTF-8 JSON object (`forbid_null = true`, zero duplicate keys, zero comments/trailing commas) mapping each `signer_id` (`SafeName`) to a closed object `{"alg": "<mti_pq alg>", "pubkey": "<canonical unpadded base64url>"}` where `alg ∈ {"ml-dsa-44", "ml-dsa-65", "ml-dsa-87", "slh-dsa-sha2-128s", "slh-dsa-sha2-192s", "p256+ml-dsa-65", "ssh-mldsa44-ed25519"}` and `pubkey` obeys the exact `pubkey_bytes` / `pubkey_b64url_len` and zero trailing-bit rules of `registry/crypto-algorithms.json` and `SPEC-01 §3.5.1`. Public keys inside an evidence bundle NEVER bootstrap trust.
+2. **Evidence & PQC Attestation Format (`curator-rc1-evidence/2`):** Compact Restricted RFC 8785 JCS object conforming to [`schemas/curator-rc1-evidence.schema.json`](schemas/curator-rc1-evidence.schema.json) (`signed: true`, zero `null` values, zero LF/TAB control characters). The 32-byte signing digest is `digest_32B = H_tag("curator-rc1-evidence/2", JCS(evidence without top-level "attestations"))` verified strictly under `domain_prefix = "curator-v2"` (`ctx = "curator-v2:<alg>"` for pure FIPS 204/205 & `p256+ml-dsa-65`; `namespace = "curator-v2"` for `ssh-mldsa44-ed25519`). Every entry in `attestations[]` carries strictly `{"signer_id", "alg", "sig"}` with unique `signer_id`, matching the pinned `alg` and `pubkey` in `conformance/implementer-signers`; admission REQUIRES at least one verified non-SSH PQC attestation (`PQRoleAlgorithm`) AND at least one verified `ssh-mldsa44-ed25519` attestation.
