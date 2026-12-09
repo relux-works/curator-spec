@@ -18,10 +18,21 @@
         "enabled_modules": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "$ref": "curator-common.schema.json#/$defs/ModuleID" } },
         "witness_threshold": { "type": "integer", "minimum": 1, "maximum": 16 },
         "notary_quorum": { "type": "integer", "minimum": 1, "maximum": 16 },
-        "clock_skew_seconds": { "type": "integer", "minimum": 1, "maximum": 3600 },
+        "clock_skew_seconds": { "type": "integer", "minimum": 0, "maximum": 3600 },
         "checkpoint_max_age_seconds": { "type": "integer", "minimum": 60, "maximum": 2592000 },
         "min_verification_tier": { "type": "string", "enum": ["tier1_chainview", "tier2_spv"] }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["min_suite"],
+            "properties": { "min_suite": { "enum": ["pqc-or-hybrid", "pqc-only"] } }
+          },
+          "then": {
+            "properties": { "min_pq_category": { "enum": [1, 2, 3, 5] } }
+          }
+        }
+      ]
     },
     "ProviderRefusalPayload": {
       "description": "Closed payload schema for curator-provider-envelope/2 responses with verdict == 'refuse' (empty {} or structured refusal diagnostics).",
@@ -248,7 +259,7 @@
         "policy": { "type": "object", "maxProperties": 32, "additionalProperties": { "$ref": "curator-common.schema.json#/$defs/ExtensionValue" } },
         "project_context": { "$ref": "curator-project-context.schema.json" },
         "session_mode": { "type": "string", "enum": ["new", "resume"] },
-        "passthrough_args": { "type": "array", "maxItems": 256, "items": { "type": "string", "maxLength": 4096 } },
+        "passthrough_args": { "type": "array", "maxItems": 512, "items": { "type": "string", "maxLength": 4096 } },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     },
@@ -268,7 +279,11 @@
       "properties": {
         "bundle_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
         "target_home_dir": { "type": "string", "minLength": 1, "maxLength": 1024 },
-        "import_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "import_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32,64}$",
+          "description": "Core-minted 32..64 lowercase hex import attempt identifier (CSPRNG 16..32 bytes in production; curator-test-id/2 counter under CURATOR_FIXED_UUID_SEED in --test-mode per SPEC-07 §6, D7-9)."
+        },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     },
@@ -468,19 +483,19 @@
       }
     },
     "TrustVerifierVerifySignatureRequest": {
-      "description": "Signature verification request for trust-verifier/1 (DEC-02) supporting either a single SignatureEntry (requiring a single-key pubkey TrustAnchor, forbidding policy_sha256-only anchors) OR a SealLinkSignatureSet (mutually exclusive; if both anchor.policy_sha256 and pinned_policy_sha256 are supplied, verifiers MUST verify BOTH match SHA256(JCS(signature_set.policy))) over exact 32-byte digest_32B encoded strictly as unpadded 43-char base64url. required_role and now_utc are optional (if anchor.revoked_at_unix is set while now_utc is omitted, verifiers MUST fail closed with CRYPTO_KEY_INVALID); when delegating raw KATs without a key_id, Core synthesizes anchor.key_id = 'kat-ephemeral-key'.",
+      "description": "Signature verification request for trust-verifier/1 (DEC-02, DEC-16) supporting either a single SignatureEntry (requiring a single-key pubkey TrustAnchor, forbidding policy_sha256-only anchors) OR a SealLinkSignatureSet (mutually exclusive; if both anchor.policy_sha256 and pinned_policy_sha256 are supplied, verifiers MUST verify BOTH match SHA256(JCS(signature_set.policy))). For domain_prefix in {'seallink-v1', 'curator-v2'}, message_bytes_b64 (43-char unpadded base64url of 32-byte digest_32B) is REQUIRED and raw_payload_sha512_hex is FORBIDDEN; for domain_prefix == 'git' (Core-native Git SSHSIG delegation), raw_payload_sha512_hex (128-hex SHA-512 of unsigned M_git) and single-key SignatureEntry (ssh-mldsa44-ed25519 or legacy ssh-ed25519) are REQUIRED while message_bytes_b64 and signature_set are FORBIDDEN. Optional client_version forwards the observed SSH version for min_client_version enforcement; required_role and now_utc are optional (if anchor.revoked_at_unix is set while now_utc is omitted, verifiers MUST fail closed with CRYPTO_KEY_INVALID); when delegating raw KATs without a key_id, Core synthesizes anchor.key_id = 'kat-ephemeral-key'.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["domain_tag", "domain_prefix", "message_bytes_b64", "anchor", "crypto_policy"],
+      "required": ["domain_tag", "domain_prefix", "anchor", "crypto_policy"],
       "properties": {
         "domain_tag": {
           "type": "string",
           "minLength": 3,
           "maxLength": 128,
           "pattern": "^(curator|seallink)-[a-z0-9-]+/[1-9][0-9]{0,3}$",
-          "description": "Registered Curator or SealLink canonical domain/object type tag (e.g., 'seallink-release/1', 'curator-registry-checkpoint/2', or 'seallink-kat/1' / 'curator-kat/2' for raw KAT delegation)."
+          "description": "Registered Curator or SealLink canonical domain/object type tag (e.g., 'seallink-release/1', 'curator-registry-checkpoint/2', 'curator-git-commit/2', 'curator-git-tag/2', or 'seallink-kat/1' / 'curator-kat/2' for raw KAT delegation)."
         },
-        "domain_prefix": { "type": "string", "enum": ["seallink-v1", "curator-v2"] },
+        "domain_prefix": { "type": "string", "enum": ["seallink-v1", "curator-v2", "git"] },
         "required_role": {
           "type": "string",
           "enum": ["release_issuer", "notary", "registry_witness", "revocation_authority", "qualification_signer", "bundle_signer", "git_maintainer", "git_commit_signer"]
@@ -491,7 +506,18 @@
           "minLength": 43,
           "maxLength": 43,
           "pattern": "^[A-Za-z0-9_-]{43}$",
-          "description": "Exact 32-byte digest_32B encoded strictly as unpadded RFC 4648 §5 base64url (43 chars, canonical zero trailing bits)."
+          "description": "Exact 32-byte digest_32B encoded strictly as unpadded RFC 4648 §5 base64url (43 chars, canonical zero trailing bits); REQUIRED iff domain_prefix != 'git'."
+        },
+        "raw_payload_sha512_hex": {
+          "$ref": "curator-common.schema.json#/$defs/Hex128",
+          "description": "Exact 64-byte lowercase hex SHA-512(M_git) prehash of reconstructed unsigned Git commit/tag payload; REQUIRED iff domain_prefix == 'git' and FORBIDDEN otherwise (DEC-16)."
+        },
+        "client_version": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[0-9]+\\.[0-9]+(p[0-9]+)?$",
+          "description": "Optional SSH client version string (e.g. '10.6' or '10.6p2') verified against min_client_version without provider hardcoding."
         },
         "signature": { "$ref": "curator-common.schema.json#/$defs/SignatureEntry" },
         "signature_set": { "$ref": "curator-common.schema.json#/$defs/SealLinkSignatureSet" },
@@ -524,6 +550,34 @@
           "required": ["signature_set"],
           "not": { "required": ["signature"] }
         }
+      ],
+      "allOf": [
+        {
+          "if": {
+            "required": ["domain_prefix"],
+            "properties": { "domain_prefix": { "const": "git" } }
+          },
+          "then": {
+            "required": ["raw_payload_sha512_hex", "signature"],
+            "properties": {
+              "signature": {
+                "properties": {
+                  "alg": { "enum": ["ssh-mldsa44-ed25519", "ssh-ed25519"] }
+                }
+              }
+            },
+            "not": {
+              "anyOf": [
+                { "required": ["message_bytes_b64"] },
+                { "required": ["signature_set"] }
+              ]
+            }
+          },
+          "else": {
+            "required": ["message_bytes_b64"],
+            "not": { "required": ["raw_payload_sha512_hex"] }
+          }
+        }
       ]
     },
     "TrustVerifierVerifySignatureResponse": {
@@ -553,7 +607,7 @@
       ]
     },
     "TrustVerifierResultBody": {
-      "description": "Role-attributed trust-verifier/1 verification result body strictly for the 4 trust-verdict operations (verify-artifact, verify-bundle, check-revocation, sync-state); admission is 2-valued ('admit' | 'refuse' per SPEC-01 §4), transparency-log fields are required whenever anchor_type != 'signed-git-registry', verification_tier + anchor_height are required whenever anchor_type == 'seallink-ledger' (PR-SLNK-004), and admission == 'admit' forbids observation == 'unavailable', forbids non-empty durable_close obligations, requires algorithms_used.minItems >= 1, and requires witness_verified == true on witness-backed anchors.",
+      "description": "Role-attributed trust-verifier/1 verification result body strictly for the 4 trust-verdict operations (verify-artifact, verify-bundle, check-revocation, sync-state); admission is 2-valued ('admit' | 'refuse' per SPEC-01 §4), transparency-log fields are required whenever observation == 'present' AND anchor_type != 'signed-git-registry' (W-03), verification_tier + anchor_height are required whenever observation == 'present' AND anchor_type == 'seallink-ledger' (PR-SLNK-004), admission == 'admit' requires observation == 'present' (forbidding 'absent' and 'unavailable'), forbids non-empty durable_close obligations, requires algorithms_used.minItems >= 1, and requires witness_verified == true on witness-backed anchors, and witness_verified == true requires witness_key_ids.minItems >= 1.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -606,8 +660,9 @@
       "allOf": [
         {
           "if": {
-            "required": ["anchor_type"],
+            "required": ["observation", "anchor_type"],
             "properties": {
+              "observation": { "const": "present" },
               "anchor_type": { "enum": ["https-witness", "offline-bundle", "seallink-ledger"] }
             }
           },
@@ -627,8 +682,9 @@
         },
         {
           "if": {
-            "required": ["anchor_type"],
+            "required": ["observation", "anchor_type"],
             "properties": {
+              "observation": { "const": "present" },
               "anchor_type": { "const": "seallink-ledger" }
             }
           },
@@ -648,7 +704,7 @@
           },
           "then": {
             "properties": {
-              "observation": { "enum": ["present", "absent"] },
+              "observation": { "const": "present" },
               "obligations": { "maxItems": 0 },
               "algorithms_used": { "minItems": 1 }
             }
@@ -665,6 +721,19 @@
           "then": {
             "properties": {
               "witness_verified": { "const": true }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["witness_verified"],
+            "properties": {
+              "witness_verified": { "const": true }
+            }
+          },
+          "then": {
+            "properties": {
+              "witness_key_ids": { "minItems": 1 }
             }
           }
         }
@@ -707,7 +776,7 @@
       "required": ["target_sha256", "trust_state", "crypto_policy", "now_utc"],
       "properties": {
         "target_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
-        "trust_anchors": { "type": "array", "maxItems": 96, "items": { "$ref": "curator-common.schema.json#/$defs/TrustAnchor" } },
+        "trust_anchors": { "type": "array", "minItems": 1, "maxItems": 96, "items": { "$ref": "curator-common.schema.json#/$defs/TrustAnchor" } },
         "trust_state": { "$ref": "curator-state-internal.schema.json#/$defs/TrustState" },
         "crypto_policy": { "$ref": "#/$defs/CryptoPolicyParam" },
         "now_utc": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
@@ -749,38 +818,42 @@
       }
     },
     "SessionHostSpawnRequest": {
-      "description": "Verbatim session-host/1 spawn request carrying Core-minted split capability tokens and optional transport-aware env_secret_channel. Supports idempotent lost-spawn replay keyed by (operation_id, binding.request_digest) inside the host startup window authenticated by Core-minted control_capability_token (SPEC-05 §4.5, PROFILE-session-host-v1 §4).",
+      "description": "Verbatim session-host/1 spawn request carrying daemon-level host_admin_token, Core-minted split capability tokens, and optional transport-aware env_secret_channel. Supports idempotent lost-spawn replay keyed by (operation_id, idempotency_request_digest) excluding ephemeral env_secret_pipe_name/nonce inside the host startup window (SPEC-05 §4.5, PROFILE-session-host-v1 §4, ST-H4, S-3r, ST-M3).",
       "type": "object",
       "additionalProperties": false,
-      "required": ["operation_id", "session_id", "launch_id", "fencing_token", "launch_spec", "read_capability_token", "control_capability_token"],
+      "required": ["operation_id", "session_id", "launch_id", "fencing_token", "launch_spec", "host_admin_token", "read_capability_token", "control_capability_token"],
       "properties": {
         "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
         "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
         "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
         "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
         "launch_spec": { "$ref": "curator-launch-spec.schema.json" },
+        "host_admin_token": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64",
+          "description": "Daemon-level 256-bit Core-to-host administrative capability token provisioned at daemon startup (host stores only SHA256(token)); MUST be pairwise distinct from read_capability_token, control_capability_token, and env_secret_pipe_nonce (ST-H4)."
+        },
         "read_capability_token": {
           "$ref": "curator-common.schema.json#/$defs/Hex64",
-          "description": "Core-minted 256-bit read-only capability token persisted in 0600 curator-session-capability/2; MUST be distinct from control_capability_token (DEC-07)."
+          "description": "Core-minted 256-bit read-only capability token persisted in 0600 curator-session-capability/2; MUST be pairwise distinct from host_admin_token, control_capability_token, and env_secret_pipe_nonce (DEC-07, ST-M3)."
         },
         "control_capability_token": {
           "$ref": "curator-common.schema.json#/$defs/Hex64",
-          "description": "Core-minted 256-bit mutating control capability token persisted in 0600 curator-session-capability/2; MUST be distinct from read_capability_token (DEC-07)."
+          "description": "Core-minted 256-bit mutating control capability token persisted in 0600 curator-session-capability/2; MUST be pairwise distinct from host_admin_token, read_capability_token, and env_secret_pipe_nonce (DEC-07, ST-M3)."
         },
         "env_secret_channel": {
           "type": "string",
           "enum": ["inherited_fd", "scm_rights", "ephemeral_named_pipe"],
-          "description": "Transport-aware exec-time env-secret channel carrying closed curator-env-secret-frame/2 (<= 65536 bytes): 'inherited_fd' (+ env_secret_fd 5..64) for stdio-json, 'scm_rights' (1 read-only pipe FD via Unix SCM_RIGHTS) for uds-ndjson, or 'ephemeral_named_pipe' (+ env_secret_pipe_name + env_secret_pipe_nonce) for Windows named-pipe-ndjson (DEC-08)."
+          "description": "Transport-aware exec-time env-secret channel carrying closed curator-env-secret-frame/2 (<= 65536 bytes): 'inherited_fd' (+ env_secret_fd 5..64) for stdio-json, 'scm_rights' (1 read-only pipe FD via Unix SCM_RIGHTS with POSIX_SPAWN_CLOEXEC_DEFAULT + spawn_fd_lock on macOS, O_RDONLY, LOCAL_PEERTOKEN/SO_PEERCRED on accept & connect) for uds-ndjson, or 'ephemeral_named_pipe' (+ env_secret_pipe_name + env_secret_pipe_nonce) for Windows named-pipe-ndjson (DEC-08, ST-H5, ST-H6, W-02)."
         },
         "env_secret_fd": { "type": "integer", "minimum": 5, "maximum": 64 },
         "env_secret_pipe_name": {
           "type": "string",
           "pattern": "^\\\\\\\\\\.\\\\pipe\\\\curator-sec-[0-9a-f]{64}$",
-          "description": "Windows single-use named pipe path (`\\\\.\\pipe\\curator-sec-<64-hex>`) created in byte-stream mode (PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT) with FILE_FLAG_FIRST_PIPE_INSTANCE | PIPE_REJECT_REMOTE_CLIENTS, owner-only DACL, nMaxInstances = 1, and SECURITY_IDENTIFICATION (zero impersonation) when env_secret_channel == 'ephemeral_named_pipe'."
+          "description": "Windows single-use named pipe path (`\\\\.\\pipe\\curator-sec-<64-hex>`) created via CreateNamedPipeW(PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE | FILE_FLAG_OVERLAPPED | PIPE_REJECT_REMOTE_CLIENTS) in byte-stream mode with owner-only DACL and nMaxInstances = 1 strictly BEFORE sending SessionHostSpawnRequest (excluded from WAL idempotency request_digest per S-3r; ST-H6, W-02)."
         },
         "env_secret_pipe_nonce": {
           "$ref": "curator-common.schema.json#/$defs/Hex64",
-          "description": "256-bit single-use handshake nonce; client writes exact 65 bytes (lowercase 64-ASCII-hex env_secret_pipe_nonce + '\\n' 0x0A), Core verifies GetNamedPipeClientProcessId matches the spawned host PID (or verified job-object descendant) and constant-time nonce equality before writing compact JCS curator-env-secret-frame/2 (<= 65536 B) and closing the write half (FlushFileBuffers + CloseHandle)."
+          "description": "256-bit single-use handshake nonce pairwise distinct from read_capability_token, control_capability_token, and host_admin_token (ST-M3; excluded from WAL idempotency request_digest per S-3r); client connects via CreateFileW(SECURITY_SQOS_PRESENT | SECURITY_ANONYMOUS), verifies GetNamedPipeServerProcessId, and writes exact 65 bytes (lowercase 64-ASCII-hex env_secret_pipe_nonce + '\\n' 0x0A); Core executes bounded-deadline exact-65-byte looped read via GetOverlappedResultEx + CancelIoEx, verifies PeekNamedPipe unread == 0, GetNamedPipeClientProcessId + GetProcessTimes (CreationTime), and constant-time nonce equality before writing exact compact JCS curator-env-secret-frame/2 (<= 65536 B, no trailing LF) and closing (EOF close)."
         },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       },
@@ -832,6 +905,7 @@
       ]
     },
     "SessionHostSpawnResponse": {
+      "description": "session-host/1 spawn response; incarnation_nonce is REQUIRED whenever frozen_capabilities contains 'osc_7577' (ST-M2).",
       "type": "object",
       "additionalProperties": false,
       "required": ["session_id", "launch_id", "fencing_token", "kernel_identity", "frozen_capabilities"],
@@ -844,7 +918,18 @@
         "effective_env_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
         "incarnation_nonce": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["frozen_capabilities"],
+            "properties": {
+              "frozen_capabilities": { "contains": { "const": "osc_7577" } }
+            }
+          },
+          "then": { "required": ["incarnation_nonce"] }
+        }
+      ]
     },
     "SessionHostStatusRequest": {
       "type": "object",
@@ -863,7 +948,7 @@
       "additionalProperties": false,
       "required": ["state"],
       "properties": {
-        "state": { "type": "string", "enum": ["not_started", "running", "exited", "unknown"] },
+        "state": { "type": "string", "enum": ["running", "exited", "unknown"] },
         "kernel_identity": { "$ref": "curator-common.schema.json#/$defs/KernelProcessIdentity" },
         "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
         "turn_observation_state": { "type": "string", "enum": ["running", "awaiting_user_input", "unknown"] },
@@ -873,6 +958,7 @@
       }
     },
     "SessionHostAttachRequest": {
+      "description": "session-host/1 attach request. When read_only == false, attach grants interactive write/control access and is gated identically to send/keys: requires owner == 'operator', 'keys/1' in frozen_capabilities, control_capability_token + fencing_token, and curator-provider-envelope/2#binding carrying session_id, launch_id, fencing_token, and request_digest (ST-H3).",
       "type": "object",
       "additionalProperties": false,
       "required": ["session_id", "launch_id", "read_only"],
@@ -1084,22 +1170,40 @@
       }
     },
     "SessionHostReconcileRequest": {
-      "description": "Core-authenticated lost-spawn / crash reconciliation request keyed by (session_id, operation_id, control_capability_token); returns {state: 'not_started'} when the host never accepted/started operation_id, closing SH-1 lost-spawn deadlocks without opening an existence oracle to unauthenticated peers (SPEC-05 §4.5, PROFILE-session-host-v1 §4).",
+      "description": "Daemon-admin-authenticated lost-spawn / crash reconciliation request carrying host_admin_token (authenticated FIRST before WAL/session lookup, closing existence oracles!) and control_capability_token (authenticated whenever a WAL record exists); returns {state: 'not_started'} ONLY when host_admin_token authenticates and no host WAL in_flight record exists, whereas a crashed in_flight WAL record MUST return {state: 'unknown'} (SPEC-05 §4.5, PROFILE-session-host-v1 §4, ST-H4, S-3r).",
       "type": "object",
       "additionalProperties": false,
-      "required": ["session_id", "operation_id", "fencing_token", "control_capability_token"],
+      "required": ["session_id", "operation_id", "fencing_token", "host_admin_token", "control_capability_token"],
       "properties": {
         "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
         "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
         "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
         "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+        "host_admin_token": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64",
+          "description": "Required daemon-level 256-bit host administrative token authenticated FIRST before WAL/session lookup (ST-H4)."
+        },
         "control_capability_token": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     },
-    "SessionHostReconcileResponse": { "$ref": "#/$defs/SessionHostStatusResponse" },
+    "SessionHostReconcileResponse": {
+      "description": "Response to session-host/1 reconcile: 'not_started' is permitted ONLY when host_admin_token authenticated and no host WAL in_flight record exists (allowing Core to release the start_requested lease); once host WAL in_flight was flushed before posix_spawn/CreateProcessW, reconcile MUST return 'unknown' (NEVER 'not_started') if child PID/state is unconfirmed (ST-H4, S-3r).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state"],
+      "properties": {
+        "state": { "type": "string", "enum": ["not_started", "running", "exited", "unknown"] },
+        "kernel_identity": { "$ref": "curator-common.schema.json#/$defs/KernelProcessIdentity" },
+        "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+        "turn_observation_state": { "type": "string", "enum": ["running", "awaiting_user_input", "unknown"] },
+        "exit_code": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "signal": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
     "CredentialBrokerPrepareLeaseRequest": {
-      "description": "Scoped credential-broker/1 lease preparation authenticated by OS peer credentials plus Core-minted 256-bit broker_capability_token delivered via secret-channel bootstrap at broker spawn (DEC-07, SPEC-05 §4.6).",
+      "description": "Scoped credential-broker/1 lease preparation authenticated by OS peer credentials plus Core-minted raw 256-bit broker_capability_token persisted in mandatory 0600 sessions/<session_id>.caps.json and bootstrapped raw via the spawn secret channel while the broker stores only SHA256(token) (DEC-07, S-6r, D7-7, SPEC-05 §4.6).",
       "type": "object",
       "additionalProperties": false,
       "required": ["session_id", "launch_id", "home_id", "runtime_id", "credential_ref", "channel", "capability_token"],
@@ -1127,7 +1231,7 @@
       }
     },
     "CredentialBrokerRevokeLeaseRequest": {
-      "description": "Durable credential-broker/1 revocation tombstone request authenticated by OS peer credentials plus Core-minted 256-bit broker_capability_token (DEC-07, SPEC-05 §4.6).",
+      "description": "Durable credential-broker/1 revocation tombstone request authenticated by OS peer credentials plus Core-minted raw 256-bit broker_capability_token (verified in constant time against broker-stored SHA256(token); DEC-07, S-6r, D7-7, SPEC-05 §4.6).",
       "type": "object",
       "additionalProperties": false,
       "required": ["session_id", "launch_id", "home_id", "credential_ref", "capability_token"],
@@ -1150,7 +1254,7 @@
       }
     },
     "CredentialBrokerResolveEnvSecretRequest": {
-      "description": "In-memory exec-time env_secret_bindings[] resolution request authenticated by OS peer credentials plus Core-minted 256-bit broker_capability_token (DEC-07, SPEC-05 §4.6).",
+      "description": "In-memory exec-time env_secret_bindings[] resolution request authenticated by OS peer credentials plus Core-minted raw 256-bit broker_capability_token (verified in constant time against broker-stored SHA256(token); DEC-07, S-6r, D7-7, SPEC-05 §4.6).",
       "type": "object",
       "additionalProperties": false,
       "required": ["home_id", "runtime_id", "launch_id", "env_var", "credential_ref_id", "capability_token"],

@@ -124,7 +124,26 @@
         "kind": { "type": "string", "enum": ["bundled", "external"] },
         "executable_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
         "executable_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["kind"],
+            "properties": { "kind": { "const": "external" } }
+          },
+          "then": {
+            "required": ["executable_path"],
+            "properties": {
+              "executable_path": {
+                "pattern": "^(/[^/\\\\\\x00-\\x1f\\x7f]+)+$|^([A-Za-z]:\\\\[^/\\\\\\x00-\\x1f\\x7f]+(\\\\[^/\\\\\\x00-\\x1f\\x7f]+)*)$",
+                "not": {
+                  "pattern": "(^|[/\\\\])\\.\\.?([/\\\\]|$)"
+                }
+              }
+            }
+          }
+        }
+      ]
     },
     "SystemKnobs": {
       "type": "object",
@@ -212,7 +231,7 @@
           "properties": {
             "implicit_bind": { "type": "string", "enum": ["degrade-warn", "strict-refuse"] },
             "checkpoint_max_age_seconds": { "type": "integer", "minimum": 60, "maximum": 2592000 },
-            "clock_skew_seconds": { "type": "integer", "minimum": 1, "maximum": 3600 },
+            "clock_skew_seconds": { "type": "integer", "minimum": 0, "maximum": 3600 },
             "notary_quorum": { "type": "integer", "minimum": 1, "maximum": 16 }
           }
         },

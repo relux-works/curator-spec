@@ -35,6 +35,20 @@
     }
   ],
   "$defs": {
+    "RequestedConstraint": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "range": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "tag": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "revision": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" }
+      },
+      "oneOf": [
+        { "required": ["range"] },
+        { "required": ["tag"] },
+        { "required": ["revision"] }
+      ]
+    },
     "PlatformArtifact": {
       "type": "object",
       "additionalProperties": false,
@@ -65,7 +79,17 @@
               }
             }
           },
-          "then": { "not": { "required": ["tree_digest"] } },
+          "then": {
+            "not": {
+              "anyOf": [
+                { "required": ["tree_digest"] },
+                { "required": ["exported_commands"] },
+                { "required": ["platforms"] },
+                { "required": ["build_receipt"] },
+                { "required": ["tool_receipt"] }
+              ]
+            }
+          },
           "else": { "required": ["tree_digest"] }
         },
         {
@@ -80,6 +104,42 @@
           },
           "then": { "required": ["mcp_pin"] },
           "else": { "not": { "required": ["mcp_pin"] } }
+        },
+        {
+          "if": {
+            "required": ["resource_id"],
+            "properties": {
+              "resource_id": {
+                "required": ["kind"],
+                "properties": { "kind": { "const": "skill" } }
+              }
+            }
+          },
+          "else": { "not": { "required": ["mode"] } }
+        },
+        {
+          "if": {
+            "required": ["resource_id"],
+            "properties": {
+              "resource_id": {
+                "required": ["kind"],
+                "properties": { "kind": { "const": "tool" } }
+              }
+            }
+          },
+          "else": { "not": { "required": ["tool_receipt"] } }
+        },
+        {
+          "if": {
+            "required": ["resource_id"],
+            "properties": {
+              "resource_id": {
+                "required": ["kind"],
+                "properties": { "kind": { "const": "build" } }
+              }
+            }
+          },
+          "else": { "not": { "required": ["build_receipt"] } }
         }
       ],
       "properties": {
@@ -93,12 +153,21 @@
           "properties": {
             "range": { "type": "string", "minLength": 1, "maxLength": 128 },
             "tag": { "type": "string", "minLength": 1, "maxLength": 128 },
-            "revision": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" }
+            "revision": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
+            "by_requirer": {
+              "type": "object",
+              "minProperties": 2,
+              "maxProperties": 64,
+              "propertyNames": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^(\\$root|[a-z0-9]([a-z0-9._-]{0,126}[a-z0-9_-])?)$" },
+              "additionalProperties": { "$ref": "#/$defs/RequestedConstraint" },
+              "description": "Sorted object (canonical JCS ASCII key order) mapping each requirer ('$root' for root manifest declarations or SafeName for transitive package requirers) to its normalized constraint when multiple requirers declare distinct constraints on the same entry (SPEC-03 §3.2)."
+            }
           },
           "oneOf": [
             { "required": ["range"] },
             { "required": ["tag"] },
-            { "required": ["revision"] }
+            { "required": ["revision"] },
+            { "required": ["by_requirer"] }
           ]
         },
         "tree_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
@@ -113,12 +182,24 @@
         "source_pin": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["endpoint", "commit_locator"],
           "properties": {
+            "kind": { "const": "local" },
+            "path": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
             "endpoint": { "type": "string", "minLength": 1, "maxLength": 2048 },
             "commit_locator": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
             "tag": { "type": "string", "minLength": 1, "maxLength": 128 }
-          }
+          },
+          "oneOf": [
+            {
+              "required": ["endpoint", "commit_locator"],
+              "not": { "anyOf": [{ "required": ["kind"] }, { "required": ["path"] }] }
+            },
+            {
+              "required": ["kind", "path"],
+              "not": { "anyOf": [{ "required": ["endpoint"] }, { "required": ["commit_locator"] }, { "required": ["tag"] }] }
+            }
+          ],
+          "description": "Pinned Git source ({endpoint, commit_locator, tag?}) or local path source ({kind: 'local', path: normalized_rel_posix}) per SPEC-03 §3.2."
         },
         "declared_source": {
           "type": "object",

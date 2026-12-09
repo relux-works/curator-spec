@@ -2137,7 +2137,7 @@
     {
       "case_id": "rcm-pos-registry-smt256-absent-admits",
       "conformance_class": "optional-module",
-      "description": "Valid SealLink v1.0.0-draft.25 Fixed-Depth-256 SMT non-inclusion proof confirms denial key is absent (N-B4, CRIT-01)",
+      "description": "Valid SealLink v1.0.0-draft.26 Fixed-Depth-256 SMT non-inclusion proof confirms denial key is absent (N-B4, CRIT-01)",
       "expected": {
         "outputs": {
           "denials_root_verified": true,
@@ -2168,7 +2168,7 @@
     {
       "case_id": "rcm-ticket-proof-invalid",
       "conformance_class": "optional-module",
-      "description": "Tampered SealLink v1.0.0-draft.25 256-depth SMT256 denial proof failing root match refuses TICKET_PROOF_INVALID (N-B4, CRIT-01)",
+      "description": "Tampered SealLink v1.0.0-draft.26 256-depth SMT256 denial proof failing root match refuses TICKET_PROOF_INVALID (N-B4, CRIT-01)",
       "expected": {
         "refusal_code": "TICKET_PROOF_INVALID",
         "verdict": "refuse"
@@ -3107,7 +3107,7 @@
         "verdict": "admit"
       },
       "inputs": {
-        "frame": "\u001b]7577;1;eyJzdGF0dXMiOiJyZWFkeSJ9;46cebe2e176ff2bb275b7eecc825cf17832aba1dc50a9ba2c66c219403d5de31\u001b\\",
+        "frame": "\u001b]7577;1;eyJzdGF0dXMiOiJyZWFkeSJ9;f02851b48bd5ecca97e323a96aa8f4debec3d4d6857362c11329452db7e16482\u001b\\",
         "incarnation_nonce": "nonce-01",
         "last_accepted_seq": 0,
         "mac_key_hex": "1111111111111111111111111111111111111111111111111111111111111111",
@@ -3439,5 +3439,5 @@
   ],
   "protocol": "Curator",
   "suite": "refusal-coverage-matrix",
-  "version": "2.0.0-draft.7"
+  "version": "2.0.0-draft.8"
 }

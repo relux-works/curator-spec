@@ -36,7 +36,8 @@
       "type": "array",
       "minItems": 1,
       "maxItems": 256,
-      "items": { "$ref": "#/$defs/JournalStep" }
+      "items": { "$ref": "#/$defs/JournalStep" },
+      "description": "Ordered atomic transaction steps. For all non-worktree_create operations, replace/create/publish_dir steps MUST record staging_path in all phases and staging_file_id/staging_digest from staging_written through committed. For operation == 'worktree_create', git worktree add creates the worktree directory directly in place without a pre-staged directory, so staging_path/staging_file_id/staging_digest are optional on the direct worktree creation step while staged project-scope file steps (e.g. ownership.json) populate them."
     },
     "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
   },
@@ -57,8 +58,28 @@
     },
     {
       "if": {
-        "required": ["phase"],
-        "properties": { "phase": { "enum": ["staging_written", "preimage_verified", "committing", "committed"] } }
+        "required": ["operation"],
+        "not": { "properties": { "operation": { "const": "worktree_create" } } }
+      },
+      "then": {
+        "properties": {
+          "steps": {
+            "items": {
+              "if": {
+                "required": ["op"],
+                "properties": { "op": { "enum": ["replace", "create", "publish_dir"] } }
+              },
+              "then": { "required": ["staging_path"] }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["operation", "phase"],
+        "properties": { "phase": { "enum": ["staging_written", "preimage_verified", "committing", "committed"] } },
+        "not": { "properties": { "operation": { "const": "worktree_create" } } }
       },
       "then": {
         "properties": {
@@ -80,17 +101,12 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["session_id", "leaf_hex", "created_by_core"],
-      "description": "Closed crash-recovery metadata required exclusively on operation == 'worktree_create' journals (SPEC-03 §3.4 & §4.4, D7-HIGH-09).",
+      "description": "Closed crash-recovery metadata required exclusively on operation == 'worktree_create' journals (SPEC-03 §3.4 & §4.4, D7-HIGH-09, ST-C1). Initialized with created_by_core: false in prepared and flipped to true ONLY after git worktree add -b succeeds.",
       "properties": {
         "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
         "leaf_hex": { "type": "string", "pattern": "^[0-9a-f]{16,64}$" },
         "created_by_core": { "type": "boolean" },
-        "branch_name": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 255,
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}(/[A-Za-z0-9][A-Za-z0-9._-]{0,127}){0,7}$"
-        },
+        "branch_name": { "$ref": "curator-common.schema.json#/$defs/GitBranchName" },
         "base_commit": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
         "worktree_path": { "type": "string", "minLength": 1, "maxLength": 1024 }
       },
@@ -130,13 +146,6 @@
         }
       },
       "allOf": [
-        {
-          "if": {
-            "required": ["op"],
-            "properties": { "op": { "enum": ["replace", "create", "publish_dir"] } }
-          },
-          "then": { "required": ["staging_path"] }
-        },
         {
           "if": {
             "required": ["op"],

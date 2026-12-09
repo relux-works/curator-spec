@@ -31,7 +31,10 @@ from typing import Any
 B64URL_RE = re.compile(r"^[A-Za-z0-9_-]+\Z")
 HEX_LOWER_RE = re.compile(r"^[0-9a-f]+\Z")
 VALID_DOMAIN_PREFIXES = frozenset({"seallink-v1", "curator-v2"})
+VALID_GIT_SSHSIG_ALGS = frozenset({"ssh-mldsa44-ed25519", "ssh-ed25519"})
 VALID_ENCODINGS = frozenset({"base64url", "hex"})
+SSHSIG_ARMOR_BEGIN = "-----BEGIN SSH SIGNATURE-----"
+SSHSIG_ARMOR_END = "-----END SSH SIGNATURE-----"
 
 
 def b64url_encode(data: bytes) -> str:
@@ -1052,26 +1055,328 @@ def _ssh_str(b: bytes) -> bytes:
     return struct.pack(">I", len(b)) + b
 
 
-def sshsig_ed25519_preimage(namespace: str, digest_32b: bytes) -> bytes:
-    """Exact OpenSSH PROTOCOL.sshsig M_sshsig blob for ssh-ed25519 and ssh-mldsa44-ed25519."""
+def _read_ssh_str(buf: bytes, off: int) -> tuple[bytes, int] | None:
+    if off + 4 > len(buf):
+        return None
+    n = struct.unpack(">I", buf[off : off + 4])[0]
+    end = off + 4 + n
+    if end > len(buf):
+        return None
+    return (buf[off + 4 : end], end)
+
+
+def sshsig_ed25519_preimage_from_sha512(namespace: str, payload_sha512_64b: bytes) -> bytes:
+    """Exact OpenSSH PROTOCOL.sshsig M_sshsig blob from a 64-byte SHA-512 payload digest."""
     return (
         b"SSHSIG"
         + _ssh_str(namespace.encode("utf-8"))
         + _ssh_str(b"")
         + _ssh_str(b"sha512")
-        + _ssh_str(hashlib.sha512(digest_32b).digest())
+        + _ssh_str(payload_sha512_64b)
     )
 
 
-def sshsig_composite_preimage(namespace: str, digest_32b: bytes) -> bytes:
+def sshsig_composite_preimage_from_sha512(namespace: str, payload_sha512_64b: bytes) -> bytes:
     """Exact OpenSSH 10.6 PROTOCOL.sshsig + draft-miller-sshm-mldsa44-ed25519-composite-sigs-00 M' preimage."""
-    m_sshsig = sshsig_ed25519_preimage(namespace, digest_32b)
+    m_sshsig = sshsig_ed25519_preimage_from_sha512(namespace, payload_sha512_64b)
     return (
         b"CompositeAlgorithmSignatures2025"
         + b"COMPSIG-MLDSA44-Ed25519-SHA512"
         + b"\x00"
         + hashlib.sha512(m_sshsig).digest()
     )
+
+
+def sshsig_ed25519_preimage(namespace: str, digest_32b: bytes) -> bytes:
+    """Exact OpenSSH PROTOCOL.sshsig M_sshsig blob for ssh-ed25519 and ssh-mldsa44-ed25519."""
+    return sshsig_ed25519_preimage_from_sha512(namespace, hashlib.sha512(digest_32b).digest())
+
+
+def sshsig_composite_preimage(namespace: str, digest_32b: bytes) -> bytes:
+    """Exact OpenSSH 10.6 PROTOCOL.sshsig + draft-miller-sshm-mldsa44-ed25519-composite-sigs-00 M' preimage."""
+    return sshsig_composite_preimage_from_sha512(namespace, hashlib.sha512(digest_32b).digest())
+
+
+def build_git_sshsig_armor(
+    alg: str,
+    pk_raw: bytes,
+    sig_raw: bytes,
+    namespace: str = "git",
+    hash_algorithm: str = "sha512",
+) -> str:
+    """Build a canonical armored OpenSSH SSHSIG block (70-col RFC 4648 base64, LF-only)."""
+    if alg not in VALID_GIT_SSHSIG_ALGS:
+        raise ValueError(f"unsupported SSHSIG alg: {alg}")
+    alg_b = alg.encode("ascii")
+    pk_blob = _ssh_str(alg_b) + _ssh_str(pk_raw)
+    sig_blob = _ssh_str(alg_b) + _ssh_str(sig_raw)
+    wire = (
+        b"SSHSIG"
+        + struct.pack(">I", 1)
+        + _ssh_str(pk_blob)
+        + _ssh_str(namespace.encode("utf-8"))
+        + _ssh_str(b"")
+        + _ssh_str(hash_algorithm.encode("ascii"))
+        + _ssh_str(sig_blob)
+    )
+    b64 = base64.b64encode(wire).decode("ascii")
+    wrapped = [b64[i : i + 70] for i in range(0, len(b64), 70)]
+    return "\n".join([SSHSIG_ARMOR_BEGIN, *wrapped, SSHSIG_ARMOR_END]) + "\n"
+
+
+def parse_sshsig_armor(armor_text: str) -> dict[str, Any] | None:
+    """Strictly parse -----BEGIN SSH SIGNATURE-----...-----END SSH SIGNATURE----- into binary SSHSIG fields."""
+    if not isinstance(armor_text, str) or not armor_text or "\r" in armor_text:
+        return None
+    body_str = armor_text[:-1] if armor_text.endswith("\n") else armor_text
+    lines = body_str.split("\n")
+    if len(lines) < 3 or lines[0] != SSHSIG_ARMOR_BEGIN or lines[-1] != SSHSIG_ARMOR_END:
+        return None
+    b64_lines = lines[1:-1]
+    if any((not ln or " " in ln or "\t" in ln or ln.startswith("-----")) for ln in b64_lines):
+        return None
+    b64_joined = "".join(b64_lines)
+    if not b64_joined or len(b64_joined) % 4 != 0:
+        return None
+    try:
+        wire = base64.b64decode(b64_joined, validate=True)
+    except Exception:
+        return None
+    if base64.b64encode(wire).decode("ascii") != b64_joined:
+        return None
+    if len(wire) < 10 or wire[:6] != b"SSHSIG":
+        return None
+    version = struct.unpack(">I", wire[6:10])[0]
+    if version != 1:
+        return None
+    off = 10
+    r_pk = _read_ssh_str(wire, off)
+    if r_pk is None:
+        return None
+    pk_blob, off = r_pk
+    r_ns = _read_ssh_str(wire, off)
+    if r_ns is None:
+        return None
+    ns_b, off = r_ns
+    r_res = _read_ssh_str(wire, off)
+    if r_res is None:
+        return None
+    res_b, off = r_res
+    r_hash = _read_ssh_str(wire, off)
+    if r_hash is None:
+        return None
+    hash_b, off = r_hash
+    r_sig = _read_ssh_str(wire, off)
+    if r_sig is None:
+        return None
+    sig_blob, off = r_sig
+    if off != len(wire):
+        return None
+    try:
+        namespace = ns_b.decode("utf-8")
+        hash_alg = hash_b.decode("ascii")
+    except UnicodeDecodeError:
+        return None
+    r_kt = _read_ssh_str(pk_blob, 0)
+    r_st = _read_ssh_str(sig_blob, 0)
+    if r_kt is None or r_st is None:
+        return None
+    kt_b, kt_off = r_kt
+    st_b, st_off = r_st
+    try:
+        key_type = kt_b.decode("ascii")
+        sig_type = st_b.decode("ascii")
+    except UnicodeDecodeError:
+        return None
+    if key_type != sig_type:
+        return None
+    if key_type not in VALID_GIT_SSHSIG_ALGS:
+        return {
+            "alg": key_type,
+            "namespace": namespace,
+            "reserved": res_b,
+            "hash_algorithm": hash_alg,
+            "unsupported": True,
+        }
+    r_raw_pk = _read_ssh_str(pk_blob, kt_off)
+    r_raw_sig = _read_ssh_str(sig_blob, st_off)
+    if r_raw_pk is None or r_raw_sig is None:
+        return None
+    raw_pk, pk_end = r_raw_pk
+    raw_sig, sig_end = r_raw_sig
+    if pk_end != len(pk_blob) or sig_end != len(sig_blob):
+        return None
+    return {
+        "alg": key_type,
+        "namespace": namespace,
+        "reserved": res_b,
+        "hash_algorithm": hash_alg,
+        "pubkey_raw": raw_pk,
+        "sig_raw": raw_sig,
+        "unsupported": False,
+    }
+
+
+def extract_git_armored_sshsig(raw_object: bytes, kind: str) -> tuple[bytes, str] | None:
+    """Extract unsigned M_git bytes and armored signature block from a raw Git commit or tag object (DEC-16)."""
+    if not isinstance(raw_object, (bytes, bytearray)) or kind not in ("commit", "tag"):
+        return None
+    raw = bytes(raw_object)
+    sep = raw.find(b"\n\n")
+    if sep == -1:
+        return None
+    headers = raw[:sep]
+    body = raw[sep + 2 :]
+    if kind == "commit":
+        hlines = headers.split(b"\n")
+        kept: list[bytes] = []
+        armor_lines: list[bytes] | None = None
+        i = 0
+        while i < len(hlines):
+            ln = hlines[i]
+            if ln.startswith(b"gpgsig "):
+                if armor_lines is not None:
+                    return None
+                armor_lines = [ln[len(b"gpgsig ") :]]
+                i += 1
+                while i < len(hlines) and hlines[i].startswith(b" "):
+                    armor_lines.append(hlines[i][1:])
+                    i += 1
+                continue
+            if ln.startswith(b"gpgsig-sha256 "):
+                return None
+            kept.append(ln)
+            i += 1
+        if not armor_lines:
+            return None
+        try:
+            armor_text = b"\n".join(armor_lines).decode("utf-8")
+        except UnicodeDecodeError:
+            return None
+        unsigned_bytes = b"\n".join(kept) + b"\n\n" + body
+        return (unsigned_bytes, armor_text)
+
+    # kind == "tag": trailing armored block starts at a line boundary inside body
+    idx = body.rfind(b"\n-----BEGIN ")
+    if idx != -1:
+        armor_start = idx + 1
+    elif body.startswith(b"-----BEGIN "):
+        armor_start = 0
+    else:
+        return None
+    try:
+        armor_text = body[armor_start:].decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    unsigned_bytes = headers + b"\n\n" + body[:armor_start]
+    return (unsigned_bytes, armor_text)
+
+
+def verify_git_sshsig_sha512_bytes(
+    alg: str,
+    pk_raw: bytes,
+    sig_raw: bytes,
+    payload_sha512_64b: bytes,
+    namespace: str = "git",
+) -> tuple[bool, str | None]:
+    """Verify Core-native Git SSHSIG over 64-byte SHA-512(M_git) strictly segregated to namespace='git'."""
+    if not isinstance(payload_sha512_64b, (bytes, bytearray)) or len(payload_sha512_64b) != 64:
+        return (False, "CRYPTO_DIGEST_MISMATCH")
+    if not isinstance(namespace, str) or namespace != "git":
+        return (False, "CRYPTO_SIGNATURE_INVALID")
+    if not isinstance(pk_raw, (bytes, bytearray)):
+        return (False, "CRYPTO_KEY_INVALID")
+    if not isinstance(sig_raw, (bytes, bytearray)):
+        return (False, "CRYPTO_SIGNATURE_INVALID")
+    pk_raw = bytes(pk_raw)
+    sig_raw = bytes(sig_raw)
+    payload_sha512_64b = bytes(payload_sha512_64b)
+
+    if alg == "ssh-mldsa44-ed25519":
+        if len(pk_raw) != 1344:
+            return (False, "CRYPTO_KEY_INVALID")
+        mldsa_pk, ed_pk = pk_raw[:1312], pk_raw[1312:]
+        if not ed25519_pubkey_valid(ed_pk):
+            return (False, "CRYPTO_KEY_INVALID")
+        if len(sig_raw) != 2484:
+            return (False, "CRYPTO_SIGNATURE_INVALID")
+        mldsa_sig, ed_sig = sig_raw[:2420], sig_raw[2420:]
+        m_prime = sshsig_composite_preimage_from_sha512("git", payload_sha512_64b)
+        ok_pq = mldsa_verify("ml-dsa-44", mldsa_pk, m_prime, mldsa_sig, b"COMPSIG-MLDSA44-Ed25519-SHA512")
+        ok_ed = ed25519_verify_strict(ed_pk, m_prime, ed_sig)
+        return (True, None) if (ok_pq and ok_ed) else (False, "CRYPTO_SIGNATURE_INVALID")
+
+    if alg == "ssh-ed25519":
+        if not ed25519_pubkey_valid(pk_raw):
+            return (False, "CRYPTO_KEY_INVALID")
+        if len(sig_raw) != 64:
+            return (False, "CRYPTO_SIGNATURE_INVALID")
+        m_sshsig = sshsig_ed25519_preimage_from_sha512("git", payload_sha512_64b)
+        return (True, None) if ed25519_verify_strict(pk_raw, m_sshsig, sig_raw) else (False, "CRYPTO_SIGNATURE_INVALID")
+
+    return (False, "CRYPTO_SIGNATURE_INVALID")
+
+
+def verify_encoded_git_sshsig_sha512(
+    alg: str,
+    pk_str: str,
+    sig_str: str,
+    payload_sha512_64b: bytes,
+    encoding: str = "base64url",
+    namespace: str = "git",
+) -> tuple[bool, str | None]:
+    """Decode strict base64url or lowercase hex key/sig and verify Git SSHSIG over 64-byte SHA-512(M_git)."""
+    if not isinstance(encoding, str) or encoding not in VALID_ENCODINGS:
+        return (False, "CRYPTO_KEY_INVALID")
+    if not isinstance(namespace, str) or namespace != "git":
+        return (False, "CRYPTO_SIGNATURE_INVALID")
+    dec = b64url_decode_strict if encoding == "base64url" else hex_decode_strict
+    pk_raw = dec(pk_str)
+    if pk_raw is None:
+        return (False, "CRYPTO_KEY_INVALID")
+    sig_raw = dec(sig_str)
+    if sig_raw is None:
+        return (False, "CRYPTO_SIGNATURE_INVALID")
+    return verify_git_sshsig_sha512_bytes(alg, pk_raw, sig_raw, payload_sha512_64b, namespace=namespace)
+
+
+def verify_git_object_sshsig(
+    raw_object: bytes,
+    kind: str,
+    expected_alg: str | None = None,
+    expected_pk_raw: bytes | None = None,
+) -> tuple[bool, str | None, dict[str, Any]]:
+    """End-to-end Core-native armored Git commit/tag SSHSIG parser & verifier (DEC-16)."""
+    extracted = extract_git_armored_sshsig(raw_object, kind)
+    if extracted is None:
+        return (False, "CRYPTO_SIGNATURE_INVALID", {"reason": "git_sshsig_armor_invalid"})
+    m_git, armor_text = extracted
+    parsed = parse_sshsig_armor(armor_text)
+    if parsed is None:
+        return (False, "CRYPTO_SIGNATURE_INVALID", {"reason": "git_sshsig_blob_invalid"})
+    if parsed["namespace"] != "git":
+        return (False, "CRYPTO_SIGNATURE_INVALID", {"reason": "domain_context_mismatch", "namespace": parsed["namespace"]})
+    if parsed["reserved"] != b"" or parsed["hash_algorithm"] != "sha512":
+        return (False, "CRYPTO_SIGNATURE_INVALID", {"reason": "git_sshsig_blob_invalid"})
+    alg = parsed["alg"]
+    if parsed.get("unsupported"):
+        return (False, "CRYPTO_ALG_UNSUPPORTED", {"alg": alg})
+    if expected_alg is not None and alg != expected_alg:
+        return (False, "CRYPTO_KEY_INVALID", {"alg": alg, "reason": "anchor_alg_mismatch"})
+    pk_raw = parsed["pubkey_raw"]
+    sig_raw = parsed["sig_raw"]
+    if expected_pk_raw is not None and not hmac.compare_digest(pk_raw, expected_pk_raw):
+        return (False, "CRYPTO_KEY_INVALID", {"alg": alg, "reason": "anchor_pubkey_mismatch"})
+    payload_sha512 = hashlib.sha512(m_git).digest()
+    ok, err = verify_git_sshsig_sha512_bytes(alg, pk_raw, sig_raw, payload_sha512, namespace="git")
+    meta = {
+        "alg": alg,
+        "payload_sha512_hex": payload_sha512.hex(),
+        "unsigned_len": len(m_git),
+        "pubkey_raw": pk_raw,
+        "sig_raw": sig_raw,
+    }
+    return (ok, err, meta)
 
 
 def verify_signature_bytes(

@@ -1,6 +1,6 @@
 # PROFILE-harness-qualification-v1: Harness Qualification Registry, Capability Drift & `D-RESUME`
 
-- **Version:** `2.0.0-draft.7`
+- **Version:** `2.0.0-draft.8`
 - **Status:** `decided`
 - **Module ID:** `harness-qualification-v1` (registered in [`registry/modules.json`](../registry/modules.json))
 - **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md), [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md), [`SPEC-06`](../spec/SPEC-06-homes-generations-and-run.md)
@@ -53,7 +53,8 @@ This profile specifies the signed, exact-build harness qualification registry (`
 1. `MODULE_UNSUPPORTED` — `harness-qualification-v1` disabled.
 2. `CRYPTO_ALG_DENIED` / `CRYPTO_SUITE_POLICY_DENIED` / `CRYPTO_KEY_INVALID` / `CRYPTO_SIGNATURE_INVALID` — invalid qualification signature or unauthorized signer role.
 3. `QUALIFICATION_REQUIRED` — missing `(subject_kind, subject_id, binary_sha256, platform)` record, unverified `bypass`, unqualified route/root-context/MCP-suppression/repo-hook-suppression (`repo_hook_suppression_unqualified`)/GUI/SSH, or throwaway-`HOME` live probe drift.
-4. `SESSION_GENERATION_MISMATCH` — `D-RESUME` upgrade incompatibility.
+4. `PASSTHROUGH_ARG_DENIED` — caller passthrough or native selector collides with a denied selector or falls outside `allowlisted_native_tail` (`PR-QUAL-005`).
+5. `SESSION_GENERATION_MISMATCH` — `D-RESUME` upgrade incompatibility.
 
 ---
 

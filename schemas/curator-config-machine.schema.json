@@ -48,6 +48,7 @@
     "projects": {
       "type": "object",
       "maxProperties": 256,
+      "propertyNames": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
       "additionalProperties": { "$ref": "#/$defs/ProjectBinding" }
     },
     "overlays": {
@@ -61,6 +62,7 @@
     "runtimes": {
       "type": "object",
       "maxProperties": 32,
+      "propertyNames": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
       "additionalProperties": { "$ref": "#/$defs/RuntimeBinaryOverride" }
     },
     "providers": {

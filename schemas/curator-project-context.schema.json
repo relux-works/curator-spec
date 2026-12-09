@@ -54,8 +54,12 @@
   },
   "allOf": [
     {
-      "if": { "properties": { "composition_mode": { "const": "native_unisolated" } } },
+      "if": { "required": ["composition_mode"], "properties": { "composition_mode": { "const": "native_unisolated" } } },
       "then": { "properties": { "isolation_claim": { "const": "project_sources_not_isolated" } } }
+    },
+    {
+      "if": { "required": ["composition_mode"], "properties": { "composition_mode": { "const": "strict_additive" } } },
+      "then": { "properties": { "isolation_claim": { "const": "approved_copy_additive" } } }
     }
   ]
 }

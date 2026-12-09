@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://curator.example/spec/v2/schemas/curator-session-import.schema.json",
-  "title": "Curator v2 Session Import Bundle & Core-Authored Receipt (PROFILE-session-import-v1; B-05 & H-06)",
+  "title": "Curator v2 Session Import Bundle & Core-Authored Receipt (PROFILE-session-import-v1; B-05, B-17, D7-9 & H-06)",
   "oneOf": [
     { "$ref": "#/$defs/NeutralImportBundle" },
     { "$ref": "#/$defs/ImportReceipt" }
@@ -70,7 +70,11 @@
       ],
       "properties": {
         "type": { "const": "curator-import-receipt/2" },
-        "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "operation_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32,64}$",
+          "description": "Lowercase hex operation identifier (derived via curator-op-id/2 if top-level CLI --operation-id was non-hex; distinct from RuntimeProviderPlanImportRequest.import_id minted per SPEC-07 §6; policy-denied cross-vendor/sensitive-egress conversions refuse SESSION_IMPORT_EGRESS_DENIED unambiguously)."
+        },
         "origin_kind": { "type": "string", "enum": ["convert", "adopt"] },
         "source_session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
         "source_native_session_id": { "type": "string", "minLength": 1, "maxLength": 128 },

@@ -1,7 +1,7 @@
 {
   "$comment": "Explicit obligation tracker for all 19 P1 clusters identified in legacy curator-spec triage (triage-261201). An entry may advance from 'planned' -> 'rule-authored' -> 'vectored' ONLY when both its v2 rule ID and executable conformance vector exist (enforced by tools/speclint.py).",
   "protocol": "Curator",
-  "version": "2.0.0-draft.7",
+  "version": "2.0.0-draft.8",
   "source_triage": "triage-261201 (legacy curator-spec 015993d)",
   "obligations": [
     {"cluster": "G01-C22", "summary": "Home lease missing durable start_requested phase before spawn", "target_spec": "SPEC-06", "status": "vectored", "rule_ids": ["CR-HOME-008"], "vector_ids": ["lease-durable-start-requested-reconcile-g01-c22", "lease-admit-start-requested-transition-g01-c22"]},

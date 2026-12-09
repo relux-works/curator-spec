@@ -2236,6 +2236,7 @@ def build_draft5_security_cases(
                     "session_id": "ses-0123456789abcdef",
                     "launch_id": "b" * 32,
                     "fencing_token": 1,
+                    "host_admin_token": "9" * 64,
                     "read_capability_token": "1" * 64,
                     "control_capability_token": "2" * 64,
                     "env_secret_channel": "scm_rights",
@@ -2313,6 +2314,7 @@ def build_draft5_security_cases(
                     "session_id": "ses-0123456789abcdef",
                     "launch_id": "b" * 32,
                     "fencing_token": 1,
+                    "host_admin_token": "8" * 64,
                     "read_capability_token": "3" * 64,
                     "control_capability_token": "4" * 64,
                     "env_secret_channel": "ephemeral_named_pipe",
@@ -2469,8 +2471,8 @@ def build_draft5_security_cases(
         (
             "sec-d5-digest-run-op-golden",
             "core",
-            {"kind": "run_op", "operation_id": "c" * 32},
-            "Draft.5 SPEC-01 §3.4.3: curator-run-op/2 retry lookup key golden",
+            {"kind": "run_op", "owner": "operator", "operation_id": "c" * 32},
+            "Draft.5/8 SPEC-01 §3.4.3: owner-scoped curator-run-op/2 retry lookup key golden",
         ),
         (
             "sec-d5-digest-l2-inventory-parent-and-child-dirs-golden",
@@ -2717,7 +2719,7 @@ def build_draft5_security_cases(
             "sec-d5-v1-translate-agent-skill-unknown-dep-key-refused",
             "v1_translate",
             "Draft.5 W4: v1 agent-skill unknown key under dependencies refuses MANIFEST_INVALID",
-            {"legacy_kind": "agent-skill", "raw_doc": {"schema_version": 10, "name": "s", "version": "1.0.0", "dependencies": {"evil": []}}},
+            {"legacy_kind": "agent-skill", "raw_doc": {"schema_version": 9, "name": "s", "version": "1.0.0", "dependencies": {"evil": []}}},
             {"verdict": "refuse", "refusal_code": "MANIFEST_INVALID"},
             module="v1-compat-v1",
             rule_ids=["CR-MNFT-007"],
@@ -2736,7 +2738,7 @@ def build_draft5_security_cases(
                     "version": "1.0.0",
                     "commands": [
                         {"driver": "go-v1", "command": "gox", "source_dir": "cmd/gox", "package_target": "./cmd/gox"},
-                        {"command": "pyrun", "entry": "scripts/run.py", "capabilities": ["read_workspace"], "timeout_ms": 5000},
+                        {"command": "pyrun", "entry": "scripts/run.py", "runtime": "python3-v1", "capabilities": ["read_workspace"], "timeout_ms": 5000},
                     ],
                 },
             },
@@ -2780,7 +2782,7 @@ def build_draft5_security_cases(
             {
                 "legacy_kind": "agent-skill",
                 "enabled_modules": ["core", "v1-compat-v1"],
-                "raw_doc": {"schema_version": 8, "name": "s", "version": "1.0.0", "scripts": [{"command": "pyrun", "entry": "run.py"}]},
+                "raw_doc": {"schema_version": 8, "name": "s", "version": "1.0.0", "scripts": [{"command": "pyrun", "entry": "run.py", "runtime": "python3-v1"}]},
             },
             {"verdict": "refuse", "refusal_code": "MODULE_UNSUPPORTED"},
             module="v1-compat-v1",

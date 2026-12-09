@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://curator.example/spec/v2/schemas/curator-rc1-evidence.schema.json",
-  "title": "Curator v2 Pre-RC1 / Release-Candidate Multi-Implementation Conformance Evidence Bundle (curator-rc1-evidence/2; GOVERNANCE.md §4, CONFORMANCE.md §5)",
+  "title": "Curator v2 Pre-RC.1 / Release-Candidate Multi-Implementation Conformance Evidence Bundle (curator-rc1-evidence/2; GOVERNANCE.md §4, CONFORMANCE.md §5)",
   "description": "Closed Draft 2020-12 schema for signed curator-rc1-evidence/2 release-gate evidence bundles. Zero null members and zero LF/TAB characters permitted; verified via tools/verify_rc1_gate.py over digest_32B = H_tag('curator-rc1-evidence/2', JCS(evidence without top-level 'attestations')) under domain_prefix = 'curator-v2'.",
   "type": "object",
   "additionalProperties": false,
@@ -49,11 +49,18 @@
         "rust-core": {
           "allOf": [
             { "$ref": "#/$defs/ImplementationEvidence" },
-            { "properties": { "conformance_class": { "enum": ["all", "core-launch"] } } }
+            { "properties": { "conformance_class": { "enum": ["all", "core-store", "core-launch"] } } }
           ]
         }
       },
-      "additionalProperties": { "$ref": "#/$defs/ImplementationEvidence" }
+      "additionalProperties": { "$ref": "#/$defs/ImplementationEvidence" },
+      "not": {
+        "additionalProperties": {
+          "properties": {
+            "conformance_class": { "not": { "const": "all" } }
+          }
+        }
+      }
     },
     "attestations": {
       "type": "array",
@@ -86,6 +93,7 @@
       "additionalProperties": false,
       "required": [
         "status",
+        "conformance_class",
         "canonical_ndjson_sha256",
         "differential_scenarios_passed",
         "crossover_relay_status"

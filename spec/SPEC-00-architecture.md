@@ -1,6 +1,6 @@
 # SPEC-00: Curator v2 Architecture, Ontology, Threat Model, and Governance
 
-- **Version:** `2.0.0-draft.7`
+- **Version:** `2.0.0-draft.8`
 - **Status:** `draft` (normative rules tagged `decided` or `open`; open items tracked in [`OPEN-QUESTIONS.md`](../OPEN-QUESTIONS.md))
 - **Evidence / Maturity:** `vectors`
 - **Authors:** Ivan Oparin, Alexey Grigorev
@@ -56,6 +56,9 @@ Every conforming implementation and operator deployment MUST respect these expli
     - When a runtime uses `config_dir_env` (retaining the user's real OS `HOME` so operator `git`/`ssh`/`gh` work), child tools spawned by the agent can read `~/.ssh/`, `~/.netrc`, `~/.aws/`, and `~/.kube/config` outside the harness config directory.
     - Without OS-user separation (`agent-stations`), same-UID `<manager-home>` protections (`0555`/`0444` store, `trust-state.json`, `workspace-trust.json`, user-owned `/opt/homebrew/bin`) and interactive desktop sessions (X11/Wayland sockets, macOS Aqua/Keychain session, or host desktop services outside stripped `DBUS_SESSION_BUS_ADDRESS`) resist untrusted inputs and accidental corruption, NOT an already-executing compromised same-UID agent.
     - Likewise, `OSC 7577` MACs and hook-based `turn-observation/1` provide anti-echo/integrity framing rather than a same-UID security boundary, and raw client access to a private `tmux -L` socket cannot enforce per-client read-only attach isolation (true attach/control separation requires a brokered PTY host such as `herdr-core` / `Rex`).
+15. **Windows `.cmd` Wrapper `%*` Parsing Limit & `hardened` Posture Ban (`DEC-15`, CVE-2024-24576 / BatBadBut):** On Windows, `cmd.exe` evaluates arguments forwarded through `%*` inside `.cmd` batch wrappers using shell metacharacter parsing (`&`, `|`, `<`, `>`, `^`, `%`, `"`, etc.) even when the wrapper enables `setlocal DisableDelayedExpansion` and validates every embedded path. Therefore:
+    - In **`hardened` posture on Windows**, `.cmd` batch wrappers are **FORBIDDEN** — Core MUST execute tool, sealed-wheel, build, and script-worker targets directly via `CreateProcessW` from `LaunchSpec` with zero `cmd.exe` or `.cmd` intermediary.
+    - In **`standard` posture on Windows**, `.cmd` wrappers are permitted ONLY with `@echo off\r\nsetlocal DisableDelayedExpansion\r\n`, fail-closed `if not defined <VAR> exit /b 1` guards for every expanded environment variable (`CURATOR_STORE_ROOT`, `CURATOR_PYTHON3`, `PYTHONPYCACHEPREFIX`), and strict Windows ASCII/path hygiene (`SPEC-03 §4.2.5`). Core explicitly does NOT claim immunity against hostile untrusted CLI arguments passed via `%*` to a `.cmd` wrapper in `standard` posture; security-sensitive Windows deployments MUST run in `hardened` posture with direct `CreateProcessW` execution.
 
 ---
 

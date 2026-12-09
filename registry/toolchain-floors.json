@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Authoritative Minimum Toolchain & Qualified Binary Floor Registry (SPEC-01, SPEC-02, Build/Script Profiles; reconciled per B-05 & HIGH-06). Critical binaries MUST resolve from explicit config or qualified fixed roots, never ambient PATH.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.7",
+  "version": "2.0.0-draft.8",
   "floors": [
     {"tool": "git", "min_version": "2.32.0", "module": "core", "rationale": "Availability-only Core Git floor: Git >= 2.32 guarantees GIT_CONFIG_GLOBAL, GIT_CONFIG_COUNT, --end-of-options, and SHA-256 repository object compatibility (H-17)."},
     {"tool": "git-signed-ssh", "min_version": "2.34.0", "module": "core", "rationale": "Minimum Git floor for signed-git-registry SSHSIG verification (Git >= 2.34 introduced gpg.format=ssh and gpg.ssh.program; Core MUST inject gpg.ssh.program=<qualified-ssh-keygen>=10.6 via GIT_CONFIG_COUNT AND perform Core-native strict cofactorless Ed25519 + ML-DSA-44 SSHSIG verification because OpenSSH 10.5p1/10.6p2 accept small-order Ed25519 R points, D7-HIGH-16)."},

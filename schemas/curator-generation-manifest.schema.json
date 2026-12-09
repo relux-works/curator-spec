@@ -45,7 +45,7 @@
             "type": "string",
             "minLength": 2,
             "maxLength": 1024,
-            "pattern": "^\\{\"dir\":\"[^\"]*\",\"kind\":\"[a-z][a-z0-9_-]*\",\"name\":\"[a-z0-9][a-z0-9._-]{0,63}\",\"scope\":\"(project|profile)\",\"source_id\":\"[^\"]+\"\\}$",
+            "pattern": "^\\{\"dir\":\"[^\"]*\",\"kind\":\"[a-z][a-z0-9_-]{0,63}\",\"name\":\"[a-z0-9]([a-z0-9._-]{0,126}[a-z0-9_-])?\",\"scope\":\"(project|profile)\",\"source_id\":\"[^\"]+\"\\}$",
             "description": "Canonical JCS(ResourceID) of the owning lock entry (SPEC-01 §3.4.3 / SPEC-03 §3.2)."
           },
           "binary_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" }

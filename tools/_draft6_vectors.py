@@ -1183,9 +1183,9 @@ def build_draft6_security_cases(
         case_fn(
             "sec-d6-entry-value-toml-7digit-frac-refused",
             "digest_compute",
-            "Draft.6 W2.1 (D6-CRIT-09): curator-entry-value/2 TOML AST refuses >6 fractional-second digits (nanosecond precision) with WIRE_NUMBER",
+            "Draft.6/8 W2.1 (D6-CRIT-09): curator-entry-value/2 TOML AST refuses >6 fractional-second digits (nanosecond precision) with unified WIRE_MEMBER",
             {"kind": "entry_value", "syntax": "toml", "toml_ast": {"toml_type": "datetime", "value": "2026-12-08T12:00:00.1234567Z"}},
-            {"verdict": "refuse", "refusal_code": "WIRE_NUMBER"},
+            {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
             rule_ids=["CR-WIRE-002"],
             positive_control_id="sec-d6-entry-value-es6-10pow21-golden",
         ),
@@ -1292,11 +1292,11 @@ def build_draft6_security_cases(
         case_fn(
             "sec-d6-v1-translate-csk-build-roots-runtime-roots-golden",
             "v1_translate",
-            "Draft.6 W2.1: Real legacy csk agent-skill (schema 10) with build_roots & runtime_roots translates cleanly with warnings",
+            "Draft.6/8 W2.1: Real legacy csk agent-skill (schema 9) with build_roots & runtime_roots translates cleanly with warnings",
             {
                 "legacy_kind": "agent-skill",
                 "raw_doc": {
-                    "schema_version": 10,
+                    "schema_version": 9,
                     "name": "csk-legacy",
                     "version": "1.2.0",
                     "build_roots": ["cmd/tool"],
@@ -2232,7 +2232,7 @@ def build_draft6_security_cases(
 
     # W3.1: New object types, digest_compute(request_digest & project_context_copy), FD disjointness, split auth
     run_op_id = "e" * 32
-    run_op_key = "run-" + hashlib.sha256(b"curator-run-op/2\x00" + run_op_id.encode("utf-8")).hexdigest()[:32]
+    run_op_key = "run-" + hashlib.sha256(b"curator-run-op/2\x00operator\x00" + run_op_id.encode("utf-8")).hexdigest()[:32]
     spawn_payload_fd_ok = {
         "operation_id": "a" * 32,
         "session_id": "ses-0123456789abcdef",
@@ -2370,6 +2370,7 @@ def build_draft6_security_cases(
             {
                 "doc": (lambda _res_env: {
                     "type": "curator-run-operation/2",
+                    "owner": "operator",
                     "operation_id": run_op_id,
                     "run_op_key": run_op_key,
                     "request_digest": d_a,
@@ -2410,6 +2411,7 @@ def build_draft6_security_cases(
             {
                 "doc": {
                     "type": "curator-run-operation/2",
+                    "owner": "operator",
                     "operation_id": run_op_id,
                     "run_op_key": "run-" + ("0" * 32),
                     "request_digest": d_a,
@@ -2518,6 +2520,7 @@ def build_draft6_security_cases(
                 "doc": {
                     "type": "curator-session-record/2",
                     "session_id": "ses-0123456789abcdef",
+                    "host_operation_id": "e" * 32,
                     "owner": "operator",
                     "host_id": "win-host",
                     "home_id": "c" * 32,
@@ -3493,7 +3496,7 @@ def build_draft6_security_cases(
                 {"op": "verify_trust_ticket", "ticket": _mut_ticket(tf, lambda t: t["release_inclusion_proof"]["checkpoint_proof"].__setitem__("leaf_index", 1)), "trust_anchors": ta, "now_utc": 1765000100},
                 {"verdict": "refuse", "refusal_code": "TICKET_PROOF_INVALID"}, module="registry-service-v1", rule_ids=["PR-REGS-002"], positive_control_id="sec-d6-verify-trust-ticket-fresh-mldsa65-admit"),
         case_fn("sec-d6-vtt-entry-ckpt-future-issued-at-refused", "trust_proof_gate", "verify_trust_ticket rejects re-signed future-dated entry_checkpoint beyond skew (TICKET_PROOF_INVALID)",
-                {"op": "verify_trust_ticket", "ticket": DRAFT7_TRUST_TICKET_KATS["ticket_entry_ckpt_future"], "trust_anchors": DRAFT7_TRUST_TICKET_KATS["trust_anchors"], "now_utc": 1765000100},
+                {"op": "verify_trust_ticket", "ticket": _mut_ticket(DRAFT7_TRUST_TICKET_KATS["ticket_entry_ckpt_future"], lambda t: [np.__setitem__("entry_checkpoint", copy.deepcopy(t["release_inclusion_proof"]["entry_checkpoint"])) for np in t["notarization_inclusion_proofs"]]), "trust_anchors": DRAFT7_TRUST_TICKET_KATS["trust_anchors"], "now_utc": 1765000100},
                 {"verdict": "refuse", "refusal_code": "TICKET_PROOF_INVALID"}, module="registry-service-v1", rule_ids=["PR-REGS-003"], positive_control_id="sec-d6-verify-trust-ticket-entry-ckpt-empty-head-revoked-notary-admit"),
         case_fn("sec-d6-vtt-bad-artifact-fsverity-params-refused", "trust_proof_gate", "verify_trust_ticket rejects invalid fsverity-sha256 artifact params (WIRE_MEMBER)",
                 {"op": "verify_trust_ticket", "ticket": _mut_ticket(tf, lambda t: t["release"]["payload"].__setitem__("artifact", {"scheme": "fsverity-sha256", "digest": h_a, "params": {"block_size": 4096}})), "trust_anchors": ta, "now_utc": 1765000100},
@@ -3627,7 +3630,7 @@ def build_draft6_security_cases(
         # --- 7. Sharp boundary & remaining branch closures (>96.5% mutation kill) ---
         case_fn("sec-d6-digest-mcp-approval-empty-name-refused", "digest_compute", "digest_compute mcp_approval rejects empty MCP entry name (WIRE_MEMBER)",
                 {"kind": "mcp_approval", "mcp_entries": [{"name": ""}]},
-                {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"}, rule_ids=["PR-MCPV-002"], positive_control_id="sec-d3p2-digest-source-id-git"),
+                {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"}, module="mcp-v1", rule_ids=["PR-MCPV-002"], positive_control_id="sec-d3p2-digest-source-id-git"),
         case_fn("sec-d6-v1-translate-skill-mcp-without-required-golden", "v1_translate", "v1_translate agent-skill translates mcp entry omitting optional required flag",
                 {"legacy_kind": "agent-skill", "raw_doc": {"schema_version": 1, "name": "s", "mcp": [{"name": "srv"}]}, "enabled_modules": ["core", "v1-compat-v1", "mcp-v1"]},
                 {"verdict": "admit", "refusal_code": None}, module="v1-compat-v1", rule_ids=["CR-MNFT-007"]),

@@ -81,11 +81,8 @@
       "required": ["branch"],
       "properties": {
         "branch": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 256,
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*(/[A-Za-z0-9][A-Za-z0-9_-]*)*$",
-          "description": "Safe Git branch name forbidding leading '-', '..', '.lock', and empty segments (semantic git check-ref-format --branch also enforced)."
+          "$ref": "curator-common.schema.json#/$defs/GitBranchName",
+          "description": "Safe Git branch name forbidding leading '-', '.', '..', '.lock', and empty segments (semantic git check-ref-format --branch also enforced)."
         },
         "base_commit": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
         "cow_mode": { "type": "string", "enum": ["auto", "never"] },
@@ -134,7 +131,7 @@
     "integration_env": {
       "type": "object",
       "maxProperties": 32,
-      "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$" },
+      "propertyNames": { "pattern": "^[A-Z][A-Z0-9_]{0,63}$" },
       "additionalProperties": { "type": "string", "maxLength": 1024 },
       "description": "Explicitly separated non-secret integration env vars (never inherited from ambient shell or set by runtime-provider/1)."
     },
@@ -174,6 +171,7 @@
     "selector_sources": {
       "type": "object",
       "maxProperties": 16,
+      "propertyNames": { "pattern": "^[a-z][a-z0-9._-]{0,63}$" },
       "additionalProperties": { "type": "string", "enum": ["flag", "project_default", "machine_default", "core_default", "session_record"] }
     },
     "effective_policy": {
@@ -187,7 +185,7 @@
         "network_route": { "type": "string", "enum": ["direct", "proxy", "gateway"] },
         "network_policy": { "type": "string", "enum": ["optimistic", "strict"] },
         "network_sensitive_egress": { "type": "boolean" },
-        "sources": { "type": "object", "maxProperties": 32, "additionalProperties": { "type": "string", "enum": ["builtin", "system", "system-locked", "machine", "profile", "cli"] } }
+        "sources": { "type": "object", "maxProperties": 32, "propertyNames": { "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$" }, "additionalProperties": { "type": "string", "enum": ["builtin", "system", "system-locked", "machine", "profile", "cli"] } }
       }
     },
     "credential_ref": {
@@ -208,9 +206,10 @@
       ]
     },
     "env_secret_bindings": {
-      "description": "Opaque exec-time env-var secret bindings (zero raw secrets in LaunchSpec!); every FD carried in LaunchSpec (turn_input_channel.fd, env_secret_bindings[].fd, credential_ref.fd) MUST lie in 5..64 and be pairwise disjoint from each other and from 0..2, plan_fd, refusal_fd, and request_fd.",
+      "description": "Opaque exec-time env-var secret bindings (zero raw secrets in LaunchSpec!); env_var names MUST be pairwise unique across env_secret_bindings[] (ST-M3, enforced in Step 8 -> WIRE_MEMBER), and every FD carried in LaunchSpec (turn_input_channel.fd, env_secret_bindings[].fd, credential_ref.fd) MUST lie in 5..64 and be pairwise disjoint from each other and from 0..2, plan_fd, refusal_fd, and request_fd.",
       "type": "array",
       "maxItems": 16,
+      "uniqueItems": true,
       "items": {
         "type": "object",
         "additionalProperties": false,

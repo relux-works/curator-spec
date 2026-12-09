@@ -12,6 +12,7 @@ import hashlib
 import ipaddress
 import json
 import re
+import socket
 import sys
 from pathlib import Path
 from typing import Any
@@ -20,22 +21,39 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parent.parent
 
 RULE_DECL_RE = re.compile(
-    r"`((?:CR|PR)-[A-Z0-9]{2,6}-[0-9]{3})`[^\n`]*?`(decided|open)`"
+    r"`((?:CR|PR)-[A-Z0-9]{2,6}-[0-9]{3,4}[A-Z]?)`[^\n`]*?`(decided|open|deferred|TBD|tbd)`"
+)
+OPEN_Q_ROW_RE = re.compile(
+    r"^\|\s*`?(OQ-[0-9]{3,4})`?\s*\|\s*`?((?:CR|PR)-[A-Z0-9]{2,6}-[0-9]{3,4}[A-Z]?)`?\s*\|\s*([^|]+)\|\s*`?(open|deferred|TBD|tbd)`?\s*\|",
+    re.MULTILINE,
 )
 REASON_TOKEN_RE = re.compile(r"^[a-z0-9_]+\Z")
-OBJ_TYPE_RE = re.compile(r"`(curator-[a-z0-9-]+/2)(?:#[^`]+)?`")
+OBJ_TYPE_RE = re.compile(r"`((?:curator-[a-z0-9-]+/2|seallink-[a-z0-9-]+/1))(?:#[^`]+)?`")
 HEX40_RE = re.compile(r"^[0-9a-f]{40}\Z")
 DRAFT_VERSION_RE = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-draft\.[0-9]+\Z")
 RC_VERSION_RE = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-rc\.[1-9][0-9]*\Z")
 FINAL_VERSION_RE = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\Z")
+SEALLINK_PIN_VERSION_RE = re.compile(
+    r"^([1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-(?:(draft)\.([1-9][0-9]*)|(rc)\.([1-9][0-9]*)))?\Z"
+)
 SEMVER_STRICT_RE = re.compile(
     r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
     r"(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?"
     r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?\Z"
 )
 MIN_SEALLINK_VERSION = "1.0.0-draft.26"
-RESERVED_NON_DRAFT_TLDS = ("example", "test", "invalid", "localhost")
-RESERVED_RFC2606_DOMAINS = ("example.com", "example.net", "example.org")
+MIN_SEALLINK_TUPLE = (1, 0, 0, 0, 26)
+RESERVED_NON_DRAFT_TLDS = ("example", "test", "invalid", "localhost", "local", "internal", "localdomain", "arpa")
+RESERVED_RFC2606_DOMAINS = (
+    "example.com",
+    "example.net",
+    "example.org",
+    "home.arpa",
+    "localhost.localdomain",
+)
+ASCII_DNS_LABEL_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\Z")
+ASCII_ALPHA_TLD_RE = re.compile(r"^[a-z]{2,63}\Z")
+BASE_URL_PATH_RE = re.compile(r"^(?:/[A-Za-z0-9._-]+)*\Z")
 STALE_TOKENS = (
     "trust/trust.lock",
     ".agents/.curator.lock",
@@ -79,6 +97,46 @@ def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def _h_tag_lint(tag: str, data: bytes) -> bytes:
+    """Zero-dependency SealLink/Curator BIP-340-style tagged SHA-256 helper for Gate 4 (T-1)."""
+    th = hashlib.sha256(tag.encode("utf-8")).digest()
+    return hashlib.sha256(th + th + data).digest()
+
+
+def _jcs_encode_lint(obj: Any, *, allow_lf: bool = False) -> str:
+    """Zero-dependency Restricted RFC 8785 JCS serializer for Gate 4 (T-1)."""
+    if obj is None:
+        return "null"
+    if isinstance(obj, bool):
+        return "true" if obj else "false"
+    if isinstance(obj, int):
+        if obj < 0 or obj > 9007199254740991:
+            raise ValueError("WIRE_NUMBER")
+        return str(obj)
+    if isinstance(obj, float):
+        raise ValueError("WIRE_NUMBER")
+    if isinstance(obj, str):
+        for ch in obj:
+            cp = ord(ch)
+            if (cp < 0x20 and not (allow_lf and cp == 0x0A)) or cp == 0x7F or (0x80 <= cp <= 0x9F) or (0xD800 <= cp <= 0xDFFF):
+                raise ValueError("WIRE_STRING")
+        return json.dumps(obj, ensure_ascii=False, allow_nan=False)
+    if isinstance(obj, list):
+        return "[" + ",".join(_jcs_encode_lint(x, allow_lf=allow_lf) for x in obj) + "]"
+    if isinstance(obj, dict):
+        items: list[str] = []
+        for k in sorted(obj.keys()):
+            if not isinstance(k, str) or not k.isascii():
+                raise ValueError("WIRE_STRING")
+            items.append(
+                json.dumps(k, ensure_ascii=False, allow_nan=False)
+                + ":"
+                + _jcs_encode_lint(obj[k], allow_lf=allow_lf)
+            )
+        return "{" + ",".join(items) + "}"
+    raise ValueError("WIRE_MEMBER")
+
+
 def compute_normative_tree_sha256(cfg: dict[str, Any]) -> str:
     excluded = {p.rstrip("/") for p in cfg.get("excluded_non_normative", [])}
     files: list[Path] = []
@@ -107,17 +165,16 @@ def compute_normative_tree_sha256(cfg: dict[str, Any]) -> str:
 
 
 def set_base_url(new_url: str) -> int:
-    clean = new_url.rstrip("/")
-    if not (clean.startswith("https://") or clean.startswith("http://")):
-        print(f"ERROR: base URL must start with https:// (got {new_url!r})", file=sys.stderr)
+    clean = new_url.rstrip("/") if isinstance(new_url, str) else ""
+    url_err = _is_forbidden_non_draft_base_url(clean)
+    if url_err is not None:
+        print(f"ERROR: invalid spec_base_url ({url_err})", file=sys.stderr)
         return 2
     cfg_path = ROOT / "spec-config.json"
     cfg = load_json(cfg_path)
     old_url = cfg["spec_base_url"].rstrip("/")
     cfg["spec_base_url"] = clean
-    cfg["domain_status"] = (
-        "placeholder-pending-oq-001" if "example" in clean else "finalized"
-    )
+    cfg["domain_status"] = "finalized"
     cfg_path.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
 
     updated = 0
@@ -253,35 +310,75 @@ def _compare_semver_strict(a: Any, b: Any) -> int | None:
     return 0
 
 
+def _parse_seallink_pin_version(ver: Any) -> tuple[int, int, int, int, int] | None:
+    """Strictly parse seallink_pin.version into numeric (major, minor, patch, stage_rank, stage_num) (W1.5).
+
+    Stage rank: draft=0, rc=1, final=2. Rejects suffixes/malformed variants like
+    '1.0.0-draft.25a', '1.0.0-draft25', '1.0.0-draft.25-rc1', '1.0.0-draft.01a'.
+    """
+    if not isinstance(ver, str) or len(ver) > 64:
+        return None
+    m = SEALLINK_PIN_VERSION_RE.match(ver)
+    if not m:
+        return None
+    maj, mn, pat = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    if m.group(4) == "draft":
+        return (maj, mn, pat, 0, int(m.group(5)))
+    if m.group(6) == "rc":
+        return (maj, mn, pat, 1, int(m.group(7)))
+    return (maj, mn, pat, 2, 0)
+
+
 def _is_forbidden_non_draft_base_url(base_url: Any) -> str | None:
-    """Return error reason if spec_base_url is invalid for a non-draft (rc/final) release."""
+    """Return error reason if spec_base_url is invalid for a non-draft (rc/final) release or --set-base-url (W1.5)."""
     if not isinstance(base_url, str) or not base_url:
         return "empty or non-string spec_base_url"
+    if not base_url.isascii() or any(ord(ch) <= 0x20 or ord(ch) >= 0x7F for ch in base_url):
+        return f"spec_base_url must be pure printable ASCII ({base_url!r})"
+    if "?" in base_url or "#" in base_url:
+        return f"spec_base_url forbids query or fragment ({base_url!r})"
     parts = urlsplit(base_url)
     if parts.scheme != "https":
         return f"spec_base_url must use https:// (got scheme={parts.scheme!r})"
     if not parts.netloc or "@" in parts.netloc:
         return f"spec_base_url has missing host or forbidden userinfo ({base_url!r})"
-    host = (parts.hostname or "").rstrip(".").lower()
-    if not host:
-        return f"spec_base_url missing hostname ({base_url!r})"
+    if ":" in parts.netloc or "[" in parts.netloc or "]" in parts.netloc:
+        return f"spec_base_url forbids explicit port or IPv6 literal ({base_url!r})"
+    raw_host = parts.netloc
+    if raw_host.endswith("."):
+        return f"spec_base_url forbids trailing dot in host ({raw_host!r})"
+    host = raw_host.lower()
+    if len(host) > 253:
+        return f"spec_base_url host exceeds 253 chars ({host!r})"
     try:
         ipaddress.ip_address(host)
         return f"spec_base_url forbids IP literal host ({host!r})"
     except ValueError:
         pass
+    try:
+        socket.inet_aton(host)
+        return f"spec_base_url forbids shorthand/octal/hex IPv4 literal host ({host!r})"
+    except OSError:
+        pass
     labels = host.split(".")
-    if labels[-1] in RESERVED_NON_DRAFT_TLDS:
-        return f"spec_base_url forbids RFC 2606 / reserved host ({host!r})"
-    if host in RESERVED_RFC2606_DOMAINS or any(host.endswith("." + d) for d in RESERVED_RFC2606_DOMAINS):
-        return f"spec_base_url forbids RFC 2606 reserved domain ({host!r})"
-    if "." not in host:
+    if len(labels) < 2:
         return f"spec_base_url requires a fully-qualified public domain ({host!r})"
+    if any(not ASCII_DNS_LABEL_RE.match(lbl) for lbl in labels):
+        return f"spec_base_url contains invalid DNS label ({host!r})"
+    if not ASCII_ALPHA_TLD_RE.match(labels[-1]):
+        return f"spec_base_url requires a pure-alphabetic ASCII public TLD ({host!r})"
+    if labels[-1] in RESERVED_NON_DRAFT_TLDS:
+        return f"spec_base_url forbids reserved/private TLD ({host!r})"
+    if host in RESERVED_RFC2606_DOMAINS or any(host.endswith("." + d) for d in RESERVED_RFC2606_DOMAINS):
+        return f"spec_base_url forbids reserved domain ({host!r})"
+    norm_path = parts.path.rstrip("/")
+    if norm_path and (not BASE_URL_PATH_RE.match(norm_path) or "/.." in norm_path or "/." in norm_path):
+        return f"spec_base_url contains unsafe path ({parts.path!r})"
     return None
 
 
 def load_normative_rules(root: Path = ROOT) -> dict[str, dict[str, str]]:
-    """Collect all CR-*/PR-* normative rules and their states from spec/SPEC-*.md and profiles/PROFILE-*.md."""
+    """Collect all CR-*/PR-* normative rules and their states across ALL spec/SPEC-*.md (incl. SPEC-10+), profiles/PROFILE-*.md, and OPEN-QUESTIONS.md (W1.5)."""
     rules: dict[str, dict[str, str]] = {}
     mds: list[Path] = []
     if (root / "spec").is_dir():
@@ -292,9 +389,29 @@ def load_normative_rules(root: Path = ROOT) -> dict[str, dict[str, str]]:
         rel = md.relative_to(root).as_posix()
         text = md.read_text(encoding="utf-8")
         for m in RULE_DECL_RE.finditer(text):
-            rid, state = m.group(1), m.group(2)
+            rid, raw_state = m.group(1), m.group(2)
+            state = raw_state.lower()
             if rid not in rules:
                 rules[rid] = {"doc": rel, "state": state}
+            elif state != "decided":
+                # Escalate duplicate decided-then-open/deferred/TBD declarations (never hide behind first-wins!)
+                rules[rid]["state"] = state
+                rules[rid]["duplicate_conflict"] = "true"
+                if rel.startswith("spec/SPEC-"):
+                    rules[rid]["doc"] = rel
+    oq_path = root / "OPEN-QUESTIONS.md"
+    if oq_path.is_file():
+        oq_text = oq_path.read_text(encoding="utf-8")
+        for m in OPEN_Q_ROW_RE.finditer(oq_text):
+            rid = m.group(2)
+            scope = m.group(3)
+            state = m.group(4).lower()
+            is_core = rid.startswith("CR-") or ("core" in scope.lower())
+            if is_core:
+                if rid not in rules:
+                    rules[rid] = {"doc": "OPEN-QUESTIONS.md", "state": state}
+                elif state != "decided":
+                    rules[rid]["state"] = state
     return rules
 
 
@@ -302,7 +419,7 @@ def validate_release_config(
     cfg: dict[str, Any],
     rules: dict[str, dict[str, str]] | None = None,
 ) -> list[str]:
-    """Enforce DEC-01/DEC-12 version<->status parity and non-draft RC1/final release gates."""
+    """Enforce DEC-01/DEC-12/W1.5 version<->status parity and non-draft RC.1/final release gates."""
     errs: list[str] = []
     version = cfg.get("version")
     spec_status = cfg.get("status")
@@ -314,10 +431,10 @@ def validate_release_config(
         seallink_pin = {}
 
     sl_ver = seallink_pin.get("version")
-    sl_cmp = _compare_semver_strict(sl_ver, MIN_SEALLINK_VERSION)
-    if sl_ver is not None and (sl_cmp is None or sl_cmp < 0):
+    sl_parsed = _parse_seallink_pin_version(sl_ver)
+    if sl_ver is not None and (sl_parsed is None or sl_parsed < MIN_SEALLINK_TUPLE):
         errs.append(
-            f"spec-config.json: seallink_pin.version={sl_ver!r} MUST satisfy strict SemVer >= {MIN_SEALLINK_VERSION!r} (DEC-12)"
+            f"spec-config.json: seallink_pin.version={sl_ver!r} MUST match strict SealLink version >= {MIN_SEALLINK_VERSION!r} (DEC-12, W1.5)"
         )
 
     is_draft_ver = isinstance(version, str) and bool(DRAFT_VERSION_RE.match(version))
@@ -373,23 +490,27 @@ def validate_release_config(
             errs.append(
                 f"spec-config.json: non-draft release (version={version!r}, status={spec_status!r}) requires seallink_pin.status='pinned' with non-zero 40-hex commit (DEC-01)"
             )
-        if not isinstance(domain_status, str) or not domain_status or domain_status.startswith("placeholder"):
+        if domain_status != "finalized":
             errs.append(
-                f"spec-config.json: non-draft release forbids placeholder domain_status={domain_status!r} (DEC-01)"
+                f"spec-config.json: non-draft release requires exact domain_status='finalized' (got {domain_status!r}) (DEC-01, W1.5)"
             )
         url_err = _is_forbidden_non_draft_base_url(base_url)
         if url_err is not None:
             errs.append(f"spec-config.json: non-draft release invalid spec_base_url: {url_err} (DEC-01)")
-        if rules is not None:
-            open_core = sorted(
-                rid
-                for rid, rmeta in rules.items()
-                if rmeta.get("state") == "open" and rmeta.get("doc", "").startswith("spec/SPEC-0")
+        eff_rules = load_normative_rules(ROOT) if rules is None else rules
+        open_core = sorted(
+            rid
+            for rid, rmeta in eff_rules.items()
+            if rmeta.get("state") != "decided"
+            and (
+                rmeta.get("doc", "").startswith("spec/SPEC-")
+                or rmeta.get("doc") == "OPEN-QUESTIONS.md"
             )
-            if open_core:
-                errs.append(
-                    f"spec-config.json: non-draft release forbids open Core rules (SPEC-00..07): {open_core!r} (DEC-01)"
-                )
+        )
+        if open_core:
+            errs.append(
+                f"spec-config.json: non-draft release forbids open/deferred/TBD Core rules (spec/SPEC-*.md, OPEN-QUESTIONS.md): {open_core!r} (DEC-01, W1.5)"
+            )
     return errs
 
 
@@ -570,6 +691,12 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
                         f"registry/object-types.json: type {tid!r} unknown module {tm!r}"
                     )
             object_types[tid] = t
+        # W4.2 Gate 1 (S-11): types[] and reserved_internal_domains[] MUST be strictly disjoint
+        overlap_domains = sorted(set(object_types.keys()) & internal_domains)
+        if overlap_domains:
+            errors.append(
+                f"registry/object-types.json: S-11 overlap between types[] and reserved_internal_domains[]: {overlap_domains!r}"
+            )
 
     provider_roles: dict[str, dict[str, Any]] = {}
     if "provider-roles.json" in registries:
@@ -707,9 +834,24 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
                 "general_category_disallowed_ranges",
                 "bidi_rtl_ranges",
                 "bidi_ltr_ranges",
+                "idna_valid_ranges",
+                "idna_nv8_xv8_ranges",
+                "idna_disallowed_ranges",
+                "idna_mapped_ranges",
+                "idna_ignored_ranges",
+                "idna_deviation_ranges",
+                "bidi_classes",
             ):
                 if not u151.get(req_k):
                     errors.append(f"data/unicode-15.1-fold.json: missing/empty {req_k!r}")
+            bc = u151.get("bidi_classes")
+            if isinstance(bc, dict):
+                req_bidi = ("R", "AL", "L", "AN", "EN", "ES", "CS", "ET", "ON", "BN", "NSM")
+                missing_bidi = [cls for cls in req_bidi if not bc.get(cls)]
+                if missing_bidi:
+                    errors.append(
+                        f"data/unicode-15.1-fold.json: bidi_classes missing/empty classes {missing_bidi!r}"
+                    )
         except Exception as exc:
             errors.append(f"data/unicode-15.1-fold.json: invalid JSON: {exc}")
 
@@ -846,10 +988,103 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
                 s_enum = ns_schema[key].get("enum")
                 if s_enum != k.get("values"):
                     errors.append(f"SSOT drift: knob {ns}.{key} enum {s_enum!r} != knobs.json {k.get('values')!r}")
+            elif k.get("type") == "integer":
+                # W4.2 Gate 1 (S-10): exact integer min/max parity between knobs.json and SystemKnobs schema
+                s_min = ns_schema[key].get("minimum")
+                s_max = ns_schema[key].get("maximum")
+                if "min" in k and s_min != k["min"]:
+                    errors.append(f"SSOT drift (S-10): knob {ns}.{key} SystemKnobs minimum={s_min!r} != knobs.json min={k['min']!r}")
+                if "max" in k and s_max != k["max"]:
+                    errors.append(f"SSOT drift (S-10): knob {ns}.{key} SystemKnobs maximum={s_max!r} != knobs.json max={k['max']!r}")
         for ns, ns_obj in sys_knobs.items():
             for key in ns_obj.get("properties", {}):
                 if (ns, key) not in reg_addrs:
                     errors.append(f"SSOT drift: SystemKnobs.{ns}.{key} missing from registry/knobs.json")
+        # S-10: verify CryptoPolicyParam.clock_skew_seconds matches trust.clock_skew_seconds bounds
+        if "schemas/curator-provider-ops.schema.json" in schema_docs and ("trust", "clock_skew_seconds") in reg_addrs:
+            cs_knob = reg_addrs[("trust", "clock_skew_seconds")]
+            cp_cs = (
+                schema_docs["schemas/curator-provider-ops.schema.json"]
+                .get("$defs", {})
+                .get("CryptoPolicyParam", {})
+                .get("properties", {})
+                .get("clock_skew_seconds", {})
+            )
+            if cp_cs.get("minimum") != cs_knob.get("min") or cp_cs.get("maximum") != cs_knob.get("max"):
+                errors.append(
+                    f"SSOT drift (S-10): CryptoPolicyParam.clock_skew_seconds [{cp_cs.get('minimum')}, {cp_cs.get('maximum')}] != knobs.json [{cs_knob.get('min')}, {cs_knob.get('max')}]"
+                )
+
+    # W4.2 Gate 1: Shared $defs parity (GitBranchName, operation_id, passthrough_args) & SPEC-01 signed/authored type lists
+    if "schemas/curator-common.schema.json" in schema_docs:
+        common_defs = schema_docs["schemas/curator-common.schema.json"].get("$defs", {})
+        if "GitBranchName" not in common_defs:
+            errors.append("SSOT drift: schemas/curator-common.schema.json missing shared $defs/GitBranchName")
+        expected_gbn_ref = "curator-common.schema.json#/$defs/GitBranchName"
+        gbn_sites = (
+            ("schemas/curator-journal.schema.json", ("$defs", "WorktreeJournalMeta", "properties", "branch_name")),
+            ("schemas/curator-launch-spec.schema.json", ("properties", "worktree", "properties", "branch")),
+            ("schemas/curator-session.schema.json", ("$defs", "SessionRecord", "properties", "worktree_branch")),
+            ("schemas/curator-session.schema.json", ("$defs", "RunRequest", "properties", "worktree_branch")),
+        )
+        for sfile, path_keys in gbn_sites:
+            node = schema_docs.get(sfile, {})
+            for pk in path_keys:
+                node = node.get(pk, {}) if isinstance(node, dict) else {}
+            if node.get("$ref") != expected_gbn_ref:
+                errors.append(f"SSOT drift: {sfile} {'.'.join(path_keys)} must $ref {expected_gbn_ref!r} (got {node.get('$ref')!r})")
+
+    # Verify CLI operation_id (minLength 16..128) and wire hex operation_id (32..64 hex) parity across schemas
+    cli_op_sites = (
+        ("schemas/curator-session.schema.json", ("$defs", "RunRequest", "properties", "operation_id")),
+        ("schemas/curator-session.schema.json", ("$defs", "RunOperationRecord", "properties", "operation_id")),
+        ("schemas/curator-cli-envelope.schema.json", ("$defs", "CliDataExecOrRun", "properties", "operation_id")),
+    )
+    for sfile, path_keys in cli_op_sites:
+        node = schema_docs.get(sfile, {})
+        for pk in path_keys:
+            node = node.get(pk, {}) if isinstance(node, dict) else {}
+        if node.get("pattern") != "^[A-Za-z0-9._-]{16,128}$" or node.get("minLength") != 16:
+            errors.append(f"SSOT drift: {sfile} {'.'.join(path_keys)} must enforce CLI operation_id minLength=16 pattern='^[A-Za-z0-9._-]{{16,128}}$'")
+
+    hex_op_sites = (
+        ("schemas/curator-provider-envelope.schema.json", ("properties", "operation_id")),
+        ("schemas/curator-session-import.schema.json", ("$defs", "ImportReceipt", "properties", "operation_id")),
+        ("schemas/curator-session.schema.json", ("$defs", "SessionOperation", "properties", "operation_id")),
+        ("schemas/curator-cli-envelope.schema.json", ("$defs", "CliDataSessionStatus", "properties", "operation_id")),
+        ("schemas/curator-cli-envelope.schema.json", ("$defs", "CliDataSessionDeliver", "properties", "operation_id")),
+        ("schemas/curator-cli-envelope.schema.json", ("$defs", "CliDataSessionConvert", "properties", "operation_id")),
+    )
+    for sfile, path_keys in hex_op_sites:
+        node = schema_docs.get(sfile, {})
+        for pk in path_keys:
+            node = node.get(pk, {}) if isinstance(node, dict) else {}
+        if node.get("pattern") != "^[0-9a-f]{32,64}$":
+            errors.append(f"SSOT drift: {sfile} {'.'.join(path_keys)} must enforce hex operation_id pattern='^[0-9a-f]{{32,64}}$'")
+
+    # Verify passthrough_args / passthrough_argv maxItems=512 & items.maxLength=4096 parity (W-08)
+    pa_sites = (
+        ("schemas/curator-provider-ops.schema.json", ("$defs", "RuntimeProviderPlanLaunchRequest", "properties", "passthrough_args")),
+        ("schemas/curator-session.schema.json", ("$defs", "RunRequest", "properties", "passthrough_argv")),
+    )
+    for sfile, path_keys in pa_sites:
+        node = schema_docs.get(sfile, {})
+        for pk in path_keys:
+            node = node.get(pk, {}) if isinstance(node, dict) else {}
+        if node.get("maxItems") != 512 or (node.get("items") or {}).get("maxLength") != 4096:
+            errors.append(f"SSOT drift (W-08): {sfile} {'.'.join(path_keys)} must have maxItems=512 and items.maxLength=4096")
+
+    # Verify SPEC-01 §3.2 signed & authored object-type lists match registry/object-types.json
+    spec01_path = ROOT / "spec" / "SPEC-01-wire-and-crypto.md"
+    if spec01_path.is_file() and object_types:
+        s01_lines = spec01_path.read_text(encoding="utf-8").splitlines()
+        signed_line = next((ln for ln in s01_lines if "Signed Zero-`null` Rule" in ln), "")
+        authored_line = next((ln for ln in s01_lines if "**`authored`**" in ln), "")
+        for tid, tmeta in sorted(object_types.items()):
+            if tmeta.get("signed") is True and tid.startswith("curator-") and f"`{tid}`" not in signed_line:
+                errors.append(f"SSOT drift: SPEC-01 §3.2 signed object list missing `{tid}`")
+            if tmeta.get("encoding") == "authored" and f"`{tid}`" not in authored_line:
+                errors.append(f"SSOT drift: SPEC-01 §3.2 authored object list missing `{tid}`")
 
     if "credential-channels.json" in registries:
         ch_rows = registries["credential-channels.json"].get("channels", [])
@@ -957,6 +1192,49 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
                 for ek, ev in exp_s.items():
                     if "refusal_code" in ek and ev is not None and ev not in refusal_codes:
                         errors.append(f"conformance/differential-scenarios.json: {sid} expect.{ek} references unregistered refusal_code {ev!r}")
+                # W4.2 Gate 5 (T-8): validate CLI verbs, --operation-id grammar, and --test-crash-at tokens in scenario fixtures
+                cli_verbs_set = set(
+                    schema_docs.get("schemas/curator-cli-envelope.schema.json", {})
+                    .get("properties", {})
+                    .get("verb", {})
+                    .get("enum", [])
+                )
+                cmd_strings: list[str] = []
+                for fk in ("commands", "step_a", "step_b"):
+                    fv = fix.get(fk)
+                    if isinstance(fv, str):
+                        cmd_strings.append(fv)
+                    elif isinstance(fv, list):
+                        cmd_strings.extend(x for x in fv if isinstance(x, str))
+                for raw_cmd in cmd_strings:
+                    for sub_cmd in raw_cmd.split("&&"):
+                        toks = sub_cmd.strip().split()
+                        if not toks:
+                            continue
+                        if cli_verbs_set:
+                            two_tok = " ".join(toks[:2]) if len(toks) >= 2 else ""
+                            if two_tok not in cli_verbs_set and toks[0] not in cli_verbs_set:
+                                errors.append(
+                                    f"conformance/differential-scenarios.json: {sid} CLI command {sub_cmd.strip()!r} does not start with a registered SPEC-07 verb"
+                                )
+                        for ti, tok in enumerate(toks):
+                            if tok == "--operation-id" and ti + 1 < len(toks):
+                                op_tok = toks[ti + 1]
+                                if not re.fullmatch(r"[A-Za-z0-9._-]{16,128}", op_tok):
+                                    errors.append(
+                                        f"conformance/differential-scenarios.json: {sid} --operation-id {op_tok!r} violates [A-Za-z0-9._-]{{16,128}}"
+                                    )
+                            if tok == "--test-crash-at" and ti + 1 < len(toks):
+                                cp_tok = toks[ti + 1]
+                                if not re.fullmatch(r"(CP-(?:[1-9]|10)(?::[0-9]+)?|worktree_create:(?:pre_rekey|post_rekey))", cp_tok):
+                                    errors.append(
+                                        f"conformance/differential-scenarios.json: {sid} --test-crash-at {cp_tok!r} is not a valid SPEC-07 crash point"
+                                    )
+                for cp_item in fix.get("crash_points", []) if isinstance(fix.get("crash_points"), list) else []:
+                    if not isinstance(cp_item, str) or not re.fullmatch(r"(CP-(?:[1-9]|10)(?::[0-9]+)?|worktree_create:(?:pre_rekey|post_rekey))", cp_item):
+                        errors.append(
+                            f"conformance/differential-scenarios.json: {sid} crash_points entry {cp_item!r} is not a valid SPEC-07 crash point"
+                        )
 
     # W4.2 Gate 1: schemas/README.md exact count & complete object-type coverage
     schemas_readme_path = ROOT / "schemas" / "README.md"
@@ -1298,7 +1576,7 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
         for uk in sorted(used_rkinds - reg_kinds):
             errors.append(f"registry/resource-kinds.json: missing ResourceID.kind {uk!r} used in vectors/*.json")
 
-    # W4.2 Gate 2: Permanent stale literal ban across normative files
+    # W4.2 Gate 2: Permanent stale literal ban across normative files AND vectors/*.json (S-05)
     stale_normative_files: list[Path] = []
     excluded_norm = {p.rstrip("/") for p in cfg.get("excluded_non_normative", [])}
     for norm_root in (
@@ -1308,11 +1586,13 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
         "schemas",
         "data",
         "conformance",
-        "vectors/RUNNERS.md",
+        "vectors",
         "spec-config.json",
         "README.md",
         "CONFORMANCE.md",
         "GOVERNANCE.md",
+        "OPEN-QUESTIONS.md",
+        "SECURITY.md",
     ):
         tpath = ROOT / norm_root
         if tpath.is_file():
@@ -1330,13 +1610,8 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
     stale_literal_checks = (
         (re.compile(r"draft\.?25", re.I), "stale 'draft.25'/'draft25' reference"),
         (re.compile(r"CURATOR_PYCACHE_PREFIX"), "stale 'CURATOR_PYCACHE_PREFIX' reference"),
-        (
-            re.compile(
-                r"(?:exact\s+25[^\n]{0,80}\.gitattributes|\.gitattributes[^\n]{0,80}exact\s+25|25\s+UTF-8\s+bytes[^\n]{0,40}curator-lock\.json)",
-                re.I,
-            ),
-            "stale 'exact 25' .gitattributes byte count (canonical is 24 bytes)",
-        ),
+        (re.compile(r"\b2\.0\.0-rc1\b"), "stale '2.0.0-rc1' (use dotted '2.0.0-rc.1', DEC-19)"),
+        (re.compile(r"\bexact\s+25\b", re.I), "stale 'exact 25' .gitattributes byte count (canonical is 24 bytes)"),
         (re.compile(r"SPEC-02\s+§3\.6"), "dead citation 'SPEC-02 §3.6' (use SPEC-02 §4.1)"),
     )
     for nfp in sorted(set(stale_normative_files)):
@@ -1349,7 +1624,9 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
             if s_re.search(ntext):
                 errors.append(f"{nrel}: forbidden stale literal ({s_desc})")
 
-    # W4.2 Gate 3: Wire & CLI schema parity on ALL wire_validate admit vectors (incl. CliData* allOf bindings)
+    # W4.2 Gate 3: Wire & CLI schema parity on wire_validate vectors (admits, ProviderRefusalPayload on refuse, & non-structural refusal non-vacuity W-02)
+    if not has_jsonschema:
+        warnings.append("jsonschema not installed; skipping Gate 3 Draft 2020-12 vector schema parity (run with python3.11 / make check)")
     if has_jsonschema:
         try:
             from referencing import Registry as _RefRegistry, Resource as _RefResource  # type: ignore
@@ -1361,10 +1638,63 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
             _prov_role_by_proto = {
                 r.get("protocol"): r for r in registries.get("provider-roles.json", {}).get("roles", []) if isinstance(r, dict)
             }
+            _refusal_payload_sc = {
+                "$schema": schema_draft,
+                "$ref": f"{base_url}/schemas/curator-provider-ops.schema.json#/$defs/ProviderRefusalPayload",
+            }
+            _structural_wire_codes = {
+                "WIRE_SIZE",
+                "WIRE_JSON",
+                "WIRE_DUPLICATE",
+                "WIRE_STRING",
+                "WIRE_NUMBER",
+                "WIRE_TYPE",
+                "WIRE_NOT_CANONICAL",
+                "WIRE_MEMBER",
+                "LEGACY_STATE_MIGRATION_REQUIRED",
+                "MODULE_UNSUPPORTED",
+                "PROVIDER_UNREGISTERED",
+            }
             for cid, case in sorted(all_vector_ids.items()):
-                if case.get("runner") != "wire_validate" or case.get("expected", {}).get("verdict") != "admit":
+                if case.get("runner") != "wire_validate":
                     continue
+                exp_v = case.get("expected", {}).get("verdict")
+                exp_rc = case.get("expected", {}).get("refusal_code")
                 cinp = case.get("inputs", {})
+                if exp_v != "admit":
+                    # W-02 guard: reject malformed dict env_secret_channel on SessionHostSpawnRequest refusal vectors
+                    raw_d = cinp.get("doc")
+                    if isinstance(raw_d, dict) and raw_d.get("type") == "curator-provider-envelope/2":
+                        pay = raw_d.get("payload")
+                        if (
+                            raw_d.get("role") == "session-host/1"
+                            and raw_d.get("operation") == "spawn"
+                            and isinstance(pay, dict)
+                            and "env_secret_channel" in pay
+                            and isinstance(pay["env_secret_channel"], dict)
+                        ):
+                            errors.append(
+                                f"wire_validate refusal {cid}: vacuous dict env_secret_channel (W-02; SessionHostSpawnRequest requires flat string channel)"
+                            )
+                    # Non-structural refusal vectors (e.g. CRYPTO_DIGEST_MISMATCH, TRANSPORT_ENDPOINT_DENIED, ENV_RESERVED_NAME) must pass Draft 2020-12 schema!
+                    if exp_rc not in _structural_wire_codes and isinstance(raw_d, dict):
+                        obj_t_r = raw_d.get("type")
+                        if not isinstance(obj_t_r, str) and isinstance(raw_d.get("payload"), dict):
+                            obj_t_r = raw_d["payload"].get("type")
+                        if isinstance(obj_t_r, str) and obj_t_r in object_types:
+                            sref_r = object_types[obj_t_r]["schema"]
+                            spath_r, sfrag_r = sref_r.split("#", 1) if "#" in sref_r else (sref_r, "")
+                            tsc_r = (
+                                {"$schema": schema_draft, "$ref": f"{base_url}/schemas/{Path(spath_r).name}#{sfrag_r}"}
+                                if sfrag_r
+                                else schema_docs[spath_r]
+                            )
+                            r_errs = list(jsonschema.Draft202012Validator(tsc_r, registry=_schema_reg).iter_errors(raw_d))
+                            if r_errs:
+                                errors.append(
+                                    f"wire_validate non-structural refusal {cid} ({exp_rc}): fails Draft 2020-12 schema ({r_errs[0].message})"
+                                )
+                    continue
                 obj_val: Any = None
                 if "doc" in cinp:
                     obj_val = cinp["doc"]
@@ -1403,26 +1733,37 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
                     errors.append(
                         f"wire_validate admit {cid} ({obj_t}): Draft 2020-12 schema mismatch: {val_errs[0].message}"
                     )
-                if obj_t == "curator-provider-envelope/2" and obj_val.get("verdict") != "refuse":
-                    rmeta = _prov_role_by_proto.get(obj_val.get("role"))
-                    op_bind = (rmeta or {}).get("operation_schemas", {}).get(obj_val.get("operation"))
-                    direction = obj_val.get("direction")
-                    if isinstance(op_bind, dict) and direction in ("request", "response"):
-                        op_ref = op_bind.get(direction, "")
-                        op_def = op_ref[len("#/$defs/"):] if op_ref.startswith("#/$defs/") else op_ref
-                        op_sc = {
-                            "$schema": schema_draft,
-                            "$ref": f"{base_url}/schemas/curator-provider-ops.schema.json#/$defs/{op_def}",
-                        }
-                        op_errs = list(jsonschema.Draft202012Validator(op_sc, registry=_schema_reg).iter_errors(obj_val.get("payload")))
-                        if op_errs:
-                            errors.append(
-                                f"wire_validate admit {cid} (provider-op {obj_val.get('role')}:{obj_val.get('operation')}:{direction}): schema mismatch: {op_errs[0].message}"
+                if obj_t == "curator-provider-envelope/2":
+                    if obj_val.get("verdict") == "refuse":
+                        ref_errs = list(
+                            jsonschema.Draft202012Validator(_refusal_payload_sc, registry=_schema_reg).iter_errors(
+                                obj_val.get("payload")
                             )
+                        )
+                        if ref_errs:
+                            errors.append(
+                                f"wire_validate admit {cid} (provider refusal payload): ProviderRefusalPayload mismatch: {ref_errs[0].message}"
+                            )
+                    else:
+                        rmeta = _prov_role_by_proto.get(obj_val.get("role"))
+                        op_bind = (rmeta or {}).get("operation_schemas", {}).get(obj_val.get("operation"))
+                        direction = obj_val.get("direction")
+                        if isinstance(op_bind, dict) and direction in ("request", "response"):
+                            op_ref = op_bind.get(direction, "")
+                            op_def = op_ref[len("#/$defs/"):] if op_ref.startswith("#/$defs/") else op_ref
+                            op_sc = {
+                                "$schema": schema_draft,
+                                "$ref": f"{base_url}/schemas/curator-provider-ops.schema.json#/$defs/{op_def}",
+                            }
+                            op_errs = list(jsonschema.Draft202012Validator(op_sc, registry=_schema_reg).iter_errors(obj_val.get("payload")))
+                            if op_errs:
+                                errors.append(
+                                    f"wire_validate admit {cid} (provider-op {obj_val.get('role')}:{obj_val.get('operation')}:{direction}): schema mismatch: {op_errs[0].message}"
+                                )
         except Exception as exc:
             errors.append(f"W4.2 Gate 3 schema parity check failed unexpectedly: {exc}")
 
-    # W4.2 Gate 4: Un-resigned verify_trust_ticket refusal guard (ML-DSA-65 sigs must pass on non-crypto refusal fixtures)
+    # W4.2 Gate 4 (T-1 zero-dep & B-03): Un-resigned verify_trust_ticket refusal guard + smt256_verify expected_denials_root guard
     vtt_crypto_exempt = {
         "CRYPTO_SIGNATURE_INVALID",
         "CRYPTO_KEY_INVALID",
@@ -1436,7 +1777,6 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
         if tools_dir_str not in sys.path:
             sys.path.insert(0, tools_dir_str)
         import curator_pqc as _pqc  # type: ignore
-        import curator_verifier as _cv  # type: ignore
 
         def _verify_seallink_sig_lint(rec: dict[str, Any], allow_lf: bool = False) -> str | None:
             if not isinstance(rec, dict) or not isinstance(rec.get("payload"), dict) or not isinstance(rec.get("signatures"), dict):
@@ -1451,10 +1791,10 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
             if not isinstance(alg, str) or not isinstance(rtype, str) or not isinstance(pks, list):
                 return "invalid alg/type/pks"
             try:
-                canon = _cv.jcs_encode(rec["payload"], allow_lf=allow_lf).encode("utf-8")
+                canon = _jcs_encode_lint(rec["payload"], allow_lf=allow_lf).encode("utf-8")
             except Exception as exc:
                 return f"jcs_encode failed: {exc}"
-            dig = _cv.h_tag(rtype, canon)
+            dig = _h_tag_lint(rtype, canon)
             for se in sigs:
                 if not isinstance(se, dict) or type(se.get("i")) is not int or not (0 <= se["i"] < len(pks)):
                     return "invalid sig index"
@@ -1470,10 +1810,10 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
                 return f"{label}: missing witness_signatures"
             body = {k: v for k, v in ckpt.items() if k != "witness_signatures"}
             try:
-                canon = _cv.jcs_encode(body).encode("utf-8")
+                canon = _jcs_encode_lint(body).encode("utf-8")
             except Exception as exc:
                 return f"{label}: jcs_encode failed: {exc}"
-            dig = _cv.h_tag("curator-registry-checkpoint/2", canon)
+            dig = _h_tag_lint("curator-registry-checkpoint/2", canon)
             for ws in ckpt["witness_signatures"]:
                 if not isinstance(ws, dict):
                     return f"{label}: non-object witness signature"
@@ -1500,9 +1840,18 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
             if case.get("runner") != "trust_proof_gate":
                 continue
             cinp = case.get("inputs", {})
+            exp = case.get("expected", {})
+            # W4.2 Gate 4 (B-03): smt256_verify refusal vectors must carry expected_denials_root (preventing vacuous denials_root typos)
+            if cinp.get("op") == "smt256_verify" and exp.get("verdict") in ("refuse", "close", "pending_close"):
+                if exp.get("refusal_code") != "WIRE_MEMBER" and "missing-root" not in cid and "bad-expected-denials-root" not in cid:
+                    edr = cinp.get("expected_denials_root")
+                    if not isinstance(edr, str) or not re.fullmatch(r"[0-9a-f]{64}", edr):
+                        errors.append(
+                            f"smt256_verify refusal {cid} ({exp.get('refusal_code')}): missing/invalid 64-hex expected_denials_root (B-03)"
+                        )
+                continue
             if cinp.get("op") != "verify_trust_ticket":
                 continue
-            exp = case.get("expected", {})
             if exp.get("verdict") not in ("refuse", "close", "pending_close"):
                 continue
             if exp.get("refusal_code") in vtt_crypto_exempt:
@@ -1692,18 +2041,52 @@ def lint(emit_graph: bool = False, check_graph: bool = False) -> int:
             errors.append(
                 "conformance/spec-graph.json is out of date; run `make graph` to regenerate"
             )
-    # W4.2 Gate 7: Verify every vector's rule_ids[] exist in conformance/spec-graph.json#rules
+    # W4.2 Gate 7 (S-06): Forward rule check, reverse rule coverage check (incl. PR-TOOL-004), & rule-module vs case-module parity
     if graph_path.is_file():
         try:
             graph_on_disk = graph if emit_graph else load_json(graph_path)
             graph_rules = graph_on_disk.get("rules", {})
             if isinstance(graph_rules, dict):
+                rule_hit_counts: dict[str, int] = {r: 0 for r in graph_rules}
+                mod_by_profile_doc = {
+                    m["owning_doc"]: m["id"]
+                    for m in modules.values()
+                    if isinstance(m.get("owning_doc"), str) and m["owning_doc"].startswith("profiles/")
+                }
                 for cid, case in sorted(all_vector_ids.items()):
-                    for rid in case.get("rule_ids", []):
+                    c_rids = case.get("rule_ids", [])
+                    c_rmods: set[str] = set()
+                    for rid in c_rids:
                         if rid not in graph_rules:
                             errors.append(
                                 f"W4.2 Gate 7 rule coverage: vector {cid!r} rule_id {rid!r} missing from conformance/spec-graph.json"
                             )
+                        else:
+                            rule_hit_counts[rid] += 1
+                            rdoc = graph_rules[rid].get("doc", "")
+                            c_rmods.add(mod_by_profile_doc.get(rdoc, "core"))
+                    # S-06 rule-module vs case-module parity: when ALL rule_ids belong to one optional module M, case.module must be M
+                    if len(c_rmods) == 1:
+                        only_mod = next(iter(c_rmods))
+                        if only_mod != "core" and case.get("module") != only_mod:
+                            errors.append(
+                                f"W4.2 Gate 7 (S-06): vector {cid!r} cites only {only_mod!r} rule(s) {c_rids!r} but declares module={case.get('module')!r}"
+                            )
+                # S-06 reverse rule coverage: every vectored rule (all non-prose-only normative rules, explicitly including PR-TOOL-004 & CR-MNFT-004A) must have >= 1 vector
+                prose_only_rules = {
+                    "CR-ARCH-003", "CR-ARCH-004", "CR-ARCH-005", "CR-ARCH-008",
+                    "CR-ARCH-009", "CR-ARCH-012", "CR-ARCH-013",
+                    "CR-CLI-004", "CR-CLI-007",
+                    "CR-HOME-010", "CR-HOME-011",
+                    "CR-LOCK-009", "CR-LOCK-014",
+                    "CR-MNFT-001", "CR-MNFT-004", "CR-MNFT-011",
+                    "PR-ASSH-005", "PR-SESS-006",
+                }
+                for rid, cnt in sorted(rule_hit_counts.items()):
+                    if cnt == 0 and rid not in prose_only_rules:
+                        errors.append(
+                            f"W4.2 Gate 7 (S-06): normative rule {rid!r} ({graph_rules[rid].get('doc')}) has 0 vectors (reverse coverage gap)"
+                        )
         except Exception as exc:
             errors.append(f"conformance/spec-graph.json: invalid JSON during Gate 7 check: {exc}")
 

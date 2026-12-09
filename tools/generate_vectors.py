@@ -30,6 +30,7 @@ import curator_verifier as cv  # noqa: E402
 from _draft5_vectors import build_draft5_security_cases, build_draft5_wire_cases  # noqa: E402
 from _draft6_vectors import build_draft6_security_cases  # noqa: E402
 from _draft7_vectors import build_draft7_security_cases  # noqa: E402
+from _draft8_vectors import build_draft8_security_cases  # noqa: E402
 from _go_vendor_fixtures import XCRYPTO_SHA3_V0380_FILES, XSYS_CPU_V0430_FILES, XSYS_UNIX_V0430_FILES  # noqa: E402
 from _pqc_kats import DRAFT5_KATS, DRAFT6_KATS, PQC_KATS  # noqa: E402
 
@@ -58,6 +59,7 @@ LAUNCH_ONLY_TYPES = frozenset({
     "curator-session-capability/2",
     "curator-env-secret-frame/2",
     "curator-run-operation/2",
+    "curator-run-request/2",
     "curator-qualification-record/2",
     "curator-consumed-launches/2",
     "curator-claims-index/2",
@@ -105,6 +107,8 @@ def _infer_conformance_class(
         "projection_digest",
         "admission_key",
         "run_op",
+        "op_id",
+        "run_request_digest",
         "request_digest",
     ):
         return "core-launch"
@@ -2740,6 +2744,7 @@ def build_homes_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                 "doc": {
                     "type": "curator-session-record/2",
                     "session_id": "ses-0123456789abcdef",
+                    "host_operation_id": hex32,
                     "owner": "operator",
                     "host_id": "native",
                     "home_id": hex32,
@@ -3114,7 +3119,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
     # RFC 9162 §2.1.4.2 consistency proof 3 -> 5: [h2, h3, h01, h4]
     merkle_cons_3_to_5 = [h2.hex(), h3.hex(), h01.hex(), h4.hex()]
 
-    # Real SealLink v1.0.0-draft.25 Fixed-Depth-256 SMT proof (N-B4, CRIT-01):
+    # Real SealLink v1.0.0-draft.26 Fixed-Depth-256 SMT proof (N-B4, CRIT-01):
     # denial_key = target:<hex64>|*, k = SHA256(UTF8(denial_key)), L(k,v) = H_tag("seallink-smt-leaf/1", k || content_addr_32B)
     smt_denial_key = f"target:{h_a}|*"
     smt_derived_key = hashlib.sha256(smt_denial_key.encode("utf-8")).digest()
@@ -3155,7 +3160,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
     osc_seq = 1
     osc_mac = hmac.new(
         bytes.fromhex(osc_key_hex),
-        b"curator-osc-7577/2\x00"
+        b"curator-osc-7577/2\x00\x01"
         + struct.pack(">I", len(osc_sid)) + osc_sid.encode("utf-8")
         + struct.pack(">I", len(osc_nonce)) + osc_nonce.encode("utf-8")
         + struct.pack(">Q", osc_seq)
@@ -3270,7 +3275,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
 
     valid_seallink_ticket = {
         "type": "seallink-ticket/1",
-        "seallink_spec_version": "1.0.0-draft.25",
+        "seallink_spec_version": "1.0.0-draft.26",
         "verification_tier": "tier2_spv",
         "target_sha256": h_a,
         "log_id": h_b,
@@ -3800,7 +3805,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "registry-smt256-proof-invalid-refuses",
             "trust_proof_gate",
-            "Tampered SealLink v1.0.0-draft.25 256-depth SMT256 denial proof failing root match refuses TICKET_PROOF_INVALID (N-B4, CRIT-01)",
+            "Tampered SealLink v1.0.0-draft.26 256-depth SMT256 denial proof failing root match refuses TICKET_PROOF_INVALID (N-B4, CRIT-01)",
             {
                 "op": "smt256_verify",
                 "denial_key": smt_denial_key,
@@ -3817,7 +3822,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "registry-smt256-absent-admits",
             "trust_proof_gate",
-            "Valid SealLink v1.0.0-draft.25 Fixed-Depth-256 SMT non-inclusion proof confirms denial key is absent (N-B4, CRIT-01)",
+            "Valid SealLink v1.0.0-draft.26 Fixed-Depth-256 SMT non-inclusion proof confirms denial key is absent (N-B4, CRIT-01)",
             {
                 "op": "smt256_verify",
                 "denial_key": smt_denial_key,
@@ -3833,7 +3838,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "registry-smt256-revoked-key-closes",
             "trust_proof_gate",
-            "Verified SealLink v1.0.0-draft.25 SMT256 inclusion proof for revoked state record emits closing TRUST_REVOKED_PERMANENT (N-B4, CRIT-01)",
+            "Verified SealLink v1.0.0-draft.26 SMT256 inclusion proof for revoked state record emits closing TRUST_REVOKED_PERMANENT (N-B4, CRIT-01)",
             {
                 "op": "smt256_verify",
                 "denial_key": smt_denial_key,
@@ -4024,8 +4029,8 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "wire-admit-min-spec-version-exact-200",
             "wire_validate",
-            "min_spec_version equal to current spec version 2.0.0 is admitted at exact boundary",
-            {"doc": {"type": "curator-skill/2", "name": "s", "version": "1.0.0", "min_spec_version": "2.0.0"}},
+            "min_spec_version equal to supported_spec_version 2.0.0 is admitted at exact boundary",
+            {"doc": {"type": "curator-skill/2", "name": "s", "version": "1.0.0", "min_spec_version": "2.0.0"}, "supported_spec_version": "2.0.0"},
             {"verdict": "admit", "refusal_code": None},
             rule_ids=["CR-MNFT-003"],
         ),
@@ -7357,7 +7362,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "sec-d3-smt256-nonempty-admit-2-siblings",
             "trust_proof_gate",
-            "N-B4/Draft.3: Real SealLink v1.0.0-draft.25 non-empty 2-sibling bottom-up SMT256 reinstatement proof (d=255 and d=7, seq=3) admits cleanly",
+            "N-B4/Draft.3: Real SealLink v1.0.0-draft.26 non-empty 2-sibling bottom-up SMT256 reinstatement proof (d=255 and d=7, seq=3) admits cleanly",
             {
                 "op": "smt256_verify",
                 "denial_key": smt_denial_key,
@@ -7708,7 +7713,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {
                 "legacy_kind": "agent-skill",
                 "enabled_modules": ["core"],
-                "raw_doc": {"schema_version": 10, "name": "demo", "version": "1.0.0"},
+                "raw_doc": {"schema_version": 9, "name": "demo", "version": "1.0.0"},
             },
             {"verdict": "refuse", "refusal_code": "MODULE_UNSUPPORTED"},
             module="v1-compat-v1",
@@ -7718,12 +7723,12 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "sec-d3p2-v1-translate-skill-schema10-golden",
             "v1_translate",
-            "N-04: v1 agent-skill.json schema 10 translates deterministically to canonical curator-skill/2 JCS with advisory field warning",
+            "N-04: v1 agent-skill.json schema 9 translates deterministically to canonical curator-skill/2 JCS with advisory field warning",
             {
                 "legacy_kind": "agent-skill",
                 "enabled_modules": ["core", "v1-compat-v1", "build-go-v1"],
                 "raw_doc": {
-                    "schema_version": 10,
+                    "schema_version": 9,
                     "name": "demo-skill",
                     "version": "1.2.3",
                     "description": "Legacy skill",
@@ -7781,7 +7786,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {
                 "legacy_kind": "agent-skill",
                 "enabled_modules": ["core", "v1-compat-v1"],
-                "raw_doc": {"schema_version": 10, "name": "demo", "version": "1.0.0", "assurance": {"tier": "verified"}},
+                "raw_doc": {"schema_version": 9, "name": "demo", "version": "1.0.0", "assurance": {"tier": "verified"}},
             },
             {"verdict": "refuse", "refusal_code": "MANIFEST_INVALID"},
             module="v1-compat-v1",
@@ -7834,7 +7839,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                 "legacy_kind": "agent-skill",
                 "enabled_modules": ["core", "v1-compat-v1"],
                 "raw_doc": {
-                    "schema_version": 10,
+                    "schema_version": 9,
                     "name": "demo",
                     "version": "1.0.0",
                     "build_commands": [{"driver": "go-v1", "command": "x", "source_dir": "cmd/x"}],
@@ -7940,11 +7945,11 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             rule_ids=["CR-MNFT-007"],
             positive_control_id="sec-d3p2-v1-translate-skillfile-golden",
         ),
-        # --- SealLink v1.0.0-draft.25: p256+ml-dsa-65 Day-1 hardware+PQC hybrid in Core MTI ---
+        # --- SealLink v1.0.0-draft.26: p256+ml-dsa-65 Day-1 hardware+PQC hybrid in Core MTI ---
         case(
             "sec-d4-p256-mldsa65-admitted-in-core-without-registry-module",
             "crypto_policy",
-            "SealLink draft.25: p256+ml-dsa-65 (hardware P-256 + ML-DSA-65 hybrid, Cat 3) admits in Core with real digest_hex without enabling registry-service-v1",
+            "SealLink draft.26: p256+ml-dsa-65 (hardware P-256 + ML-DSA-65 hybrid, Cat 3) admits in Core with real digest_hex without enabling registry-service-v1",
             {
                 "alg": "p256+ml-dsa-65",
                 "min_suite": "pqc-or-hybrid",
@@ -7997,7 +8002,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             rule_ids=["CR-WIRE-007"],
             positive_control_id="sec-d3p2-slh-dsa-sha2-128s-admitted-in-core-pqc-only",
         ),
-        # --- N-B4: SealLink v1.0.0-draft.25 SMT256 edge cases ---
+        # --- N-B4: SealLink v1.0.0-draft.26 SMT256 edge cases ---
         case(
             "sec-d3p2-smt256-absent-with-content-addr-refused",
             "trust_proof_gate",
@@ -8413,6 +8418,19 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             valid_core_lock=valid_core_lock,
         )
     )
+    cases.extend(
+        build_draft8_security_cases(
+            ctx,
+            case,
+            d_a=d_a,
+            d_b=d_b,
+            h_a=h_a,
+            h_b=h_b,
+            h_bin=h_bin,
+            proj_id=proj_id,
+            valid_core_lock=valid_core_lock,
+        )
+    )
     return {
         "protocol": "Curator",
         "version": ctx.cfg["version"],
@@ -8674,7 +8692,7 @@ def _build_draft4_cases(
         case(
             "sec-d4-pqc-bip340-removed-from-l2-refused",
             "crypto_policy",
-            "Draft.4 SealLink draft.25: bip340 is 100% removed from L2 and refuses CRYPTO_ALG_UNSUPPORTED even under transitional + all optional modules",
+            "Draft.4 SealLink draft.26: bip340 is 100% removed from L2 and refuses CRYPTO_ALG_UNSUPPORTED even under transitional + all optional modules",
             {
                 "alg": "bip340",
                 "min_suite": "transitional",
@@ -8702,12 +8720,12 @@ def _build_draft4_cases(
         ),
 
         # =====================================================================
-        # 2. SealLink v1.0.0-draft.25 Wrapped {payload, signatures} & PQ-ONLY Schema
+        # 2. SealLink v1.0.0-draft.26 Wrapped {payload, signatures} & PQ-ONLY Schema
         # =====================================================================
         case(
             "sec-d4-seallink-notary-wrapped-valid",
             "wire_validate",
-            "Draft.4: SealLink v1.0.0-draft.25 wrapped seallink-notary/1 envelope with real ML-DSA-65 base64url policy validates cleanly",
+            "Draft.4: SealLink v1.0.0-draft.26 wrapped seallink-notary/1 envelope with real ML-DSA-65 base64url policy validates cleanly",
             {
                 "doc": {
                     "payload": {
@@ -8733,7 +8751,7 @@ def _build_draft4_cases(
         case(
             "sec-d4-seallink-log-revocation-and-reinstatement-wrapped-valid",
             "wire_validate",
-            "Draft.4: SealLink v1.0.0-draft.25 wrapped seallink-log-reinstatement/1 (state_seq=2 with prev_record_id) validates cleanly",
+            "Draft.4: SealLink v1.0.0-draft.26 wrapped seallink-log-reinstatement/1 (state_seq=2 with prev_record_id) validates cleanly",
             {
                 "doc": {
                     "payload": {
@@ -8758,7 +8776,7 @@ def _build_draft4_cases(
         case(
             "sec-d4-seallink-release-refuse-classical-p256-in-threshold-policy",
             "wire_validate",
-            "Draft.4: SealLink v1.0.0-draft.25 PQ-ONLY ThresholdPolicy rejects classical p256 at JSON Schema level with WIRE_MEMBER",
+            "Draft.4: SealLink v1.0.0-draft.26 PQ-ONLY ThresholdPolicy rejects classical p256 at JSON Schema level with WIRE_MEMBER",
             {
                 "doc": {
                     "payload": valid_seallink_release["payload"],
@@ -9615,7 +9633,7 @@ def _build_draft4_cases(
             {
                 "op": "compose_knobs",
                 "address": ["env", "passthrough_allowlist"],
-                "higher": ["JAVA_HOME", "GOPRIVATE"],
+                "higher": ["JAVA_HOME", "OTEL_SERVICE_NAME"],
                 "lower": ["JAVA_HOME", "EXTRA_VAR"],
                 "lower_is_cli": False,
             },
@@ -10222,7 +10240,7 @@ def _build_draft4_cases(
             "sec-d4-v1-translate-skill-missing-name-refused",
             "v1_translate",
             "Draft.4: v1 agent-skill.json missing name and default_name refuses MANIFEST_INVALID",
-            {"legacy_kind": "agent-skill", "enabled_modules": ["core", "v1-compat-v1"], "raw_doc": {"schema_version": 10, "version": "1.0.0"}},
+            {"legacy_kind": "agent-skill", "enabled_modules": ["core", "v1-compat-v1"], "raw_doc": {"schema_version": 9, "version": "1.0.0"}},
             {"verdict": "refuse", "refusal_code": "MANIFEST_INVALID"},
             module="v1-compat-v1",
             rule_ids=["CR-MNFT-007"],
@@ -10235,7 +10253,7 @@ def _build_draft4_cases(
             {
                 "legacy_kind": "agent-skill",
                 "enabled_modules": ["core", "v1-compat-v1"],
-                "raw_doc": {"schema_version": 10, "name": "s", "version": "1.0.0", "sources": {"self": "https://git.example/a.git"}},
+                "raw_doc": {"schema_version": 9, "name": "s", "version": "1.0.0", "sources": {"self": "https://git.example/a.git"}},
             },
             {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
             module="v1-compat-v1",
@@ -10249,7 +10267,7 @@ def _build_draft4_cases(
             {
                 "legacy_kind": "agent-skill",
                 "enabled_modules": ["core", "v1-compat-v1"],
-                "raw_doc": {"schema_version": 10, "name": "s", "version": "1.0.0", "sources": {"bad": {}}},
+                "raw_doc": {"schema_version": 9, "name": "s", "version": "1.0.0", "sources": {"bad": {}}},
             },
             {"verdict": "refuse", "refusal_code": "SCOPE_SOURCE_INVALID"},
             module="v1-compat-v1",

@@ -7,7 +7,7 @@ Normative schemas, field masks, and scenario definitions are loaded directly fro
 
 Provides:
   1. Byte-identical canonical JCS NDJSON comparator (`--compare <a.ndjson> <b.ndjson>`)
-     for verifying Go `curator`, Python `cocoaskills`, and Rust Core against `curator_verifier.py`.
+     for verifying independent conforming implementations against `curator_verifier.py`.
   2. Concrete closed host-dependent field masking (`SPEC-07 §6`) normalizing ONLY:
      - KernelFileID (`volume_id`, `file_id`, `boot_id`, `volume_uuid`; preserving `platform`),
      - KernelProcessIdentity (`boot_id`, `pid`, `start_time`, `uid`, `pid_namespace_id`),
@@ -17,8 +17,15 @@ Provides:
      - (when comparing across differing temporary roots) derived `scope-project-<root_hash32>` /
        `roots/<root_hash32>/{ownership,project-context}.json` hashes and self-consistent
        `LaunchSpec.plan_digest` ONLY (never arbitrary recursive `plan_digest` keys!).
-  3. `--self-test` verifying field masking, divergence detection, normative verb `data` schemas,
-     scenario catalog floor compliance, and NDJSON stream parity.
+  3. Normative multi-scenario `differential_digest_sha256` aggregation (`W-01`, `GOVERNANCE.md §4.2`):
+     sorts closed `{"scenario_id","snapshot"}` records in ascending UTF-8 byte order of `scenario_id`,
+     encodes non-JSON regular files as `{"byte_length","encoding":"raw_sha256","sha256"}`,
+     serializes each record as compact Restricted RFC 8785 JCS UTF-8 terminated by `0x0A`,
+     verifies byte-for-byte stream parity across implementations (`--compare-suite <a.json> <b.json>`),
+     and computes the non-zero 64-char lowercase hex SHA-256 over the concatenated stream.
+  4. `--self-test` verifying field masking, multi-scenario `differential_digest_sha256`,
+     divergence detection, normative verb `data` schemas, scenario catalog floor compliance,
+     and NDJSON stream parity.
 """
 
 from __future__ import annotations
@@ -75,8 +82,10 @@ PINNED_AMBIENT_ENV: dict[str, str] = dict(_CATALOG["pinned_ambient_env"])
 NORMATIVE_STATE_SURFACE: tuple[str, ...] = tuple(_CATALOG["normative_state_surface"])
 TEST_DOUBLES: tuple[str, ...] = tuple(_CATALOG["test_doubles"])
 DIFFERENTIAL_FIELD_MASK: dict[str, Any] = dict(_CATALOG["field_mask"])
+DIFFERENTIAL_DIGEST_SPEC: dict[str, Any] = dict(_CATALOG["differential_digest_spec"])
 VERB_DATA_SCHEMAS: dict[str, dict[str, Any]] = _load_verb_data_schemas(_CATALOG)
 DIFFERENTIAL_SCENARIOS: list[dict[str, Any]] = list(_CATALOG["scenarios"])
+REGISTERED_SCENARIO_IDS: frozenset[str] = frozenset(sc["id"] for sc in DIFFERENTIAL_SCENARIOS)
 
 _SCOPE_LOCK_HASH_RE = re.compile(r"scope-project-[0-9a-f]{32}\.lock")
 _PROJECT_ROOT_FILE_RE = re.compile(
@@ -179,8 +188,10 @@ def _launch_spec_plan_digest_is_self_consistent(node: dict[str, Any]) -> bool:
     if not isinstance(pd, str) or not pd.startswith("sha256:"):
         return False
     body = {k: v for k, v in node.items() if k != "plan_digest"}
-    # Restricted JCS encoding: compact UTF-8, sorted keys, zero extra whitespace
-    canon = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    try:
+        canon = _jcs_compact_bytes(body)
+    except ValueError:
+        return False
     expected = "sha256:" + hashlib.sha256(b"curator-launch-digest/2\x00" + canon).hexdigest()
     return pd == expected
 
@@ -281,6 +292,38 @@ def mask_differential_object(
     return _walk(obj)
 
 
+def encode_non_json_bytes(raw: bytes) -> dict[str, Any]:
+    """Encode a non-JSON regular file (e.g. .agents/.gitattributes) per conformance/differential-scenarios.json#differential_digest_spec."""
+    if not isinstance(raw, (bytes, bytearray)):
+        raise TypeError("encode_non_json_bytes expects bytes or bytearray")
+    data = bytes(raw)
+    return {
+        "byte_length": len(data),
+        "encoding": "raw_sha256",
+        "sha256": hashlib.sha256(data).hexdigest(),
+    }
+
+
+def _reject_floats_for_jcs(node: Any) -> None:
+    """Reject IEEE 754 float values (including NaN/Infinity) per Restricted RFC 8785 JCS (SPEC-01 §3.2)."""
+    if isinstance(node, float):
+        raise ValueError(f"float value forbidden in Restricted RFC 8785 JCS: {node!r}")
+    if isinstance(node, dict):
+        for k, v in node.items():
+            if not isinstance(k, str):
+                raise ValueError(f"non-string object key forbidden in JCS: {k!r}")
+            _reject_floats_for_jcs(v)
+    elif isinstance(node, list):
+        for item in node:
+            _reject_floats_for_jcs(item)
+
+
+def _jcs_compact_bytes(obj: Any) -> bytes:
+    """Serialize a normalized differential record as compact Restricted RFC 8785 JCS UTF-8 bytes."""
+    _reject_floats_for_jcs(obj)
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
+
+
 def mask_state_snapshot(
     snapshot: dict[str, Any],
     *,
@@ -289,19 +332,98 @@ def mask_state_snapshot(
     worktree_root: str | None = None,
     differing_temp_roots: bool = False,
 ) -> dict[str, Any]:
-    """Normalize a {rel_path: parsed_json_or_bytes_hex} snapshot map under SPEC-07 §6 masking."""
+    """Normalize a {rel_path: parsed_json_or_raw_bytes} snapshot map under SPEC-07 §6 masking."""
     prefix_pairs = _normalize_prefixes(manager_home, project_root, worktree_root)
     masked: dict[str, Any] = {}
-    for rel_path, content in sorted(snapshot.items()):
+    for rel_path, content in sorted(snapshot.items(), key=lambda kv: kv[0].encode("utf-8")):
         norm_key = _mask_string(rel_path, prefix_pairs, differing_temp_roots)
-        masked[norm_key] = mask_differential_object(
-            content,
-            manager_home=manager_home,
-            project_root=project_root,
-            worktree_root=worktree_root,
+        if isinstance(content, (bytes, bytearray)):
+            masked[norm_key] = encode_non_json_bytes(content)
+        else:
+            masked[norm_key] = mask_differential_object(
+                content,
+                manager_home=manager_home,
+                project_root=project_root,
+                worktree_root=worktree_root,
+                differing_temp_roots=differing_temp_roots,
+            )
+    return dict(sorted(masked.items(), key=lambda kv: kv[0].encode("utf-8")))
+
+
+def build_multi_scenario_stream(
+    scenario_snapshots: dict[str, dict[str, Any]],
+    *,
+    ctx_by_scenario: dict[str, dict[str, str | None]] | None = None,
+    default_ctx: dict[str, str | None] | None = None,
+    differing_temp_roots: bool = False,
+    require_registered: bool = True,
+) -> tuple[bytes, str]:
+    """Build the normative multi-scenario differential JCS stream and compute differential_digest_sha256 (W-01).
+
+    Sorts records strictly in ascending UTF-8 byte order of `scenario_id`, masks each scenario's
+    snapshot (encoding raw bytes via `encode_non_json_bytes`, never re-sorting `claims.json`),
+    serializes each `{"scenario_id": sid, "snapshot": masked}` as compact Restricted RFC 8785 JCS
+    UTF-8 terminated by `0x0A`, and returns `(stream_bytes, lowercase_hex64_sha256)`.
+    """
+    if not isinstance(scenario_snapshots, dict) or not scenario_snapshots:
+        raise ValueError("scenario_snapshots must be a non-empty mapping of {scenario_id: snapshot_dict}")
+    per_ctx = ctx_by_scenario or {}
+    base_ctx = default_ctx or {}
+    lines: list[bytes] = []
+    for sid in sorted(scenario_snapshots.keys(), key=lambda s: s.encode("utf-8")):
+        if not isinstance(sid, str) or not sid:
+            raise ValueError(f"invalid scenario_id: {sid!r}")
+        if require_registered and sid not in REGISTERED_SCENARIO_IDS:
+            raise ValueError(f"unregistered differential scenario_id: {sid!r}")
+        snap = scenario_snapshots[sid]
+        if not isinstance(snap, dict):
+            raise ValueError(f"snapshot for scenario {sid!r} must be an object")
+        c = per_ctx.get(sid, base_ctx) or {}
+        masked_snap = mask_state_snapshot(
+            snap,
+            manager_home=c.get("manager_home"),
+            project_root=c.get("project_root"),
+            worktree_root=c.get("worktree_root"),
             differing_temp_roots=differing_temp_roots,
         )
-    return dict(sorted(masked.items()))
+        record = {"scenario_id": sid, "snapshot": masked_snap}
+        lines.append(_jcs_compact_bytes(record) + b"\n")
+    stream = b"".join(lines)
+    digest = hashlib.sha256(stream).hexdigest()
+    if digest == "0" * 64:
+        raise ValueError("differential_digest_sha256 must be non-zero")
+    return stream, digest
+
+
+def compare_multi_scenario_snapshots(
+    runs_a: dict[str, dict[str, Any]],
+    runs_b: dict[str, dict[str, Any]],
+    *,
+    ctx_a: dict[str, str | None] | None = None,
+    ctx_b: dict[str, str | None] | None = None,
+    ctx_a_by_scenario: dict[str, dict[str, str | None]] | None = None,
+    ctx_b_by_scenario: dict[str, dict[str, str | None]] | None = None,
+    differing_temp_roots: bool = False,
+    label_a: str = "impl_a",
+    label_b: str = "impl_b",
+    require_registered: bool = True,
+) -> tuple[bool, str]:
+    """Compare two multi-scenario snapshot maps and return (True, differential_digest_sha256) or (False, diff)."""
+    stream_a, _ = build_multi_scenario_stream(
+        runs_a,
+        ctx_by_scenario=ctx_a_by_scenario,
+        default_ctx=ctx_a,
+        differing_temp_roots=differing_temp_roots,
+        require_registered=require_registered,
+    )
+    stream_b, _ = build_multi_scenario_stream(
+        runs_b,
+        ctx_by_scenario=ctx_b_by_scenario,
+        default_ctx=ctx_b,
+        differing_temp_roots=differing_temp_roots,
+        require_registered=require_registered,
+    )
+    return compare_ndjson_bytes(stream_a, stream_b, label_a, label_b)
 
 
 def compare_masked_snapshots(
@@ -330,8 +452,8 @@ def compare_masked_snapshots(
         worktree_root=cb.get("worktree_root"),
         differing_temp_roots=differing_temp_roots,
     )
-    ba = (json.dumps(ma, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n").encode("utf-8")
-    bb = (json.dumps(mb, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n").encode("utf-8")
+    ba = _jcs_compact_bytes(ma) + b"\n"
+    bb = _jcs_compact_bytes(mb) + b"\n"
     return compare_ndjson_bytes(ba, bb, label_a, label_b)
 
 
@@ -384,7 +506,7 @@ def compare_ndjson_bytes(a: bytes, b: bytes, label_a: str = "impl_a", label_b: s
 
 def _compute_launch_digest(body: dict[str, Any]) -> str:
     clean = {k: v for k, v in body.items() if k != "plan_digest"}
-    canon = json.dumps(clean, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    canon = _jcs_compact_bytes(clean)
     return "sha256:" + hashlib.sha256(b"curator-launch-digest/2\x00" + canon).hexdigest()
 
 
@@ -658,7 +780,78 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
         if not validate_verb_data(vname, bad):
             return False, f"verb data schema {vname!r} failed to reject unexpected property"
 
-    return True, info_eq
+    # Verify normative multi-scenario differential_digest_sha256 aggregation (W-01)
+    if (
+        DIFFERENTIAL_DIGEST_SPEC.get("algorithm") != "sha256"
+        or DIFFERENTIAL_DIGEST_SPEC.get("scenario_sort_order") != "ascending_utf8_scenario_id"
+        or DIFFERENTIAL_DIGEST_SPEC.get("serialization") != "compact_rfc8785_jcs_utf8_lf_terminated"
+        or not isinstance(DIFFERENTIAL_FIELD_MASK.get("mask_sentinels"), dict)
+    ):
+        return False, "conformance/differential-scenarios.json missing normative differential_digest_spec or mask_sentinels"
+
+    gitattr_bytes = b"curator-lock.json -text\n"
+    snap_ro_a = {
+        ".agents/.gitattributes": gitattr_bytes,
+        "envelope.json": snap_a["envelope.json"],
+    }
+    snap_ro_b = {
+        ".agents/.gitattributes": encode_non_json_bytes(gitattr_bytes),
+        "envelope.json": snap_b["envelope.json"],
+    }
+    # Reverse insertion order on runs_b to prove deterministic ascending UTF-8 scenario_id sort!
+    runs_a = {
+        "diff-01-readonly-home-purity": snap_ro_a,
+        "diff-02-project-install-lock-ownership-parity": snap_a,
+    }
+    runs_b = {
+        "diff-02-project-install-lock-ownership-parity": snap_b,
+        "diff-01-readonly-home-purity": snap_ro_b,
+    }
+    ok_multi, multi_digest = compare_multi_scenario_snapshots(
+        runs_a,
+        runs_b,
+        ctx_a={"manager_home": "/tmp/run-a/home", "project_root": "/tmp/run-a/repo"},
+        ctx_b={"manager_home": "/tmp/run-b/home", "project_root": "/tmp/run-b/repo"},
+        differing_temp_roots=True,
+    )
+    if not ok_multi or len(multi_digest) != 64 or multi_digest == "0" * 64:
+        return False, f"multi-scenario differential_digest_sha256 parity failed: {multi_digest}"
+
+    # Verify single-byte non-JSON file divergence (CRLF vs LF in .agents/.gitattributes) IS caught!
+    runs_b_crlf = {
+        "diff-01-readonly-home-purity": {
+            ".agents/.gitattributes": b"curator-lock.json -text\r\n",
+            "envelope.json": snap_b["envelope.json"],
+        },
+        "diff-02-project-install-lock-ownership-parity": snap_b,
+    }
+    ok_crlf, _ = compare_multi_scenario_snapshots(
+        runs_a,
+        runs_b_crlf,
+        ctx_a={"manager_home": "/tmp/run-a/home", "project_root": "/tmp/run-a/repo"},
+        ctx_b={"manager_home": "/tmp/run-b/home", "project_root": "/tmp/run-b/repo"},
+        differing_temp_roots=True,
+    )
+    if ok_crlf:
+        return False, "multi-scenario comparator failed to detect non-JSON byte divergence!"
+
+    # Verify unregistered scenario IDs and empty scenario maps are rejected!
+    for bad_runs in ({}, {"diff-99-unregistered": snap_a}):
+        try:
+            build_multi_scenario_stream(bad_runs)
+            return False, f"build_multi_scenario_stream failed to reject {bad_runs!r}"
+        except ValueError:
+            pass
+
+    # Verify Restricted RFC 8785 JCS rejects NaN, Infinity, and float values!
+    for bad_jcs in ({"a": float("nan")}, {"a": float("inf")}, {"a": 1.5}):
+        try:
+            _jcs_compact_bytes(bad_jcs)
+            return False, f"_jcs_compact_bytes failed to reject float/non-finite {bad_jcs!r}"
+        except ValueError:
+            pass
+
+    return True, multi_digest
 
 
 def run_self_test(suites: list[str] | None = None) -> int:
@@ -673,12 +866,13 @@ def run_self_test(suites: list[str] | None = None) -> int:
 
     # Verify unique scenario IDs, valid scenario kinds, conformance classes, fixture/expect contracts, and valid verb data schemas
     seen: set[str] = set()
+    by_id: dict[str, dict[str, Any]] = {}
     for sc in DIFFERENTIAL_SCENARIOS:
         if (
             sc["id"] in seen
             or sc["kind"] not in ("differential", "crossover-relay", "host-relay")
-            or sc.get("impl_a_class") not in ("core-store", "core-launch")
-            or sc.get("impl_b_class") not in ("core-store", "core-launch")
+            or sc.get("impl_a_class") not in ("core-store", "core-launch", "standard-manager")
+            or sc.get("impl_b_class") not in ("core-store", "core-launch", "standard-manager")
             or sc.get("data_schema") not in VERB_DATA_SCHEMAS
             or not isinstance(sc.get("fixture"), dict)
             or not sc["fixture"]
@@ -688,6 +882,21 @@ def run_self_test(suites: list[str] | None = None) -> int:
             print(f"differential_gate FAILED: invalid scenario {sc!r}", file=sys.stderr)
             return 1
         seen.add(sc["id"])
+        by_id[sc["id"]] = sc
+
+    # Verify draft.8 scenario catalog hygiene (diff-01 profile status, diff-13 32-hex op-id, diff-18 pre/post_rekey)
+    d01_cmds = by_id.get("diff-01-readonly-home-purity", {}).get("fixture", {}).get("commands", [])
+    if "status --json" in d01_cmds or "profile status --json" not in d01_cmds or "doctor --json" not in d01_cmds:
+        print(f"differential_gate FAILED: diff-01 must use profile status --json & doctor --json (got {d01_cmds!r})", file=sys.stderr)
+        return 1
+    d13_cmds = by_id.get("diff-13-host-idempotent-deliver-replay", {}).get("fixture", {}).get("commands", [])
+    if not d13_cmds or not all(re.search(r"--operation-id [0-9a-f]{32,64}\b", str(c)) for c in d13_cmds):
+        print(f"differential_gate FAILED: diff-13 must use 32..64-hex --operation-id (got {d13_cmds!r})", file=sys.stderr)
+        return 1
+    d18_fix = by_id.get("diff-18-relay-worktree-create-crash-recovery", {}).get("fixture", {})
+    if "worktree_create:pre_rekey" not in json.dumps(d18_fix) or "worktree_create:post_rekey" not in json.dumps(d18_fix):
+        print(f"differential_gate FAILED: diff-18 must declare worktree_create:pre_rekey & post_rekey (got {d18_fix!r})", file=sys.stderr)
+        return 1
 
     # Verify field masking & verb data schemas
     ok_mask, mask_info = run_mask_and_schema_self_test()
@@ -720,7 +929,7 @@ def run_self_test(suites: list[str] | None = None) -> int:
     print(
         f"differential_gate --self-test OK: scenarios={len(DIFFERENTIAL_SCENARIOS)} "
         f"(floor={min_scenarios}), verb_schemas={len(VERB_DATA_SCHEMAS)}, "
-        f"mask_sha256={mask_info[:16]}..., parity_sha256={digest_or_diff[:16]}..., divergence_caught=true"
+        f"differential_digest_sha256={mask_info[:16]}..., parity_sha256={digest_or_diff[:16]}..., divergence_caught=true"
     )
     return 0
 
@@ -728,8 +937,10 @@ def run_self_test(suites: list[str] | None = None) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Curator v2 Differential NDJSON, Field-Mask & Relay Gate")
     parser.add_argument("--compare", nargs=2, metavar=("A", "B"), help="Compare two canonical NDJSON files")
-    parser.add_argument("--list-scenarios", action="store_true", help="Emit canonical JSON catalog of differential/relay scenarios, field mask, and verb data schemas")
-    parser.add_argument("--self-test", action="store_true", help="Run built-in masking, schema, parity, divergence, and floor self-test")
+    parser.add_argument("--compare-suite", nargs=2, metavar=("A_JSON", "B_JSON"), help="Compare two multi-scenario snapshot JSON files and emit normative differential_digest_sha256")
+    parser.add_argument("--differing-temp-roots", action="store_true", help="Enable differing temporary root hash normalization for --compare-suite")
+    parser.add_argument("--list-scenarios", action="store_true", help="Emit canonical JSON catalog of differential/relay scenarios, field mask, digest spec, and verb data schemas")
+    parser.add_argument("--self-test", action="store_true", help="Run built-in masking, multi-scenario digest, schema, parity, divergence, and floor self-test")
     parser.add_argument("--suite", action="append", metavar="VECTOR_JSON", help="Optional specific vector suite(s) for --self-test NDJSON parity check (defaults to all suites)")
     args = parser.parse_args()
 
@@ -738,12 +949,31 @@ def main() -> int:
             "pinned_ambient_env": PINNED_AMBIENT_ENV,
             "normative_state_surface": list(NORMATIVE_STATE_SURFACE),
             "field_mask": DIFFERENTIAL_FIELD_MASK,
+            "differential_digest_spec": DIFFERENTIAL_DIGEST_SPEC,
             "verb_data_schemas": VERB_DATA_SCHEMAS,
             "scenarios": DIFFERENTIAL_SCENARIOS,
         }, indent=2, sort_keys=True))
         return 0
     if args.self_test:
         return run_self_test(suites=args.suite)
+    if args.compare_suite:
+        pa, pb = Path(args.compare_suite[0]), Path(args.compare_suite[1])
+        doc_a = json.loads(pa.read_text(encoding="utf-8"))
+        doc_b = json.loads(pb.read_text(encoding="utf-8"))
+        ok, info = compare_multi_scenario_snapshots(
+            doc_a.get("scenarios", doc_a),
+            doc_b.get("scenarios", doc_b),
+            ctx_a=doc_a.get("ctx") if isinstance(doc_a, dict) and "scenarios" in doc_a else None,
+            ctx_b=doc_b.get("ctx") if isinstance(doc_b, dict) and "scenarios" in doc_b else None,
+            differing_temp_roots=args.differing_temp_roots,
+            label_a=str(pa),
+            label_b=str(pb),
+        )
+        if not ok:
+            print(info, file=sys.stderr)
+            return 1
+        print(f"differential_gate SUITE PARITY OK: differential_digest_sha256={info}")
+        return 0
     if args.compare:
         pa, pb = Path(args.compare[0]), Path(args.compare[1])
         ok, info = compare_ndjson_bytes(pa.read_bytes(), pb.read_bytes(), str(pa), str(pb))
@@ -752,7 +982,7 @@ def main() -> int:
             return 1
         print(f"differential_gate PARITY OK: canonical_ndjson_sha256={info}")
         return 0
-    print("ERROR: specify --self-test, --list-scenarios, or --compare A B", file=sys.stderr)
+    print("ERROR: specify --self-test, --list-scenarios, --compare A B, or --compare-suite A.json B.json", file=sys.stderr)
     return 2
 
 

@@ -63,6 +63,16 @@ _U151_BIDI_RTL_STARTS = [r[0] for r in _U151["bidi_rtl_ranges"]]
 _U151_BIDI_RTL_ENDS = [r[1] for r in _U151["bidi_rtl_ranges"]]
 _U151_BIDI_LTR_STARTS = [r[0] for r in _U151["bidi_ltr_ranges"]]
 _U151_BIDI_LTR_ENDS = [r[1] for r in _U151["bidi_ltr_ranges"]]
+_U151_IDNA_VALID_STARTS = [r[0] for r in _U151["idna_valid_ranges"]]
+_U151_IDNA_VALID_ENDS = [r[1] for r in _U151["idna_valid_ranges"]]
+_U151_BIDI_CLASS_RANGES: tuple[tuple[str, list[int], list[int]], ...] = tuple(
+    (bc, [r[0] for r in ranges], [r[1] for r in ranges])
+    for bc, ranges in _U151["bidi_classes"].items()
+)
+_RFC5893_RTL_ALLOWED = frozenset({"R", "AL", "AN", "EN", "ES", "CS", "ET", "ON", "BN", "NSM"})
+_RFC5893_RTL_END = frozenset({"R", "AL", "EN", "AN"})
+_RFC5893_LTR_ALLOWED = frozenset({"L", "EN", "ES", "CS", "ET", "ON", "BN", "NSM"})
+_RFC5893_LTR_END = frozenset({"L", "EN"})
 _U151_FULL_FOLD: dict[int, str] = {
     int(k, 16): "".join(chr(int(cp, 16)) for cp in v)
     for k, v in _U151["full_case_folding"].items()
@@ -131,6 +141,17 @@ def _u151_is_bidi_rtl(cp: int) -> bool:
 
 def _u151_is_bidi_ltr(cp: int) -> bool:
     return _in_ranges(cp, _U151_BIDI_LTR_STARTS, _U151_BIDI_LTR_ENDS)
+
+
+def _u151_is_idna2008_valid(cp: int) -> bool:
+    return _in_ranges(cp, _U151_IDNA_VALID_STARTS, _U151_IDNA_VALID_ENDS)
+
+
+def _u151_bidi_class(cp: int) -> str:
+    for bc, starts, ends in _U151_BIDI_CLASS_RANGES:
+        if _in_ranges(cp, starts, ends):
+            return bc
+    return ""
 
 
 def _u151_full_casefold(s: str) -> str:
@@ -283,7 +304,7 @@ WRAPPED_SEALLINK_TYPES = frozenset({
     "seallink-log-revocation/1",
     "seallink-log-reinstatement/1",
 })
-PROXY_ENV_LOWER = {"http_proxy", "https_proxy", "all_proxy", "no_proxy"}
+PROXY_ENV_LOWER = {"http_proxy", "https_proxy", "all_proxy", "no_proxy", "socks_proxy", "ftp_proxy"}
 OSC_7501_RE = re.compile(r"^\x1b\]7501;([^;\x07\x1b]+)(?:\x1b\\|\x07)\Z")
 OSC_7577_RE = re.compile(r"^\x1b\]7577;([1-9][0-9]*);([^;\x07\x1b]+);([0-9a-f]{64})(?:\x1b\\|\x07)\Z")
 
@@ -363,14 +384,25 @@ class SpecContext:
         self.resource_kinds = {
             k["id"]: k for k in load_json(root / "registry" / "resource-kinds.json")["kinds"]
         }
+        self.skill_script_capabilities = set(
+            load_json(root / "registry" / "capabilities.json").get("skill_script_capabilities", [])
+        )
         self.schemas: dict[str, dict[str, Any]] = {}
         self.schema_registry = Registry()
+        self._validators: dict[str, jsonschema.Draft202012Validator] = {}
         for sp in sorted((root / "schemas").glob("*.schema.json")):
             doc = load_json(sp)
             self.schemas[sp.name] = doc
             self.schema_registry = self.schema_registry.with_resource(
                 doc["$id"], Resource.from_contents(doc)
             )
+
+    def validator_for(self, key: str, schema: dict[str, Any]) -> jsonschema.Draft202012Validator:
+        val = self._validators.get(key)
+        if val is None:
+            val = jsonschema.Draft202012Validator(schema, registry=self.schema_registry)
+            self._validators[key] = val
+        return val
 
     @staticmethod
     def _base_semver(ver: str) -> tuple[int, int, int]:
@@ -499,6 +531,9 @@ _TOML_LT_RE = re.compile(r"^([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.([0-9]+))?\Z")
 _TOML_INT64_MIN = -(1 << 63)
 _TOML_INT64_MAX = (1 << 63) - 1
 _TOML_BARE_TIME_RE = re.compile(r"(?:[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt ]|(?<![0-9A-Za-z_]))([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.([0-9]+))?")
+_TOML_BARE_SECONDLESS_TIME_RE = re.compile(
+    r"^(?:[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt])?[0-9]{2}:[0-9]{2}(?:[Zz]|[+-][0-9]{2}:[0-9]{2})?\Z"
+)
 _TOML_BARE_INT_RE = re.compile(r"^[+-]?[0-9][0-9_]*\Z")
 _TOML_BARE_RADIX_INT_RE = re.compile(r"^(0x[0-9A-Fa-f_]+|0o[0-7_]+|0b[01_]+)\Z")
 _TOML_BARE_FLOAT_RE = re.compile(
@@ -521,7 +556,7 @@ def _check_toml_frac(frac: str | None) -> str | None:
     if frac is None:
         return None
     if len(frac) > 6:
-        return "WIRE_NUMBER"
+        return "WIRE_MEMBER"
     if frac.endswith("0"):
         return "WIRE_MEMBER"
     return None
@@ -638,67 +673,216 @@ def _validate_toml_ast(node: Any) -> str | None:
     return "WIRE_MEMBER"
 
 
-def _strip_toml_strings_and_comments(raw_toml: str) -> str:
-    """Strip TOML basic/literal strings and comments for lexical microsecond/leap-second pre-checks."""
+def _prescan_toml_1_0(raw_toml: str) -> tuple[str | None, str | None]:
+    """Strict TOML 1.0.0 lexical pre-scan (DEC-18) returning (stripped_bare_text, refusal_code).
+
+    Rejects ALL 5 TOML 1.1.0 extensions deterministically with WIRE_MEMBER across Python 3.11-3.15:
+      1. \\e escape sequences in basic / multiline-basic strings or quoted keys
+      2. \\xHH escape sequences in basic / multiline-basic strings or quoted keys
+      3. Trailing commas in inline tables ({ a = 1, })
+      4. Newlines or # comments directly inside inline tables (permitting newlines inside nested multiline strings or arrays)
+      5. Secondless HH:MM local times / datetimes (checked on bare value tokens in _parse_raw_toml_to_ast)
+    """
     out: list[str] = []
+    stack: list[str] = []  # '[' for array, '{' for inline table
+    in_value = False
+    in_header = False
+    at_line_start = True
     i = 0
     n = len(raw_toml)
+
+    def _scan_basic_str(*, multiline: bool) -> str | None:
+        nonlocal i
+        i += 3 if multiline else 1
+        while i < n:
+            c = raw_toml[i]
+            if c == "\\":
+                if i + 1 >= n:
+                    return "WIRE_MEMBER"
+                nxt = raw_toml[i + 1]
+                if nxt in ("e", "x"):
+                    return "WIRE_MEMBER"  # Reject TOML 1.1 \e and \xHH escapes
+                if nxt in ('"', "\\", "b", "f", "n", "r", "t", "u", "U"):
+                    i += 2
+                    continue
+                if multiline and nxt in (" ", "\t", "\r", "\n"):
+                    j = i + 1
+                    while j < n and raw_toml[j] in (" ", "\t"):
+                        j += 1
+                    if j < n and raw_toml[j] in ("\r", "\n"):
+                        while j < n and raw_toml[j] in (" ", "\t", "\r", "\n"):
+                            j += 1
+                        i = j
+                        continue
+                    return "WIRE_MEMBER"
+                return "WIRE_MEMBER"
+            if multiline:
+                if raw_toml[i : i + 3] == '"""':
+                    i += 3
+                    extra_q = 0
+                    while i < n and raw_toml[i] == '"' and extra_q < 2:
+                        i += 1
+                        extra_q += 1
+                    return None
+            else:
+                if c in ("\n", "\r"):
+                    return "WIRE_MEMBER"
+                if c == '"':
+                    i += 1
+                    return None
+            i += 1
+        return "WIRE_MEMBER"
+
+    def _scan_literal_str(*, multiline: bool) -> str | None:
+        nonlocal i
+        i += 3 if multiline else 1
+        while i < n:
+            if multiline:
+                if raw_toml[i : i + 3] == "'''":
+                    i += 3
+                    extra_q = 0
+                    while i < n and raw_toml[i] == "'" and extra_q < 2:
+                        i += 1
+                        extra_q += 1
+                    return None
+            else:
+                if raw_toml[i] in ("\n", "\r"):
+                    return "WIRE_MEMBER"
+                if raw_toml[i] == "'":
+                    i += 1
+                    return None
+            i += 1
+        return "WIRE_MEMBER"
+
     while i < n:
         ch = raw_toml[i]
         if ch == "#":
+            if stack and stack[-1] == "{":
+                return None, "WIRE_MEMBER"  # Reject TOML 1.1 comment inside inline table
             while i < n and raw_toml[i] != "\n":
                 i += 1
             out.append(" ")
             continue
         if raw_toml[i : i + 3] == '"""':
-            i += 3
-            while i < n:
-                if raw_toml[i] == "\\":
-                    i += 2
-                    continue
-                if raw_toml[i : i + 3] == '"""':
-                    i += 3
-                    while i < n and raw_toml[i] == '"':
-                        i += 1
-                    break
-                i += 1
+            err = _scan_basic_str(multiline=True)
+            if err:
+                return None, err
             out.append(" ")
+            at_line_start = False
             continue
         if raw_toml[i : i + 3] == "'''":
-            i += 3
-            while i < n:
-                if raw_toml[i : i + 3] == "'''":
-                    i += 3
-                    while i < n and raw_toml[i] == "'":
-                        i += 1
-                    break
-                i += 1
+            err = _scan_literal_str(multiline=True)
+            if err:
+                return None, err
             out.append(" ")
+            at_line_start = False
             continue
         if ch == '"':
-            i += 1
-            while i < n:
-                if raw_toml[i] == "\\":
-                    i += 2
-                    continue
-                if raw_toml[i] == '"':
-                    i += 1
-                    break
-                i += 1
+            err = _scan_basic_str(multiline=False)
+            if err:
+                return None, err
             out.append(" ")
+            at_line_start = False
             continue
         if ch == "'":
-            i += 1
-            while i < n:
-                if raw_toml[i] == "'":
-                    i += 1
-                    break
-                i += 1
+            err = _scan_literal_str(multiline=False)
+            if err:
+                return None, err
             out.append(" ")
+            at_line_start = False
+            continue
+        if ch in ("\n", "\r"):
+            if stack and stack[-1] == "{":
+                return None, "WIRE_MEMBER"  # Reject TOML 1.1 multiline inline table
+            if not stack:
+                in_value = False
+                in_header = False
+                at_line_start = True
+            out.append(ch)
+            i += 1
+            continue
+        if ch in (" ", "\t"):
+            out.append(ch)
+            i += 1
+            continue
+        if not stack and at_line_start and ch == "[":
+            in_header = True
+            at_line_start = False
+            out.append(ch)
+            i += 1
+            continue
+        at_line_start = False
+        if in_header:
+            out.append(ch)
+            i += 1
+            continue
+        if ch == "," and stack and stack[-1] == "{":
+            j = i + 1
+            while j < n and raw_toml[j] in (" ", "\t"):
+                j += 1
+            if j < n and raw_toml[j] == "}":
+                return None, "WIRE_MEMBER"  # Reject TOML 1.1 trailing comma in inline table (incl. after nested [] or {})
+            in_value = False
+            out.append(ch)
+            i += 1
+            continue
+        if not in_value:
+            if ch == "=":
+                in_value = True
+            elif stack and stack[-1] == "{" and ch == "}":
+                stack.pop()
+                in_value = bool(stack and stack[-1] == "[")
+            out.append(ch)
+            i += 1
+            continue
+        # In value mode
+        if ch == "{":
+            stack.append("{")
+            in_value = False
+            j = i + 1
+            while j < n and raw_toml[j] in (" ", "\t"):
+                j += 1
+            if j < n and raw_toml[j] == ",":
+                return None, "WIRE_MEMBER"
+            out.append(ch)
+            i += 1
+            continue
+        if ch == "[":
+            stack.append("[")
+            in_value = True
+            out.append(ch)
+            i += 1
+            continue
+        if ch == "}":
+            if stack and stack[-1] == "{":
+                stack.pop()
+                in_value = bool(stack and stack[-1] == "[")
+            out.append(ch)
+            i += 1
+            continue
+        if ch == "]":
+            if stack and stack[-1] == "[":
+                stack.pop()
+                in_value = bool(stack and stack[-1] == "[")
+            out.append(ch)
+            i += 1
+            continue
+        if ch == ",":
+            if stack and stack[-1] == "{":
+                j = i + 1
+                while j < n and raw_toml[j] in (" ", "\t"):
+                    j += 1
+                if j < n and raw_toml[j] == "}":
+                    return None, "WIRE_MEMBER"  # Reject TOML 1.1 trailing comma in inline table
+                in_value = False
+            elif stack and stack[-1] == "[":
+                in_value = True
+            out.append(ch)
+            i += 1
             continue
         out.append(ch)
         i += 1
-    return "".join(out)
+    return "".join(out), None
 
 
 def _py_toml_to_ast(val: Any) -> tuple[dict[str, Any] | None, str | None]:
@@ -838,18 +1022,23 @@ def _iter_toml_bare_value_tokens(bare: str) -> list[str]:
 
 
 def _parse_raw_toml_to_ast(raw_toml: Any) -> tuple[dict[str, Any] | None, str | None]:
-    """Parse raw TOML 1.0 text into canonical tagged TOML AST (SPEC-01 §3.4.3).
+    """Parse raw TOML 1.0.0 text into canonical tagged TOML AST (SPEC-01 §3.4.3, DEC-18).
 
-    Pre-inspects non-string/non-comment value tokens BEFORE stdlib parsing to refuse:
+    Pre-inspects raw text and non-string/non-comment value tokens BEFORE stdlib parsing to refuse:
+    - All 5 TOML 1.1.0 extensions (secondless HH:MM time/datetime, \\e, \\xHH, inline-table trailing comma, multiline/comment inline tables) -> WIRE_MEMBER
     - > 20-digit / int64-overflow integers and binary64 float-literal overflow (1e400) -> WIRE_NUMBER
     - :60 leap seconds and > 6 fractional second digits -> WIRE_MEMBER
-    Normalizes -0.0 -> "0", +00:00/-00:00 -> "Z", and strips trailing fractional zeros.
+    Normalizes -0.0 -> "0", lowercase t/space/z -> T/Z, +00:00/-00:00 -> "Z", and strips trailing fractional zeros.
     """
     if not isinstance(raw_toml, str):
         return None, "WIRE_MEMBER"
-    bare = _strip_toml_strings_and_comments(raw_toml)
+    bare, scan_err = _prescan_toml_1_0(raw_toml)
+    if scan_err is not None or bare is None:
+        return None, scan_err or "WIRE_MEMBER"
     val_tokens = _iter_toml_bare_value_tokens(bare)
     for tok in val_tokens:
+        if _TOML_BARE_SECONDLESS_TIME_RE.match(tok):
+            return None, "WIRE_MEMBER"  # Reject TOML 1.1 secondless HH:MM local time / datetime
         for m in _TOML_BARE_TIME_RE.finditer(tok):
             if m.group(3) == "60":
                 return None, "WIRE_MEMBER"
@@ -1197,20 +1386,93 @@ def _module_closure_satisfied(ctx: SpecContext, mod_id: str, enabled: set[str]) 
     return True
 
 
-def _parse_semver_for_compare(ver: str) -> tuple[int, int, int, str | None]:
+SEMVER_MAX_LEN = 256
+_SEMVER_STRICT_RE = re.compile(
+    r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
+    r"(?:-((?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?"
+    r"(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?\Z"
+)
+CLOCK_SKEW_MIN = 0
+CLOCK_SKEW_MAX = 3600
+CHECKPOINT_MAX_AGE_MIN = 60
+CHECKPOINT_MAX_AGE_MAX = 2592000
+CLIENT_VERSION_RE = re.compile(r"^\d+\.\d+(?:p\d+)?\Z")
+CLOSING_REFUSAL_CODES = frozenset({"TRUST_LOG_COMPROMISED", "TRUST_REVOKED_PERMANENT"})
+
+
+def _cmp_dec_str(a: str, b: str) -> int:
+    """Compare canonical non-negative ASCII decimal strings without int() conversion (zero 4301-digit DoS)."""
+    if len(a) != len(b):
+        return 1 if len(a) > len(b) else -1
+    if a == b:
+        return 0
+    return 1 if a > b else -1
+
+
+def _parse_semver_200(ver: Any, *, allow_build: bool = True) -> tuple[str, str, str, str | None] | None:
+    """Strict, DoS-safe SemVer 2.0.0 parser (<= 256 chars, zero leading-zero numeric prerelease, zero empty dot segments)."""
+    if not isinstance(ver, str) or not ver or len(ver) > SEMVER_MAX_LEN:
+        return None
+    m = _SEMVER_STRICT_RE.match(ver)
+    if not m:
+        return None
+    if not allow_build and m.group(5) is not None:
+        return None
+    return (m.group(1), m.group(2), m.group(3), m.group(4))
+
+
+def _compare_prerelease_safe(pa: str | None, pb: str | None) -> int:
+    """DoS-safe SemVer 2.0.0 §11 prerelease precedence comparison using (len(tok), tok) for numeric tokens."""
+    if pa == pb:
+        return 0
+    if pa is None:
+        return 1
+    if pb is None:
+        return -1
+    ia = pa.split(".")
+    ib = pb.split(".")
+    for x, y in zip(ia, ib):
+        if x == y:
+            continue
+        x_num = x.isascii() and x.isdigit()
+        y_num = y.isascii() and y.isdigit()
+        if x_num and y_num:
+            return _cmp_dec_str(x, y)
+        if x_num:
+            return -1
+        if y_num:
+            return 1
+        return 1 if x > y else -1
+    return (len(ia) > len(ib)) - (len(ia) < len(ib))
+
+
+def _compare_semver_safe(a: Any, b: Any, *, allow_build: bool = True) -> int | None:
+    """Compare two SemVer 2.0.0 strings safely; returns None if either string is invalid SemVer."""
+    pa = _parse_semver_200(a, allow_build=allow_build)
+    pb = _parse_semver_200(b, allow_build=allow_build)
+    if pa is None or pb is None:
+        return None
+    for xa, xb in zip(pa[:3], pb[:3]):
+        c = _cmp_dec_str(xa, xb)
+        if c != 0:
+            return c
+    return _compare_prerelease_safe(pa[3], pb[3])
+
+
+def _parse_semver_for_compare(ver: str) -> tuple[str, str, str, str | None]:
     """Parse SemVer 2.0.0 string for §11 precedence comparison, ignoring +build metadata."""
-    core_and_pre = ver.split("+", 1)[0]
-    if "-" in core_and_pre:
-        core, pre = core_and_pre.split("-", 1)
-    else:
-        core, pre = core_and_pre, None
-    maj, mn, pat = (int(x) for x in core.split("."))
-    return maj, mn, pat, pre
+    parsed = _parse_semver_200(ver, allow_build=True)
+    if parsed is None:
+        raise ValueError(f"invalid semver: {ver!r}")
+    return parsed
 
 
 def _compare_semver(a: str, b: str) -> int:
     """Full SemVer 2.0.0 §11 precedence comparison (major, minor, patch, prerelease; ignores +build)."""
-    return _compare_semver_tuple(_parse_semver_for_compare(a), _parse_semver_for_compare(b))
+    c = _compare_semver_safe(a, b, allow_build=True)
+    if c is None:
+        raise ValueError("invalid semver comparison")
+    return c
 
 
 def _ok(outputs: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -1703,7 +1965,10 @@ def run_wire_validate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
     enabled = set(inp.get("enabled_modules", ["core"]))
     enabled.add("core")
     allowed_mods = meta.get("modules") if isinstance(meta.get("modules"), list) else [meta["module"]]
-    if not any(_module_closure_satisfied(ctx, m, enabled) for m in allowed_mods):
+    gc_import_receipt_exempt = (
+        obj_type == "curator-import-receipt/2" and inp.get("gc_readonly_root_traversal") is True
+    )
+    if not gc_import_receipt_exempt and not any(_module_closure_satisfied(ctx, m, enabled) for m in allowed_mods):
         return _refuse("MODULE_UNSUPPORTED")
 
     # Step 7b: Module-gated optional member slots, provider roles & embedded provider payload objects
@@ -1822,8 +2087,8 @@ def run_wire_validate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
         }
     else:
         target_schema = ctx.schemas[schema_name]
-    validator = jsonschema.Draft202012Validator(target_schema, registry=ctx.schema_registry)
-    if list(validator.iter_errors(obj)):
+    validator = ctx.validator_for(f"{schema_name}#{frag}", target_schema)
+    if next(validator.iter_errors(obj), None) is not None:
         return _refuse("WIRE_MEMBER")
 
     known_critical = set(inp.get("known_critical_extensions", []))
@@ -1850,8 +2115,8 @@ def run_wire_validate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             "$schema": ctx.cfg["schema_draft"],
             "$ref": f"{ctx.cfg['spec_base_url'].rstrip('/')}/schemas/curator-provider-ops.schema.json{frag_ref}",
         }
-        op_val = jsonschema.Draft202012Validator(op_schema, registry=ctx.schema_registry)
-        if list(op_val.iter_errors(obj.get("payload"))):
+        op_val = ctx.validator_for(f"curator-provider-ops.schema.json{frag_ref}", op_schema)
+        if next(op_val.iter_errors(obj.get("payload")), None) is not None:
             return _refuse("WIRE_MEMBER")
         op_sem_err = _validate_semantic_schema_nodes(
             ctx, obj.get("payload"), op_schema, "curator-provider-ops.schema.json", known_critical
@@ -1866,6 +2131,16 @@ def run_wire_validate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             ta_err = _validate_trust_anchors_wire(ctx, [obj["payload"]["anchor"]])
             if ta_err:
                 return _refuse(ta_err)
+        if (
+            direction == "request"
+            and obj.get("role") == "trust-verifier/1"
+            and obj.get("operation") == "verify-signature"
+            and isinstance(obj.get("payload"), dict)
+            and isinstance(obj["payload"].get("signature"), dict)
+            and isinstance(obj["payload"].get("anchor"), dict)
+        ):
+            if obj["payload"]["signature"].get("key_id") != obj["payload"]["anchor"].get("key_id"):
+                return _refuse("CRYPTO_KEY_INVALID")
 
     if obj_type in ("curator-config-system/2", "curator-config-machine/2") and "trust_anchors" in obj:
         ta_err = _validate_trust_anchors_wire(ctx, obj["trust_anchors"])
@@ -1886,11 +2161,13 @@ def run_wire_validate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
         if obj.get("lock_digest") != expected_ld:
             return _refuse("CRYPTO_DIGEST_MISMATCH")
 
-    # min_spec_version check
+    # min_spec_version check (LOCKED W1.4: compare against exact spec-config.json#version unless supported_spec_version supplied)
     min_ver = obj.get("min_spec_version")
     if isinstance(min_ver, str):
-        cur_ver = ".".join(str(x) for x in ctx.spec_version)
-        if _compare_semver(min_ver, cur_ver) > 0:
+        sup_ver = inp.get("supported_spec_version")
+        cur_ver = sup_ver if isinstance(sup_ver, str) else str(ctx.cfg.get("version", ""))
+        cmp_res = _compare_semver_safe(min_ver, cur_ver, allow_build=True)
+        if cmp_res is None or cmp_res > 0:
             return _refuse("MANIFEST_INVALID")
 
     out_dict: dict[str, Any] = {"type": obj_type}
@@ -1922,8 +2199,8 @@ def run_artifact_target_id(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, A
         "$schema": ctx.cfg["schema_draft"],
         "$ref": f"{ctx.cfg['spec_base_url'].rstrip('/')}/schemas/curator-common.schema.json#/$defs/ArtifactIdentity",
     }
-    v = jsonschema.Draft202012Validator(schema, registry=ctx.schema_registry)
-    if list(v.iter_errors(ai)):
+    v = ctx.validator_for("curator-common.schema.json#/$defs/ArtifactIdentity", schema)
+    if next(v.iter_errors(ai), None) is not None:
         return _refuse("WIRE_MEMBER")
     # MED-01: enforce digest_pattern and exact fixed_params registered in artifact-schemes.json
     if not _is_valid_artifact_identity(ctx, ai):
@@ -1991,7 +2268,7 @@ def _validate_ascii_host_and_port(
 
 
 def _validate_ascii_a_label_host(host: str, *, allow_trailing_dot: bool = True) -> str | None:
-    """SPEC-02 §4.2: ASCII/Punycode A-labels ONLY (NFKC/IDNA2008/RFC 5893-safe xn--, rejects raw U-labels and IPv4 shorthands)."""
+    """SPEC-01 §3.2.8 / SPEC-02 §4.2: ASCII/Punycode A-labels ONLY (authoritative Unicode 15.1.0 IdnaMappingTable + RFC 5892 ContextO A.8/A.9 + full 6-rule RFC 5893 Bidi, zero unicodedata)."""
     if not host or not host.isascii():
         return None
     trailing_dot = host.endswith(".")
@@ -2008,6 +2285,7 @@ def _validate_ascii_a_label_host(host: str, *, allow_trailing_dot: bool = True) 
     if all(lbl.isdigit() or bool(HEX_LABEL_RE.match(lbl)) for lbl in raw_labels):
         return None
     out_labels: list[str] = []
+    u_labels: list[str] = []
     for raw_lbl in raw_labels:
         if not raw_lbl or len(raw_lbl) > 63:
             return None
@@ -2037,7 +2315,6 @@ def _validate_ascii_a_label_host(host: str, *, allow_trailing_dot: bool = True) 
             if _u151_nfc(decoded) != decoded:
                 return None
             # Pure-table Unicode 15.1.0 IDNA2008 / NFKC safety (ZERO runtime unicodedata!):
-            # Since decoded is already NFC_15_1, NFKC_15_1(decoded) == decoded iff no code point is in idna_nfkc_changed_ranges.
             if any(_u151_is_nfkc_changed(ord(ch)) for ch in decoded):
                 return None
             if decoded.startswith("-") or decoded.endswith("-"):
@@ -2048,12 +2325,13 @@ def _validate_ascii_a_label_host(host: str, *, allow_trailing_dot: bool = True) 
             first_cp = ord(decoded[0])
             if _U151_CCC.get(first_cp, 0) != 0 or _u151_is_combining_mark(first_cp):
                 return None
-            has_rtl = False
-            has_ltr = False
+            has_arab_indic = False
+            has_ext_arab_indic = False
             for ch in decoded:
                 cp = ord(ch)
                 if (
                     cp <= 0x20
+                    or cp == 0x2E
                     or cp == 0x7F
                     or (0x80 <= cp <= 0x9F)
                     or cp in (0x2044, 0x2215, 0x3002, 0xFF0F, 0xFFFD)
@@ -2064,19 +2342,52 @@ def _validate_ascii_a_label_host(host: str, *, allow_trailing_dot: bool = True) 
                     or _u151_is_idna_cat_disallowed(cp)
                     or _u151_is_forbidden_format(cp)
                     or not _u151_is_assigned(cp)
+                    or not (_u151_is_idna2008_valid(cp) or cp in (0x00DF, 0x03C2))
                 ):
                     return None
-                # Reject uppercase / case-foldable code points (Ä, ẞ) while preserving IDNA2008 PVALID ß (U+00DF) and ς (U+03C2)
-                if cp not in (0x00DF, 0x03C2) and _u151_full_casefold(ch) != ch:
-                    return None
-                if _u151_is_bidi_rtl(cp):
-                    has_rtl = True
-                elif _u151_is_bidi_ltr(cp):
-                    has_ltr = True
-            # RFC 5893: forbid mixed RTL + LTR within a label
-            if has_rtl and has_ltr:
+                # RFC 5892 ContextO Appendix A.8/A.9: forbid co-occurrence of Arabic-Indic and Extended Arabic-Indic digits
+                if 0x0660 <= cp <= 0x0669:
+                    has_arab_indic = True
+                elif 0x06F0 <= cp <= 0x06F9:
+                    has_ext_arab_indic = True
+            if has_arab_indic and has_ext_arab_indic:
                 return None
+            u_labels.append(decoded)
+        else:
+            u_labels.append(albl)
         out_labels.append(albl)
+
+    # RFC 5893 §2 complete 6-rule Bidi validation across EVERY label whenever ANY label in the host contains R, AL, or AN
+    label_bcs = [[_u151_bidi_class(ord(ch)) for ch in ulbl] for ulbl in u_labels]
+    if any(bc in ("R", "AL", "AN") for bcs in label_bcs for bc in bcs):
+        for bcs in label_bcs:
+            # Rule 1: first character MUST be L, R, or AL
+            if not bcs or bcs[0] not in ("L", "R", "AL"):
+                return None
+            # Strip trailing NSM for Rules 3 & 6
+            end_idx = len(bcs) - 1
+            while end_idx >= 0 and bcs[end_idx] == "NSM":
+                end_idx -= 1
+            if end_idx < 0:
+                return None
+            if bcs[0] in ("R", "AL"):
+                # Rule 2 (RTL): only R, AL, AN, EN, ES, CS, ET, ON, BN, NSM allowed
+                if any(bc not in _RFC5893_RTL_ALLOWED for bc in bcs):
+                    return None
+                # Rule 3 (RTL): ends with R, AL, EN, or AN followed by zero or more NSM
+                if bcs[end_idx] not in _RFC5893_RTL_END:
+                    return None
+                # Rule 4 (RTL): EN and AN MUST NOT co-occur
+                if "EN" in bcs and "AN" in bcs:
+                    return None
+            else:
+                # Rule 5 (LTR): only L, EN, ES, CS, ET, ON, BN, NSM allowed
+                if any(bc not in _RFC5893_LTR_ALLOWED for bc in bcs):
+                    return None
+                # Rule 6 (LTR): ends with L or EN followed by zero or more NSM
+                if bcs[end_idx] not in _RFC5893_LTR_END:
+                    return None
+
     return ".".join(out_labels) + ("." if trailing_dot else "")
 
 
@@ -2372,15 +2683,16 @@ def run_digest_compute(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                 except ValueError as exc:
                     return _refuse(str(exc))
             elif syntax == "toml":
-                if "toml_ast" in inp:
+                has_ast = "toml_ast" in inp
+                has_text = "toml_text" in inp
+                if has_ast == has_text:
+                    return _refuse("WIRE_MEMBER")
+                if has_ast:
                     toml_ast = inp.get("toml_ast")
-                elif "toml_text" in inp or "raw_text" in inp:
-                    raw_t = inp.get("toml_text") if "toml_text" in inp else inp.get("raw_text")
-                    toml_ast, t_err = _parse_raw_toml_to_ast(raw_t)
+                else:
+                    toml_ast, t_err = _parse_raw_toml_to_ast(inp.get("toml_text"))
                     if t_err is not None:
                         return _refuse(t_err)
-                else:
-                    return _refuse("WIRE_MEMBER")
                 ast_err = _validate_toml_ast(toml_ast)
                 if ast_err is not None:
                     return _refuse(ast_err)
@@ -2515,6 +2827,34 @@ def run_digest_compute(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             h = hashlib.sha256(b"curator-projection-digest/2\x00" + canon_bytes).hexdigest()
             return _ok({"digest": f"sha256:{h}"})
 
+        if kind == "toolchain_digest":
+            comp = inp.get("compiler")
+            plat = inp.get("platform")
+            ver = inp.get("version")
+            bsha = inp.get("binary_sha256")
+            _dreq(
+                isinstance(comp, str)
+                and bool(comp)
+                and isinstance(plat, str)
+                and bool(plat)
+                and isinstance(ver, str)
+                and bool(ver)
+                and isinstance(bsha, str)
+                and _decode_hex_exact(bsha, 32) is not None
+            )
+            assert isinstance(comp, str) and isinstance(plat, str) and isinstance(ver, str) and isinstance(bsha, str)
+            try:
+                canon_bytes = jcs_encode({
+                    "binary_sha256": bsha,
+                    "compiler": comp,
+                    "platform": plat,
+                    "version": ver,
+                }).encode("utf-8")
+            except ValueError as exc:
+                return _refuse(str(exc))
+            h = hashlib.sha256(b"curator-toolchain-digest/2\x00" + canon_bytes).hexdigest()
+            return _ok({"digest": f"sha256:{h}"})
+
         if kind == "dependency_pin":
             pin_kind = inp.get("pin_kind")
             pin_id = inp.get("pin_id")
@@ -2604,15 +2944,90 @@ def run_digest_compute(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
 
         if kind == "run_op":
             op_id = inp.get("operation_id")
-            _dreq(isinstance(op_id, str) and bool(op_id))
-            assert isinstance(op_id, str)
-            h = hashlib.sha256(b"curator-run-op/2\x00" + op_id.encode("utf-8")).hexdigest()[:32]
+            owner = inp.get("owner")
+            _dreq(
+                isinstance(op_id, str)
+                and bool(re.fullmatch(r"[A-Za-z0-9._-]{16,128}", op_id))
+                and isinstance(owner, str)
+                and bool(re.fullmatch(r"(operator|[a-z][a-z0-9._-]{0,63}:[a-z0-9][a-z0-9._-]{0,63})", owner))
+            )
+            assert isinstance(op_id, str) and isinstance(owner, str)
+            h = hashlib.sha256(
+                b"curator-run-op/2\x00" + owner.encode("utf-8") + b"\x00" + op_id.encode("utf-8")
+            ).hexdigest()[:32]
             return _ok({"digest": f"run-{h}"})
+
+        if kind == "op_id":
+            cli_op_id = inp.get("cli_operation_id", inp.get("operation_id"))
+            _dreq(isinstance(cli_op_id, str) and bool(re.fullmatch(r"[A-Za-z0-9._-]{16,128}", cli_op_id)))
+            assert isinstance(cli_op_id, str)
+            if re.fullmatch(r"[0-9a-f]{32,64}", cli_op_id):
+                return _ok({"digest": cli_op_id, "derived": False})
+            h = hashlib.sha256(b"curator-op-id/2\x00" + cli_op_id.encode("utf-8")).hexdigest()[:32]
+            return _ok({"digest": h, "derived": True})
+
+        if kind == "run_request_digest":
+            req_doc = inp.get("run_request")
+            owner = inp.get("owner")
+            wfid = inp.get("workspace_file_id")
+            resolved_cwd = inp.get("resolved_cwd")
+            pdd = inp.get("policy_defaults_digest")
+            op_id = inp.get("operation_id")
+            _owner_re = r"(operator|[a-z][a-z0-9._-]{0,63}:[a-z0-9][a-z0-9._-]{0,63})"
+            _dreq(
+                isinstance(req_doc, dict)
+                and req_doc.get("type") == "curator-run-request/2"
+                and isinstance(owner, str)
+                and bool(re.fullmatch(_owner_re, owner))
+                and isinstance(wfid, dict)
+                and wfid.get("platform") in ("linux", "darwin", "windows")
+                and isinstance(wfid.get("boot_id"), str) and bool(wfid.get("boot_id"))
+                and isinstance(wfid.get("volume_id"), str) and bool(re.fullmatch(r"(0|[1-9][0-9]{0,38})", wfid["volume_id"]))
+                and isinstance(wfid.get("file_id"), str) and bool(re.fullmatch(r"(0|[1-9][0-9]{0,38})", wfid["file_id"]))
+                and set(wfid.keys()).issubset({"platform", "boot_id", "volume_id", "file_id", "volume_uuid"})
+                and ("volume_uuid" not in wfid or (isinstance(wfid["volume_uuid"], str) and bool(wfid["volume_uuid"])))
+                and isinstance(resolved_cwd, str)
+                and 1 <= len(resolved_cwd) <= 1024
+                and isinstance(pdd, str)
+                and _is_valid_tagged_digest(ctx, pdd)
+                and isinstance(op_id, str)
+                and bool(re.fullmatch(r"[A-Za-z0-9._-]{16,128}", op_id))
+            )
+            assert isinstance(req_doc, dict) and isinstance(op_id, str) and isinstance(owner, str)
+            if "operation_id" in req_doc:
+                _dreq(req_doc["operation_id"] == op_id)
+            if "owner" in req_doc:
+                _dreq(req_doc["owner"] == owner)
+            iss = req_doc.get("issued_at_unix")
+            exp = req_doc.get("expires_at_unix")
+            _dreq(type(iss) is int and type(exp) is int and 0 <= iss <= exp <= iss + 300 and exp <= MAX_UINT53)
+            req_body = {k: v for k, v in req_doc.items() if k != "operation_id"}
+            preimage_obj = {
+                "operation_id": op_id,
+                "owner": owner,
+                "policy_defaults_digest": pdd,
+                "request": req_body,
+                "resolved_cwd": resolved_cwd,
+                "workspace_file_id": wfid,
+            }
+            try:
+                canon_bytes = jcs_encode(preimage_obj).encode("utf-8")
+            except ValueError as exc:
+                return _refuse(str(exc))
+            h = hashlib.sha256(b"curator-run-request-digest/2\x00" + canon_bytes).hexdigest()
+            return _ok({"digest": f"sha256:{h}"})
 
         if kind == "request_digest":
             op_name = inp.get("operation")
             payload_doc = inp.get("payload")
             _dreq(isinstance(op_name, str) and bool(op_name) and isinstance(payload_doc, dict))
+            assert isinstance(payload_doc, dict)
+            # S-3r: WAL idempotency_mode for spawn excludes ephemeral per-attempt pipe transport fields
+            if inp.get("idempotency_mode") is True and op_name == "spawn":
+                payload_doc = {
+                    k: v for k, v in payload_doc.items()
+                    if k not in ("env_secret_pipe_name", "env_secret_pipe_nonce")
+                }
             # Allow signed safe integers strictly inside EntryValue subtrees (R2 HIGH-02)
             _req_signed_prefixes = (
                 ("launch_spec", "native_trust_projection", "entry_value"),
@@ -2754,6 +3169,87 @@ def _parse_v1_strict(raw_text: str) -> tuple[str | None, dict[str, Any] | None, 
     return None, obj, had_bom
 
 
+_FORBIDDEN_PROTO_KEYS = frozenset({"__proto__", "constructor", "prototype"})
+_V1_SHELL_SCRIPT_EXTS = (".sh", ".bash", ".zsh", ".bat", ".cmd", ".ps1")
+_MCP_FORBIDDEN_RUNNERS_RE = re.compile(r"(?:^|[/:@=_.+\-\s])(?:npx|pnpx|bunx|uvx)(?:$|[/:@=_.+\-\s])", re.IGNORECASE)
+_MCP_PACKAGE_REF_RE = re.compile(r"^[A-Za-z0-9@][A-Za-z0-9._/@:+=-]{0,255}\Z")
+_GIT_TAG_BASE_RE = re.compile(r"^[^-./\x00-\x20\x7f~^:?*\[\\][^\x00-\x20\x7f~^:?*\[\\]*\Z")
+_OID_HEX_RE = re.compile(r"^([0-9a-f]{40}|[0-9a-f]{64})\Z")
+_SAFE_NAME_STRICT_RE = re.compile(r"^[a-z0-9]([a-z0-9._-]{0,126}[a-z0-9_-])?\Z")
+
+
+def _has_proto_pollution_keys(obj: Any) -> bool:
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if k in _FORBIDDEN_PROTO_KEYS or _has_proto_pollution_keys(v):
+                return True
+    elif isinstance(obj, list):
+        for x in obj:
+            if _has_proto_pollution_keys(x):
+                return True
+    return False
+
+
+def _is_valid_git_tag_name(tag: Any) -> bool:
+    if not isinstance(tag, str) or not (1 <= len(tag) <= 128):
+        return False
+    if not _GIT_TAG_BASE_RE.match(tag):
+        return False
+    if ".." in tag or "@{" in tag or "//" in tag or "/." in tag:
+        return False
+    if tag.startswith("refs/") or tag.endswith(".") or tag.endswith("/"):
+        return False
+    if any(seg.endswith(".lock") for seg in tag.split("/")):
+        return False
+    if _u151_nfc(tag) != tag:
+        return False
+    if any(
+        (0x80 <= ord(ch) <= 0x9F)
+        or _u151_is_forbidden_format(ord(ch))
+        or not _u151_is_assigned(ord(ch))
+        for ch in tag
+    ):
+        return False
+    return True
+
+
+def _is_valid_mcp_package_ref(ref: Any) -> bool:
+    if not isinstance(ref, str) or not _MCP_PACKAGE_REF_RE.match(ref):
+        return False
+    if ".." in ref or _MCP_FORBIDDEN_RUNNERS_RE.search(ref):
+        return False
+    return True
+
+
+def _is_shell_script_path(path: Any) -> bool:
+    return isinstance(path, str) and _ascii_lower(path).endswith(_V1_SHELL_SCRIPT_EXTS)
+
+
+def _v1_derive_module_id(path: str) -> str:
+    low = _ascii_lower(path)
+    cleaned = "".join(c if ("a" <= c <= "z" or "0" <= c <= "9" or c in "._-") else "-" for c in low)
+    cleaned = cleaned.strip("._-")
+    if (
+        cleaned
+        and len(cleaned) <= 128
+        and _SAFE_NAME_STRICT_RE.match(cleaned)
+        and cleaned.split(".", 1)[0] not in WINDOWS_RESERVED_DEVICES
+    ):
+        return cleaned
+    return "mod-" + hashlib.sha256(path.encode("utf-8")).hexdigest()[:8]
+
+
+def _validate_git_endpoint_and_ssrf(ctx: SpecContext, ep: Any) -> str | None:
+    if not isinstance(ep, str) or not ep:
+        return "SCOPE_SOURCE_INVALID"
+    err, host = _validate_endpoint(ctx, ep)
+    if err:
+        return err
+    if host and _ssrf_blocked_for_target(host, None, None, False):
+        return "TRANSPORT_ENDPOINT_DENIED"
+    return None
+
+
 def _is_v1_forbidden_mcp(entry: Any) -> bool:
     if not isinstance(entry, dict):
         return True
@@ -2767,7 +3263,10 @@ def _is_v1_forbidden_mcp(entry: Any) -> bool:
             return True
     for k in ("command", "url", "endpoint", "package_ref"):
         v = entry.get(k)
-        if isinstance(v, str) and ("npx" in v.lower() or v.lower().startswith("http://")):
+        if isinstance(v, str) and (
+            _MCP_FORBIDDEN_RUNNERS_RE.search(v)
+            or v.lower().startswith("http://")
+        ):
             return True
     return False
 
@@ -2798,6 +3297,8 @@ def _v1_validate_mcp_decl(mc: Any) -> dict[str, Any]:
         _v1_check_str_keys(srv, frozenset({"kind", "endpoint"}), ("kind", "endpoint"))
     elif skind == "package":
         _v1_check_str_keys(srv, frozenset({"kind", "package_ref", "runtime_pin"}), ("kind", "package_ref", "runtime_pin"))
+        _v1_req("package_ref" in srv and "runtime_pin" in srv)
+        _v1_req(srv["runtime_pin"] in ("uv_wheel", "binary") and _is_valid_mcp_package_ref(srv["package_ref"]))
     else:
         raise _V1ManifestError()
     auth = mc.get("auth")
@@ -2843,9 +3344,10 @@ def _v1_parse_source_def(sdef: Any, *, allow_local: bool) -> tuple[dict[str, Any
             return (None, "MANIFEST_INVALID")
         if "kind" in sdef and sdef["kind"] != "local":
             return (None, "SCOPE_SOURCE_INVALID")
-        if not isinstance(sdef["path"], str) or not sdef["path"]:
+        p = sdef["path"]
+        if not isinstance(p, str) or not p or _u151_nfc(p) != p or _validate_rel_path_segments(p) is not None:
             return (None, "SCOPE_SOURCE_INVALID")
-        return ({"kind": "local", "path": sdef["path"]}, None)
+        return ({"kind": "local", "path": p}, None)
     allowed_all = ("kind", "url", "git", "mirrors", "path") if allow_local else ("kind", "url", "git")
     if any(k not in allowed_all for k in sdef):
         return (None, "MANIFEST_INVALID")
@@ -2854,7 +3356,8 @@ def _v1_parse_source_def(sdef: Any, *, allow_local: bool) -> tuple[dict[str, Any
 
 _V1_CAP_OBJ_KEYS = frozenset({"network", "filesystem", "exec", "secrets", "env_read", "prompt_scope"})
 _V1_IGNORE_MODES = frozenset({"gitignore", "exclude", "git-exclude", "local", "auto", "none"})
-_V1_SCRIPT_EXEC_POLICIES = frozenset({"isolated", "restricted", "sandboxed", "enforced", "default"})
+_V1_SCRIPT_EXEC_POLICIES = frozenset({"script-worker-v1", "isolated", "restricted", "sandboxed", "enforced", "default"})
+_V1_PROJECT_OBJ_KEYS = frozenset({"alias", "name", "id", "description", "default_profile", "default_harness"})
 
 
 class _V1ShellScriptError(Exception):
@@ -2865,30 +3368,51 @@ class _V1ModuleError(Exception):
     pass
 
 
+class _V1EndpointError(Exception):
+    pass
+
+
 def _v1_extract_ref_pin(ref_val: Any) -> tuple[str, str]:
     """Parse real Go v9/csk ref object {'kind': 'revision'|'tag'|'branch', 'value': str} or string tag."""
     if isinstance(ref_val, str):
-        _v1_req(bool(ref_val))
+        _v1_req(bool(ref_val) and _is_valid_git_tag_name(ref_val))
         return ("tag", ref_val)
     _v1_req(isinstance(ref_val, dict) and set(ref_val.keys()) == {"kind", "value"})
     rk = ref_val["kind"]
     rv = ref_val["value"]
     _v1_req(isinstance(rk, str) and isinstance(rv, str) and bool(rv))
     if rk == "revision":
+        _v1_req(bool(_OID_HEX_RE.match(rv)))
         return ("revision", rv)
     if rk == "tag":
+        _v1_req(_is_valid_git_tag_name(rv))
         return ("tag", rv)
     # rk == "branch" or any unknown ref kind MUST refuse MANIFEST_INVALID
     raise _V1ManifestError()
 
 
+def _v1_validate_cap_obj(raw_caps: dict[str, Any]) -> bool:
+    if any(ck not in _V1_CAP_OBJ_KEYS for ck in raw_caps):
+        return False
+    for ck, cv in raw_caps.items():
+        if cv == "none":
+            continue
+        if ck == "filesystem" and cv == "repo":
+            continue
+        if ck == "prompt_scope" and isinstance(cv, str) and bool(cv):
+            continue
+        if not (isinstance(cv, list) and all(isinstance(x, str) and bool(x) for x in cv)):
+            return False
+    return True
+
+
 def run_v1_translate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
-    """Optional deterministic legacy v1 manifest translator (SPEC-02 CR-MNFT-007, module v1-compat-v1, DEC-11).
+    """Optional deterministic legacy v1 manifest translator (SPEC-02 CR-MNFT-007, module v1-compat-v1, DEC-11, DEC-17).
 
     Exact precedence:
       1. v1-compat-v1 enabled -> MODULE_UNSUPPORTED
       2. SPEC-01 Steps 1-4 strict JSON + depth <= 64 (after at most one optional leading UTF-8 BOM) -> WIRE_*
-      3. legacy_kind + schema_version + closed key & semantic validation -> MANIFEST_INVALID / SCOPE_SOURCE_INVALID / WIRE_MEMBER
+      3. legacy_kind + schema_version + closed key & semantic validation -> MANIFEST_INVALID / SCOPE_SOURCE_INVALID / TRANSPORT_ENDPOINT_DENIED / WIRE_MEMBER
       4. owning feature module checks (build-*-v1 / script-worker-v1 / tool-provisioning-v1 / mcp-v1) -> MODULE_UNSUPPORTED
       5. final v2 wire_validate + translated_sha256 = "sha256:" + hex(SHA256(JCS(translated_v2_doc)))
     """
@@ -2916,6 +3440,8 @@ def run_v1_translate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             return _refuse(d_err)
 
     assert isinstance(raw_doc, dict)
+    if _has_proto_pollution_keys(raw_doc):
+        return _refuse("MANIFEST_INVALID")
     advisory_keys = frozenset({"locale", "author", "homepage"})
 
     def _norm_mode(m: Any) -> str:
@@ -2924,6 +3450,14 @@ def run_v1_translate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
         _v1_req(m == "runtime")
         return "runtime"
 
+    def _check_pin_values(entry: dict[str, Any]) -> None:
+        if "range" in entry:
+            _v1_req(_is_valid_range_syntax(entry["range"]))
+        if "tag" in entry:
+            _v1_req(_is_valid_git_tag_name(entry["tag"]))
+        if "revision" in entry:
+            _v1_req(isinstance(entry["revision"], str) and bool(_OID_HEX_RE.match(entry["revision"])))
+
     try:
         if legacy_kind == "agents-runtime":
             # Versionless legacy csk agents/runtime.json fallback is LOCKED to refuse v1_shell_script_unsupported.
@@ -2931,7 +3465,7 @@ def run_v1_translate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
 
         if legacy_kind in ("agent-skill", "csk-skill"):
             sv = raw_doc.get("schema_version")
-            max_sv = 8 if legacy_kind == "csk-skill" else 10
+            max_sv = 8 if legacy_kind == "csk-skill" else 9
             if isinstance(sv, bool) or not isinstance(sv, int) or not (1 <= sv <= max_sv):
                 return _refuse("MANIFEST_INVALID")
             allowed_top = frozenset({
@@ -2957,15 +3491,11 @@ def run_v1_translate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             if "capabilities" in raw_doc:
                 raw_caps = raw_doc["capabilities"]
                 if isinstance(raw_caps, list):
-                    _v1_req(all(isinstance(c, str) for c in raw_caps))
+                    _v1_req(all(isinstance(c, str) and c in ctx.skill_script_capabilities for c in raw_caps))
                     out["capabilities"] = list(raw_caps)
                 elif isinstance(raw_caps, dict):
-                    if any(ck not in _V1_CAP_OBJ_KEYS for ck in raw_caps):
+                    if not _v1_validate_cap_obj(raw_caps):
                         return _refuse("MANIFEST_INVALID")
-                    for cv in raw_caps.values():
-                        if cv == "none":
-                            continue
-                        _v1_req(isinstance(cv, list) and all(isinstance(x, str) and bool(x) for x in cv))
                     if raw_caps:
                         warnings.append("V1_TRANSLATION_IGNORED_FIELD")
                 else:
@@ -2973,7 +3503,7 @@ def run_v1_translate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             for adv in advisory_keys:
                 if adv in raw_doc:
                     warnings.append("V1_TRANSLATION_IGNORED_FIELD")
-            # Legacy csk/Go build_roots & runtime_roots: validate disjoint RelPosixPath & drop with advisory warning
+            # Legacy csk/Go build_roots & runtime_roots: validate disjoint RelPosixPath via _path_fold_keys() (APFS/NTFS-safe!) & drop with advisory warning
             b_roots = raw_doc.get("build_roots")
             r_roots = raw_doc.get("runtime_roots")
             norm_b_roots: set[str] = set()
@@ -2991,9 +3521,12 @@ def run_v1_translate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                     norm_r_roots.add(rr)
                 warnings.append("V1_TRANSLATION_IGNORED_FIELD")
             for br in norm_b_roots:
+                b_fkeys = _path_fold_keys(br)
                 for rr in norm_r_roots:
-                    if br == rr or br.startswith(rr + "/") or rr.startswith(br + "/"):
-                        return _refuse("MANIFEST_INVALID")
+                    r_fkeys = _path_fold_keys(rr)
+                    for (_, bk), (_, rk) in zip(b_fkeys, r_fkeys):
+                        if bk == rk or bk.startswith(rk + "/") or rk.startswith(bk + "/"):
+                            return _refuse("MANIFEST_INVALID")
 
             src_out: dict[str, str] = {}
             if "sources" in raw_doc:
@@ -3005,14 +3538,20 @@ def run_v1_translate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                     parsed_src, src_err = _v1_parse_source_def(sdef, allow_local=False)
                     if src_err is not None or not isinstance(parsed_src, str):
                         return _refuse(src_err or "SCOPE_SOURCE_INVALID")
+                    ep_ssrf_err = _validate_git_endpoint_and_ssrf(ctx, parsed_src)
+                    if ep_ssrf_err is not None:
+                        return _refuse(ep_ssrf_err)
                     src_out[sname] = parsed_src
 
-            # Real Go/csk build_repositories{} map for go-repository-v1 resolution
+            # Real Go/csk build_repositories{} map for go-repository-v1 resolution (validated even if unreferenced! EB-H5)
             build_repos: dict[str, dict[str, Any]] = {}
             if "build_repositories" in raw_doc:
                 raw_br = raw_doc["build_repositories"]
                 _v1_req(isinstance(raw_br, dict))
-                allowed_br_keys = frozenset({"git", "url", "ref", "range", "version", "tag", "revision", "source_dir", "directory"})
+                allowed_br_keys = frozenset({
+                    "git", "url", "ref", "range", "version", "tag", "revision",
+                    "locked_commit", "source_dir", "directory",
+                })
                 for rname, rdef in sorted(raw_br.items()):
                     _v1_req(isinstance(rname, str) and bool(rname) and isinstance(rdef, dict))
                     _v1_req(all(k in allowed_br_keys for k in rdef))
@@ -3021,6 +3560,9 @@ def run_v1_translate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                     _v1_req(not ("range" in rdef and "version" in rdef))
                     rurl = rdef.get("git") if "git" in rdef else rdef.get("url")
                     _v1_req(isinstance(rurl, str) and bool(rurl))
+                    ep_ssrf_err = _validate_git_endpoint_and_ssrf(ctx, rurl)
+                    if ep_ssrf_err is not None:
+                        return _refuse(ep_ssrf_err)
                     r_entry: dict[str, Any] = {"repo_url": rurl}
                     if "source_dir" in rdef:
                         _v1_req(isinstance(rdef["source_dir"], str) and bool(rdef["source_dir"]) and rdef["source_dir"] != ".")
@@ -3029,15 +3571,27 @@ def run_v1_translate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                         _v1_req(isinstance(rdef["directory"], str) and bool(rdef["directory"]) and rdef["directory"] != ".")
                         r_entry["source_dir"] = rdef["directory"]
                     flat_pins = [pk for pk in ("range", "version", "tag", "revision") if pk in rdef]
+                    pin_dict: dict[str, Any] = {}
                     if "ref" in rdef:
                         _v1_req(not flat_pins)
                         pk, pv = _v1_extract_ref_pin(rdef["ref"])
-                        r_entry[pk] = pv
+                        pin_dict[pk] = pv
                     elif flat_pins:
                         _v1_req(len(flat_pins) == 1)
                         pk = flat_pins[0]
                         _v1_req(isinstance(rdef[pk], str) and bool(rdef[pk]))
-                        r_entry["range" if pk == "version" else pk] = rdef[pk]
+                        pin_dict["range" if pk == "version" else pk] = rdef[pk]
+                    _check_pin_values(pin_dict)
+                    if "locked_commit" in rdef:
+                        lc = rdef["locked_commit"]
+                        _v1_req(isinstance(lc, str) and bool(_OID_HEX_RE.match(lc)))
+                        if "revision" in pin_dict and pin_dict["revision"] != lc:
+                            raise _V1ManifestError()
+                        if pin_dict and "revision" not in pin_dict:
+                            warnings.append("V1_TRANSLATION_IGNORED_FIELD")
+                        r_entry["revision"] = lc
+                    else:
+                        r_entry.update(pin_dict)
                     build_repos[rname] = r_entry
 
             raw_deps = raw_doc.get("dependencies")
@@ -3051,13 +3605,18 @@ def run_v1_translate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                     any(k not in allowed_dep_keys for k in raw_deps)
                     or any(
                         overlap_k in raw_deps and overlap_k in raw_doc
-                        for overlap_k in ("skills", "system_commands", "tools", "scripts", "mcp", "commands")
+                        for overlap_k in ("skills", "system_commands", "tools", "scripts", "mcp")
                     )
                     or (("builds" in raw_deps or "build_commands" in raw_deps) and ("builds" in raw_doc or "build_commands" in raw_doc))
                     or ("builds" in raw_deps and "build_commands" in raw_deps)
                     or ("mcp_servers" in raw_deps and ("mcp" in raw_deps or "mcp" in raw_doc))
                 ):
                     return _refuse("MANIFEST_INVALID")
+                # Allow top-level commands alongside EMPTY dependencies.commands ([] or {}); refuse iff BOTH non-empty!
+                if "commands" in raw_deps and "commands" in raw_doc:
+                    _v1_req(isinstance(raw_deps["commands"], (list, dict)) and isinstance(raw_doc["commands"], (list, dict)))
+                    if bool(raw_deps["commands"]) and bool(raw_doc["commands"]):
+                        return _refuse("MANIFEST_INVALID")
             _v1_req(not ("builds" in raw_doc and "build_commands" in raw_doc))
 
             deps: dict[str, Any] = {}
@@ -3093,6 +3652,9 @@ def run_v1_translate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                         if "git" in s or "url" in s:
                             git_u = s["git"] if "git" in s else s["url"]
                             _v1_req(bool(git_u))
+                            ep_ssrf_err = _validate_git_endpoint_and_ssrf(ctx, git_u)
+                            if ep_ssrf_err is not None:
+                                return _refuse(ep_ssrf_err)
                             src_name = "inline-" + hashlib.sha256(git_u.encode("utf-8")).hexdigest()[:8]
                             if src_name in src_out and src_out[src_name] != git_u:
                                 return _refuse("SCOPE_SOURCE_INVALID")
@@ -3123,6 +3685,7 @@ def run_v1_translate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                             if "revision" in s:
                                 _v1_req("revision" not in entry)
                                 entry["revision"] = s["revision"]
+                            _check_pin_values(entry)
                         tr_skills.append(entry)
                     deps["skills"] = tr_skills
 
@@ -3137,6 +3700,14 @@ def run_v1_translate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
 
             builds: list[dict[str, Any]] = []
             scripts: list[dict[str, Any]] = []
+            seen_exported_cmds: set[str] = set()
+
+            def _record_exported_cmd(cmd_s: str) -> None:
+                key_c = _ascii_lower(cmd_s)
+                if key_c in seen_exported_cmds:
+                    raise _V1ManifestError()
+                seen_exported_cmds.add(key_c)
+
             if isinstance(raw_deps, dict) and "builds" in raw_deps:
                 raw_builds = raw_deps["builds"]
             elif isinstance(raw_deps, dict) and "build_commands" in raw_deps:
@@ -3150,6 +3721,76 @@ def run_v1_translate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                 _v1_req(isinstance(raw_builds, list))
             if raw_scripts is not None:
                 _v1_req(isinstance(raw_scripts, list))
+
+            def _translate_script_spec(cmd_name: str | None, spec: dict[str, Any], *, typed_cmd: bool) -> None:
+                if typed_cmd:
+                    allowed_sc = frozenset({
+                        "type", "command", "name", "unix_path", "win_path",
+                        "entry", "script", "path", "execution_policy",
+                        "interpreter", "runtime", "capabilities", "timeout_ms",
+                    })
+                    str_k = ("type", "command", "name", "unix_path", "win_path", "entry", "script", "path", "interpreter", "runtime")
+                    path_fields = ("entry", "script", "path", "unix_path")
+                else:
+                    allowed_sc = frozenset({
+                        "command", "name", "entry", "script", "path",
+                        "interpreter", "runtime", "execution_policy", "capabilities", "timeout_ms",
+                    })
+                    str_k = ("command", "name", "entry", "script", "path", "interpreter", "runtime")
+                    path_fields = ("entry", "script", "path")
+                _v1_req(all(k in allowed_sc for k in spec))
+                for sk in str_k:
+                    if sk in spec:
+                        _v1_req(isinstance(spec[sk], str))
+                _v1_req(not ("command" in spec and "name" in spec))
+                _v1_req(not ("interpreter" in spec and "runtime" in spec))
+                # Step 3 unconditional security bans (EB-H7) BEFORE Step 4 module gate:
+                # 1. Explicit interpreter/runtime in {"python3", "python3-v1"} required (NEVER default omitted runtime!)
+                interp = spec.get("interpreter") if "interpreter" in spec else spec.get("runtime")
+                if interp not in ("python3", "python3-v1"):
+                    raise _V1ShellScriptError()
+                path_candidates = [spec[ek] for ek in path_fields if ek in spec]
+                _v1_req(len(path_candidates) == 1)
+                entry_path = path_candidates[0]
+                # 2. Unconditionally refuse shell extensions across ALL script path fields
+                if _is_shell_script_path(entry_path) or ("win_path" in spec and _is_shell_script_path(spec["win_path"])):
+                    raise _V1ShellScriptError()
+                if not _module_closure_satisfied(ctx, "script-worker-v1", enabled):
+                    raise _V1ModuleError()
+                eff_cmd = spec.get("command") or spec.get("name") or cmd_name
+                if cmd_name is not None and ("command" in spec or "name" in spec):
+                    _v1_req(eff_cmd == cmd_name)
+                if "win_path" in spec:
+                    _v1_req(bool(spec["win_path"]))
+                    warnings.append("V1_TRANSLATION_IGNORED_FIELD")
+                _v1_req(isinstance(eff_cmd, str) and bool(eff_cmd) and isinstance(entry_path, str) and bool(entry_path))
+                _record_exported_cmd(eff_cmd)
+                sc_obj: dict[str, Any] = {"command": eff_cmd, "entry": entry_path, "runtime": "python3-v1"}
+                if "execution_policy" in spec:
+                    ep = spec["execution_policy"]
+                    if isinstance(ep, str):
+                        _v1_req(ep in _V1_SCRIPT_EXEC_POLICIES)
+                        warnings.append("V1_TRANSLATION_IGNORED_FIELD")
+                    elif isinstance(ep, dict):
+                        # EB-H8: refuse dual-placement of dict execution_policy alongside top-level capabilities/timeout_ms
+                        if "capabilities" in spec or "timeout_ms" in spec:
+                            raise _V1ManifestError()
+                        _v1_req(all(k in ("capabilities", "timeout_ms") for k in ep))
+                        if "capabilities" in ep:
+                            _v1_req(isinstance(ep["capabilities"], list) and all(isinstance(c, str) and c in ctx.skill_script_capabilities for c in ep["capabilities"]))
+                            sc_obj["capabilities"] = list(ep["capabilities"])
+                        if "timeout_ms" in ep:
+                            _v1_req(type(ep["timeout_ms"]) is int)
+                            sc_obj["timeout_ms"] = ep["timeout_ms"]
+                    else:
+                        raise _V1ManifestError()
+                if "capabilities" in spec:
+                    _v1_req(isinstance(spec["capabilities"], list) and all(isinstance(c, str) and c in ctx.skill_script_capabilities for c in spec["capabilities"]))
+                    sc_obj["capabilities"] = list(spec["capabilities"])
+                if "timeout_ms" in spec:
+                    _v1_req(type(spec["timeout_ms"]) is int)
+                    sc_obj["timeout_ms"] = spec["timeout_ms"]
+                scripts.append(sc_obj)
 
             def _translate_typed_command(cmd_name: str | None, spec: dict[str, Any]) -> None:
                 ctype = spec.get("type")
@@ -3198,6 +3839,8 @@ def run_v1_translate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                             for pk in ("range", "tag", "revision"):
                                 if pk in r_info:
                                     b_obj[pk] = r_info[pk]
+                        _check_pin_values(b_obj)
+                        _record_exported_cmd(eff_cmd)
                         builds.append(b_obj)
                         return
                     allowed_bld_keys = frozenset({
@@ -3218,8 +3861,14 @@ def run_v1_translate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                     if cmd_name is not None and ("command" in spec or "name" in spec):
                         _v1_req(eff_cmd == cmd_name)
                     b_obj = {k: spec[k] for k in ("driver", "source_dir", "package_target", "repo_url", "range", "tag", "revision") if k in spec}
-                    if isinstance(eff_cmd, str):
+                    if "repo_url" in b_obj:
+                        ep_ssrf_err = _validate_git_endpoint_and_ssrf(ctx, b_obj["repo_url"])
+                        if ep_ssrf_err is not None:
+                            raise _V1EndpointError(ep_ssrf_err)
+                    _check_pin_values(b_obj)
+                    if isinstance(eff_cmd, str) and eff_cmd:
                         b_obj["command"] = eff_cmd
+                        _record_exported_cmd(eff_cmd)
                     builds.append(b_obj)
                     return
                 if ctype == "system":
@@ -3227,6 +3876,8 @@ def run_v1_translate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                     _v1_check_str_keys(spec, allowed_sys, tuple(allowed_sys))
                     _v1_req(not ("command" in spec and "name" in spec))
                     sys_name = spec.get("command") or spec.get("name") or cmd_name
+                    if cmd_name is not None and ("command" in spec or "name" in spec):
+                        _v1_req(sys_name == cmd_name)
                     _v1_req(isinstance(sys_name, str) and bool(sys_name))
                     sys_obj: dict[str, Any] = {"name": sys_name}
                     for opt_sk in ("hint", "search_policy"):
@@ -3235,78 +3886,11 @@ def run_v1_translate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                     sc_list.append(sys_obj)
                     return
                 if ctype == "script":
-                    allowed_sc = frozenset({
-                        "type", "command", "name", "unix_path", "win_path",
-                        "entry", "script", "path", "execution_policy",
-                        "interpreter", "runtime", "capabilities", "timeout_ms",
-                    })
-                    _v1_req(all(k in allowed_sc for k in spec))
-                    for sk in ("type", "command", "name", "unix_path", "win_path", "entry", "script", "path", "interpreter", "runtime"):
-                        if sk in spec:
-                            _v1_req(isinstance(spec[sk], str))
-                    _v1_req(not ("command" in spec and "name" in spec))
-                    _v1_req(not ("interpreter" in spec and "runtime" in spec))
-                    interp = spec.get("interpreter") if "interpreter" in spec else spec.get("runtime")
-                    if interp not in ("python3", "python3-v1"):
-                        raise _V1ShellScriptError()
-                    if not _module_closure_satisfied(ctx, "script-worker-v1", enabled):
-                        raise _V1ModuleError()
-                    eff_cmd = spec.get("command") or spec.get("name") or cmd_name
-                    if cmd_name is not None and ("command" in spec or "name" in spec):
-                        _v1_req(eff_cmd == cmd_name)
-                    path_candidates = [spec[ek] for ek in ("entry", "script", "path", "unix_path") if ek in spec]
-                    _v1_req(len(path_candidates) == 1)
-                    entry_path = path_candidates[0]
-                    if "win_path" in spec:
-                        _v1_req(bool(spec["win_path"]))
-                        warnings.append("V1_TRANSLATION_IGNORED_FIELD")
-                    _v1_req(isinstance(eff_cmd, str) and bool(eff_cmd) and isinstance(entry_path, str) and bool(entry_path))
-                    sc_obj: dict[str, Any] = {"command": eff_cmd, "entry": entry_path, "runtime": "python3-v1"}
-                    if "execution_policy" in spec:
-                        ep = spec["execution_policy"]
-                        if isinstance(ep, str):
-                            _v1_req(ep in _V1_SCRIPT_EXEC_POLICIES)
-                            warnings.append("V1_TRANSLATION_IGNORED_FIELD")
-                        elif isinstance(ep, dict):
-                            _v1_req(all(k in ("capabilities", "timeout_ms") for k in ep))
-                            if "capabilities" in ep:
-                                _v1_req(isinstance(ep["capabilities"], list) and all(isinstance(c, str) for c in ep["capabilities"]))
-                                if "capabilities" not in spec:
-                                    sc_obj["capabilities"] = list(ep["capabilities"])
-                            if "timeout_ms" in ep:
-                                _v1_req(type(ep["timeout_ms"]) is int)
-                                if "timeout_ms" not in spec:
-                                    sc_obj["timeout_ms"] = ep["timeout_ms"]
-                        else:
-                            raise _V1ManifestError()
-                    if "capabilities" in spec:
-                        _v1_req(isinstance(spec["capabilities"], list) and all(isinstance(c, str) for c in spec["capabilities"]))
-                        sc_obj["capabilities"] = list(spec["capabilities"])
-                    if "timeout_ms" in spec:
-                        _v1_req(type(spec["timeout_ms"]) is int)
-                        sc_obj["timeout_ms"] = spec["timeout_ms"]
-                    scripts.append(sc_obj)
+                    _translate_script_spec(cmd_name, spec, typed_cmd=True)
                     return
-                # Legacy untyped array script entry
-                if ctype is None and ("entry" in spec or "script" in spec):
-                    if not _module_closure_satisfied(ctx, "script-worker-v1", enabled):
-                        raise _V1ModuleError()
-                    allowed_scr_keys = frozenset({"command", "name", "entry", "script", "path", "runtime", "capabilities", "timeout_ms"})
-                    _v1_check_str_keys(spec, allowed_scr_keys, ("command", "name", "entry", "script", "path", "runtime"))
-                    _v1_req(not ("command" in spec and "name" in spec))
-                    _v1_req(sum(1 for ek in ("entry", "script", "path") if ek in spec) == 1)
-                    eff_cmd = spec.get("command") or spec.get("name") or cmd_name
-                    entry_path = spec.get("entry") or spec.get("script") or spec.get("path")
-                    runtime_name = spec.get("runtime", "python3-v1")
-                    _v1_req(isinstance(eff_cmd, str) and isinstance(entry_path, str) and isinstance(runtime_name, str))
-                    sc_obj = {"command": eff_cmd, "entry": entry_path, "runtime": runtime_name}
-                    if "capabilities" in spec:
-                        _v1_req(isinstance(spec["capabilities"], list) and all(isinstance(c, str) for c in spec["capabilities"]))
-                        sc_obj["capabilities"] = list(spec["capabilities"])
-                    if "timeout_ms" in spec:
-                        _v1_req(type(spec["timeout_ms"]) is int)
-                        sc_obj["timeout_ms"] = spec["timeout_ms"]
-                    scripts.append(sc_obj)
+                # Legacy untyped array/dict script entry
+                if ctype is None and ("entry" in spec or "script" in spec or "path" in spec):
+                    _translate_script_spec(cmd_name, spec, typed_cmd=False)
                     return
                 raise _V1ManifestError()
 
@@ -3317,28 +3901,18 @@ def run_v1_translate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                     _translate_typed_command(None, {"type": "build", **b} if "type" not in b else b)
 
             if raw_scripts:
-                if not _module_closure_satisfied(ctx, "script-worker-v1", enabled):
-                    return _refuse("MODULE_UNSUPPORTED")
-                allowed_scr_keys = frozenset({"command", "name", "entry", "script", "path", "runtime", "capabilities", "timeout_ms"})
                 for sc in raw_scripts:
                     _v1_req(isinstance(sc, dict))
-                    _v1_check_str_keys(sc, allowed_scr_keys, ("command", "name", "entry", "script", "path", "runtime"))
-                    _v1_req(not ("command" in sc and "name" in sc))
-                    _v1_req(sum(1 for ek in ("entry", "script", "path") if ek in sc) == 1)
-                    cmd_name_s = sc.get("command") or sc.get("name")
-                    entry_path = sc.get("entry") or sc.get("script") or sc.get("path")
-                    runtime_name = sc.get("runtime", "python3-v1")
-                    _v1_req(isinstance(cmd_name_s, str) and isinstance(entry_path, str) and isinstance(runtime_name, str))
-                    sc_obj = {"command": cmd_name_s, "entry": entry_path, "runtime": runtime_name}
-                    if "capabilities" in sc:
-                        _v1_req(isinstance(sc["capabilities"], list) and all(isinstance(c, str) for c in sc["capabilities"]))
-                        sc_obj["capabilities"] = list(sc["capabilities"])
-                    if "timeout_ms" in sc:
-                        _v1_req(type(sc["timeout_ms"]) is int)
-                        sc_obj["timeout_ms"] = sc["timeout_ms"]
-                    scripts.append(sc_obj)
+                    _translate_script_spec(None, sc, typed_cmd=False)
 
-            raw_commands = raw_deps["commands"] if (isinstance(raw_deps, dict) and "commands" in raw_deps) else raw_doc.get("commands")
+            if isinstance(raw_deps, dict) and "commands" in raw_deps and bool(raw_deps["commands"]):
+                raw_commands = raw_deps["commands"]
+            elif "commands" in raw_doc and bool(raw_doc["commands"]):
+                raw_commands = raw_doc["commands"]
+            elif isinstance(raw_deps, dict) and "commands" in raw_deps:
+                raw_commands = raw_deps["commands"]
+            else:
+                raw_commands = raw_doc.get("commands")
             if raw_commands is not None:
                 if isinstance(raw_commands, dict):
                     for cname, cspec in sorted(raw_commands.items()):
@@ -3353,11 +3927,19 @@ def run_v1_translate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             tr_tools: list[dict[str, Any]] = []
             raw_tools = raw_deps["tools"] if (isinstance(raw_deps, dict) and "tools" in raw_deps) else raw_doc.get("tools")
             if raw_tools is not None:
-                _v1_req(isinstance(raw_tools, list))
-                if raw_tools:
+                if isinstance(raw_tools, dict):
+                    tools_list: list[dict[str, Any]] = []
+                    for tk, tv in sorted(raw_tools.items()):
+                        _v1_req(isinstance(tk, str) and bool(tk) and isinstance(tv, dict))
+                        _v1_req("name" not in tv or tv["name"] == tk)
+                        tools_list.append({"name": tk, **tv})
+                else:
+                    _v1_req(isinstance(raw_tools, list))
+                    tools_list = raw_tools
+                if tools_list:
                     if not _module_closure_satisfied(ctx, "tool-provisioning-v1", enabled):
                         return _refuse("MODULE_UNSUPPORTED")
-                    tr_tools = [_v1_validate_tool_dep(td) for td in raw_tools]
+                    tr_tools = [_v1_validate_tool_dep(td) for td in tools_list]
 
             tr_mcp: list[dict[str, Any]] = []
             if isinstance(raw_deps, dict) and "mcp" in raw_deps:
@@ -3435,7 +4017,16 @@ def run_v1_translate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                 warnings.append("V1_TRANSLATION_IGNORED_FIELD")
             if "project" in raw_doc:
                 proj_v = raw_doc["project"]
-                _v1_req(isinstance(proj_v, str) and 1 <= len(proj_v) <= 128 and "/" not in proj_v and "\\" not in proj_v)
+                if isinstance(proj_v, str):
+                    _v1_req(1 <= len(proj_v) <= 128 and "/" not in proj_v and "\\" not in proj_v)
+                elif isinstance(proj_v, dict):
+                    _v1_req(all(pk in _V1_PROJECT_OBJ_KEYS for pk in proj_v))
+                    for pk, pv in proj_v.items():
+                        _v1_req(isinstance(pv, str) and 1 <= len(pv) <= 256)
+                        if pk in ("alias", "id"):
+                            _v1_req(len(pv) <= 128 and "/" not in pv and "\\" not in pv)
+                else:
+                    raise _V1ManifestError()
                 warnings.append("V1_TRANSLATION_IGNORED_FIELD")
             if "ignore_mode" in raw_doc:
                 im_v = raw_doc["ignore_mode"]
@@ -3451,12 +4042,21 @@ def run_v1_translate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                 parsed_sf, sf_err = _v1_parse_source_def(sdef, allow_local=True)
                 if sf_err is not None or parsed_sf is None:
                     return _refuse(sf_err or "SCOPE_SOURCE_INVALID")
-                sources_out[sname] = {"kind": "git", "url": parsed_sf} if isinstance(parsed_sf, str) else parsed_sf
+                sf_obj = {"kind": "git", "url": parsed_sf} if isinstance(parsed_sf, str) else parsed_sf
+                if sf_obj.get("kind") == "git":
+                    ep_ssrf_err = _validate_git_endpoint_and_ssrf(ctx, sf_obj["url"])
+                    if ep_ssrf_err is not None:
+                        return _refuse(ep_ssrf_err)
+                    for mir in sf_obj.get("mirrors", []):
+                        m_err = _validate_git_endpoint_and_ssrf(ctx, mir)
+                        if m_err is not None:
+                            return _refuse(m_err)
+                sources_out[sname] = sf_obj
 
             raw_skills_sf = raw_doc.get("skills", [])
             if isinstance(raw_skills_sf, dict):
                 raw_skills_list = []
-                for k, v in raw_skills_sf.items():
+                for k, v in sorted(raw_skills_sf.items()):
                     _v1_req(isinstance(v, dict) and ("name" not in v or v["name"] == k))
                     raw_skills_list.append({"name": k, **v})
             else:
@@ -3468,20 +4068,29 @@ def run_v1_translate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                 {"name", "source", "dir", "directory", "mode", "range", "version", "tag", "ref", "revision"}
                 | ({"url", "git"} if sv == 1 else set())
             )
+            str_sf_sk = tuple(k for k in allowed_sf_sk if k != "ref")
             for s in raw_skills_list:
                 _v1_req(isinstance(s, dict))
-                _v1_check_str_keys(s, allowed_sf_sk, tuple(allowed_sf_sk))
+                _v1_check_str_keys(s, allowed_sf_sk, str_sf_sk)
                 _v1_req(isinstance(s.get("name"), str))
                 _v1_req(not ("dir" in s and "directory" in s))
                 _v1_req(not ("range" in s and "version" in s))
                 _v1_req(not ("tag" in s and "ref" in s))
+                _v1_req(not ("source" in s and ("url" in s or "git" in s)))
                 src_name = s.get("source")
                 if sv == 1 and src_name is None and ("url" in s or "git" in s):
                     _v1_req(not ("url" in s and "git" in s))
                     inline_u = s.get("url") if "url" in s else s.get("git")
                     _v1_req(isinstance(inline_u, str) and bool(inline_u))
+                    ep_ssrf_err = _validate_git_endpoint_and_ssrf(ctx, inline_u)
+                    if ep_ssrf_err is not None:
+                        return _refuse(ep_ssrf_err)
                     src_name = "inline-" + hashlib.sha256(inline_u.encode("utf-8")).hexdigest()[:8]
-                    sources_out.setdefault(src_name, {"kind": "git", "url": inline_u})
+                    expected_sf_src = {"kind": "git", "url": inline_u}
+                    # EB-C3 / T-6: refuse SCOPE_SOURCE_INVALID on inline-<hex8> collision with differing URL/kind (NEVER setdefault!)
+                    if src_name in sources_out and sources_out[src_name] != expected_sf_src:
+                        return _refuse("SCOPE_SOURCE_INVALID")
+                    sources_out[src_name] = expected_sf_src
                 _v1_req(isinstance(src_name, str) and bool(src_name))
                 item: dict[str, Any] = {
                     "name": s["name"],
@@ -3489,16 +4098,20 @@ def run_v1_translate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                     "dir": s.get("dir", s.get("directory", "")),
                     "mode": _norm_mode(s.get("mode")),
                 }
+                if "ref" in s:
+                    rk, rv = _v1_extract_ref_pin(s["ref"])
+                    _v1_req(rk not in item)
+                    item[rk] = rv
                 if "range" in s:
                     item["range"] = s["range"]
                 elif "version" in s:
                     item["range"] = s["version"]
                 if "tag" in s:
                     item["tag"] = s["tag"]
-                elif "ref" in s:
-                    item["tag"] = s["ref"]
                 if "revision" in s:
+                    _v1_req("revision" not in item)
                     item["revision"] = s["revision"]
+                _check_pin_values(item)
                 tr_skills_sf.append(item)
             skills_out = sorted(tr_skills_sf, key=lambda x: (x["source"], x["dir"], x["name"]))
             out = {
@@ -3523,15 +4136,25 @@ def run_v1_translate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                         for ck in ("tag_prefix", "range", "tag", "revision"):
                             if ck in c:
                                 ci[ck] = c[ck]
+                        _check_pin_values(ci)
                         ctx_out.append(ci)
                     out["contexts"] = ctx_out
             # Step 4 owning feature module checks -> Step 5 nested item closed-key validation
             if "tools" in raw_doc:
-                _v1_req(isinstance(raw_doc["tools"], list))
-                if raw_doc["tools"]:
+                raw_sf_tools = raw_doc["tools"]
+                if isinstance(raw_sf_tools, dict):
+                    sf_tools_list = []
+                    for tk, tv in sorted(raw_sf_tools.items()):
+                        _v1_req(isinstance(tk, str) and bool(tk) and isinstance(tv, dict))
+                        _v1_req("name" not in tv or tv["name"] == tk)
+                        sf_tools_list.append({"name": tk, **tv})
+                else:
+                    _v1_req(isinstance(raw_sf_tools, list))
+                    sf_tools_list = raw_sf_tools
+                if sf_tools_list:
                     if not _module_closure_satisfied(ctx, "tool-provisioning-v1", enabled):
                         return _refuse("MODULE_UNSUPPORTED")
-                    out["tools"] = [_v1_validate_tool_dep(td) for td in raw_doc["tools"]]
+                    out["tools"] = [_v1_validate_tool_dep(td) for td in sf_tools_list]
             raw_sf_mcp = raw_doc.get("mcp") if "mcp" in raw_doc else raw_doc.get("mcp_servers")
             if raw_sf_mcp is not None:
                 if isinstance(raw_sf_mcp, dict):
@@ -3561,11 +4184,12 @@ def run_v1_translate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
 
         if legacy_kind == "agent-context":
             sv = raw_doc.get("schema_version")
-            if isinstance(sv, bool) or sv not in (1, 2):
+            if isinstance(sv, bool) or sv not in (1, 2, 3, 4, 5):
                 return _refuse("MANIFEST_INVALID")
             allowed_top = frozenset({
-                "schema_version", "min_spec_version", "name", "version", "weight",
-                "tag_prefix", "modules", "context", "requires", "locale", "author", "homepage", "extensions",
+                "schema_version", "min_spec_version", "name", "version", "weight", "weights",
+                "tag_prefix", "modules", "context", "requires", "codex_settings",
+                "startup_verification", "locale", "author", "homepage", "extensions",
             })
             if any(k not in allowed_top for k in raw_doc):
                 return _refuse("MANIFEST_INVALID")
@@ -3574,6 +4198,19 @@ def run_v1_translate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             for adv in advisory_keys:
                 if adv in raw_doc:
                     warnings.append("V1_TRANSLATION_IGNORED_FIELD")
+            if "weights" in raw_doc:
+                wv = raw_doc["weights"]
+                _v1_req(
+                    isinstance(wv, dict)
+                    and all(isinstance(wk, str) and bool(wk) and type(wval) is int and 0 <= wval <= 1000 for wk, wval in wv.items())
+                )
+                warnings.append("V1_TRANSLATION_IGNORED_FIELD")
+            if "codex_settings" in raw_doc:
+                _v1_req(isinstance(raw_doc["codex_settings"], dict) and len(raw_doc["codex_settings"]) == 0)
+                warnings.append("V1_TRANSLATION_IGNORED_FIELD")
+            if "startup_verification" in raw_doc:
+                _v1_req(isinstance(raw_doc["startup_verification"], (bool, list, dict)))
+                warnings.append("V1_TRANSLATION_IGNORED_FIELD")
             raw_mods = raw_doc.get("modules")
             if "context" in raw_doc:
                 ctx_wrap = raw_doc["context"]
@@ -3583,13 +4220,30 @@ def run_v1_translate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                 raw_mods = []
             _v1_req(isinstance(raw_doc.get("name"), str) and bool(raw_doc["name"]) and isinstance(raw_mods, list))
             tr_mods = []
+            seen_mod_ids: set[str] = set()
             for m_item in raw_mods:
                 _v1_req(isinstance(m_item, dict))
-                _v1_check_str_keys(m_item, frozenset({"id", "path", "pinned", "boundary"}), ("id", "path"))
+                _v1_check_str_keys(m_item, frozenset({"id", "path", "pinned", "boundary", "environments", "class"}), ("id", "path", "class"))
+                _v1_req(isinstance(m_item.get("path"), str) and bool(m_item["path"]))
+                _v1_req(not ("class" in m_item and "boundary" in m_item))
                 for bk in ("pinned", "boundary"):
                     if bk in m_item:
                         _v1_req(type(m_item[bk]) is bool)
-                tr_mods.append(dict(m_item))
+                mod_id = m_item["id"] if "id" in m_item else _v1_derive_module_id(m_item["path"])
+                _v1_req(bool(mod_id) and mod_id not in seen_mod_ids)
+                seen_mod_ids.add(mod_id)
+                tm: dict[str, Any] = {"id": mod_id, "path": m_item["path"]}
+                if "pinned" in m_item:
+                    tm["pinned"] = m_item["pinned"]
+                if "boundary" in m_item:
+                    tm["boundary"] = m_item["boundary"]
+                elif "class" in m_item:
+                    _v1_req(m_item["class"] in ("root", "system"))
+                    tm["boundary"] = (m_item["class"] == "system")
+                if "environments" in m_item:
+                    _v1_req(isinstance(m_item["environments"], list) and all(isinstance(e, str) and bool(e) for e in m_item["environments"]))
+                    warnings.append("V1_TRANSLATION_IGNORED_FIELD")
+                tr_mods.append(tm)
             out = {
                 "type": "curator-context-manifest/2",
                 "name": raw_doc["name"],
@@ -3599,6 +4253,7 @@ def run_v1_translate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             for opt_k in ("min_spec_version", "weight", "tag_prefix", "extensions"):
                 if opt_k in raw_doc:
                     out[opt_k] = raw_doc[opt_k]
+            ctx_sources_out: dict[str, str] = {}
             raw_req = raw_doc.get("requires")
             if raw_req is not None:
                 _v1_req(isinstance(raw_req, dict))
@@ -3606,17 +4261,46 @@ def run_v1_translate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                     return _refuse("MANIFEST_INVALID")
                 req_out: dict[str, Any] = {}
                 if "contexts" in raw_req:
-                    _v1_req(isinstance(raw_req["contexts"], list))
-                    if raw_req["contexts"]:
+                    raw_rc = raw_req["contexts"]
+                    if isinstance(raw_rc, dict):
+                        rc_list = []
+                        for rk, rv in sorted(raw_rc.items()):
+                            _v1_req(isinstance(rk, str) and bool(rk) and isinstance(rv, dict))
+                            _v1_req("name" not in rv or rv["name"] == rk)
+                            rc_list.append({"name": rk, **rv})
+                    else:
+                        _v1_req(isinstance(raw_rc, list))
+                        rc_list = raw_rc
+                    if rc_list:
                         tr_ctxs = []
-                        allowed_rc_k = frozenset({"name", "source", "dir", "directory", "weight", "tag_prefix", "range", "tag", "revision"})
-                        for c in raw_req["contexts"]:
+                        allowed_rc_k = frozenset({
+                            "name", "source", "git", "url", "dir", "directory",
+                            "weight", "tag_prefix", "range", "version", "tag", "ref", "revision",
+                        })
+                        for c in rc_list:
                             _v1_req(isinstance(c, dict))
-                            _v1_check_str_keys(c, allowed_rc_k, ("name", "source", "dir", "directory", "tag_prefix", "range", "tag", "revision"))
-                            _v1_req(isinstance(c.get("name"), str) and not ("dir" in c and "directory" in c))
+                            _v1_check_str_keys(c, allowed_rc_k, ("name", "source", "git", "url", "dir", "directory", "tag_prefix", "range", "version", "tag", "revision"))
+                            _v1_req(isinstance(c.get("name"), str) and bool(c["name"]))
+                            _v1_req(not ("dir" in c and "directory" in c))
+                            _v1_req(not ("range" in c and "version" in c))
+                            _v1_req(not ("tag" in c and "ref" in c))
+                            _v1_req(not ("git" in c and "url" in c))
+                            _v1_req(not ("source" in c and ("git" in c or "url" in c)))
                             if "weight" in c:
                                 _v1_req(type(c["weight"]) is int)
-                            src = c.get("source", "self")
+                            if "git" in c or "url" in c:
+                                git_u = c["git"] if "git" in c else c["url"]
+                                _v1_req(bool(git_u))
+                                ep_ssrf_err = _validate_git_endpoint_and_ssrf(ctx, git_u)
+                                if ep_ssrf_err is not None:
+                                    return _refuse(ep_ssrf_err)
+                                src = "inline-" + hashlib.sha256(git_u.encode("utf-8")).hexdigest()[:8]
+                                if src in ctx_sources_out and ctx_sources_out[src] != git_u:
+                                    return _refuse("SCOPE_SOURCE_INVALID")
+                                ctx_sources_out[src] = git_u
+                            else:
+                                src = c.get("source", "self")
+                                _v1_req(isinstance(src, str) and bool(src))
                             ci: dict[str, Any] = {
                                 "name": c["name"],
                                 "source": src,
@@ -3626,23 +4310,79 @@ def run_v1_translate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                                 if ck in c:
                                     ci[ck] = c[ck]
                             if src == "self":
-                                _v1_req(not any(ck in c for ck in ("range", "tag", "revision")))
+                                _v1_req(not any(ck in c for ck in ("range", "version", "tag", "ref", "revision")))
                             else:
-                                for ck in ("range", "tag", "revision"):
-                                    if ck in c:
-                                        ci[ck] = c[ck]
+                                if "ref" in c:
+                                    rpk, rpv = _v1_extract_ref_pin(c["ref"])
+                                    _v1_req(rpk not in ci)
+                                    ci[rpk] = rpv
+                                if "range" in c:
+                                    ci["range"] = c["range"]
+                                elif "version" in c:
+                                    ci["range"] = c["version"]
+                                if "tag" in c:
+                                    ci["tag"] = c["tag"]
+                                if "revision" in c:
+                                    _v1_req("revision" not in ci)
+                                    ci["revision"] = c["revision"]
+                                _check_pin_values(ci)
                             tr_ctxs.append(ci)
                         req_out["contexts"] = tr_ctxs
                 if "skills" in raw_req:
-                    _v1_req(isinstance(raw_req["skills"], list))
-                    if raw_req["skills"]:
+                    raw_rs = raw_req["skills"]
+                    if isinstance(raw_rs, dict):
+                        rs_list = []
+                        for rk, rv in sorted(raw_rs.items()):
+                            _v1_req(isinstance(rk, str) and bool(rk) and isinstance(rv, dict))
+                            _v1_req("name" not in rv or rv["name"] == rk)
+                            rs_list.append({"name": rk, **rv})
+                    else:
+                        _v1_req(isinstance(raw_rs, list))
+                        rs_list = raw_rs
+                    if rs_list:
                         tr_sk = []
-                        allowed_rs_k = frozenset({"name", "source", "dir", "directory", "mode", "range", "tag", "revision"})
-                        for s in raw_req["skills"]:
+                        allowed_rs_k = frozenset({
+                            "name", "source", "git", "url", "dir", "directory", "mode",
+                            "range", "version", "tag", "ref", "revision",
+                            "commands", "capabilities", "files",
+                        })
+                        for s in rs_list:
                             _v1_req(isinstance(s, dict))
-                            _v1_check_str_keys(s, allowed_rs_k, tuple(allowed_rs_k))
-                            _v1_req(isinstance(s.get("name"), str) and not ("dir" in s and "directory" in s))
-                            src = s.get("source", "self")
+                            _v1_check_str_keys(s, allowed_rs_k, ("name", "source", "git", "url", "dir", "directory", "mode", "range", "version", "tag", "revision"))
+                            _v1_req(isinstance(s.get("name"), str) and bool(s["name"]))
+                            _v1_req(not ("dir" in s and "directory" in s))
+                            _v1_req(not ("range" in s and "version" in s))
+                            _v1_req(not ("tag" in s and "ref" in s))
+                            _v1_req(not ("git" in s and "url" in s))
+                            _v1_req(not ("source" in s and ("git" in s or "url" in s)))
+                            if "commands" in s:
+                                _v1_req(isinstance(s["commands"], list) and all(isinstance(x, str) and bool(x) for x in s["commands"]))
+                                warnings.append("V1_TRANSLATION_IGNORED_FIELD")
+                            if "capabilities" in s:
+                                scv = s["capabilities"]
+                                if isinstance(scv, list):
+                                    _v1_req(all(isinstance(x, str) and bool(x) for x in scv))
+                                elif isinstance(scv, dict):
+                                    _v1_req(_v1_validate_cap_obj(scv))
+                                else:
+                                    raise _V1ManifestError()
+                                warnings.append("V1_TRANSLATION_IGNORED_FIELD")
+                            if "files" in s:
+                                _v1_req(isinstance(s["files"], list) and all(isinstance(x, str) and bool(x) and _u151_nfc(x) == x and _validate_rel_path_segments(x) is None for x in s["files"]))
+                                warnings.append("V1_TRANSLATION_IGNORED_FIELD")
+                            if "git" in s or "url" in s:
+                                git_u = s["git"] if "git" in s else s["url"]
+                                _v1_req(bool(git_u))
+                                ep_ssrf_err = _validate_git_endpoint_and_ssrf(ctx, git_u)
+                                if ep_ssrf_err is not None:
+                                    return _refuse(ep_ssrf_err)
+                                src = "inline-" + hashlib.sha256(git_u.encode("utf-8")).hexdigest()[:8]
+                                if src in ctx_sources_out and ctx_sources_out[src] != git_u:
+                                    return _refuse("SCOPE_SOURCE_INVALID")
+                                ctx_sources_out[src] = git_u
+                            else:
+                                src = s.get("source", "self")
+                                _v1_req(isinstance(src, str) and bool(src))
                             si: dict[str, Any] = {
                                 "name": s["name"],
                                 "source": src,
@@ -3650,24 +4390,46 @@ def run_v1_translate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                                 "mode": _norm_mode(s.get("mode")),
                             }
                             if src == "self":
-                                _v1_req(not any(ck in s for ck in ("range", "tag", "revision")))
+                                _v1_req(not any(ck in s for ck in ("range", "version", "tag", "ref", "revision")))
                             else:
-                                for ck in ("range", "tag", "revision"):
-                                    if ck in s:
-                                        si[ck] = s[ck]
+                                if "ref" in s:
+                                    rpk, rpv = _v1_extract_ref_pin(s["ref"])
+                                    _v1_req(rpk not in si)
+                                    si[rpk] = rpv
+                                if "range" in s:
+                                    si["range"] = s["range"]
+                                elif "version" in s:
+                                    si["range"] = s["version"]
+                                if "tag" in s:
+                                    si["tag"] = s["tag"]
+                                if "revision" in s:
+                                    _v1_req("revision" not in si)
+                                    si["revision"] = s["revision"]
+                                _check_pin_values(si)
                             tr_sk.append(si)
                         req_out["skills"] = tr_sk
                 if "mcp" in raw_req:
-                    _v1_req(isinstance(raw_req["mcp"], list))
-                    if raw_req["mcp"]:
-                        for mc in raw_req["mcp"]:
+                    raw_rm = raw_req["mcp"]
+                    if isinstance(raw_rm, dict):
+                        rm_list = []
+                        for mk, mv in sorted(raw_rm.items()):
+                            _v1_req(isinstance(mk, str) and bool(mk) and isinstance(mv, dict))
+                            _v1_req("name" not in mv or mv["name"] == mk)
+                            rm_list.append({"name": mk, **mv})
+                    else:
+                        _v1_req(isinstance(raw_rm, list))
+                        rm_list = raw_rm
+                    if rm_list:
+                        for mc in rm_list:
                             if _is_v1_forbidden_mcp(mc):
                                 return _refuse("MANIFEST_INVALID")
                         if not _module_closure_satisfied(ctx, "mcp-v1", enabled):
                             return _refuse("MODULE_UNSUPPORTED")
-                        req_out["mcp"] = [_v1_validate_mcp_decl(mc) for mc in raw_req["mcp"]]
+                        req_out["mcp"] = [_v1_validate_mcp_decl(mc) for mc in rm_list]
                 if req_out:
                     out["requires"] = req_out
+            if ctx_sources_out:
+                out["sources"] = ctx_sources_out
             check = run_wire_validate(ctx, {"doc": out, "enabled_modules": sorted(enabled)})
             if check["verdict"] != "admit":
                 return check
@@ -3677,6 +4439,8 @@ def run_v1_translate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                 "translated_sha256": "sha256:" + hashlib.sha256(jcs_str.encode("utf-8")).hexdigest(),
                 "warnings": sorted(set(warnings)),
             })
+    except _V1EndpointError as exc:
+        return _refuse(str(exc))
     except _V1ModuleError:
         return _refuse("MODULE_UNSUPPORTED")
     except _V1ShellScriptError:
@@ -3956,16 +4720,34 @@ _MUTEX_TRUST_ROLES = frozenset({
 })
 
 
+def _canonical_pk_materials(alg: str, pk_str: str) -> tuple[tuple[str, ...], ...]:
+    """Return canonical key-material tuples for a single public key (W1.1 cross-alg Ed25519 + hex-case + 1-of-1 PQ)."""
+    is_pq_b64 = alg in PQ_ROLE_ALGORITHMS or alg == "ssh-mldsa44-ed25519"
+    pk_norm = pk_str if is_pq_b64 else pk_str.lower()
+    mats: list[tuple[str, ...]] = [("pk", alg, pk_norm)]
+    if alg in ("ed25519", "ssh-ed25519"):
+        mats.append(("ed25519_raw", pk_norm))
+    if alg in PQ_ROLE_ALGORITHMS:
+        try:
+            equiv_pol = hashlib.sha256(
+                jcs_encode({"alg": alg, "m": 1, "pks": [pk_str]}).encode("utf-8")
+            ).hexdigest()
+            mats.append(("policy", equiv_pol))
+        except ValueError:
+            pass
+    return tuple(mats)
+
+
 def _resolve_anchor_lineages(
     anchors: list[dict[str, Any]],
 ) -> tuple[dict[str, dict[str, Any]] | None, str | None]:
-    """Validate trust_anchors[] uniqueness, strict XOR, cross-form 1-of-1 aliasing, role separation, windows, and supersedes_key_id chains.
+    """Validate trust_anchors[] uniqueness, strict XOR, cross-form 1-of-1 aliasing, cross-alg Ed25519/hex-case aliasing, role separation, windows, and supersedes_key_id chains.
 
     Returns (by_key_id_enriched, error_code). Each enriched entry carries:
       - anchor: original anchor dict
       - lineage_root_id: canonical root key_id after collapsing supersedes_key_id chains
       - key_material: primary canonical tuple identifying (alg, pubkey) or ('policy', policy_sha256)
-      - key_materials: tuple of all equivalent key-material tuples (including 1-of-1 PQ equiv_pol)
+      - key_materials: tuple of all equivalent key-material tuples (including 1-of-1 PQ equiv_pol & ed25519_raw)
     """
     if not isinstance(anchors, list):
         return (None, "CRYPTO_KEY_INVALID")
@@ -4008,24 +4790,16 @@ def _resolve_anchor_lineages(
             a_pk = a.get("pubkey")
             if not isinstance(a_alg, str) or not a_alg or not isinstance(a_pk, str) or not a_pk:
                 return (None, "CRYPTO_KEY_INVALID")
-            mat: tuple[str, ...] = ("pk", a_alg, a_pk)
-            mats.append(mat)
-            # Cross-form 1-of-1 PQ aliasing guard: insert equivalent 1-of-1 ThresholdPolicy hash too!
-            if a_alg in PQ_ROLE_ALGORITHMS:
-                try:
-                    equiv_pol = hashlib.sha256(
-                        jcs_encode({"alg": a_alg, "m": 1, "pks": [a_pk]}).encode("utf-8")
-                    ).hexdigest()
-                except ValueError:
-                    return (None, "CRYPTO_KEY_INVALID")
-                mats.append(("policy", equiv_pol))
+            canon_mats = _canonical_pk_materials(a_alg, a_pk)
+            mat: tuple[str, ...] = canon_mats[0]
+            mats.extend(canon_mats)
         else:
             a_pol = a.get("policy_sha256")
             if _decode_hex_exact(a_pol, 32) is None:
                 return (None, "CRYPTO_KEY_INVALID")
             if "alg" in a and a["alg"] is not None and a["alg"] not in PQ_ROLE_ALGORITHMS:
                 return (None, "CRYPTO_KEY_INVALID")
-            mat = ("policy", str(a_pol))
+            mat = ("policy", str(a_pol).lower())
             mats.append(mat)
         for m in mats:
             if m in seen_materials:
@@ -4051,20 +4825,11 @@ def _resolve_anchor_lineages(
 
 
 def _validate_trust_anchors_wire(ctx: SpecContext, anchors: Any) -> str | None:
-    """Validate trust_anchors[] on config load / wire_validate Step 8 via _resolve_anchor_lineages + window checks."""
+    """Validate trust_anchors[] on config load / wire_validate Step 8 via _resolve_anchor_lineages (incl. window checks)."""
     if anchors is None:
         return None
-    if not isinstance(anchors, list):
-        return "CRYPTO_KEY_INVALID"
     _, err = _resolve_anchor_lineages(anchors)
-    if err is not None:
-        return err
-    for a in anchors:
-        nb = a.get("not_before_unix")
-        na = a.get("not_after_unix")
-        if nb is not None and na is not None and nb > na:
-            return "CRYPTO_KEY_INVALID"
-    return None
+    return err
 
 
 def _parse_ver_tuple(v: str) -> tuple[int, ...]:
@@ -4106,7 +4871,7 @@ def _check_anchor_constraints(inp: dict[str, Any], alg: str) -> str | None:
         return "CRYPTO_KEY_INVALID"
     if "clock_skew_seconds" in inp and inp["clock_skew_seconds"] is not None:
         raw_skew = inp["clock_skew_seconds"]
-        if type(raw_skew) is not int or raw_skew < 0:
+        if type(raw_skew) is not int or raw_skew < CLOCK_SKEW_MIN or raw_skew > CLOCK_SKEW_MAX:
             return "CONFIG_KNOB_UNKNOWN"
     if "now_utc" in inp and inp["now_utc"] is not None:
         now = inp["now_utc"]
@@ -4168,6 +4933,26 @@ def _extract_seallink_verified_materials(pol: Any, sigs: Any) -> tuple[tuple[str
     return tuple(mats)
 
 
+def _extract_seallink_policy_all_materials(pol: Any) -> tuple[tuple[str, ...], ...]:
+    """Return canonical key-material tuples for ALL pks[] inside a SealLinkThresholdPolicy (W1.1 CT-H2 publisher K2 exclusion)."""
+    if not isinstance(pol, dict):
+        return ()
+    p_alg = pol.get("alg")
+    p_pks = pol.get("pks")
+    if not isinstance(p_alg, str) or not p_alg or not isinstance(p_pks, list):
+        return ()
+    mats: list[tuple[str, ...]] = []
+    try:
+        pol_h = hashlib.sha256(jcs_encode(pol).encode("utf-8")).hexdigest()
+        mats.append(("policy", pol_h))
+    except ValueError:
+        pass
+    for pk_item in p_pks:
+        if isinstance(pk_item, str) and pk_item:
+            mats.extend(_canonical_pk_materials(p_alg, pk_item))
+    return tuple(mats)
+
+
 def _extract_sub_verified_materials(sub: dict[str, Any], merged: dict[str, Any]) -> tuple[tuple[str, ...], ...]:
     """Extract all actually-verified key materials from a multi_signatures[] or gatekeeper candidate."""
     if "signature_set" in sub and isinstance(sub["signature_set"], dict):
@@ -4184,19 +4969,185 @@ def _extract_sub_verified_materials(sub: dict[str, Any], merged: dict[str, Any])
     if raw_pk is None:
         raw_pk = sub.get("pubkey_hex")
     if isinstance(raw_pk, str) and raw_pk:
-        # Normalize hex-encoded legacy keys to lowercase so pubkey and pubkey_hex collide identically
-        pk_norm = raw_pk.lower() if s_alg not in PQ_ROLE_ALGORITHMS and s_alg != "ssh-mldsa44-ed25519" else raw_pk
-        mlist: list[tuple[str, ...]] = [("pk", s_alg, pk_norm)]
-        if s_alg in PQ_ROLE_ALGORITHMS:
-            try:
-                eq = hashlib.sha256(
-                    jcs_encode({"alg": s_alg, "m": 1, "pks": [raw_pk]}).encode("utf-8")
-                ).hexdigest()
-                mlist.append(("policy", eq))
-            except ValueError:
-                pass
-        return tuple(mlist)
+        return _canonical_pk_materials(s_alg, raw_pk)
     return ()
+
+
+def _open_and_verify_trust_verifier_bin(
+    bin_path_str: Any, expected_sha256: Any
+) -> str | None:
+    """Enforce W1.3 custody & SHA-256 pin on external --trust-verifier-bin before exec (PROVIDER_BINARY_UNTRUSTED)."""
+    import os
+    import stat
+
+    if not isinstance(bin_path_str, str) or not bin_path_str:
+        return "PROVIDER_BINARY_UNTRUSTED"
+    if not os.path.isabs(bin_path_str) or ".." in Path(bin_path_str).parts:
+        return "PROVIDER_BINARY_UNTRUSTED"
+    if _decode_hex_exact(expected_sha256, 32) is None:
+        return "PROVIDER_BINARY_UNTRUSTED"
+
+    euid = os.geteuid() if hasattr(os, "geteuid") else 0
+    try:
+        # Walk every ancestor directory from / down to parent: owner in {0, euid}, zero non-sticky group/world write
+        parent = Path(bin_path_str).parent
+        ancestors = list(reversed([parent, *parent.parents]))
+        for anc in ancestors:
+            lst = os.lstat(anc)
+            if stat.S_ISLNK(lst.st_mode):
+                if lst.st_uid != 0:
+                    return "PROVIDER_BINARY_UNTRUSTED"
+            elif lst.st_uid not in (0, euid):
+                return "PROVIDER_BINARY_UNTRUSTED"
+            st_dir = os.stat(anc)
+            if not stat.S_ISDIR(st_dir.st_mode) or st_dir.st_uid not in (0, euid):
+                return "PROVIDER_BINARY_UNTRUSTED"
+            if (st_dir.st_mode & 0o022) != 0:
+                # Permit sticky root-owned system temp dirs (e.g. Linux /tmp 01777) strictly per SPEC-01 §3.3.3
+                if not (st_dir.st_uid == 0 and bool(st_dir.st_mode & stat.S_ISVTX)):
+                    return "PROVIDER_BINARY_UNTRUSTED"
+
+        # Open target strictly with O_NOFOLLOW (forbids symlinks), require regular file with nlink == 1 & no g/o write
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+        fd = os.open(bin_path_str, flags)
+        try:
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode):
+                return "PROVIDER_BINARY_UNTRUSTED"
+            if st.st_nlink != 1:
+                return "PROVIDER_BINARY_UNTRUSTED"
+            if st.st_uid not in (0, euid):
+                return "PROVIDER_BINARY_UNTRUSTED"
+            if (st.st_mode & 0o022) != 0 or (st.st_mode & 0o111) == 0:
+                return "PROVIDER_BINARY_UNTRUSTED"
+            h = hashlib.sha256()
+            while True:
+                chunk = os.read(fd, 65536)
+                if not chunk:
+                    break
+                h.update(chunk)
+            actual_sha = h.hexdigest()
+        finally:
+            os.close(fd)
+        if not hmac.compare_digest(actual_sha, str(expected_sha256)):
+            return "PROVIDER_BINARY_UNTRUSTED"
+        lst_after = os.lstat(bin_path_str)
+        if stat.S_ISLNK(lst_after.st_mode) or (lst_after.st_dev, lst_after.st_ino) != (st.st_dev, st.st_ino):
+            return "PROVIDER_BINARY_UNTRUSTED"
+    except OSError:
+        return "PROVIDER_BINARY_UNTRUSTED"
+    return None
+
+
+def _run_bounded_subprocess(
+    argv: list[str],
+    input_bytes: bytes,
+    *,
+    timeout_s: float,
+    max_stdout_bytes: int,
+    max_stderr_bytes: int = 65536,
+) -> tuple[int | None, bytes, bool, bool]:
+    """Run subprocess with env={}, bounded stdout/stderr caps, and whole-process-group kill on overflow/timeout.
+
+    Returns (returncode, stdout_bytes, timed_out, stdout_overflowed).
+    """
+    import os
+    import signal
+    import subprocess
+    import threading
+
+    proc = subprocess.Popen(
+        argv,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        env={},
+        start_new_session=True,
+    )
+    out_chunks: list[bytes] = []
+    overflow_flag = [False]
+
+    def _kill_tree() -> None:
+        try:
+            if hasattr(os, "killpg"):
+                os.killpg(proc.pid, signal.SIGKILL)
+            else:
+                proc.kill()
+        except OSError:
+            try:
+                proc.kill()
+            except OSError:
+                pass
+
+    def _read_stdout() -> None:
+        assert proc.stdout is not None
+        total = 0
+        try:
+            while True:
+                chunk = proc.stdout.read(min(65536, max_stdout_bytes + 1 - total))
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > max_stdout_bytes:
+                    overflow_flag[0] = True
+                    _kill_tree()
+                    break
+                out_chunks.append(chunk)
+        except Exception:
+            pass
+        finally:
+            try:
+                proc.stdout.close()
+            except Exception:
+                pass
+
+    def _drain_stderr() -> None:
+        assert proc.stderr is not None
+        total = 0
+        try:
+            while True:
+                chunk = proc.stderr.read(8192)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > max_stderr_bytes:
+                    break
+        except Exception:
+            pass
+        finally:
+            try:
+                proc.stderr.close()
+            except Exception:
+                pass
+
+    t_out = threading.Thread(target=_read_stdout, daemon=True)
+    t_err = threading.Thread(target=_drain_stderr, daemon=True)
+    t_out.start()
+    t_err.start()
+    try:
+        assert proc.stdin is not None
+        proc.stdin.write(input_bytes)
+        proc.stdin.close()
+    except OSError:
+        try:
+            if proc.stdin is not None:
+                proc.stdin.close()
+        except Exception:
+            pass
+    timed_out = False
+    try:
+        rc = proc.wait(timeout=timeout_s)
+    except subprocess.TimeoutExpired:
+        timed_out = True
+        _kill_tree()
+        try:
+            proc.wait(timeout=2)
+        except Exception:
+            pass
+        rc = None
+    t_out.join(timeout=2)
+    t_err.join(timeout=2)
+    return (rc, b"".join(out_chunks), timed_out, overflow_flag[0])
 
 
 def _delegate_verify_signature(
@@ -4204,21 +5155,36 @@ def _delegate_verify_signature(
     inp: dict[str, Any],
     *,
     alg: str,
-    digest_b: bytes,
+    digest_b: bytes | None,
     domain_prefix: str,
     signature_set: dict[str, Any] | None = None,
     pk_raw: bytes | None = None,
     sig_raw: bytes | None = None,
     policy_sha256: str | None = None,
+    raw_payload_sha512_b: bytes | None = None,
 ) -> tuple[bool, str | None]:
-    """Delegate raw cryptographic signature verification to external --trust-verifier-bin over stdio-json (DEC-02)."""
-    import subprocess
-
+    """Delegate raw cryptographic signature verification to external pinned --trust-verifier-bin over stdio-json (DEC-02, W1.3)."""
     tv_bin = getattr(ctx, "trust_verifier_bin", None)
+    tv_sha256 = getattr(ctx, "trust_verifier_sha256", None)
     if not tv_bin:
         return False, "PROVIDER_PROTOCOL_ERROR"
-    if domain_prefix not in ("seallink-v1", "curator-v2"):
+    if domain_prefix not in ("seallink-v1", "curator-v2", "git"):
         return False, "CRYPTO_SIGNATURE_INVALID"
+    if domain_prefix == "git":
+        if raw_payload_sha512_b is None or len(raw_payload_sha512_b) != 64:
+            return False, "CRYPTO_DIGEST_MISMATCH"
+    else:
+        if digest_b is None or len(digest_b) != 32:
+            return False, "CRYPTO_DIGEST_MISMATCH"
+
+    raw_skew = inp.get("clock_skew_seconds")
+    if raw_skew is not None:
+        if type(raw_skew) is not int or raw_skew < CLOCK_SKEW_MIN or raw_skew > CLOCK_SKEW_MAX:
+            return False, "CONFIG_KNOB_UNKNOWN"
+
+    custody_err = _open_and_verify_trust_verifier_bin(tv_bin, tv_sha256)
+    if custody_err is not None:
+        return False, custody_err
 
     raw_kid = inp.get("key_id")
     if isinstance(raw_kid, str) and re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,63}\Z", raw_kid):
@@ -4274,23 +5240,30 @@ def _delegate_verify_signature(
         crypto_policy["min_pq_category"] = int(inp["min_pq_category"])
     if inp.get("denied_algorithms"):
         crypto_policy["denied_algorithms"] = sorted(set(inp["denied_algorithms"]))
-    raw_skew = inp.get("clock_skew_seconds")
-    if type(raw_skew) is int and 1 <= raw_skew <= 3600:
+    if type(raw_skew) is int and CLOCK_SKEW_MIN <= raw_skew <= CLOCK_SKEW_MAX:
         crypto_policy["clock_skew_seconds"] = raw_skew
 
     raw_dtag = inp.get("domain_tag")
     if isinstance(raw_dtag, str) and re.fullmatch(r"(curator|seallink)-[a-z0-9-]+/[1-9][0-9]{0,3}\Z", raw_dtag):
         domain_tag = raw_dtag
+    elif domain_prefix == "git":
+        domain_tag = "curator-git-sshsig/2"
     else:
         domain_tag = "seallink-kat/1" if domain_prefix == "seallink-v1" else "curator-kat/2"
 
     payload: dict[str, Any] = {
         "domain_tag": domain_tag,
         "domain_prefix": domain_prefix,
-        "message_bytes_b64": pqc.b64url_encode(digest_b),
         "anchor": anchor,
         "crypto_policy": crypto_policy,
     }
+    if domain_prefix == "git":
+        assert raw_payload_sha512_b is not None
+        payload["raw_payload_sha512_hex"] = raw_payload_sha512_b.hex()
+    else:
+        assert digest_b is not None
+        payload["message_bytes_b64"] = pqc.b64url_encode(digest_b)
+
     if signature_set is not None:
         payload["signature_set"] = signature_set
         if any(
@@ -4307,6 +5280,8 @@ def _delegate_verify_signature(
         payload["object_log_id"] = inp["object_log_id"]
     if "now_utc" in inp and type(inp["now_utc"]) is int and inp["now_utc"] >= 0:
         payload["now_utc"] = inp["now_utc"]
+    if isinstance(inp.get("client_version"), str) and CLIENT_VERSION_RE.match(inp["client_version"]):
+        payload["client_version"] = inp["client_version"]
 
     try:
         rd_canon = jcs_encode({"operation": "verify-signature", "payload": payload}).encode("utf-8")
@@ -4314,6 +5289,7 @@ def _delegate_verify_signature(
         return False, "PROVIDER_PROTOCOL_ERROR"
     req_digest = "sha256:" + hashlib.sha256(rd_canon).hexdigest()
     op_id = hashlib.sha256(req_digest.encode("utf-8")).hexdigest()[:32]
+    deadline_ms = 10000
     req_env: dict[str, Any] = {
         "type": "curator-provider-envelope/2",
         "direction": "request",
@@ -4321,7 +5297,7 @@ def _delegate_verify_signature(
         "provider_id": "delegated-trust-verifier",
         "operation": "verify-signature",
         "operation_id": op_id,
-        "deadline_ms": 10000,
+        "deadline_ms": deadline_ms,
         "binding": {"request_digest": req_digest},
         "payload": payload,
     }
@@ -4340,23 +5316,40 @@ def _delegate_verify_signature(
     if list(env_val.iter_errors(req_env)) or list(req_op_val.iter_errors(payload)):
         return False, "PROVIDER_PROTOCOL_ERROR"
 
+    max_provider_bytes = int(ctx.limits.get("max_provider_payload_bytes", 4194304))
     try:
         req_bytes = jcs_encode(req_env).encode("utf-8") + b"\n"
-        proc = subprocess.run(
+        rc_exit, raw_stdout, timed_out, overflowed = _run_bounded_subprocess(
             [str(tv_bin)],
-            input=req_bytes,
-            capture_output=True,
-            timeout=15,
-            check=False,
+            req_bytes,
+            timeout_s=deadline_ms / 1000.0 + 5.0,
+            max_stdout_bytes=max_provider_bytes,
         )
     except Exception:
         return False, "PROVIDER_PROTOCOL_ERROR"
 
-    if proc.returncode != 0 or not proc.stdout.strip():
+    if timed_out or overflowed or rc_exit != 0 or not raw_stdout:
         return False, "PROVIDER_PROTOCOL_ERROR"
 
-    resp, perr = _parse_strict_json(proc.stdout.strip(), forbid_null=False)
+    # Strict single-line compact Restricted JCS check (W1.3 -> WIRE_NOT_CANONICAL)
+    raw_line = raw_stdout[:-1] if raw_stdout.endswith(b"\n") else raw_stdout
+    if not raw_line:
+        return False, "PROVIDER_PROTOCOL_ERROR"
+    if b"\n" in raw_line or b"\r" in raw_line:
+        return False, "WIRE_NOT_CANONICAL"
+
+    resp, perr = _parse_strict_json(raw_line, forbid_null=False)
     if perr is not None or not isinstance(resp, dict):
+        return False, "PROVIDER_PROTOCOL_ERROR"
+    try:
+        canon_resp_bytes = jcs_encode(resp).encode("utf-8")
+    except ValueError:
+        return False, "WIRE_NOT_CANONICAL"
+    if raw_line != canon_resp_bytes:
+        return False, "WIRE_NOT_CANONICAL"
+
+    # Reject contradictory verdict == "admit" with refusal_code != None explicitly
+    if resp.get("verdict") == "admit" and resp.get("refusal_code") is not None:
         return False, "PROVIDER_PROTOCOL_ERROR"
     if list(env_val.iter_errors(resp)):
         return False, "PROVIDER_PROTOCOL_ERROR"
@@ -4368,6 +5361,10 @@ def _delegate_verify_signature(
         or resp.get("operation_id") != op_id
     ):
         return False, "PROVIDER_PROTOCOL_ERROR"
+    resp_binding = resp.get("binding")
+    if isinstance(resp_binding, dict) and "request_digest" in resp_binding:
+        if resp_binding["request_digest"] != req_digest:
+            return False, "PROVIDER_PROTOCOL_ERROR"
 
     valid_codes = _get_refusal_codes(ctx)
     verdict = resp.get("verdict")
@@ -4436,7 +5433,7 @@ def run_crypto_policy(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
     if "multi_signatures" in inp:
         if "clock_skew_seconds" in inp and inp["clock_skew_seconds"] is not None:
             raw_skew = inp["clock_skew_seconds"]
-            if type(raw_skew) is not int or raw_skew < 0:
+            if type(raw_skew) is not int or raw_skew < CLOCK_SKEW_MIN or raw_skew > CLOCK_SKEW_MAX:
                 return _refuse("CONFIG_KNOB_UNKNOWN")
         sigs_list = inp.get("multi_signatures")
         if not isinstance(sigs_list, list) or not sigs_list:
@@ -4540,6 +5537,116 @@ def run_crypto_policy(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             best = min(refusals, key=lambda c: _CRYPTO_REFUSAL_PRECEDENCE.get(c, 99))
             return _refuse(best)
         return _refuse("CRYPTO_SIGNATURE_INVALID")
+
+    # Core-native armored Git SSHSIG verification mode (DEC-16, SPEC-01 §3.5.3; never invokes git verify-commit/verify-tag)
+    if "git_object_utf8" in inp or "git_object_b64" in inp:
+        if "clock_skew_seconds" in inp and inp["clock_skew_seconds"] is not None:
+            raw_skew = inp["clock_skew_seconds"]
+            if type(raw_skew) is not int or raw_skew < CLOCK_SKEW_MIN or raw_skew > CLOCK_SKEW_MAX:
+                return _refuse("CONFIG_KNOB_UNKNOWN")
+        kind = inp.get("git_object_kind")
+        if kind not in ("commit", "tag"):
+            return _refuse("CRYPTO_SIGNATURE_INVALID")
+        if "git_object_utf8" in inp:
+            if not isinstance(inp["git_object_utf8"], str):
+                return _refuse("CRYPTO_SIGNATURE_INVALID")
+            raw_obj = inp["git_object_utf8"].encode("utf-8")
+        else:
+            ok_b64, raw_obj = _decode_canonical_padded_b64(inp.get("git_object_b64"))
+            if not ok_b64:
+                return _refuse("CRYPTO_SIGNATURE_INVALID")
+        expected_alg = inp.get("alg")
+        meta: dict[str, Any] | None = None
+        expected_pk_raw: bytes | None = None
+        if expected_alg is not None:
+            if not isinstance(expected_alg, str) or not expected_alg:
+                return _refuse("CRYPTO_ALG_UNSUPPORTED")
+            alg_err, meta = _check_sig_alg_policy(ctx, inp, expected_alg)
+            if alg_err or meta is None:
+                return _refuse(alg_err or "CRYPTO_ALG_UNSUPPORTED")
+            anc_err = _check_anchor_constraints(inp, expected_alg)
+            if anc_err:
+                return _refuse(anc_err)
+            if "pubkey" in inp:
+                alg_enc = meta.get("encoding", "base64url")
+                exp_pk_len = meta.get("pubkey_bytes") if isinstance(meta.get("pubkey_bytes"), int) else None
+                expected_pk_raw = (
+                    pqc.b64url_decode_strict(inp["pubkey"], exp_pk_len)
+                    if alg_enc == "base64url"
+                    else _decode_hex_exact(inp["pubkey"], exp_pk_len or -1)
+                )
+                if expected_pk_raw is None:
+                    return _refuse("CRYPTO_KEY_INVALID")
+        extracted = pqc.extract_git_armored_sshsig(raw_obj, kind)
+        if extracted is None:
+            return _refuse("CRYPTO_SIGNATURE_INVALID")
+        m_git, armor_text = extracted
+        parsed_sig = pqc.parse_sshsig_armor(armor_text)
+        if parsed_sig is None:
+            return _refuse("CRYPTO_SIGNATURE_INVALID")
+        if parsed_sig["namespace"] != "git" or parsed_sig["reserved"] != b"" or parsed_sig["hash_algorithm"] != "sha512":
+            return _refuse("CRYPTO_SIGNATURE_INVALID")
+        eff_alg = parsed_sig["alg"]
+        if parsed_sig.get("unsupported"):
+            denied = set(inp.get("denied_algorithms", []))
+            return _refuse("CRYPTO_ALG_DENIED" if eff_alg in denied else "CRYPTO_ALG_UNSUPPORTED")
+        if expected_alg is not None and eff_alg != expected_alg:
+            return _refuse("CRYPTO_KEY_INVALID")
+        if meta is None:
+            alg_err, meta = _check_sig_alg_policy(ctx, inp, eff_alg)
+            if alg_err or meta is None:
+                return _refuse(alg_err or "CRYPTO_ALG_UNSUPPORTED")
+            anc_err = _check_anchor_constraints(inp, eff_alg)
+            if anc_err:
+                return _refuse(anc_err)
+            if "pubkey" in inp:
+                alg_enc = meta.get("encoding", "base64url")
+                exp_pk_len = meta.get("pubkey_bytes") if isinstance(meta.get("pubkey_bytes"), int) else None
+                expected_pk_raw = (
+                    pqc.b64url_decode_strict(inp["pubkey"], exp_pk_len)
+                    if alg_enc == "base64url"
+                    else _decode_hex_exact(inp["pubkey"], exp_pk_len or -1)
+                )
+                if expected_pk_raw is None:
+                    return _refuse("CRYPTO_KEY_INVALID")
+        pk_from_sig = parsed_sig["pubkey_raw"]
+        sig_from_sig = parsed_sig["sig_raw"]
+        if expected_pk_raw is not None and not hmac.compare_digest(pk_from_sig, expected_pk_raw):
+            return _refuse("CRYPTO_KEY_INVALID")
+        if "client_version" in inp and inp["client_version"] is not None:
+            obs_ver = inp["client_version"]
+            if not isinstance(obs_ver, str) or len(obs_ver) > 32 or not CLIENT_VERSION_RE.match(obs_ver):
+                return _refuse("CRYPTO_SIGNATURE_INVALID")
+            if meta.get("min_client_version"):
+                _, req_ver = meta["min_client_version"].split(">=", 1)
+                if _parse_ver_tuple(obs_ver) < _parse_ver_tuple(req_ver):
+                    return _refuse("CRYPTO_SIGNATURE_INVALID")
+        payload_sha512 = hashlib.sha512(m_git).digest()
+        if getattr(ctx, "trust_verifier_bin", None):
+            ok_sig, sig_err = _delegate_verify_signature(
+                ctx,
+                inp,
+                alg=eff_alg,
+                digest_b=None,
+                domain_prefix="git",
+                pk_raw=pk_from_sig,
+                sig_raw=sig_from_sig,
+                raw_payload_sha512_b=payload_sha512,
+            )
+        else:
+            ok_sig, sig_err = pqc.verify_git_sshsig_sha512_bytes(
+                eff_alg, pk_from_sig, sig_from_sig, payload_sha512, namespace="git"
+            )
+        if not ok_sig:
+            return _refuse(sig_err or "CRYPTO_SIGNATURE_INVALID")
+        warnings = ["CRYPTO_CLASSICAL_LEGACY_WARNING"] if meta["suite_tier"] == "transitional" else []
+        return _ok({
+            "alg": eff_alg,
+            "suite_tier": meta["suite_tier"],
+            "warnings": warnings,
+            "git_object_kind": kind,
+            "payload_sha512_hex": payload_sha512.hex(),
+        })
 
     # SealLink ThresholdPolicy verification mode (SPEC-01 §3.5.3, SPEC-04 §4.3)
     if "signature_set" in inp or "threshold_policy" in inp:
@@ -4719,14 +5826,49 @@ def run_crypto_policy(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
         if sig_raw is None:
             return _refuse("CRYPTO_SIGNATURE_INVALID")
 
-    if meta.get("min_client_version"):
+    if "client_version" in inp and inp["client_version"] is not None:
+        obs_ver = inp["client_version"]
+        if not isinstance(obs_ver, str) or len(obs_ver) > 32 or not CLIENT_VERSION_RE.match(obs_ver):
+            return _refuse("CRYPTO_SIGNATURE_INVALID")
+    if meta.get("min_client_version") and inp.get("domain_prefix") != "git":
         req_tool, req_ver = meta["min_client_version"].split(">=", 1)
         obs_ver = inp.get("client_version")
-        if not obs_ver or _parse_ver_tuple(obs_ver) < _parse_ver_tuple(req_ver):
+        if not isinstance(obs_ver, str) or len(obs_ver) > 32 or not CLIENT_VERSION_RE.match(obs_ver):
+            return _refuse("CRYPTO_SIGNATURE_INVALID")
+        if _parse_ver_tuple(obs_ver) < _parse_ver_tuple(req_ver):
+            return _refuse("CRYPTO_SIGNATURE_INVALID")
+    elif meta.get("min_client_version") and inp.get("client_version") is not None:
+        _, req_ver = meta["min_client_version"].split(">=", 1)
+        if _parse_ver_tuple(inp["client_version"]) < _parse_ver_tuple(req_ver):
             return _refuse("CRYPTO_SIGNATURE_INVALID")
 
-    # Fail-closed real cryptographic verification via curator_pqc whenever digest_hex is supplied!
-    if "digest_hex" in inp:
+    # Fail-closed real cryptographic verification via curator_pqc whenever digest_hex or raw_payload_sha512_hex is supplied!
+    if "raw_payload_sha512_hex" in inp or inp.get("domain_prefix") == "git":
+        if inp.get("domain_prefix") != "git" or "digest_hex" in inp:
+            return _refuse("CRYPTO_SIGNATURE_INVALID")
+        if pk_raw is None:
+            return _refuse("CRYPTO_KEY_INVALID")
+        if sig_raw is None:
+            return _refuse("CRYPTO_SIGNATURE_INVALID")
+        sha512_b = _decode_hex_exact(inp.get("raw_payload_sha512_hex"), 64)
+        if sha512_b is None:
+            return _refuse("CRYPTO_DIGEST_MISMATCH")
+        if getattr(ctx, "trust_verifier_bin", None):
+            ok_sig, sig_err = _delegate_verify_signature(
+                ctx,
+                inp,
+                alg=alg,
+                digest_b=None,
+                domain_prefix="git",
+                pk_raw=pk_raw,
+                sig_raw=sig_raw,
+                raw_payload_sha512_b=sha512_b,
+            )
+        else:
+            ok_sig, sig_err = pqc.verify_git_sshsig_sha512_bytes(alg, pk_raw, sig_raw, sha512_b, namespace="git")
+        if not ok_sig:
+            return _refuse(sig_err or "CRYPTO_SIGNATURE_INVALID")
+    elif "digest_hex" in inp:
         if pk_raw is None:
             return _refuse("CRYPTO_KEY_INVALID")
         if sig_raw is None:
@@ -4836,9 +5978,11 @@ def _is_ssrf_blocked_ip(ip_str: str) -> bool:
 def _ssrf_blocked_for_target(host: str, single_ip: Any, multi_ips: Any, allow_private: bool) -> bool:
     if allow_private:
         return False
-    # Always inspect IP-literal hosts even when resolved_ip/resolved_ips are omitted!
-    if "%" in host:
+    # Static hostname SSRF denylist (SPEC-02 §4.3.3 & SPEC-01 §5 Step 8: localhost, *.localhost, zone-id %)
+    host_norm = host.lower().rstrip(".")
+    if host_norm == "localhost" or host_norm.endswith(".localhost") or "%" in host:
         return True
+    # Always inspect IP-literal hosts even when resolved_ip/resolved_ips are omitted!
     try:
         ipaddress.ip_address(host)
         if _is_ssrf_blocked_ip(host):
@@ -4861,27 +6005,32 @@ def _endpoint_in_allowlist(origin_tuple: tuple[str, str, int], allowed_endpoints
     if allowed_endpoints is None:
         return True
     scheme, host, port = origin_tuple
-    host_l = host.lower().rstrip(".")
+    if host.endswith("."):
+        return False
+    host_l = host.lower()
     for ep in allowed_endpoints:
-        if not isinstance(ep, str):
+        if not isinstance(ep, str) or not ep:
             continue
         if "://" in ep:
             ao = _origin(ep)
-            if ao is not None and (ao[0], ao[1].lower().rstrip("."), ao[2]) == (scheme, host_l, port):
+            if ao is not None and not ao[1].endswith(".") and (ao[0], ao[1].lower(), ao[2]) == (scheme, host_l, port):
                 return True
         else:
-            if host_l == ep.lower().strip("[]").rstrip("."):
+            # Bare-host allowlist entry: forbid trailing dot and pin strictly to (https, host, 443)
+            if ep.endswith("."):
+                continue
+            if scheme == "https" and port == 443 and host_l == ep.lower().strip("[]"):
                 return True
     return False
 
 
 def _strip_transport_proxy_env(env: dict[str, Any]) -> dict[str, Any]:
-    """Unconditionally strip all 8 proxy env vars before spawning transport child git/HTTP helpers (D7-CRIT-11)."""
+    """Unconditionally strip all proxy env vars (HTTP/HTTPS/ALL/NO/SOCKS/FTP_PROXY, both cases) before spawning transport helpers (D7-CRIT-11, B-13)."""
     return {k: v for k, v in env.items() if not isinstance(k, str) or _ascii_lower(k) not in PROXY_ENV_LOWER}
 
 
 def _has_leaked_transport_proxy_env(env_or_keys: Any) -> bool:
-    """Return True if any of the 8 proxy env vars leaked into transport child env (D7-CRIT-11)."""
+    """Return True if any proxy env var (HTTP/HTTPS/ALL/NO/SOCKS/FTP_PROXY, ASCII case-insensitive) leaked into transport child env (D7-CRIT-11, B-13)."""
     if isinstance(env_or_keys, dict):
         keys = env_or_keys.keys()
     elif isinstance(env_or_keys, list):
@@ -4967,8 +6116,6 @@ def run_http_redirects(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             return _refuse("SCOPE_SOURCE_INVALID")
         # Latch saw_https to forbid both https -> http AND mid-chain http -> https -> http downgrade!
         if saw_https and target_origin[0] != "https":
-            return _refuse("TRANSPORT_ENDPOINT_DENIED")
-        if target_origin[0] == "http" and not allow_http:
             return _refuse("TRANSPORT_ENDPOINT_DENIED")
         if target_origin[0] == "https":
             saw_https = True
@@ -5245,15 +6392,26 @@ def run_git_resolve_and_delta(ctx: SpecContext, inp: dict[str, Any]) -> dict[str
         exp_alias = _expected_ssh_host_key_alias(url)
         if exp_alias is None or inp["ssh_host_key_alias"] != exp_alias:
             return _refuse("SCOPE_SOURCE_INVALID")
-    for opt_val in inp.get("ssh_path_options", []):
+    raw_ssh_opts = inp.get("ssh_path_options", [])
+    if not isinstance(raw_ssh_opts, list):
+        return _refuse("SCOPE_SOURCE_INVALID")
+    for opt_val in raw_ssh_opts:
         if (
             not isinstance(opt_val, str)
             or not opt_val
-            or "%" in opt_val
+            or opt_val.startswith(("-", "="))
+            or "\\" in opt_val
             or "${" in opt_val
-            or opt_val.startswith("~")
-            or any(ch in opt_val for ch in ('"', "'", "\n", "\r", "\t"))
-            or any(ord(ch) <= 0x20 or ord(ch) == 0x7F for ch in opt_val)
+            or any(ch in SSH_PATH_FORBIDDEN_CHARS for ch in opt_val)
+            or any(
+                ch.isspace()
+                or ord(ch) <= 0x20
+                or (0x7F <= ord(ch) <= 0x9F)
+                or _u151_is_forbidden_format(ord(ch))
+                or not _u151_is_assigned(ord(ch))
+                for ch in opt_val
+            )
+            or _u151_nfc(opt_val) != opt_val
         ):
             return _refuse("SCOPE_SOURCE_INVALID")
     if host and _ssrf_blocked_for_target(
@@ -5301,13 +6459,22 @@ def run_git_resolve_and_delta(ctx: SpecContext, inp: dict[str, Any]) -> dict[str
     if manifest_name is not None and req_name is not None and manifest_name != req_name:
         return _refuse("MANIFEST_INVALID")
 
-    constraint = inp.get("constraint", {})
+    constraint = inp.get("constraint")
+    if constraint is None:
+        constraint = {}
+    if not isinstance(constraint, dict):
+        return _refuse("MANIFEST_INVALID")
     tags = inp.get("repo_tags", {})
     resolved_commit = None
     if "revision" in constraint:
-        resolved_commit = constraint["revision"]
+        rev_val = constraint["revision"]
+        if not isinstance(rev_val, str) or not _OID_HEX_RE.match(rev_val):
+            return _refuse("MANIFEST_INVALID")
+        resolved_commit = rev_val
     elif "tag" in constraint:
         t = constraint["tag"]
+        if not _is_valid_git_tag_name(t):
+            return _refuse("MANIFEST_INVALID")
         if t not in tags:
             return _refuse("SCOPE_RESOLUTION_CONFLICT")
         resolved_commit = tags[t]
@@ -5421,7 +6588,9 @@ def run_dependency_resolve(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, A
             return None, "MANIFEST_INVALID"
         if ck == "range" and not _is_valid_range_syntax(cv):
             return None, "MANIFEST_INVALID"
-        if ck == "revision" and not re.fullmatch(r"([0-9a-f]{40}|[0-9a-f]{64})\Z", cv):
+        if ck == "tag" and not _is_valid_git_tag_name(cv):
+            return None, "MANIFEST_INVALID"
+        if ck == "revision" and not _OID_HEX_RE.match(cv):
             return None, "MANIFEST_INVALID"
         return {ck: cv}, None
 
@@ -5455,7 +6624,6 @@ def run_dependency_resolve(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, A
 
         Returns (candidates_list, refusal_code, conflict_reason).
         """
-        requirers = sorted({c["requirer"] for c in clist})
         first = clist[0]
         base_id = (first["kind"], first["source_id"], first["dir"])
         for c in clist[1:]:
@@ -5469,22 +6637,26 @@ def run_dependency_resolve(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, A
         tags_map = src_doc.get("tags", {})
         commits_map = src_doc.get("commits")
 
-        # 1. Check exact constraints first (conflicting_exact_constraints vs missing tag)
+        # 1. Check exact constraints first: conflicting_exact_constraints takes strict precedence over no_matching_version (SPEC-02 §4.1.3)
         exact_oids: set[str] = set()
+        missing_exact = False
         for c in clist:
             cons = c["constraint"]
             if "revision" in cons:
                 oid = cons["revision"]
-                if isinstance(commits_map, dict) and oid not in commits_map:
-                    return None, "SCOPE_RESOLUTION_CONFLICT", "no_matching_version"
                 exact_oids.add(oid)
+                if isinstance(commits_map, dict) and oid not in commits_map:
+                    missing_exact = True
             elif "tag" in cons:
                 tname = cons["tag"]
                 if tname not in tags_map:
-                    return None, "SCOPE_RESOLUTION_CONFLICT", "no_matching_version"
-                exact_oids.add(tags_map[tname])
+                    missing_exact = True
+                else:
+                    exact_oids.add(tags_map[tname])
         if len(exact_oids) > 1:
             return None, "SCOPE_RESOLUTION_CONFLICT", "conflicting_exact_constraints"
+        if missing_exact:
+            return None, "SCOPE_RESOLUTION_CONFLICT", "no_matching_version"
 
         # 2. Compute per-constraint candidate maps: oid -> best matching semver tuple (or None)
         per_constraint_maps: list[dict[str, tuple[int, int, int, str | None] | None]] = []
@@ -5542,6 +6714,8 @@ def run_dependency_resolve(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, A
         return out_cands, None, None
 
     # Active state
+    # Unforgeable root sentinel (distinct from a skill named "root"; rendered as "root" ONLY in refusal requirers)
+    _ROOT_SENTINEL = object()
     # constraints[name]: list of constraint dicts {"requirer", "kind", "source_id", "dir", "tag_prefix", "mode", "constraint"}
     constraints: dict[str, list[dict[str, Any]]] = {}
     selected: dict[str, tuple[str, tuple[int, int, int, str | None] | None]] = {}
@@ -5549,6 +6723,9 @@ def run_dependency_resolve(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, A
     children: dict[str, list[str]] = {}  # parent_name -> sorted child names
     pending: set[tuple[str, str, str]] = set()  # (source_id, dir, name)
     root_names: list[str] = []
+
+    def _fmt_req(req: Any) -> str:
+        return "root" if req is _ROOT_SENTINEL else str(req)
 
     # Step 1: validate and enqueue roots
     for r in roots:
@@ -5571,7 +6748,7 @@ def run_dependency_resolve(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, A
         if cerr or cons is None:
             return _refuse(cerr or "MANIFEST_INVALID")
         c_entry = {
-            "requirer": "root",
+            "requirer": _ROOT_SENTINEL,
             "kind": rkind,
             "source_id": rsid,
             "dir": rdir,
@@ -5585,12 +6762,12 @@ def run_dependency_resolve(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, A
             root_names.append(rname)
 
     def _conflict(reason: str, res_name: str, extra_reqs: list[str] | None = None) -> dict[str, Any]:
-        reqs = sorted({c["requirer"] for c in constraints.get(res_name, [])} | set(extra_reqs or ()))
+        reqs = sorted({_fmt_req(c["requirer"]) for c in constraints.get(res_name, [])} | set(extra_reqs or ()))
         return _refuse("SCOPE_RESOLUTION_CONFLICT", outputs={"reason": reason, "resource": res_name, "requirers": reqs})
 
     def _cycle_conflict(cyc_start: str, cyc_nodes: list[str]) -> dict[str, Any]:
         reqs = sorted({
-            c["requirer"]
+            _fmt_req(c["requirer"])
             for node in cyc_nodes
             for c in constraints.get(node, [])
         })
@@ -5624,6 +6801,7 @@ def run_dependency_resolve(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, A
         return None
 
     def _prune_unreachable() -> None:
+        nonlocal pending
         reachable: set[str] = set()
         queue = [rn for rn in root_names if rn in constraints]
         while queue:
@@ -5634,12 +6812,21 @@ def run_dependency_resolve(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, A
             for ch in children.get(u, []):
                 if ch not in reachable:
                     queue.append(ch)
-        for stale in list(selected.keys()):
-            if stale not in reachable:
-                selected.pop(stale, None)
-                selected_meta.pop(stale, None)
-                children.pop(stale, None)
-                constraints.pop(stale, None)
+        stale_nodes = (set(selected.keys()) | set(children.keys()) | set(constraints.keys())) - reachable
+        if not stale_nodes:
+            return
+        for stale in stale_nodes:
+            selected.pop(stale, None)
+            selected_meta.pop(stale, None)
+            children.pop(stale, None)
+            constraints.pop(stale, None)
+        pending = {t for t in pending if t[2] not in stale_nodes}
+        # Strip emitted constraints belonging to pruned unreachable nodes from every surviving target
+        for target_name in list(constraints.keys()):
+            constraints[target_name] = [
+                c for c in constraints[target_name]
+                if c["requirer"] is _ROOT_SENTINEL or c["requirer"] not in stale_nodes
+            ]
 
     def _apply_parent_edges(parent_name: str, parent_sid: str, parent_oid: str, dep_list: list[dict[str, Any]]) -> dict[str, Any] | None:
         # Remove old constraints emitted by parent_name; track affected children
@@ -5787,7 +6974,7 @@ def run_dependency_resolve(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, A
         kind, sid, d = selected_meta[name]
         clist = constraints.get(name, [])
         eff_mode = "full" if any(c["mode"] == "full" for c in clist) else "runtime"
-        reqs = sorted({c["requirer"] for c in clist if c["requirer"] != "root"})
+        reqs = sorted({str(c["requirer"]) for c in clist if c["requirer"] is not _ROOT_SENTINEL})
         resolved_entries.append({
             "kind": kind,
             "source_id": sid,
@@ -5979,13 +7166,73 @@ def run_crash_recover(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
     canonical_step_ops = ("replace", "create", "delete_file", "delete_tree", "publish_dir")
     canonical_phases = ("prepared", "staging_written", "preimage_verified", "committing", "committed", "cleaned")
 
-    # Multi-step journal linearization_step_index roll-forward / rollback (SPEC-03 §4.8) — dispatched BEFORE single-step CP-8/9/10/worktree_create!
+    # worktree_create crash recovery (SPEC-03 §4.4, §4.8, D7-HIGH-09, ST-C1):
+    # Dispatched BEFORE generic len(steps) > 1 so multi-step worktree_create ALWAYS executes full 3-step git rollback!
+    if inp.get("operation") == "worktree_create":
+        wt_phase = inp.get("phase", "preimage_verified")
+        if wt_phase not in canonical_phases:
+            return _refuse("WIRE_MEMBER")
+        if "steps" in inp:
+            wt_steps = inp["steps"]
+            if not isinstance(wt_steps, list) or not (1 <= len(wt_steps) <= 256):
+                return _refuse("WIRE_MEMBER")
+            if any(not isinstance(s, dict) or s.get("op") not in canonical_step_ops for s in wt_steps):
+                return _refuse("WIRE_MEMBER")
+            if len(wt_steps) > 1:
+                wt_lin = inp.get("linearization_step_index")
+                if type(wt_lin) is not int or not (0 <= wt_lin < len(wt_steps)) or wt_lin > 255:
+                    return _refuse("WIRE_MEMBER")
+            for s in wt_steps:
+                if s.get("parent_dir_file_id_matches") is False or s.get("no_follow_ok") is False:
+                    return _retain()
+                if s.get("target_present", False) and s.get("file_id_matches") is False:
+                    return _retain()
+        if "no_follow_ok" in inp and type(inp["no_follow_ok"]) is not bool:
+            return _refuse("WIRE_MEMBER")
+        if not inp.get("no_follow_ok", True):
+            return _retain()
+        if "file_id_matches" in inp and type(inp["file_id_matches"]) is not bool:
+            return _refuse("WIRE_MEMBER")
+        wt_target_present = bool(inp.get("target_present", False))
+        # ST-C1: In ANY phase, target_present && file_id_matches is False MUST retain journal (never delete substituted dir!)
+        if wt_target_present and not inp.get("file_id_matches", True):
+            return _retain()
+        if wt_target_present and not _nlink_ok(inp, default_is_dir=True):
+            return _retain()
+        if wt_phase == "cleaned":
+            return _ok({"journal_retained": False, "action": "clean_noop"})
+        if wt_phase == "committed":
+            if not wt_target_present or not inp.get("file_id_matches", True):
+                return _retain()
+            return _ok({"journal_retained": False, "action": "clean_committed"})
+        wt_admin_present = bool(inp.get("worktree_admin_present", wt_target_present))
+        created_by_core = bool(inp.get("created_by_core", False))
+        branch_at_base = bool(inp.get("branch_at_base_commit", False))
+        branch_elsewhere = bool(inp.get("branch_checked_out_elsewhere", False))
+        rekeyed = bool(inp.get("rekeyed_to_file_id", False))
+        wt_present_or_admin = bool(wt_target_present or wt_admin_present)
+        return _ok({
+            "journal_retained": False,
+            "action": "rollback_staging",
+            "unlock_before_remove": wt_present_or_admin,
+            "delete_branch": bool(
+                wt_present_or_admin
+                and wt_phase != "prepared"
+                and created_by_core
+                and branch_at_base
+                and not branch_elsewhere
+            ),
+            "delete_session_ref": True,
+            "clear_claim_kind": "file_id" if rekeyed else "parent_leaf",
+        })
+
+    # Multi-step journal linearization_step_index roll-forward / rollback (SPEC-03 §4.8) — dispatched BEFORE single-step CP-8/9/10!
     if isinstance(inp.get("steps"), list) and len(inp["steps"]) > 1:
         ms_phase = inp.get("phase", "preimage_verified")
         if ms_phase not in canonical_phases:
             return _refuse("WIRE_MEMBER")
         steps = inp["steps"]
-        if len(steps) > 256:
+        if not (2 <= len(steps) <= 256):
             return _refuse("WIRE_MEMBER")
         lin_idx = inp.get("linearization_step_index")
         if type(lin_idx) is not int or not (0 <= lin_idx < len(steps)) or lin_idx > 255:
@@ -6126,36 +7373,6 @@ def run_crash_recover(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
         if committed_count == len(steps):
             return _ok({"journal_retained": False, "action": "finalize_committed"})
         return _ok({"journal_retained": False, "action": "roll_forward_remaining_steps"})
-
-    # worktree_create crash recovery (SPEC-03 §4.4, §4.8, D7-HIGH-09 — supports pre- and post-rekey_parent_leaf crash!)
-    if inp.get("operation") == "worktree_create":
-        wt_phase = inp.get("phase", "preimage_verified")
-        if wt_phase not in ("prepared", "staging_written", "preimage_verified", "committing", "committed", "cleaned"):
-            return _refuse("WIRE_MEMBER")
-        if not inp.get("no_follow_ok", True):
-            return _retain()
-        if wt_phase == "cleaned":
-            return _ok({"journal_retained": False, "action": "clean_noop"})
-        wt_target_present = bool(inp.get("target_present", False))
-        if wt_target_present and not _nlink_ok(inp, default_is_dir=True):
-            return _retain()
-        if wt_phase == "committed":
-            if not wt_target_present or not inp.get("file_id_matches", True):
-                return _retain()
-            return _ok({"journal_retained": False, "action": "clean_committed"})
-        wt_admin_present = bool(inp.get("worktree_admin_present", wt_target_present))
-        created_by_core = bool(inp.get("created_by_core", False))
-        branch_at_base = bool(inp.get("branch_at_base_commit", False))
-        branch_elsewhere = bool(inp.get("branch_checked_out_elsewhere", False))
-        rekeyed = bool(inp.get("rekeyed_to_file_id", False))
-        return _ok({
-            "journal_retained": False,
-            "action": "rollback_staging",
-            "unlock_before_remove": bool(wt_target_present or wt_admin_present),
-            "delete_branch": bool(created_by_core and branch_at_base and not branch_elsewhere),
-            "delete_session_ref": True,
-            "clear_claim_kind": "file_id" if rekeyed else "parent_leaf",
-        })
 
     # CP-8: store_publish with mandatory parent_dir_file_id, staging_file_id, target_present, sealed_before_verify, O_NOFOLLOW, and nlink guards
     if inp.get("operation") == "store_publish":
@@ -6370,16 +7587,31 @@ def _get_refusal_codes(ctx: SpecContext) -> frozenset[str]:
     return codes
 
 
+def _get_warning_codes(ctx: SpecContext) -> set[str]:
+    codes: set[str] | None = getattr(ctx, "_warning_codes_cache", None)
+    if codes is None:
+        raw = load_json(ctx.root / "registry" / "refusal-codes.json").get("warning_codes", [])
+        codes = {e["code"] for e in raw if isinstance(e, dict) and isinstance(e.get("code"), str)}
+        setattr(ctx, "_warning_codes_cache", codes)
+    return codes
+
+
 def run_verdict_compose(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
-    """Compose Observation + Admission + Mandatory Obligations (SPEC-01 CR-WIRE-008, D6-CRIT-06, D7-CRIT-01)."""
+    """Compose Observation + Admission + Mandatory Obligations (SPEC-01 CR-WIRE-008, D6-CRIT-06, D7-CRIT-01, W1.4 CT-H7)."""
     checks = inp.get("checks", [])
     if not isinstance(checks, list):
         return _refuse("WIRE_MEMBER")
-    read_only = bool(inp.get("read_only", False))
-    commit_fails = bool(inp.get("simulate_close_commit_failure", False))
+    raw_ro = inp.get("read_only", False)
+    raw_cf = inp.get("simulate_close_commit_failure", False)
+    raw_top_cf = inp.get("commit_failed", False)
+    if not isinstance(raw_ro, bool) or not isinstance(raw_cf, bool) or not isinstance(raw_top_cf, bool):
+        return _refuse("WIRE_MEMBER")
+    read_only = raw_ro
+    commit_fails = raw_cf or raw_top_cf
     valid_codes = _get_refusal_codes(ctx)
 
     valid_verdicts = ("admit", "refuse", "close", "pending_close")
+    valid_observations = ("present", "absent", "unavailable")
     close_obligations: list[dict[str, Any]] = []
     pending_obligations: list[dict[str, Any]] = []
     first_close_code: str | None = None
@@ -6389,6 +7621,11 @@ def run_verdict_compose(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]
     for ch in checks:
         if not isinstance(ch, dict):
             return _refuse("WIRE_MEMBER")
+        if "observation" in ch:
+            if ch["observation"] not in valid_observations:
+                return _refuse("WIRE_MEMBER")
+        if "commit_failed" in ch and not isinstance(ch["commit_failed"], bool):
+            return _refuse("WIRE_MEMBER")
         v = ch.get("verdict")
         if v not in valid_verdicts:
             return _refuse("WIRE_MEMBER")
@@ -6396,9 +7633,15 @@ def run_verdict_compose(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]
         if v in ("refuse", "close", "pending_close"):
             if not isinstance(code, str) or code not in valid_codes:
                 return _refuse("WIRE_MEMBER")
+            # Closing-code parity (W1.4 CT-H7): closing codes MUST NOT downgrade to refuse,
+            # and non-closing codes MUST NOT emit close/pending_close!
+            if v == "refuse" and code in CLOSING_REFUSAL_CODES:
+                return _refuse("WIRE_MEMBER")
+            if v in ("close", "pending_close") and code not in CLOSING_REFUSAL_CODES:
+                return _refuse("WIRE_MEMBER")
         if ch.get("observation") == "unavailable" and v == "admit":
             if code is not None:
-                if not isinstance(code, str) or code not in valid_codes:
+                if not isinstance(code, str) or code not in valid_codes or code in CLOSING_REFUSAL_CODES:
                     return _refuse("WIRE_MEMBER")
                 eff_code = code
             else:
@@ -6413,7 +7656,7 @@ def run_verdict_compose(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]
                 first_close_code = code
             if read_only:
                 st = "pending_readonly"
-            elif commit_fails or ch.get("commit_failed"):
+            elif commit_fails or ch.get("commit_failed", False):
                 st = "commit_failed"
             else:
                 st = "committed"
@@ -6560,11 +7803,15 @@ def run_policy_eval(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
         if (posture == "hardened" or sensitive) and net_policy == "optimistic":
             return _refuse("NETWORK_ROUTE_CONFLICT")
 
-        # Instruction floor
+        # Instruction floor (W1.4 CT-H8: fail closed on omitted, empty, or invalid observed_instruction_version!)
         min_ver = inp.get("min_instruction_version")
         obs_ver = inp.get("observed_instruction_version")
-        if min_ver and obs_ver and _compare_semver(obs_ver, min_ver) < 0:
-            return _refuse("BOUNDARY_VERSION_BELOW_FLOOR")
+        if min_ver is not None:
+            if _parse_semver_200(min_ver, allow_build=True) is None:
+                return _refuse("CONFIG_KNOB_UNKNOWN")
+            cmp_res = _compare_semver_safe(obs_ver, min_ver, allow_build=True)
+            if cmp_res is None or cmp_res < 0:
+                return _refuse("BOUNDARY_VERSION_BELOW_FLOOR")
 
         return _ok({
             "effective_permissions_level": eff_perm,
@@ -6624,7 +7871,7 @@ def run_policy_eval(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                 if not isinstance(val, str) or not val:
                     return False
                 if direction == "ascending_semver":
-                    return _parse_strict_semver(val) is not None
+                    return _parse_semver_200(val, allow_build=True) is not None
                 return True
             if ktype == "string_set":
                 if not isinstance(val, list) or not all(isinstance(x, str) for x in val):
@@ -6643,6 +7890,14 @@ def run_policy_eval(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             return _refuse("CONFIG_KNOB_UNKNOWN")
         if l_val is not None and not _valid_knob_val(l_val):
             return _refuse("CONFIG_KNOB_UNKNOWN")
+        # Wave 2 cross-check hook for env.passthrough_allowlist (locked with @d8-w2-parse-v1 #38)
+        if addr == ("env", "passthrough_allowlist"):
+            val_fn = globals().get("_validate_passthrough_env_name")
+            if callable(val_fn):
+                for ev_name in (h_val or []) + (l_val or []):
+                    env_err = val_fn(ctx, ev_name)
+                    if env_err is not None:
+                        return _refuse(env_err)
 
         if h_val is None:
             return _ok({"effective": l_val, "overridden": False})
@@ -6725,7 +7980,9 @@ def run_policy_eval(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                 return _ok({"effective": h_val, "overridden": True})
             return _ok({"effective": h_val, "overridden": False})
         if direction == "ascending_semver":
-            weaker = _compare_semver(l_val, h_val) < 0
+            cmp_res = _compare_semver_safe(l_val, h_val, allow_build=True)
+            assert cmp_res is not None
+            weaker = cmp_res < 0
             if weaker or (locked and l_val != h_val):
                 if is_cli:
                     return _refuse("POLICY_WIDENING_FORBIDDEN")
@@ -6754,25 +8011,37 @@ def run_policy_eval(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
         return _ok({"consent_verified": True})
 
     if op == "revocation_rollback":
-        # 6-axis witness-signed equivocation check FIRST, THEN rollback check (PR-REGS-004, SPEC-04 §4.4)!
+        # Symmetric 6-axis witness-signed equivocation check FIRST, THEN rollback check (PR-REGS-004, SPEC-04 §4.4, W1.1)!
         if not inp.get("witness_signed", True):
             return _refuse("CRYPTO_SIGNATURE_INVALID")
-        p_rev = int(inp.get("persisted_revocation_seq", inp.get("persisted_seq", 0)))
-        o_rev = int(inp.get("observed_revocation_seq", inp.get("observed_seq", 0)))
-        p_ckpt = int(inp.get("persisted_checkpoint_seq", p_rev))
-        o_ckpt = int(inp.get("observed_checkpoint_seq", o_rev))
+        raw_p_rev = inp.get("persisted_revocation_seq", inp.get("persisted_seq", 0))
+        raw_o_rev = inp.get("observed_revocation_seq", inp.get("observed_seq", 0))
+        if type(raw_p_rev) is not int or raw_p_rev < 0 or type(raw_o_rev) is not int or raw_o_rev < 0:
+            return _refuse("TICKET_PROOF_INVALID")
+        p_rev = raw_p_rev
+        o_rev = raw_o_rev
+        raw_p_ckpt = inp.get("persisted_checkpoint_seq", p_rev)
+        raw_o_ckpt = inp.get("observed_checkpoint_seq", o_rev)
+        if type(raw_p_ckpt) is not int or raw_p_ckpt < 0 or type(raw_o_ckpt) is not int or raw_o_ckpt < 0:
+            return _refuse("TICKET_PROOF_INVALID")
+        p_ckpt = raw_p_ckpt
+        o_ckpt = raw_o_ckpt
         p_den = inp.get("persisted_denials_root", inp.get("persisted_root"))
         o_den = inp.get("observed_denials_root", inp.get("observed_root"))
         p_croot = inp.get("persisted_checkpoints_root", p_den)
         o_croot = inp.get("observed_checkpoints_root", o_den)
         p_ts = inp.get("persisted_tree_size")
         o_ts = inp.get("observed_tree_size")
+        if p_ts is not None and (type(p_ts) is not int or p_ts < 0):
+            return _refuse("TICKET_PROOF_INVALID")
+        if o_ts is not None and (type(o_ts) is not int or o_ts < 0):
+            return _refuse("TICKET_PROOF_INVALID")
         p_br = inp.get("persisted_batch_root")
         o_br = inp.get("observed_batch_root")
         has_ts = p_ts is not None and o_ts is not None
         has_croot = p_croot is not None and o_croot is not None
         has_den = p_den is not None and o_den is not None
-        ts_diff = has_ts and int(o_ts) != int(p_ts)
+        ts_diff = has_ts and (o_ts != p_ts)
         br_diff = p_br is not None and o_br is not None and o_br != p_br
         # Axis 1: o_ckpt == p_ckpt with any differing (o_croot, o_den, o_rev, o_ts, o_br)
         ax1_same_ckpt_diff = (o_ckpt == p_ckpt) and (
@@ -6784,28 +8053,25 @@ def run_policy_eval(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
         )
         # Axis 2: o_rev == p_rev with o_den != p_den
         ax2_same_rev_diff_den = (o_rev == p_rev) and has_den and (o_den != p_den)
-        # Axis 3: o_ckpt > p_ckpt with o_ts <= p_ts (truncation OR frozen tree_size) OR o_rev < p_rev
-        ax3_adv_ckpt_bad = (o_ckpt > p_ckpt) and (
-            (has_ts and int(o_ts) <= int(p_ts))
-            or (o_rev < p_rev)
+        # Axis 3 (Symmetric, CT-H1): strict checkpoint_seq order vs tree_size / revocation_state_seq in EITHER direction
+        ax3_ckpt_order_bad = (
+            (o_ckpt > p_ckpt) and ((has_ts and o_ts <= p_ts) or (o_rev < p_rev))
+        ) or (
+            (o_ckpt < p_ckpt) and ((has_ts and o_ts >= p_ts) or (o_rev > p_rev))
         )
         # Axis 4: o_ts == p_ts with o_croot != p_croot
-        ax4_same_ts_diff_croot = has_ts and int(o_ts) == int(p_ts) and has_croot and (o_croot != p_croot)
-        # Axis 5: o_ts > p_ts with o_croot == p_croot
-        ax5_adv_ts_same_croot = has_ts and int(o_ts) > int(p_ts) and has_croot and (o_croot == p_croot)
-        # Axis 6: o_ckpt < p_ckpt with (o_ts > p_ts or o_rev > p_rev) OR o_rev > p_rev with o_den == p_den
-        ax6_fork_or_frozen_den = (
-            (o_ckpt < p_ckpt) and ((has_ts and int(o_ts) > int(p_ts)) or (o_rev > p_rev))
-        ) or (
-            (o_rev > p_rev) and has_den and (o_den == p_den)
-        )
+        ax4_same_ts_diff_croot = has_ts and (o_ts == p_ts) and has_croot and (o_croot != p_croot)
+        # Axis 5 (Symmetric, CT-H1): o_ts != p_ts with o_croot == p_croot
+        ax5_diff_ts_same_croot = has_ts and (o_ts != p_ts) and has_croot and (o_croot == p_croot)
+        # Axis 6 (Symmetric, CT-H1): o_rev != p_rev with o_den == p_den
+        ax6_diff_rev_same_den = (o_rev != p_rev) and has_den and (o_den == p_den)
         if (
             ax1_same_ckpt_diff
             or ax2_same_rev_diff_den
-            or ax3_adv_ckpt_bad
+            or ax3_ckpt_order_bad
             or ax4_same_ts_diff_croot
-            or ax5_adv_ts_same_croot
-            or ax6_fork_or_frozen_den
+            or ax5_diff_ts_same_croot
+            or ax6_diff_rev_same_den
         ):
             verdict = "pending_close" if inp.get("read_only") else "close"
             return _refuse("TRUST_LOG_COMPROMISED", verdict=verdict)
@@ -6817,6 +8083,8 @@ def run_policy_eval(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
         # Monotone 3-value session_import.cross_vendor: allow < confirm < deny (standard=allow, hardened=confirm)
         order = {"allow": 0, "confirm": 1, "deny": 2}
         posture = inp.get("posture", "standard")
+        if posture not in ("standard", "hardened"):
+            return _refuse("CONFIG_KNOB_UNKNOWN")
         default_val = "confirm" if posture == "hardened" else "allow"
         sys_val = inp.get("system_cross_vendor")
         locked = bool(inp.get("system_locked"))
@@ -6837,10 +8105,11 @@ def run_policy_eval(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             if (sys_floor is not None and order[cli_val] < order[sys_floor]) or (locked and order[cli_val] < order[eff]):
                 return _refuse("POLICY_WIDENING_FORBIDDEN")
             eff = cli_val
+        # B-17: network.sensitive_egress with direct target route or unapproved vendor UNAMBIGUOUSLY refuses SESSION_IMPORT_EGRESS_DENIED
+        if inp.get("network_sensitive_egress") and (inp.get("target_route") == "direct" or inp.get("target_vendor_unapproved")):
+            return _refuse("SESSION_IMPORT_EGRESS_DENIED")
         if not inp.get("cross_vendor", True):
             return _ok({"effective_policy": eff, "cross_vendor_admitted": True})
-        if inp.get("network_sensitive_egress") and inp.get("target_route") == "direct":
-            return _refuse("SESSION_IMPORT_EGRESS_DENIED")
         if eff == "deny":
             return _refuse("SESSION_IMPORT_EGRESS_DENIED")
         if eff == "confirm" and not inp.get("operator_confirmed"):
@@ -6899,11 +8168,9 @@ def _decode_canonical_padded_b64(val: Any) -> tuple[bool, bytes]:
 
 
 def _check_launch_spec_w3(ls: dict[str, Any], extra_reserved_fds: set[int] | None = None) -> str | None:
-    """Validate LaunchSpec TTL bounds and pairwise FD disjointness (5..64)."""
+    """Validate LaunchSpec TTL bounds, unique env_secret_bindings[].env_var (ST-M3), and pairwise FD disjointness (5..64)."""
     issued = ls.get("issued_at_unix")
     expires = ls.get("expires_at_unix")
-    if type(issued) is not int or type(expires) is not int:
-        return "WIRE_MEMBER"
     if not (issued <= expires <= issued + 300):
         return "WIRE_MEMBER"
     seen_fds: set[int] = set(extra_reserved_fds or ())
@@ -6916,9 +8183,17 @@ def _check_launch_spec_w3(ls: dict[str, Any], extra_reserved_fds: set[int] | Non
         fd_candidates.append(cref["fd"])
     esbs = ls.get("env_secret_bindings")
     if isinstance(esbs, list):
+        seen_env_vars: set[str] = set()
         for b in esbs:
-            if isinstance(b, dict) and "fd" in b:
-                fd_candidates.append(b["fd"])
+            if isinstance(b, dict):
+                ev = b.get("env_var")
+                if isinstance(ev, str):
+                    ev_u = _ascii_upper(ev)
+                    if ev_u in seen_env_vars:
+                        return "WIRE_MEMBER"
+                    seen_env_vars.add(ev_u)
+                if "fd" in b:
+                    fd_candidates.append(b["fd"])
     for fd in fd_candidates:
         if type(fd) is not int or fd < 5 or fd > 64 or fd in seen_fds:
             return "WIRE_MEMBER"
@@ -6927,22 +8202,37 @@ def _check_launch_spec_w3(ls: dict[str, Any], extra_reserved_fds: set[int] | Non
 
 
 def _check_url_ssrf_w3(url: Any) -> str | None:
-    """Enforce strict HTTPS host grammar (no '_') + RFC 6890 SSRF guard on URLs."""
-    if not isinstance(url, str) or not url:
+    """Enforce strict lowercase https:// URL grammar (no trailing '.', '_', '?', '#', '%', '..') + RFC 6890/hostname SSRF guard."""
+    if (
+        not isinstance(url, str)
+        or not url.startswith("https://")
+        or "\\" in url
+        or "?" in url
+        or "#" in url
+        or "%" in url
+        or any(
+            ord(c) <= 0x20
+            or ord(c) == 0x7F
+            or (0x80 <= ord(c) <= 0x9F)
+            or _u151_is_forbidden_format(ord(c))
+            or not _u151_is_assigned(ord(c))
+            for c in url
+        )
+    ):
         return "WIRE_MEMBER"
-    orig = _origin(url)
-    if orig is None or orig[0] != "https" or "_" in orig[1]:
+    rest = url[8:]
+    authority, *path_parts = rest.split("/", 1)
+    path_tail = path_parts[0] if path_parts else ""
+    if not authority or "@" in authority or "_" in authority:
         return "WIRE_MEMBER"
-    host = orig[1]
-    host_norm = host.lower().rstrip(".")
-    if host_norm == "localhost" or host_norm.endswith(".localhost") or "%" in host:
+    hp_err, canon_host, _ = _validate_ascii_host_and_port(authority, allow_trailing_dot=False)
+    if hp_err or not canon_host:
+        return "WIRE_MEMBER"
+    if _has_bad_url_path_segments(path_tail, forbid_leading_dash=False):
+        return "WIRE_MEMBER"
+    host = canon_host.strip("[]")
+    if _ssrf_blocked_for_target(host, None, None, False):
         return "TRANSPORT_ENDPOINT_DENIED"
-    try:
-        ipaddress.ip_address(host)
-        if _is_ssrf_blocked_ip(host):
-            return "TRANSPORT_ENDPOINT_DENIED"
-    except ValueError:
-        pass
     return None
 
 
@@ -6957,7 +8247,11 @@ def _validate_w3_wire_semantics(ctx: SpecContext, obj: dict[str, Any], obj_type:
     if obj_type == "curator-provider-envelope/2":
         binding = obj.get("binding")
         payload = obj["payload"]
-        if isinstance(binding, dict) and "request_digest" in binding:
+        direction = obj.get("direction")
+        role = obj.get("role")
+        operation = obj.get("operation")
+        # T-3 (SPEC-05:44): recompute binding.request_digest strictly on direction == "request" (response echoes request digest!)
+        if direction == "request" and isinstance(binding, dict) and "request_digest" in binding:
             try:
                 rd_canon = jcs_encode(
                     {"operation": obj["operation"], "payload": payload},
@@ -6969,25 +8263,31 @@ def _validate_w3_wire_semantics(ctx: SpecContext, obj: dict[str, Any], obj_type:
                 return str(exc)
             if binding["request_digest"] != "sha256:" + hashlib.sha256(rd_canon).hexdigest():
                 return "WIRE_MEMBER"
-        direction = obj.get("direction")
-        role = obj.get("role")
-        operation = obj.get("operation")
         if direction == "request" and role == "session-host/1" and operation == "spawn":
             if (
                 not isinstance(binding, dict)
                 or payload.get("operation_id") != obj.get("operation_id")
-                or payload.get("read_capability_token") == payload.get("control_capability_token")
                 or binding.get("session_id") != payload.get("session_id")
                 or binding.get("launch_id") != payload.get("launch_id")
                 or binding.get("fencing_token") != payload.get("fencing_token")
             ):
                 return "WIRE_MEMBER"
+            # ST-H4 & ST-M3: host_admin_token, read_capability_token, control_capability_token, and env_secret_pipe_nonce MUST be pairwise distinct
+            spawn_tokens = [
+                payload.get("host_admin_token"),
+                payload.get("read_capability_token"),
+                payload.get("control_capability_token"),
+            ]
+            if "env_secret_pipe_nonce" in payload:
+                spawn_tokens.append(payload["env_secret_pipe_nonce"])
+            if any(not isinstance(t, str) for t in spawn_tokens) or len(spawn_tokens) != len(set(spawn_tokens)):
+                return "WIRE_MEMBER"
             extra_fds: set[int] = {payload["env_secret_fd"]} if "env_secret_fd" in payload else set()
             ls = payload["launch_spec"]
             if ls.get("launch_id") != payload.get("launch_id") or ("session_id" in ls and ls["session_id"] != payload.get("session_id")):
                 return "WIRE_MEMBER"
-            # Coupling ban (D7-HIGH-03): non-empty env_secret_bindings[] requires env_secret_channel
-            if ls.get("env_secret_bindings") and not payload.get("env_secret_channel"):
+            # ST-M3: binding.plan_digest == launch_spec.plan_digest whenever binding.plan_digest is present
+            if "plan_digest" in binding and binding["plan_digest"] != ls.get("plan_digest"):
                 return "WIRE_MEMBER"
             ls_err = _check_launch_spec_w3(ls, extra_reserved_fds=extra_fds)
             if ls_err:
@@ -6998,34 +8298,88 @@ def _validate_w3_wire_semantics(ctx: SpecContext, obj: dict[str, Any], obj_type:
                 or payload.get("operation_id") != obj.get("operation_id")
                 or binding.get("session_id") != payload.get("session_id")
                 or binding.get("fencing_token") != payload.get("fencing_token")
-                or ("launch_id" in binding and "launch_id" in payload and binding["launch_id"] != payload["launch_id"])
+                or (operation != "reconcile" and binding.get("launch_id") != payload.get("launch_id"))
+                or (operation == "reconcile" and "launch_id" in binding and "launch_id" in payload and binding["launch_id"] != payload["launch_id"])
             ):
+                return "WIRE_MEMBER"
+            if operation == "reconcile" and payload.get("host_admin_token") == payload.get("control_capability_token"):
                 return "WIRE_MEMBER"
             if operation == "send":
                 ok_b64, _ = _decode_canonical_padded_b64(payload.get("bytes_b64"))
                 if not ok_b64:
                     return "WIRE_MEMBER"
+        elif direction == "request" and role == "session-host/1" and operation == "attach":
+            # ST-H3: attach[read_only=false] MUST carry binding matching (session_id, launch_id, fencing_token); any optional binding on read_only=true is cross-checked too
+            if payload.get("read_only") is False:
+                if (
+                    not isinstance(binding, dict)
+                    or binding.get("session_id") != payload.get("session_id")
+                    or binding.get("launch_id") != payload.get("launch_id")
+                    or binding.get("fencing_token") != payload.get("fencing_token")
+                ):
+                    return "WIRE_MEMBER"
+            elif isinstance(binding, dict):
+                for bk in ("session_id", "launch_id", "fencing_token"):
+                    if bk in binding and bk in payload and binding[bk] != payload[bk]:
+                        return "WIRE_MEMBER"
+        elif direction == "request" and role == "session-host/1":
+            # ST-H3: cross-check optional binding fields against payload on read ops (status, read-tail, events)
+            if isinstance(binding, dict):
+                for bk in ("session_id", "launch_id", "fencing_token"):
+                    if bk in binding and bk in payload and binding[bk] != payload[bk]:
+                        return "WIRE_MEMBER"
         elif direction == "request" and role == "tool-provider/1" and operation == "fetch":
-            return _check_url_ssrf_w3(payload["download_url"])
+            dl_url = payload["download_url"]
+            u_err = _check_url_ssrf_w3(dl_url)
+            if u_err:
+                return u_err
+            dl_orig = _origin(dl_url)
+            if dl_orig is None or not _endpoint_in_allowlist(dl_orig, payload.get("allowed_hosts")):
+                return "TRANSPORT_ENDPOINT_DENIED"
+            return None
         elif direction == "request" and role == "trust-verifier/1" and operation == "sync-state":
             return _check_url_ssrf_w3(payload["endpoint"])
-        elif direction == "response" and obj.get("verdict") == "admit":
-            if role == "tool-provider/1" and operation == "resolve" and "download_url" in payload:
-                return _check_url_ssrf_w3(payload["download_url"])
-            if role == "runtime-provider/1" and operation in ("plan-launch", "plan-import") and isinstance(payload.get("launch_spec"), dict):
-                return _check_launch_spec_w3(payload["launch_spec"])
-            if role == "session-host/1" and operation == "read-tail":
-                ok_b64, _ = _decode_canonical_padded_b64(payload.get("tail_b64"))
-                if not ok_b64:
+        elif direction == "response":
+            valid_codes = _get_refusal_codes(ctx)
+            verdict = obj.get("verdict")
+            rc = obj.get("refusal_code")
+            if verdict in ("refuse", "close", "pending_close"):
+                if not isinstance(rc, str) or rc not in valid_codes:
                     return "WIRE_MEMBER"
-            if role == "credential-broker/1" and operation == "resolve-env-secret":
-                if "secret_value_b64" in payload:
-                    ok_b64, raw_b = _decode_canonical_padded_b64(payload["secret_value_b64"])
-                    if not ok_b64 or b"\x00" in raw_b:
+                if verdict == "refuse" and rc in CLOSING_REFUSAL_CODES:
+                    return "WIRE_MEMBER"
+            if verdict != "refuse":
+                if role == "trust-verifier/1" and operation == "verify-signature":
+                    if payload.get("valid") is False:
+                        prc = payload.get("refusal_code")
+                        if not isinstance(prc, str) or prc not in valid_codes:
+                            return "WIRE_MEMBER"
+                elif role == "trust-verifier/1" and operation in ("verify-artifact", "verify-bundle", "check-revocation", "sync-state"):
+                    obs = payload.get("observation")
+                    adm = payload.get("admission")
+                    obls = payload.get("obligations", [])
+                    if verdict in ("close", "pending_close"):
+                        if (
+                            adm != "refuse"
+                            or not obls
+                            or not any(isinstance(o, dict) and o.get("refusal_code") == rc for o in obls)
+                        ):
+                            return "WIRE_MEMBER"
+                if role == "tool-provider/1" and operation == "resolve" and "download_url" in payload:
+                    return _check_url_ssrf_w3(payload["download_url"])
+                if role == "runtime-provider/1" and operation in ("plan-launch", "plan-import") and isinstance(payload.get("launch_spec"), dict):
+                    if isinstance(binding, dict) and "plan_digest" in binding and binding["plan_digest"] != payload["launch_spec"].get("plan_digest"):
                         return "WIRE_MEMBER"
-                if "secret_value" in payload:
-                    if not isinstance(payload["secret_value"], str) or "\x00" in payload["secret_value"]:
+                    return _check_launch_spec_w3(payload["launch_spec"])
+                if role == "session-host/1" and operation == "read-tail":
+                    ok_b64, _ = _decode_canonical_padded_b64(payload.get("tail_b64"))
+                    if not ok_b64:
                         return "WIRE_MEMBER"
+                if role == "credential-broker/1" and operation == "resolve-env-secret":
+                    if "secret_value_b64" in payload:
+                        ok_b64, raw_b = _decode_canonical_padded_b64(payload["secret_value_b64"])
+                        if not ok_b64 or b"\x00" in raw_b:
+                            return "WIRE_MEMBER"
         return None
 
     if obj_type == "curator-launch-spec/2":
@@ -7040,17 +8394,100 @@ def _validate_w3_wire_semantics(ctx: SpecContext, obj: dict[str, Any], obj_type:
         return None
 
     if obj_type == "curator-run-operation/2":
-        expected_key = "run-" + hashlib.sha256(b"curator-run-op/2\x00" + obj["operation_id"].encode("utf-8")).hexdigest()[:32]
+        expected_key = "run-" + hashlib.sha256(
+            b"curator-run-op/2\x00" + obj["owner"].encode("utf-8") + b"\x00" + obj["operation_id"].encode("utf-8")
+        ).hexdigest()[:32]
         if obj["run_op_key"] != expected_key:
             return "WIRE_MEMBER"
+        # SCH-H3: timestamp monotonicity & ledger pruned_before_unix parity
+        created_at = obj["created_at_unix"]
+        if "updated_at_unix" in obj and obj["updated_at_unix"] < created_at:
+            return "WIRE_MEMBER"
+        if "issued_at_unix" in obj and obj["issued_at_unix"] > created_at:
+            return "WIRE_MEMBER"
+        if "pruned_before_unix" in obj and created_at < obj["pruned_before_unix"]:
+            return "WIRE_MEMBER"
+        # SCH-H3: cross-field session_id/launch_id/fencing_token parity & result_digest check
+        # (state <-> result_envelope/result_digest presence, verb, verdict, exit_code are enforced by RunOperationRecord schema)
+        state = obj["state"]
         if "result_envelope" in obj:
+            res_env = obj["result_envelope"]
+            if state == "completed":
+                res_data = res_env.get("data")
+                if isinstance(res_data, dict):
+                    for fld in ("session_id", "launch_id", "fencing_token"):
+                        if fld in obj and fld in res_data and obj[fld] != res_data[fld]:
+                            return "WIRE_MEMBER"
             try:
-                res_canon = jcs_encode(obj["result_envelope"], allow_lf=True).encode("utf-8")
+                res_canon = jcs_encode(res_env, allow_lf=True).encode("utf-8")
             except ValueError as exc:
                 return str(exc)
             expected_res_d = "sha256:" + hashlib.sha256(b"curator-run-result-digest/2\x00" + res_canon).hexdigest()
             if obj.get("result_digest") != expected_res_d:
                 return "WIRE_MEMBER"
+        return None
+
+    if obj_type == "curator-run-request/2":
+        # SCH-H3: RunRequest TTL bounds (<= 300s) and env/integration_env allowlist & secret checks
+        iss = obj.get("issued_at_unix")
+        exp = obj.get("expires_at_unix")
+        if type(iss) is not int or type(exp) is not int or not (iss <= exp <= iss + 300):
+            return "WIRE_MEMBER"
+        reserved_upper = {
+            _ascii_upper(str(v))
+            for v in (
+                set(ctx.env_allowlist.get("reserved_model_credential_vars", []))
+                | set(ctx.env_allowlist.get("core_never_exports_to_child", []))
+                | set(ctx.env_allowlist.get("core_synthesized_vars", []))
+                | set(ctx.env_allowlist.get("core_only_ca_vars", []))
+                | set(ctx.env_allowlist.get("network_route_managed_vars", []))
+                | set(ctx.env_allowlist.get("allowlist_gui_host", []))
+            )
+        }
+        suffixes_upper = tuple(_ascii_upper(str(s)) for s in ctx.env_allowlist.get("reserved_model_credential_suffixes", []))
+        deny_patterns_upper = tuple(_ascii_upper(str(p)) for p in ctx.env_allowlist.get("explicit_denylist_patterns", []))
+        integ_patterns_upper = tuple(_ascii_upper(str(p)) for p in ctx.env_allowlist.get("integration_reserved_patterns", []))
+        non_integ_deny_upper = tuple(p for p in deny_patterns_upper if p not in integ_patterns_upper)
+        env_map = obj.get("env") or {}
+        integ_map = obj.get("integration_env") or {}
+        env_keys_upper: set[str] = set()
+        for k in env_map:
+            ku = _ascii_upper(str(k))
+            env_keys_upper.add(ku)
+            if (
+                ku in reserved_upper
+                or any(ku.endswith(s) for s in suffixes_upper)
+                or any(_ascii_star_glob_match(ku, pat) for pat in deny_patterns_upper + integ_patterns_upper)
+            ):
+                return "ENV_RESERVED_NAME"
+        for k in integ_map:
+            ku = _ascii_upper(str(k))
+            if (
+                ku in env_keys_upper
+                or ku in reserved_upper
+                or any(ku.endswith(s) for s in suffixes_upper)
+                or any(_ascii_star_glob_match(ku, pat) for pat in non_integ_deny_upper)
+            ):
+                return "ENV_RESERVED_NAME"
+        return None
+
+    if obj_type == "curator-consumed-launches/2":
+        # ST-M1: enforce strict ascending (issued_at_unix, launch_id) order, unique launch_id, and valid timestamps
+        pruned_before = obj["pruned_before_unix"]
+        seen_lids: set[str] = set()
+        sort_keys: list[tuple[int, str]] = []
+        for ent in obj["entries"]:
+            lid = ent["launch_id"]
+            iss = ent["issued_at_unix"]
+            cons = ent["consumed_at_unix"]
+            if lid in seen_lids:
+                return "WIRE_MEMBER"
+            seen_lids.add(lid)
+            if iss <= pruned_before or cons < iss or cons > iss + 300:
+                return "WIRE_MEMBER"
+            sort_keys.append((iss, lid))
+        if sort_keys != sorted(sort_keys):
+            return "WIRE_MEMBER"
         return None
 
     if obj_type == "curator-env-secret-frame/2":
@@ -7062,13 +8499,23 @@ def _validate_w3_wire_semantics(ctx: SpecContext, obj: dict[str, Any], obj_type:
 
     if obj_type == "curator-claims-index/2":
         seen_tuples: set[tuple[str, str, str]] = set()
+        seen_key_modes: dict[tuple[str, str], set[str]] = {}
         sort_tuples: list[tuple[str, str, str]] = []
         for c in obj["claims"]:
-            kk, k, lid = c["key_kind"], c["key"], c["lease_id"]
+            kk, k, lid, cmode = c["key_kind"], c["key"], c["lease_id"], c["mode"]
             tup = (kk, k, lid)
             if tup in seen_tuples:
                 return "WIRE_MEMBER"
             seen_tuples.add(tup)
+            # ST-H2: Reject conflicting exclusive entries on the same (key_kind, key)
+            kpair = (kk, k)
+            prev_modes = seen_key_modes.get(kpair)
+            if prev_modes is not None:
+                if cmode == "exclusive" or "exclusive" in prev_modes:
+                    return "WIRE_MEMBER"
+                prev_modes.add(cmode)
+            else:
+                seen_key_modes[kpair] = {cmode}
             if kk == "file_id":
                 wf = c["workspace_file_id"]
                 if k != f"file_id:{wf['platform']}:{wf['volume_id']}:{wf['file_id']}":
@@ -7083,12 +8530,73 @@ def _validate_w3_wire_semantics(ctx: SpecContext, obj: dict[str, Any], obj_type:
         return None
 
     if obj_type in ("curator-skillfile/2", "curator-skill/2", "curator-context-manifest/2"):
+        if _has_proto_pollution_keys(obj):
+            return "WIRE_MEMBER"
         if obj_type == "curator-skillfile/2":
+            for sname, sdef in (obj.get("sources") or {}).items():
+                if isinstance(sdef, dict) and sdef.get("kind") == "git":
+                    ep_err = _validate_git_endpoint_and_ssrf(ctx, sdef.get("url"))
+                    if ep_err:
+                        return ep_err
+                    for mir in sdef.get("mirrors") or []:
+                        m_err = _validate_git_endpoint_and_ssrf(ctx, mir)
+                        if m_err:
+                            return m_err
+            for sel in list(obj.get("skills") or []) + list(obj.get("contexts") or []):
+                if "range" in sel and not _is_valid_range_syntax(sel["range"]):
+                    return "MANIFEST_INVALID"
             mcps = obj.get("mcp")
         elif obj_type == "curator-skill/2":
-            mcps = (obj.get("dependencies") or {}).get("mcp")
+            for sname, sep in (obj.get("sources") or {}).items():
+                ep_err = _validate_git_endpoint_and_ssrf(ctx, sep)
+                if ep_err:
+                    return ep_err
+            deps = obj.get("dependencies") or {}
+            for sd in deps.get("skills") or []:
+                ssrc = sd.get("source", "")
+                if isinstance(ssrc, str) and ("://" in ssrc or ":" in ssrc):
+                    ep_err = _validate_git_endpoint_and_ssrf(ctx, ssrc)
+                    if ep_err:
+                        return ep_err
+                if "range" in sd and not _is_valid_range_syntax(sd["range"]):
+                    return "MANIFEST_INVALID"
+            seen_cmds_w2: set[str] = set()
+            for bd in deps.get("builds") or []:
+                if "repo_url" in bd:
+                    ep_err = _validate_git_endpoint_and_ssrf(ctx, bd["repo_url"])
+                    if ep_err:
+                        return ep_err
+                if "range" in bd and not _is_valid_range_syntax(bd["range"]):
+                    return "MANIFEST_INVALID"
+                bcmd = bd.get("command")
+                if isinstance(bcmd, str):
+                    bc_low = _ascii_lower(bcmd)
+                    if bc_low in seen_cmds_w2:
+                        return "MANIFEST_INVALID"
+                    seen_cmds_w2.add(bc_low)
+            for scd in deps.get("scripts") or []:
+                scmd = scd.get("command")
+                if isinstance(scmd, str):
+                    sc_low = _ascii_lower(scmd)
+                    if sc_low in seen_cmds_w2:
+                        return "MANIFEST_INVALID"
+                    seen_cmds_w2.add(sc_low)
+            mcps = deps.get("mcp")
         else:
-            mcps = (obj.get("requires") or {}).get("mcp")
+            for sname, sep in (obj.get("sources") or {}).items():
+                ep_err = _validate_git_endpoint_and_ssrf(ctx, sep)
+                if ep_err:
+                    return ep_err
+            reqs = obj.get("requires") or {}
+            for ritem in list(reqs.get("contexts") or []) + list(reqs.get("skills") or []):
+                rsrc = ritem.get("source", "")
+                if isinstance(rsrc, str) and ("://" in rsrc or ":" in rsrc):
+                    ep_err = _validate_git_endpoint_and_ssrf(ctx, rsrc)
+                    if ep_err:
+                        return ep_err
+                if "range" in ritem and not _is_valid_range_syntax(ritem["range"]):
+                    return "MANIFEST_INVALID"
+            mcps = reqs.get("mcp")
         if isinstance(mcps, list):
             seen_names: set[str] = set()
             for m in mcps:
@@ -7108,6 +8616,30 @@ def _validate_w3_wire_semantics(ctx: SpecContext, obj: dict[str, Any], obj_type:
             u_err = _check_url_ssrf_w3(ep)
             if u_err:
                 return u_err
+        if obj_type == "curator-config-system/2":
+            mbc = obj.get("machine_base_context")
+            if isinstance(mbc, dict) and "source_endpoint" in mbc:
+                ep_err = _validate_git_endpoint_and_ssrf(ctx, mbc["source_endpoint"])
+                if ep_err:
+                    return ep_err
+        else:
+            ovs = obj.get("overlays")
+            if isinstance(ovs, dict):
+                for ov_k in ("process", "operator"):
+                    ov = ovs.get(ov_k)
+                    if isinstance(ov, dict) and "source_endpoint" in ov:
+                        ep_err = _validate_git_endpoint_and_ssrf(ctx, ov["source_endpoint"])
+                        if ep_err:
+                            return ep_err
+            for tc in obj.get("transport_credentials") or []:
+                co = tc.get("canonical_origin") if isinstance(tc, dict) else None
+                if isinstance(co, str) and "://" in co:
+                    co_hp = co.split("://", 1)[1].split("/", 1)[0]
+                    hp_err, canon_h, _ = _validate_ascii_host_and_port(co_hp, allow_trailing_dot=False)
+                    if hp_err or not canon_h:
+                        return "SCOPE_SOURCE_INVALID"
+                    if _ssrf_blocked_for_target(canon_h.strip("[]"), None, None, False):
+                        return "TRANSPORT_ENDPOINT_DENIED"
         return None
 
     if obj_type == "curator-import-bundle/2":
@@ -7122,21 +8654,141 @@ def _validate_w3_wire_semantics(ctx: SpecContext, obj: dict[str, Any], obj_type:
         return None
 
     if obj_type == "curator-lock/2":
+        lock_scope = obj.get("scope")
+        seen_rids: set[tuple[str, str, str, str]] = set()
         seen_mcp_names: set[str] = set()
         for ent in obj["entries"]:
+            sp = ent.get("source_pin")
+            if isinstance(sp, dict) and "endpoint" in sp:
+                ep_err = _validate_git_endpoint_and_ssrf(ctx, sp["endpoint"])
+                if ep_err:
+                    return ep_err
+            ds = ent.get("declared_source")
+            if isinstance(ds, dict) and "endpoint" in ds:
+                ep_err = _validate_git_endpoint_and_ssrf(ctx, ds["endpoint"])
+                if ep_err:
+                    return ep_err
             mp = ent.get("mcp_pin")
             rid = ent["resource_id"]
+            if rid.get("scope") != lock_scope:
+                return "WIRE_MEMBER"
+            rid_key = (rid["kind"], rid["source_id"], rid["dir"], rid["name"])
+            if rid_key in seen_rids:
+                return "WIRE_MEMBER"
+            seen_rids.add(rid_key)
             if isinstance(mp, dict) or rid["kind"] == "mcp":
                 nm = rid["name"]
                 if nm in seen_mcp_names:
                     return "WIRE_MEMBER"
                 seen_mcp_names.add(nm)
-            if isinstance(mp, dict) and mp["server_kind"] == "endpoint":
-                u_err = _check_url_ssrf_w3(mp["endpoint_url"])
-                if u_err:
-                    return u_err
+            if isinstance(mp, dict):
+                if mp["server_kind"] == "endpoint":
+                    u_err = _check_url_ssrf_w3(mp["endpoint_url"])
+                    if u_err:
+                        return u_err
+                elif mp["server_kind"] == "package":
+                    if not _is_valid_mcp_package_ref(mp.get("package_ref")):
+                        return "MANIFEST_INVALID"
         return None
 
+    if obj_type == "curator-journal/2":
+        def _lock_key_rank(lk: str) -> int:
+            if lk == "trust.lock":
+                return 0
+            if lk.startswith("home-"):
+                return 1
+            if lk == "claims.lock":
+                return 2
+            if lk.startswith("scope-"):
+                return 3
+            if lk == "store.lock":
+                return 4
+            if lk == "generation.lock":
+                return 5
+            return 99
+
+        lks = obj["lock_keys"]
+        ranked = [(_lock_key_rank(lk), lk.encode("utf-8")) for lk in lks]
+        if any(r == 99 for r, _ in ranked) or any(ranked[i] >= ranked[i + 1] for i in range(len(ranked) - 1)):
+            return "WIRE_MEMBER"
+        if "linearization_step_index" in obj:
+            lidx = obj["linearization_step_index"]
+            if type(lidx) is not int or not (0 <= lidx < len(obj["steps"])) or lidx > 255:
+                return "WIRE_MEMBER"
+        return None
+
+    if obj_type == "curator-cli-envelope/2":
+        valid_codes = _get_refusal_codes(ctx)
+        valid_warnings = _get_warning_codes(ctx)
+        verdict = obj.get("verdict")
+        rc = obj.get("refusal_code")
+        sec_rc = obj.get("secondary_refusal_code")
+        if rc is not None and (not isinstance(rc, str) or rc not in valid_codes):
+            return "WIRE_MEMBER"
+        if sec_rc is not None and (not isinstance(sec_rc, str) or sec_rc not in valid_codes):
+            return "WIRE_MEMBER"
+        for w in obj.get("warnings") or []:
+            if not isinstance(w, dict) or w.get("code") not in valid_warnings:
+                return "WIRE_MEMBER"
+        obls = obj.get("obligations") or []
+        if verdict == "refuse" and rc in CLOSING_REFUSAL_CODES:
+            return "WIRE_MEMBER"
+        if verdict in ("close", "pending_close"):
+            if rc not in CLOSING_REFUSAL_CODES or not obls:
+                return "WIRE_MEMBER"
+            if not any(isinstance(o, dict) and o.get("refusal_code") == rc for o in obls):
+                return "WIRE_MEMBER"
+        if verdict in ("refuse", "close", "pending_close") and isinstance(obj.get("data"), dict):
+            data = obj["data"]
+            if "reason" in data and obj.get("reason") is not None and data["reason"] != obj["reason"]:
+                return "WIRE_MEMBER"
+            if "recovery_class" in data and "recovery_class" in obj and data["recovery_class"] != obj["recovery_class"]:
+                return "WIRE_MEMBER"
+        return None
+
+    return None
+
+
+def _validate_passthrough_env_name(
+    ctx: SpecContext,
+    var: Any,
+    *,
+    allow_gui: bool = False,
+    provider_reserved_vars: list[str] | set[str] | tuple[str, ...] | None = None,
+) -> str | None:
+    """Validate an env var name against SAFE_ENV_PASSTHROUGH_RE + all env-allowlist registries (EB-H6, EB-M1).
+
+    Returns None if admitted, or "ENV_RESERVED_NAME" on syntax or denylist/reserved/synthesized/proxy/GUI/integration refusal.
+    Shared by env_and_secret_check and compose_knobs(["env", "passthrough_allowlist"]).
+    """
+    if not isinstance(var, str) or not SAFE_ENV_PASSTHROUGH_RE.match(var):
+        return "ENV_RESERVED_NAME"
+    vu = _ascii_upper(var)
+    reserved_upper = {
+        _ascii_upper(str(v))
+        for v in (
+            set(ctx.env_allowlist["reserved_model_credential_vars"])
+            | set(provider_reserved_vars or ())
+            | set(ctx.env_allowlist.get("core_never_exports_to_child", []))
+            | set(ctx.env_allowlist.get("core_synthesized_vars", []))
+            | set(ctx.env_allowlist.get("network_route_managed_vars", []))
+        )
+    }
+    gui_vars_upper = {_ascii_upper(str(v)) for v in ctx.env_allowlist.get("allowlist_gui_host", [])}
+    if vu in gui_vars_upper and not allow_gui:
+        return "ENV_RESERVED_NAME"
+    suffixes_upper = tuple(_ascii_upper(str(s)) for s in ctx.env_allowlist["reserved_model_credential_suffixes"])
+    if vu in reserved_upper or any(vu.endswith(s) for s in suffixes_upper):
+        return "ENV_RESERVED_NAME"
+    deny_patterns_upper = tuple(
+        _ascii_upper(str(p))
+        for p in (
+            list(ctx.env_allowlist.get("explicit_denylist_patterns", []))
+            + list(ctx.env_allowlist.get("integration_reserved_patterns", []))
+        )
+    )
+    if any(_ascii_star_glob_match(vu, pat) for pat in deny_patterns_upper):
+        return "ENV_RESERVED_NAME"
     return None
 
 
@@ -7160,34 +8812,49 @@ def run_provider_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
     if op == "session_host_op":
         host_op = inp.get("host_op", "deliver")
         read_only = inp.get("read_only") is True
+        is_write_attach = host_op == "attach" and not read_only
         read_ops = {"status", "read-tail", "events"} | ({"attach"} if read_only else set())
         control_ops = {"deliver", "send", "keys", "stop", "reconcile"} | ({"attach"} if not read_only else set())
         valid_ops = {"describe", "spawn"} | read_ops | control_ops
         if not isinstance(host_op, str) or host_op not in valid_ops:
             return _refuse("PROVIDER_PROTOCOL_ERROR")
-        # Enforce distinct read vs control capability tokens (DEC-07)
+        # Enforce pairwise distinct host_admin_token, read_capability_token, control_capability_token (DEC-07, ST-H4)
+        exp_hat = inp.get("expected_host_admin_token")
         exp_rt = inp.get("expected_read_capability_token")
         exp_ct = inp.get("expected_control_capability_token")
-        if exp_rt is not None and exp_ct is not None and str(exp_rt) == str(exp_ct):
+        exp_toks = [str(t) for t in (exp_hat, exp_rt, exp_ct) if t is not None]
+        if len(exp_toks) != len(set(exp_toks)):
             return _refuse("PROVIDER_PROTOCOL_ERROR")
         if host_op == "spawn":
+            sp_hat = inp.get("host_admin_token")
             sp_rt = inp.get("read_capability_token")
             sp_ct = inp.get("control_capability_token")
-            if sp_rt is not None and sp_ct is not None and str(sp_rt) == str(sp_ct):
+            sp_nonce = inp.get("env_secret_pipe_nonce")
+            sp_toks = [str(t) for t in (sp_hat, sp_rt, sp_ct, sp_nonce) if t is not None]
+            if len(sp_toks) != len(set(sp_toks)):
                 return _refuse("PROVIDER_PROTOCOL_ERROR")
         cap_bytes = ctx.limits["max_provider_payload_bytes"] if host_op == "spawn" else ctx.limits["max_session_host_payload_bytes"]
-        if inp.get("payload_bytes", 0) > cap_bytes:
+        payload_bytes = inp.get("payload_bytes", 0)
+        if type(payload_bytes) is not int or payload_bytes < 0:
+            return _refuse("WIRE_MEMBER")
+        if payload_bytes > cap_bytes:
             return _refuse("WIRE_SIZE")
         # Enforce 1 <= payload_file_byte_size <= 1048576 on ALL deliver ops (not only pty_bracketed!)
         if host_op == "deliver":
             pf_size = inp.get("payload_file_byte_size")
-            if pf_size is not None and (isinstance(pf_size, bool) or not isinstance(pf_size, int) or pf_size < 1 or pf_size > 1048576):
+            if pf_size is not None and (type(pf_size) is not int or pf_size < 1 or pf_size > 1048576):
                 return _refuse("WIRE_SIZE")
-        # Authenticate capability token FIRST before session_exists or fencing_token checks (closes existence & fencing oracles!)
+        # Authenticate daemon host_admin_token (on spawn/reconcile) and split capability tokens FIRST before session_exists or fencing_token checks (closes existence & fencing oracles; ST-H4!)
         exp_legacy = inp.get("expected_capability_token")
         enforce_auth = bool(inp.get("enforce_auth", False)) or any(
-            x is not None for x in (exp_rt, exp_ct, exp_legacy)
+            x is not None for x in (exp_hat, exp_rt, exp_ct, exp_legacy)
         )
+        host_admin_verified = False
+        if host_op in ("spawn", "reconcile") and exp_hat is not None:
+            obs_hat = inp.get("observed_host_admin_token", inp.get("host_admin_token"))
+            if not isinstance(obs_hat, str) or not hmac.compare_digest(obs_hat, str(exp_hat)):
+                return _refuse("SESSION_OPERATION_CONFLICT")
+            host_admin_verified = True
         if host_op in read_ops:
             if exp_rt is not None:
                 obs_rt = inp.get("observed_read_capability_token", inp.get("observed_capability_token"))
@@ -7201,17 +8868,23 @@ def run_provider_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                 # Fail closed on read_ops when only control token is provided or auth is enforced without a valid read token
                 return _refuse("SESSION_OPERATION_CONFLICT")
         elif host_op in control_ops:
-            if exp_ct is not None:
+            if host_op == "reconcile" and inp.get("session_exists") is False:
+                # ST-H4: reconcile on non-existent session MUST authenticate daemon-level host_admin_token AND require valid 64-hex control_capability_token (no existence oracle!)
+                if enforce_auth:
+                    if not host_admin_verified:
+                        return _refuse("SESSION_OPERATION_CONFLICT")
+                    obs_ct = inp.get("observed_control_capability_token", inp.get("control_capability_token"))
+                    if _decode_hex_exact(obs_ct, 32) is None:
+                        return _refuse("SESSION_OPERATION_CONFLICT")
+                    if exp_ct is not None and (not isinstance(obs_ct, str) or not hmac.compare_digest(obs_ct, str(exp_ct))):
+                        return _refuse("SESSION_OPERATION_CONFLICT")
+            elif exp_ct is not None:
                 obs_ct = inp.get("observed_control_capability_token", inp.get("observed_capability_token"))
                 if not isinstance(obs_ct, str) or not hmac.compare_digest(obs_ct, str(exp_ct)):
                     return _refuse("SESSION_OPERATION_CONFLICT")
             elif exp_legacy is not None:
                 obs_ct = inp.get("observed_capability_token")
                 if not isinstance(obs_ct, str) or not hmac.compare_digest(obs_ct, str(exp_legacy)):
-                    return _refuse("SESSION_OPERATION_CONFLICT")
-            elif host_op == "reconcile" and inp.get("session_exists") is False and inp.get("core_authenticated") is True:
-                obs_ct = inp.get("observed_control_capability_token", inp.get("control_capability_token"))
-                if enforce_auth and _decode_hex_exact(obs_ct, 32) is None:
                     return _refuse("SESSION_OPERATION_CONFLICT")
             elif enforce_auth:
                 return _refuse("SESSION_OPERATION_CONFLICT")
@@ -7233,19 +8906,25 @@ def run_provider_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             obs_ct = inp.get("observed_capability_token")
             if not isinstance(obs_ct, str) or not hmac.compare_digest(obs_ct, str(exp_legacy)):
                 return _refuse("SESSION_OPERATION_CONFLICT")
+        # ST-H4: once host WAL state='in_flight' was durably flushed before posix_spawn/CreateProcessW, reconcile MUST return 'unknown' (NEVER 'not_started'!)
+        if host_op == "reconcile" and (inp.get("wal_state") == "in_flight" or inp.get("wal_in_flight") is True):
+            return _ok({"state": "unknown"})
         if inp.get("session_exists") is False:
-            if host_op == "reconcile" and inp.get("core_authenticated") is True:
+            if host_op == "reconcile" and host_admin_verified:
                 return _ok({"state": "not_started"})
             if host_op != "spawn":
                 return _refuse("SESSION_UNAVAILABLE")
         if inp.get("expected_fencing_token") is not None:
+            exp_ft = inp["expected_fencing_token"]
             obs_ft = inp.get("observed_fencing_token")
-            if obs_ft is None or isinstance(obs_ft, bool) or int(obs_ft) != int(inp["expected_fencing_token"]):
+            if type(exp_ft) is not int or exp_ft < 1:
+                return _refuse("WIRE_MEMBER")
+            if type(obs_ft) is not int or obs_ft < 1 or obs_ft != exp_ft:
                 return _refuse("LEASE_CONFLICT")
         # Exact PROFILE-session-host-v1 §5 & SPEC-05 §5 precedence:
         # 6. POLICY_WIDENING_FORBIDDEN -> 7. SESSION_CAPABILITY_MISSING -> 8. SESSION_OPERATION_CONFLICT -> 10. PROVIDER_PROTOCOL_ERROR / STATE_CONTENTION
         is_pty_bracketed = inp.get("turn_input_channel") == "pty_bracketed"
-        if host_op in ("keys", "send") and str(inp.get("owner", "")) != "operator":
+        if (host_op in ("keys", "send") or is_write_attach) and str(inp.get("owner", "")) != "operator":
             return _refuse("POLICY_WIDENING_FORBIDDEN")
         if is_pty_bracketed and inp.get("posture") == "hardened" and str(inp.get("owner", "")) != "operator":
             return _refuse("POLICY_WIDENING_FORBIDDEN")
@@ -7253,7 +8932,7 @@ def run_provider_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
         frozen_caps = set(inp.get("frozen_capabilities", []))
         if req_cap and req_cap not in frozen_caps:
             return _refuse("SESSION_CAPABILITY_MISSING")
-        if host_op in ("keys", "send") and "keys/1" not in frozen_caps:
+        if (host_op in ("keys", "send") or is_write_attach) and "keys/1" not in frozen_caps:
             return _refuse("SESSION_CAPABILITY_MISSING")
         if is_pty_bracketed and "turn-observation/1" not in frozen_caps:
             return _refuse("SESSION_CAPABILITY_MISSING")
@@ -7263,6 +8942,31 @@ def run_provider_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             if inp["previous_digest"] != inp.get("request_digest"):
                 return _refuse("SESSION_OPERATION_CONFLICT")
             return _ok({"idempotent_replay": True})
+        # ST-H6 / W-02: optional Windows ephemeral_named_pipe exact-65-byte handshake verification on spawn
+        if host_op == "spawn" and inp.get("env_secret_channel") == "ephemeral_named_pipe" and any(
+            k in inp for k in (
+                "ephemeral_pipe_handshake_hex", "expected_pipe_nonce", "peek_unread_bytes",
+                "client_pid_matches", "client_creation_time_matches", "server_pid_matches", "frame_has_trailing_lf"
+            )
+        ):
+            exp_nonce = inp.get("expected_pipe_nonce", inp.get("env_secret_pipe_nonce"))
+            hs_hex = inp.get("ephemeral_pipe_handshake_hex")
+            hs_bytes = _decode_hex_exact(hs_hex, 65)
+            if _decode_hex_exact(exp_nonce, 32) is None or hs_bytes is None:
+                return _refuse("PROVIDER_PROTOCOL_ERROR")
+            expected_hs = str(exp_nonce).encode("ascii") + b"\n"
+            if not hmac.compare_digest(hs_bytes, expected_hs):
+                return _refuse("PROVIDER_PROTOCOL_ERROR")
+            peek_unread = inp.get("peek_unread_bytes", 0)
+            if type(peek_unread) is not int or peek_unread != 0:
+                return _refuse("PROVIDER_PROTOCOL_ERROR")
+            if (
+                inp.get("client_pid_matches", True) is not True
+                or inp.get("client_creation_time_matches", True) is not True
+                or inp.get("server_pid_matches", True) is not True
+                or inp.get("frame_has_trailing_lf", False) is True
+            ):
+                return _refuse("PROVIDER_PROTOCOL_ERROR")
         if is_pty_bracketed:
             payload_texts = [str(inp.get("turn_payload", ""))]
             if inp.get("payload_file_text") is not None:
@@ -7298,13 +9002,14 @@ def run_provider_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
         if inp.get("raw_secret_in_carrier"):
             return _refuse("SECRET_CARRIER_FORBIDDEN")
         for var in inp.get("proposed_env_vars", []):
-            vu = _ascii_upper(str(var))
-            if vu in gui_vars_upper and not gui_host_enabled:
-                return _refuse("ENV_RESERVED_NAME")
-            if vu in reserved_upper or any(vu.endswith(s) for s in suffixes_upper):
-                return _refuse("ENV_RESERVED_NAME")
-            if any(_ascii_star_glob_match(vu, pat) for pat in deny_patterns_upper):
-                return _refuse("ENV_RESERVED_NAME")
+            env_err = _validate_passthrough_env_name(
+                ctx,
+                var,
+                allow_gui=gui_host_enabled,
+                provider_reserved_vars=inp.get("provider_reserved_vars"),
+            )
+            if env_err is not None:
+                return _refuse(env_err)
         explicit_integ = list(inp.get("explicit_integration_vars", []))
         if explicit_integ and inp.get("caller_role") not in (None, "core", "session-host/1"):
             return _refuse("ENV_RESERVED_NAME")
@@ -7317,7 +9022,9 @@ def run_provider_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
         )
         non_integ_deny_upper = tuple(p for p in deny_patterns_upper if p not in integ_patterns_upper)
         for var in explicit_integ:
-            vu = _ascii_upper(str(var))
+            if not isinstance(var, str) or not SAFE_ENV_PASSTHROUGH_RE.match(var):
+                return _refuse("ENV_RESERVED_NAME")
+            vu = _ascii_upper(var)
             if vu in gui_vars_upper and not gui_host_enabled:
                 return _refuse("ENV_RESERVED_NAME")
             if vu in reserved_upper or any(vu.endswith(s) for s in suffixes_upper):
@@ -7485,8 +9192,11 @@ def run_home_launch_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
             # Cross-check env_secret_bindings[].env_var against BOTH required_env_pairs[] AND forbidden_env_vars[]!
             if any(_ascii_upper(s) in (req_upper | forb_upper) for s in secret_vars_all):
                 return _refuse("NETWORK_ROUTE_CONFLICT")
-        # Unconditionally check env_secret_vars against ALL Core-reserved/denylisted/proxy sets AND fail-closed allowlist (SPEC-06:90)
+        # Unconditionally check env_secret_vars against SAFE_ENV_PASSTHROUGH_RE + ALL Core-reserved/denylisted/proxy sets AND fail-closed allowlist (SPEC-06:90, EB-M1)
         if secret_vars_all:
+            for raw_s in inp.get("env_secret_vars", []):
+                if not isinstance(raw_s, str) or not SAFE_ENV_PASSTHROUGH_RE.match(raw_s):
+                    return _refuse("ENV_RESERVED_NAME")
             secret_blocked_exact = {
                 _ascii_upper(str(v))
                 for v in (
@@ -7521,6 +9231,8 @@ def run_home_launch_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
         denied_pass = set(inp.get("denied_passthrough_selectors", [])) | set(inp.get("forbidden_args", []))
 
         # Verify provider_argv[] against binary_path, denied selectors, and closed qualified_provider_flags[] UNCONDITIONALLY (regardless of posture/network_route!)
+        # B-10: Denied-selector scanning across ALL provider_argv[1:] and passthrough_args tokens runs BEFORE qualified_provider_flags!
+        args_list = list(inp.get("passthrough_args", []))
         if inp.get("provider_argv") is not None:
             prov_args = list(inp["provider_argv"])
             if inp.get("binary_path") is not None:
@@ -7536,11 +9248,14 @@ def run_home_launch_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
                     q_map[item["flag"]] = (int(item.get("arity", 0)), vp)
                 else:
                     q_map[str(item)] = (0, None)
-            pidx = 1 if (prov_args and inp.get("binary_path") is not None) else 0
+            pstart = 1 if (prov_args and inp.get("binary_path") is not None) else 0
+            # B-10: Pre-scan ALL provider_argv[pstart:] and passthrough_args against denied selectors BEFORE qualified_provider_flags
+            for scan_tok in prov_args[pstart:] + args_list:
+                if _matches_denied_selector(str(scan_tok), denied_perm) or _matches_denied_selector(str(scan_tok), denied_pass):
+                    return _refuse("PASSTHROUGH_ARG_DENIED")
+            pidx = pstart
             while pidx < len(prov_args):
                 parg = prov_args[pidx]
-                if _matches_denied_selector(parg, denied_perm) or _matches_denied_selector(parg, denied_pass):
-                    return _refuse("PASSTHROUGH_ARG_DENIED")
                 has_eq = "=" in parg
                 pkey, peq_val = parg.split("=", 1) if has_eq else (parg, None)
                 pspec = q_map.get(pkey)
@@ -7581,7 +9296,6 @@ def run_home_launch_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
                 allow_map[item["flag"]] = (int(item.get("arity", 0)), vp)
             else:
                 allow_map[str(item)] = (0, None)
-        args_list = list(inp.get("passthrough_args", []))
         idx = 0
         while idx < len(args_list):
             arg = args_list[idx]
@@ -7624,17 +9338,27 @@ def run_home_launch_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
 
     if op == "lease_and_exec":
         phase = inp.get("existing_lease_phase")
-        # Lost-spawn retry exception (SPEC-05 §4.5, SPEC-06 §5): strictly exact (launch_id, request_digest) retry for same prepared/start_requested lease
+        # S-3r: explicit host_admin_token-authenticated reconcile transition from start_requested -> released when state == "not_started"
+        rec_state = inp.get("reconcile_state")
+        if phase == "start_requested" and rec_state is not None:
+            if rec_state == "not_started" and inp.get("host_admin_authenticated") is True:
+                return _ok({"transition": "released", "from_state": "not_started"})
+            if rec_state == "unknown":
+                return _refuse("SESSION_LIVENESS_UNKNOWN", outputs={"lease_retained": True})
+        # Lost-spawn retry exception (SPEC-05 §4.5, SPEC-06 §5, ST-H4): strictly exact non-empty (existing_lease_launch_id == launch_id, request_digest) retry for same prepared/start_requested lease
+        ex_lid = inp.get("existing_lease_launch_id")
+        req_lid = inp.get("launch_id")
         spawn_retry_ok = (
             inp.get("spawn_retry_exact_match") is True
             and phase in ("prepared", "start_requested")
             and isinstance(inp.get("previous_request_digest"), str)
             and bool(inp.get("previous_request_digest"))
             and inp.get("previous_request_digest") == inp.get("request_digest")
-            and (
-                "existing_lease_launch_id" not in inp
-                or inp.get("existing_lease_launch_id") == inp.get("launch_id")
-            )
+            and isinstance(ex_lid, str)
+            and bool(ex_lid)
+            and isinstance(req_lid, str)
+            and bool(req_lid)
+            and ex_lid == req_lid
         )
         if phase == "start_requested" and not spawn_retry_ok:
             return _refuse("LEASE_RECONCILE_REQUIRED")
@@ -7642,19 +9366,31 @@ def run_home_launch_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
             return _refuse("SESSION_OPERATION_CONFLICT")
         if inp.get("launch_id_already_used") and not spawn_retry_ok:
             return _refuse("SESSION_OPERATION_CONFLICT")
-        if inp.get("issued_at_unix") is not None and inp.get("pruned_before_unix") is not None:
-            if int(inp["issued_at_unix"]) <= int(inp["pruned_before_unix"]):
+        # Strict exact int checks on all Unix timestamp fields (no float/bool/str coercion; ST-H4)
+        ts_vals: dict[str, int] = {}
+        for ts_key in ("issued_at_unix", "pruned_before_unix", "now_utc", "expires_at_unix"):
+            if inp.get(ts_key) is not None:
+                v_ts = inp[ts_key]
+                if type(v_ts) is not int or v_ts < 0 or v_ts > MAX_UINT53:
+                    return _refuse("WIRE_MEMBER")
+                ts_vals[ts_key] = v_ts
+        # ST-M1: NTP-safe watermark bound pruned_before_unix < now_utc (fail closed if NTP stepped backward!)
+        if "pruned_before_unix" in ts_vals and "now_utc" in ts_vals:
+            if ts_vals["pruned_before_unix"] >= ts_vals["now_utc"]:
                 return _refuse("SESSION_OPERATION_CONFLICT")
-        if inp.get("now_utc") is not None:
-            now_i = int(inp["now_utc"])
+        if "issued_at_unix" in ts_vals and "pruned_before_unix" in ts_vals:
+            if ts_vals["issued_at_unix"] <= ts_vals["pruned_before_unix"]:
+                return _refuse("SESSION_OPERATION_CONFLICT")
+        if "now_utc" in ts_vals:
+            now_i = ts_vals["now_utc"]
             # Unconditionally enforce clock_skew_seconds = 0 on local LaunchSpec TTL checks (D7-HIGH-04)
-            if inp.get("issued_at_unix") is not None and int(inp["issued_at_unix"]) > now_i:
+            if "issued_at_unix" in ts_vals and ts_vals["issued_at_unix"] > now_i:
                 return _refuse("SESSION_OPERATION_CONFLICT")
-            if inp.get("expires_at_unix") is not None and now_i > int(inp["expires_at_unix"]):
+            if "expires_at_unix" in ts_vals and now_i > ts_vals["expires_at_unix"]:
                 return _refuse("SESSION_OPERATION_CONFLICT")
-        if inp.get("issued_at_unix") is not None and inp.get("expires_at_unix") is not None:
-            iss_i = int(inp["issued_at_unix"])
-            exp_i = int(inp["expires_at_unix"])
+        if "issued_at_unix" in ts_vals and "expires_at_unix" in ts_vals:
+            iss_i = ts_vals["issued_at_unix"]
+            exp_i = ts_vals["expires_at_unix"]
             if exp_i < iss_i or exp_i > iss_i + 300:
                 return _refuse("SESSION_OPERATION_CONFLICT")
         reserved_fds: set[int] = {0, 1, 2}
@@ -7800,61 +9536,183 @@ def run_cli_contract_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, An
         return _ok({"aggregate_exit_code": worst, "targets_evaluated": len(codes)})
 
     if op == "claims_check":
+        _CLM_PLATFORMS = ("linux", "darwin", "windows")
+        _CLM_KINDS = ("file_id", "parent_leaf", "opaque_claim")
+        _CLM_MODES = ("shared", "exclusive")
+        _CLM_U128_RE = re.compile(r"^(0|[1-9][0-9]{0,38})\Z")
+        _CLM_LEAF_RE = re.compile(r"^[0-9a-f]{16,64}\Z")
+        _CLM_OPAQUE_VAL_RE = re.compile(r"^[a-z0-9][a-z0-9:._-]{0,127}\Z")
+        _CLM_FILE_KEY_RE = re.compile(r"^file_id:(linux|darwin|windows):(0|[1-9][0-9]{0,38}):(0|[1-9][0-9]{0,38})\Z")
+        _CLM_PARENT_KEY_RE = re.compile(r"^parent_leaf:(linux|darwin|windows):(0|[1-9][0-9]{0,38}):(0|[1-9][0-9]{0,38}):([0-9a-f]{16,64})\Z")
+        _CLM_OPAQUE_KEY_RE = re.compile(r"^opaque:([a-z0-9][a-z0-9:._-]{0,127})\Z")
+
         def _is_pos_uint53(val: Any) -> bool:
             return type(val) is int and 1 <= val <= 9007199254740991
 
-        def _derive_claim_key(entry: dict[str, Any]) -> str | None:
+        def _is_u128_dec(val: Any) -> bool:
+            return isinstance(val, str) and bool(_CLM_U128_RE.match(val)) and int(val) < (1 << 128)
+
+        def _valid_kfid(fid: Any) -> dict[str, Any] | None:
+            if not isinstance(fid, dict):
+                return None
+            if fid.get("platform") not in _CLM_PLATFORMS:
+                return None
+            if not _is_u128_dec(fid.get("volume_id")) or not _is_u128_dec(fid.get("file_id")):
+                return None
+            if "boot_id" in fid:
+                bid = fid["boot_id"]
+                if not isinstance(bid, str) or not (1 <= len(bid) <= 128):
+                    return None
+            if "volume_uuid" in fid:
+                vu = fid["volume_uuid"]
+                if not isinstance(vu, str) or not (1 <= len(vu) <= 128):
+                    return None
+            return fid
+
+        def _validate_claim_entry(
+            entry: Any, *, require_mode: bool = True
+        ) -> tuple[str | None, str | None, str | None, str | None]:
+            if not isinstance(entry, dict):
+                return None, None, None, "WIRE_MEMBER"
             kk = entry.get("key_kind")
+            if kk not in _CLM_KINDS:
+                return None, None, None, "WIRE_MEMBER"
+            cmode: str | None = None
+            if require_mode:
+                cmode = entry.get("mode")
+                if cmode not in _CLM_MODES:
+                    return None, None, None, "WIRE_MEMBER"
+                if kk in ("opaque_claim", "parent_leaf") and cmode != "exclusive":
+                    return None, None, None, "WIRE_MEMBER"
+            if "lease_id" in entry:
+                lid = entry["lease_id"]
+                if not isinstance(lid, str) or not lid:
+                    return None, None, None, "WIRE_MEMBER"
+            raw_key = entry.get("key")
+            if "key" in entry and not isinstance(raw_key, str):
+                return None, None, None, "WIRE_MEMBER"
             if kk == "file_id":
-                fid = entry.get("workspace_file_id")
-                if isinstance(fid, dict):
-                    return f"file_id:{fid['platform']}:{fid['volume_id']}:{fid['file_id']}"
-            elif kk == "parent_leaf":
-                pfid = entry.get("parent_dir_file_id")
-                leaf = entry.get("leaf_hex")
-                if isinstance(pfid, dict) and isinstance(leaf, str):
-                    return f"parent_leaf:{pfid['platform']}:{pfid['volume_id']}:{pfid['file_id']}:{leaf}"
-            elif kk == "opaque_claim":
-                raw_c = entry.get("opaque_claim")
-                if isinstance(raw_c, str):
-                    return f"opaque:{raw_c}"
-            kval = entry.get("key")
-            return kval if isinstance(kval, str) else None
+                if "workspace_file_id" in entry:
+                    wf = _valid_kfid(entry["workspace_file_id"])
+                    if wf is None:
+                        return None, None, None, "WIRE_MEMBER"
+                    derived = f"file_id:{wf['platform']}:{wf['volume_id']}:{wf['file_id']}"
+                    if raw_key is not None and raw_key != derived:
+                        return None, None, None, "WIRE_MEMBER"
+                    return kk, derived, cmode, None
+                if not isinstance(raw_key, str):
+                    return None, None, None, "WIRE_MEMBER"
+                m = _CLM_FILE_KEY_RE.match(raw_key)
+                if not m or int(m.group(2)) >= (1 << 128) or int(m.group(3)) >= (1 << 128):
+                    return None, None, None, "WIRE_MEMBER"
+                return kk, raw_key, cmode, None
+            if kk == "parent_leaf":
+                has_pf = "parent_dir_file_id" in entry
+                has_leaf = "leaf_hex" in entry
+                if has_pf and has_leaf:
+                    pf = _valid_kfid(entry["parent_dir_file_id"])
+                    leaf = entry["leaf_hex"]
+                    if pf is None or not isinstance(leaf, str) or not _CLM_LEAF_RE.match(leaf):
+                        return None, None, None, "WIRE_MEMBER"
+                    derived = f"parent_leaf:{pf['platform']}:{pf['volume_id']}:{pf['file_id']}:{leaf}"
+                    if raw_key is not None and raw_key != derived:
+                        return None, None, None, "WIRE_MEMBER"
+                    return kk, derived, cmode, None
+                if not isinstance(raw_key, str):
+                    return None, None, None, "WIRE_MEMBER"
+                m = _CLM_PARENT_KEY_RE.match(raw_key)
+                if not m or int(m.group(2)) >= (1 << 128) or int(m.group(3)) >= (1 << 128):
+                    return None, None, None, "WIRE_MEMBER"
+                if has_pf:
+                    pf = _valid_kfid(entry["parent_dir_file_id"])
+                    if pf is None or pf["platform"] != m.group(1) or pf["volume_id"] != m.group(2) or pf["file_id"] != m.group(3):
+                        return None, None, None, "WIRE_MEMBER"
+                if has_leaf:
+                    leaf = entry["leaf_hex"]
+                    if not isinstance(leaf, str) or not _CLM_LEAF_RE.match(leaf) or leaf != m.group(4):
+                        return None, None, None, "WIRE_MEMBER"
+                return kk, raw_key, cmode, None
+            # opaque_claim
+            if "opaque_claim" in entry:
+                oc = entry["opaque_claim"]
+                if not isinstance(oc, str) or not _CLM_OPAQUE_VAL_RE.match(oc):
+                    return None, None, None, "WIRE_MEMBER"
+                derived = f"opaque:{oc}"
+                if raw_key is not None and raw_key != derived:
+                    return None, None, None, "WIRE_MEMBER"
+                return kk, derived, cmode, None
+            if not isinstance(raw_key, str) or not _CLM_OPAQUE_KEY_RE.match(raw_key):
+                return None, None, None, "WIRE_MEMBER"
+            return kk, raw_key, cmode, None
+
+        def _validate_created_root(entry: dict[str, Any], kk: str, key: str) -> tuple[str | None, str | None]:
+            if kk != "parent_leaf":
+                if entry.get("created_root_file_id") is not None or entry.get("created_root_key") is not None:
+                    return None, "WIRE_MEMBER"
+                return None, None
+            kparts = key.split(":")
+            parent_plat, parent_vol = kparts[1], kparts[2]
+            pf = entry.get("parent_dir_file_id") if isinstance(entry.get("parent_dir_file_id"), dict) else None
+            cf_raw = entry.get("created_root_file_id")
+            ck_raw = entry.get("created_root_key")
+            if cf_raw is not None:
+                cf = _valid_kfid(cf_raw)
+                if cf is None:
+                    return None, "WIRE_MEMBER"
+                if cf["platform"] != parent_plat or cf["volume_id"] != parent_vol:
+                    return None, "WIRE_MEMBER"
+                if pf is not None and "boot_id" in pf and "boot_id" in cf and pf["boot_id"] != cf["boot_id"]:
+                    return None, "WIRE_MEMBER"
+                derived_ck = f"file_id:{cf['platform']}:{cf['volume_id']}:{cf['file_id']}"
+                if ck_raw is not None and ck_raw != derived_ck:
+                    return None, "WIRE_MEMBER"
+                return derived_ck, None
+            if ck_raw is not None:
+                if not isinstance(ck_raw, str):
+                    return None, "WIRE_MEMBER"
+                m = _CLM_FILE_KEY_RE.match(ck_raw)
+                if not m or int(m.group(2)) >= (1 << 128) or int(m.group(3)) >= (1 << 128):
+                    return None, "WIRE_MEMBER"
+                if m.group(1) != parent_plat or m.group(2) != parent_vol:
+                    return None, "WIRE_MEMBER"
+                return ck_raw, None
+            return None, None
 
         action = inp.get("action")
         if action == "derive_key":
-            dk = _derive_claim_key(inp)
-            if not dk:
+            kk, dk, _, err = _validate_claim_entry(inp, require_mode=False)
+            if err or not dk or not kk:
                 return _refuse("WIRE_MEMBER")
-            return _ok({"key_kind": inp.get("key_kind"), "key": dk})
+            return _ok({"key_kind": kk, "key": dk})
+
         if action == "check_conflict":
-            existing = list(inp.get("existing_claims", []))
-            inc = dict(inp["incoming"])
-            inc_kk = inc["key_kind"]
-            inc_key = _derive_claim_key(inc)
-            if not inc_key:
+            existing_raw = inp.get("existing_claims", [])
+            if not isinstance(existing_raw, list) or not isinstance(inp.get("incoming"), dict):
                 return _refuse("WIRE_MEMBER")
-            inc_mode = inc["mode"]
-            if inc_kk in ("opaque_claim", "parent_leaf") and inc_mode != "exclusive":
+            existing = list(existing_raw)
+            inc = dict(inp["incoming"])
+            inc_kk, inc_key, inc_mode, inc_err = _validate_claim_entry(inc, require_mode=True)
+            if inc_err or not inc_kk or not inc_key or not inc_mode:
+                return _refuse("WIRE_MEMBER")
+            inc_created, inc_ck_err = _validate_created_root(inc, inc_kk, inc_key)
+            if inc_ck_err:
                 return _refuse("WIRE_MEMBER")
             inc_lid = inc.get("lease_id")
             seen_tuples: set[tuple[str, str, str]] = set()
             if isinstance(inc_lid, str) and inc_lid:
                 seen_tuples.add((inc_kk, inc_key, inc_lid))
-            inc_created = inc.get("created_root_key")
-            if inc_created is None and isinstance(inc.get("created_root_file_id"), dict):
-                cf = inc["created_root_file_id"]
-                pf = inc.get("parent_dir_file_id")
-                if isinstance(pf, dict) and cf.get("platform") != pf.get("platform"):
-                    return _refuse("WIRE_MEMBER")
-                inc_created = f"file_id:{cf['platform']}:{cf['volume_id']}:{cf['file_id']}"
+            inc_wf = inc.get("workspace_file_id") if isinstance(inc.get("workspace_file_id"), dict) else None
+            inc_pf = inc.get("parent_dir_file_id") if isinstance(inc.get("parent_dir_file_id"), dict) else None
+            inc_boot = (inc_wf or inc_pf or {}).get("boot_id")
+
+            parsed_all: list[tuple[str, str, str]] = []
+            seen_ex_key_modes: dict[tuple[str, str], set[str]] = {}
             for ex in existing:
-                ex_kk = ex["key_kind"]
-                ex_key = _derive_claim_key(ex)
-                if not ex_key:
+                ex_kk, ex_key, ex_mode, ex_err = _validate_claim_entry(ex, require_mode=True)
+                if ex_err or not ex_kk or not ex_key or not ex_mode:
                     return _refuse("WIRE_MEMBER")
-                ex_mode = ex["mode"]
-                if ex_kk in ("opaque_claim", "parent_leaf") and ex_mode != "exclusive":
+                ex_created, ex_ck_err = _validate_created_root(ex, ex_kk, ex_key)
+                if ex_ck_err:
                     return _refuse("WIRE_MEMBER")
                 ex_lid = ex.get("lease_id")
                 if isinstance(ex_lid, str) and ex_lid:
@@ -7862,66 +9720,104 @@ def run_cli_contract_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, An
                     if tup in seen_tuples:
                         return _refuse("WIRE_MEMBER")
                     seen_tuples.add(tup)
-                ex_created = ex.get("created_root_key")
-                if ex_created is None and isinstance(ex.get("created_root_file_id"), dict):
-                    cf = ex["created_root_file_id"]
-                    pf = ex.get("parent_dir_file_id")
-                    if isinstance(pf, dict) and cf.get("platform") != pf.get("platform"):
+                ex_kpair = (ex_kk, ex_key)
+                prev_m = seen_ex_key_modes.get(ex_kpair)
+                if prev_m is not None:
+                    if ex_mode == "exclusive" or "exclusive" in prev_m:
                         return _refuse("WIRE_MEMBER")
-                    ex_created = f"file_id:{cf['platform']}:{cf['volume_id']}:{cf['file_id']}"
+                    prev_m.add(ex_mode)
+                else:
+                    seen_ex_key_modes[ex_kpair] = {ex_mode}
+                ex_wf = ex.get("workspace_file_id") if isinstance(ex.get("workspace_file_id"), dict) else None
+                ex_pf = ex.get("parent_dir_file_id") if isinstance(ex.get("parent_dir_file_id"), dict) else None
+                ex_boot = (ex_wf or ex_pf or {}).get("boot_id")
+                if inc_boot is not None and ex_boot is not None and inc_boot != ex_boot:
+                    return _refuse("WIRE_MEMBER")
                 either_excl = ex_mode == "exclusive" or inc_mode == "exclusive"
                 same_key = (ex_kk, ex_key) == (inc_kk, inc_key)
                 cross_parent_file = (
                     (ex_kk == "parent_leaf" and inc_kk == "file_id" and ex_created == inc_key)
                     or (inc_kk == "parent_leaf" and ex_kk == "file_id" and inc_created == ex_key)
                 )
-                if either_excl and (same_key or cross_parent_file):
+                cross_parent_parent = (
+                    ex_kk == "parent_leaf"
+                    and inc_kk == "parent_leaf"
+                    and ex_created is not None
+                    and inc_created is not None
+                    and ex_created == inc_created
+                )
+                if either_excl and (same_key or cross_parent_file or cross_parent_parent):
                     return _refuse("LEASE_CONFLICT")
+                parsed_all.append((ex_kk, ex_key, str(ex_lid or "")))
+            parsed_all.append((inc_kk, inc_key, str(inc_lid or "")))
+            parsed_all.sort()
+            out_cc: dict[str, Any] = {"conflict": False, "sorted_keys": [k for _, k, _ in parsed_all]}
             all_entries = existing + [inc]
-            merged = [
-                (e["key_kind"], _derive_claim_key(e) or "", str(e.get("lease_id", "")))
-                for e in all_entries
-            ]
-            merged.sort()
-            out_cc: dict[str, Any] = {"conflict": False, "sorted_keys": [k for _, k, _ in merged]}
             if all(isinstance(e.get("lease_id"), str) and bool(e.get("lease_id")) for e in all_entries):
-                out_cc["sorted_lease_ids"] = [lid for _, _, lid in merged]
+                out_cc["sorted_lease_ids"] = [lid for _, _, lid in parsed_all]
             return _ok(out_cc)
+
         if action == "rekey_parent_leaf":
-            if not inp.get("claims_lock_held", True) or inp.get("already_start_requested", False):
-                return _refuse("LEASE_CONFLICT")
-            if inp.get("parent_dir_no_follow_ok", True) is False:
-                return _refuse("TREE_UNSAFE")
-            if inp.get("parent_dir_file_id_matches", True) is False:
-                return _refuse("IDENTITY_CHANGED")
-            existing = list(inp.get("existing_claims", []))
-            lease_id = inp["lease_id"]
-            old_key = inp["parent_leaf_key"]
-            wfid = inp["workspace_file_id"]
-            # Same-platform validation between parent_leaf and created workspace_file_id
-            old_parts = old_key.split(":") if isinstance(old_key, str) else []
-            if len(old_parts) != 5 or old_parts[0] != "parent_leaf" or wfid.get("platform") != old_parts[1]:
+            claims_lock_held = inp.get("claims_lock_held", True)
+            already_start_requested = inp.get("already_start_requested", False)
+            parent_no_follow = inp.get("parent_dir_no_follow_ok", True)
+            parent_fid_match = inp.get("parent_dir_file_id_matches", True)
+            if (
+                type(claims_lock_held) is not bool
+                or type(already_start_requested) is not bool
+                or type(parent_no_follow) is not bool
+                or type(parent_fid_match) is not bool
+            ):
                 return _refuse("WIRE_MEMBER")
+            if not claims_lock_held or already_start_requested:
+                return _refuse("LEASE_CONFLICT")
+            if not parent_no_follow:
+                return _refuse("TREE_UNSAFE")
+            if not parent_fid_match:
+                return _refuse("IDENTITY_CHANGED")
+            existing_raw = inp.get("existing_claims", [])
+            if not isinstance(existing_raw, list):
+                return _refuse("WIRE_MEMBER")
+            existing = list(existing_raw)
+            lease_id = inp.get("lease_id")
+            if not isinstance(lease_id, str) or not lease_id:
+                return _refuse("WIRE_MEMBER")
+            old_key = inp.get("parent_leaf_key")
+            if not isinstance(old_key, str):
+                return _refuse("WIRE_MEMBER")
+            m_old = _CLM_PARENT_KEY_RE.match(old_key)
+            if not m_old or int(m_old.group(2)) >= (1 << 128) or int(m_old.group(3)) >= (1 << 128):
+                return _refuse("WIRE_MEMBER")
+            wfid = _valid_kfid(inp.get("workspace_file_id"))
+            if wfid is None:
+                return _refuse("WIRE_MEMBER")
+            # Same-platform & same-volume validation between parent_leaf_key and created workspace_file_id
+            if wfid["platform"] != m_old.group(1) or wfid["volume_id"] != m_old.group(2):
+                return _refuse("WIRE_MEMBER")
+            if "parent_dir_file_id" in inp:
+                req_pf = _valid_kfid(inp["parent_dir_file_id"])
+                if (
+                    req_pf is None
+                    or req_pf["platform"] != m_old.group(1)
+                    or req_pf["volume_id"] != m_old.group(2)
+                    or req_pf["file_id"] != m_old.group(3)
+                ):
+                    return _refuse("WIRE_MEMBER")
+                if "boot_id" in req_pf and "boot_id" in wfid and req_pf["boot_id"] != wfid["boot_id"]:
+                    return _refuse("WIRE_MEMBER")
             new_key = f"file_id:{wfid['platform']}:{wfid['volume_id']}:{wfid['file_id']}"
             req_ft = inp.get("fencing_token")
             # Validate ALL existing_claims FIRST: key_kind/key, mode == "exclusive" on parent_leaf/opaque_claim,
-            # tuple (key_kind, key, lease_id) uniqueness, and cross-platform parent_dir_file_id checks.
+            # tuple (key_kind, key, lease_id) uniqueness, canonical Uint128 / lowercase leaf_hex / parity checks.
             seen_tuples: set[tuple[str, str, str]] = set()
-            parsed_existing: list[tuple[dict[str, Any], str, str, str]] = []
+            seen_ex_key_modes: dict[tuple[str, str], set[str]] = {}
+            parsed_existing: list[tuple[dict[str, Any], str, str, str, str | None]] = []
             for ex in existing:
-                if not isinstance(ex, dict):
+                ex_kk, ex_key, ex_mode, ex_err = _validate_claim_entry(ex, require_mode=True)
+                if ex_err or not ex_kk or not ex_key or not ex_mode:
                     return _refuse("WIRE_MEMBER")
-                ex_kk = ex.get("key_kind")
-                if ex_kk not in ("file_id", "parent_leaf", "opaque_claim"):
-                    return _refuse("WIRE_MEMBER")
-                ex_key = _derive_claim_key(ex)
-                if not ex_key:
-                    return _refuse("WIRE_MEMBER")
-                ex_mode = ex.get("mode")
-                if ex_kk in ("opaque_claim", "parent_leaf"):
-                    if ex_mode != "exclusive":
-                        return _refuse("WIRE_MEMBER")
-                elif ex_mode not in ("shared", "exclusive"):
+                ex_created, ex_ck_err = _validate_created_root(ex, ex_kk, ex_key)
+                if ex_ck_err:
                     return _refuse("WIRE_MEMBER")
                 ex_lid = ex.get("lease_id")
                 ex_lid_s = ex_lid if isinstance(ex_lid, str) else ""
@@ -7930,20 +9826,26 @@ def run_cli_contract_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, An
                     if tup in seen_tuples:
                         return _refuse("WIRE_MEMBER")
                     seen_tuples.add(tup)
-                ex_pf = ex.get("parent_dir_file_id")
-                if ex_kk == "parent_leaf" and isinstance(ex_pf, dict):
-                    key_parts = ex_key.split(":")
-                    if len(key_parts) != 5 or ex_pf.get("platform") != key_parts[1]:
+                ex_kpair = (ex_kk, ex_key)
+                prev_m = seen_ex_key_modes.get(ex_kpair)
+                if prev_m is not None:
+                    if ex_mode == "exclusive" or "exclusive" in prev_m:
                         return _refuse("WIRE_MEMBER")
-                parsed_existing.append((ex, ex_kk, ex_key, ex_lid_s))
+                    prev_m.add(ex_mode)
+                else:
+                    seen_ex_key_modes[ex_kpair] = {ex_mode}
+                parsed_existing.append((ex, ex_kk, ex_key, ex_lid_s, ex_created))
 
             found = False
             updated: list[tuple[str, str, str]] = []
-            for ex, ex_kk, ex_key, ex_lid in parsed_existing:
+            for ex, ex_kk, ex_key, ex_lid, ex_created in parsed_existing:
                 if ex_lid == lease_id and ex_kk == "parent_leaf" and ex_key == old_key:
                     ex_pf = ex.get("parent_dir_file_id")
-                    if isinstance(ex_pf, dict) and ex_pf.get("platform") != wfid.get("platform"):
-                        return _refuse("WIRE_MEMBER")
+                    if isinstance(ex_pf, dict):
+                        if ex_pf.get("platform") != wfid["platform"] or ex_pf.get("volume_id") != wfid["volume_id"]:
+                            return _refuse("WIRE_MEMBER")
+                        if "boot_id" in ex_pf and "boot_id" in wfid and ex_pf["boot_id"] != wfid["boot_id"]:
+                            return _refuse("WIRE_MEMBER")
                     # D7-CRIT-03: BOTH req_ft and ex_ft MUST be present PositiveUint53 ints and strictly equal (never fail-open!)
                     ex_ft = ex.get("fencing_token")
                     if not _is_pos_uint53(req_ft) or not _is_pos_uint53(ex_ft) or req_ft != ex_ft:
@@ -7952,14 +9854,21 @@ def run_cli_contract_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, An
                     continue
                 if ex_kk == "file_id" and ex_key == new_key:
                     return _refuse("LEASE_CONFLICT")
+                if ex_kk == "parent_leaf" and ex_created == new_key:
+                    return _refuse("LEASE_CONFLICT")
                 updated.append((ex_kk, ex_key, ex_lid))
             if not found:
                 return _refuse("LEASE_CONFLICT")
-            updated.append(("file_id", new_key, str(lease_id)))
+            updated.append(("file_id", new_key, lease_id))
             updated.sort()
             return _ok({"rekeyed_key": new_key, "sorted_keys": [k for _, k, _ in updated]})
 
+        if action is not None:
+            return _refuse("WIRE_MEMBER")
+
         claim = inp.get("claim")
+        if claim not in ("isolated_from_other_homes", "turn_completed"):
+            return _refuse("WIRE_MEMBER")
         if claim == "isolated_from_other_homes" and inp.get("same_user"):
             return _refuse("WIRE_MEMBER")
         if claim == "turn_completed" and "turn-observation/1" not in set(inp.get("frozen_capabilities", [])):
@@ -8020,36 +9929,129 @@ def run_cli_contract_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, An
     return _refuse("WIRE_MEMBER")
 
 
-def _is_shared_tmp_path(p: str) -> bool:
-    """Reject POSIX shared /tmp (collapsing leading //+ before normpath) and Windows shared temp paths case-insensitively (D7-HIGH-01)."""
+_WIN_83_SEGMENT_RE = re.compile(r"~[0-9]+(?:\.|\Z)")
+
+
+def _is_structurally_unsafe_tmp_path(p: Any) -> bool:
+    """Return True if p is non-string, non-absolute, UNC, NT (\\??\\, \\\\?\\UNC\\), 8.3 (~1), %VAR%, NUL/control, or trailing-dot/space spoofed (EB-H1)."""
     if not isinstance(p, str) or not p:
-        return False
+        return True
+    if "\x00" in p or "%" in p:
+        return True
+    if any(
+        ord(c) < 0x20
+        or (0x7F <= ord(c) <= 0x9F)
+        or _u151_is_forbidden_format(ord(c))
+        or not _u151_is_assigned(ord(c))
+        for c in p
+    ):
+        return True
+    p_low = _ascii_lower(p)
+    # Reject NT object namespace (\??\, /??/), device paths (\\?\, \\.\), and UNC paths (\\server\share, //server/share)
+    if p_low.startswith(("\\??\\", "/??/", "\\\\?\\", "//?/", "\\\\.\\", "//./", "\\\\", "//")):
+        return True
+    # Reject 8.3 short-name segments anywhere (e.g. PROGRA~1, LOCALS~1, TEMP~1.DIR)
+    for raw_seg in p.replace("\\", "/").split("/"):
+        if raw_seg and _WIN_83_SEGMENT_RE.search(raw_seg.rstrip(". ")):
+            return True
     if p.startswith("/"):
-        collapsed = re.sub(r"^/+", "/", p)
+        if "\\" in p or p == "/":
+            return True
+        segs = p.split("/")[1:]
+        if any(s in ("", ".", "..") for s in segs):
+            return True
+        return False
+    # Absolute Windows drive path: X:\...
+    if len(p) >= 4 and p[0].isascii() and p[0].isalpha() and p[1:3] == ":\\":
+        if "/" in p:
+            return True
+        tail = p[3:]
+        if any(ch in ':*?"<>|' for ch in tail):
+            return True
+        segs = tail.split("\\")
+        if any(s in ("", ".", "..") or s.endswith((".", " ")) for s in segs):
+            return True
+        return False
+    # Relative or drive-relative (e.g. C:Windows\Temp, Windows\Temp) -> unsafe
+    return True
+
+
+def _is_shared_tmp_path(p: Any) -> bool:
+    """Hardened shared/unsafe temp-path detector (D7-HIGH-01, EB-H1).
+
+    Returns True for:
+    - non-string, empty, non-absolute, UNC, NT (\\??\\, \\\\?\\UNC\\), 8.3 (~1), %VAR%, or NUL/control paths;
+    - ASCII-lowercased POSIX shared temp prefixes (/tmp, /var/tmp, /private/tmp, /private/var/tmp, /dev/shm), closing APFS /TMP, /Private/Tmp, /VAR/TMP;
+    - Windows shared temp paths (Windows/Temp and AppData/Local/Temp) across absolute, drive-relative (C:Windows\\Temp), and relative (Windows\\Temp) forms after stripping trailing '.' and ' ' per segment.
+    """
+    if _is_structurally_unsafe_tmp_path(p):
+        return True
+    assert isinstance(p, str)
+    p_low = _ascii_lower(p)
+    if p_low.startswith("/"):
+        collapsed = re.sub(r"^/+", "/", p_low)
         sd_norm = posixpath.normpath(collapsed)
         if any(sd_norm == pref or sd_norm.startswith(pref + "/") for pref in SHARED_TMP_PREFIXES):
             return True
-    win_low = _ascii_lower(p)
-    if "%temp%" in win_low or "%tmp%" in win_low:
-        return True
-    win_slash = win_low.replace("\\", "/")
-    # Strip optional Windows extended/device prefix (\\?\ or \\.\) and drive letter (c:) for slash-normalized path matching
+    win_slash = p_low.replace("\\", "/")
     if win_slash.startswith(("//?/", "//./")):
         win_slash = win_slash[4:]
     if len(win_slash) >= 2 and win_slash[0].isascii() and win_slash[0].isalpha() and win_slash[1] == ":":
         win_body = win_slash[2:]
     else:
         win_body = win_slash
-    if win_body.startswith("/"):
-        win_norm = posixpath.normpath(re.sub(r"^/+", "/", win_body))
+    raw_segs = win_body.split("/")
+    cleaned_segs = [s if s in ("", ".", "..") else s.rstrip(". ") for s in raw_segs]
+    win_cleaned = "/".join(cleaned_segs)
+    if win_cleaned.startswith("/"):
+        win_norm = posixpath.normpath(re.sub(r"^/+", "/", win_cleaned))
         if win_norm == "/windows/temp" or win_norm.startswith("/windows/temp/"):
             return True
         if win_norm.endswith("/appdata/local/temp") or "/appdata/local/temp/" in win_norm:
             return True
     else:
-        win_norm_rel = posixpath.normpath(win_body)
-        if win_norm_rel == "appdata/local/temp" or win_norm_rel.startswith("appdata/local/temp/") or "/appdata/local/temp/" in win_norm_rel or win_norm_rel.endswith("/appdata/local/temp"):
+        win_norm_rel = posixpath.normpath(win_cleaned)
+        if (
+            win_norm_rel == "windows/temp"
+            or win_norm_rel.startswith("windows/temp/")
+            or "/windows/temp/" in win_norm_rel
+            or win_norm_rel.endswith("/windows/temp")
+            or win_norm_rel == "appdata/local/temp"
+            or win_norm_rel.startswith("appdata/local/temp/")
+            or "/appdata/local/temp/" in win_norm_rel
+            or win_norm_rel.endswith("/appdata/local/temp")
+        ):
             return True
+    return False
+
+
+def _is_blocked_scratch_dir(p: Any, *, mount_namespace_isolated: bool = False) -> bool:
+    """Return True if scratch/temp path must be refused: structurally unsafe paths ALWAYS fail; clean absolute shared-tmp fails unless mount_namespace_isolated."""
+    if _is_structurally_unsafe_tmp_path(p):
+        return True
+    if _is_shared_tmp_path(p) and not mount_namespace_isolated:
+        return True
+    return False
+
+
+def _go_embed_seg_matches_dotgit(seg: str, *, has_all_prefix: bool) -> bool:
+    """Return True if a //go:embed segment equals or glob-matches '.git' under Unicode 15.1.0 casefold or $UpCase (EB-H9)."""
+    cf = _u151_full_casefold(seg)
+    up = _u151_simple_upper(seg)
+    if cf == ".git" or up == ".GIT":
+        return True
+    # Translate Go path.Match negated character class [^...] to Python fnmatch [!...]
+    cf_pat = cf.replace("[^", "[!")
+    up_pat = up.replace("[^", "[!")
+    matches_git = fnmatch.fnmatchcase(".git", cf_pat) or fnmatch.fnmatchcase(".GIT", up_pat)
+    if not matches_git:
+        return False
+    if seg.startswith(".") and seg != ".":
+        return True
+    if has_all_prefix:
+        return True
+    if "git" in cf:
+        return True
     return False
 
 
@@ -8116,7 +10118,7 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
         return _ok({"tool_admitted": True, "builtin_catalog": builtin_catalog})
 
     if op == "launcher_render":
-        # DEC-05 / DEC-09 / DEC-13: host-independent generations/bin/ launchers, sealed PyPI entrypoint.py,
+        # DEC-05 / DEC-09 / DEC-13 / DEC-15: host-independent generations/bin/ launchers, sealed PyPI entrypoint.py,
         # script-worker-v1 launcher, machine-local .agents/bin/ launchers, and .agents/{.gitattributes,.gitignore} verification.
         kind = inp.get("kind")
         if kind not in (
@@ -8139,29 +10141,111 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             if not _module_closure_satisfied(ctx, "script-worker-v1", enabled_lr):
                 return _refuse("MODULE_UNSUPPORTED")
 
-        _WIN_CMD_FORBIDDEN = frozenset('!^"&|<>\r\n\x00')
+        _WIN_CMD_FORBIDDEN = frozenset('!^"&|<>\r\n\x00\x1a*?')
         _PKG_REL_FORBIDDEN = frozenset('!^"&|<>\r\n\x00%$`\\')
         _PY_MOD_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*\Z")
         _PY_ATTR_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\Z")
+        _PY_RESERVED_KEYWORDS = frozenset({
+            "False", "None", "True", "and", "as", "assert", "async", "await",
+            "break", "class", "continue", "def", "del", "elif", "else", "except",
+            "finally", "for", "from", "global", "if", "import", "in", "is",
+            "lambda", "nonlocal", "not", "or", "pass", "raise", "return", "try",
+            "while", "with", "yield",
+        })
         _SAFE_NAME_RE = re.compile(r"^[a-z0-9]([a-z0-9._-]{0,126}[a-z0-9_-])?\Z")
+        _WIN_83_ANY_RE = re.compile(r"~[0-9]+")
 
-        def _validate_pkg_rel(rel_p: Any) -> str | None:
+        def _has_ctrl_or_bidi(s: str) -> bool:
+            return any(
+                ord(c) < 0x20
+                or (0x7F <= ord(c) <= 0x9F)
+                or _u151_is_forbidden_format(ord(c))
+                or not _u151_is_assigned(ord(c))
+                for c in s
+            )
+
+        def _validate_win_path_hygiene(p: str, *, is_manager_home: bool) -> str | None:
+            # DEC-15 / EB-C1: strict Windows path hygiene (unconditionally refuse non-ASCII, ADS ':',
+            # Ctrl-Z, wildcards, C0/C1/Bidi/Cf, shared temp/UNC/NT/8.3/%WINDIR%, and trailing slashes).
+            if not p or any(ord(ch) > 0x7F for ch in p):
+                return "TREE_UNSAFE"
+            if _has_ctrl_or_bidi(p) or any(ch in _WIN_CMD_FORBIDDEN for ch in p):
+                return "TREE_UNSAFE"
+            if p.endswith("\\") or p.endswith("/"):
+                return "TREE_UNSAFE"
+            low = _ascii_lower(p)
+            if any(tok in low for tok in ("%windir%", "%temp%", "%tmp%", "%systemroot%")):
+                return "TREE_UNSAFE"
+            if low.startswith(("\\??\\", "\\\\?\\", "\\\\.\\", "\\\\")) or "\\??\\" in low or "\\\\?\\unc\\" in low:
+                return "TREE_UNSAFE"
+            low_slash = low.replace("\\", "/")
+            if low_slash.startswith("/"):
+                sd_norm = posixpath.normpath(re.sub(r"^/+", "/", low_slash))
+                if any(sd_norm == pref or sd_norm.startswith(pref + "/") for pref in SHARED_TMP_PREFIXES):
+                    return "TREE_UNSAFE"
+            body = low_slash[2:] if (len(low_slash) >= 2 and low_slash[0].isascii() and low_slash[0].isalpha() and low_slash[1] == ":") else low_slash
+            cleaned_body = "/".join(s if s in ("", ".", "..") else s.rstrip(". ") for s in body.split("/"))
+            body_norm = posixpath.normpath(re.sub(r"^/+", "/", cleaned_body)) if cleaned_body.startswith("/") else posixpath.normpath(cleaned_body)
+            if (
+                body_norm in ("/windows/temp", "windows/temp", "/appdata/local/temp", "appdata/local/temp")
+                or body_norm.startswith(("/windows/temp/", "windows/temp/", "/appdata/local/temp/", "appdata/local/temp/"))
+                or "/windows/temp/" in body_norm
+                or body_norm.endswith("/windows/temp")
+                or "/appdata/local/temp/" in body_norm
+                or body_norm.endswith("/appdata/local/temp")
+            ):
+                return "TREE_UNSAFE"
+            if is_manager_home:
+                if not (len(p) >= 4 and p[0].isascii() and p[0].isalpha() and p[1:3] == ":\\") or "/" in p:
+                    return "TREE_UNSAFE"
+                if ":" in p[2:]:
+                    return "TREE_UNSAFE"
+                segs_h = p[3:].split("\\")
+                if not segs_h:
+                    return "TREE_UNSAFE"
+                for seg in segs_h:
+                    if seg in ("", ".", "..") or seg.endswith(".") or seg.endswith(" "):
+                        return "TREE_UNSAFE"
+                    if _WIN_83_ANY_RE.search(seg):
+                        return "TREE_UNSAFE"
+                    first_stem = seg.split(".", 1)[0].rstrip(" ")
+                    if _ascii_lower(first_stem) in WINDOWS_RESERVED_DEVICES:
+                        return "TREE_UNSAFE"
+            else:
+                if ":" in p:
+                    return "TREE_UNSAFE"
+                for seg in p.split("/"):
+                    if _WIN_83_ANY_RE.search(seg):
+                        return "TREE_UNSAFE"
+            return None
+
+        def _validate_pkg_rel(rel_p: Any, *, platform: str = "linux") -> str | None:
             if not isinstance(rel_p, str) or not rel_p:
                 return "WIRE_MEMBER"
             if any(ch in _PKG_REL_FORBIDDEN for ch in rel_p):
                 return "TREE_UNSAFE"
             if _u151_nfc(rel_p) != rel_p:
                 return "TREE_UNSAFE"
-            return _validate_rel_path_segments(rel_p)
+            rerr = _validate_rel_path_segments(rel_p)
+            if rerr:
+                return rerr
+            if platform == "windows":
+                werr = _validate_win_path_hygiene(rel_p, is_manager_home=False)
+                if werr:
+                    return werr
+            return None
 
         def _render_entrypoint(mod_name: Any, attr_name: Any) -> tuple[str | None, str | None]:
             if not isinstance(mod_name, str) or not isinstance(attr_name, str):
                 return None, "WIRE_MEMBER"
             if not _PY_MOD_RE.match(mod_name) or not _PY_ATTR_RE.match(attr_name):
                 return None, "TREE_UNSAFE"
+            for seg in mod_name.split(".") + [attr_name]:
+                if "__" in seg or seg in _PY_RESERVED_KEYWORDS:
+                    return None, "TREE_UNSAFE"
             body = (
                 "import os, sys, importlib\n"
-                'sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "site-packages"))\n'
+                'sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "site-packages"))\n'
                 f'_m = importlib.import_module("{mod_name}")\n'
                 f'raise SystemExit(getattr(_m, "{attr_name}")())\n'
             )
@@ -8233,18 +10317,34 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                     obs_str = obs_b.decode("utf-8")
                 except UnicodeDecodeError:
                     return _refuse("OWNERSHIP_CONFLICT")
+                obs_norm = obs_str.replace("\r\n", "\n")
+                # EB-H2 / EB-L1: ban NUL, bare CR, C0 (except LF/TAB), DEL/C1, and Unicode Cf/Bidi anywhere in .gitignore
+                if any(
+                    (ord(c) < 0x20 and c not in ("\n", "\t"))
+                    or (0x7F <= ord(c) <= 0x9F)
+                    or _u151_is_forbidden_format(ord(c))
+                    or not _u151_is_assigned(ord(c))
+                    for c in obs_norm
+                ):
+                    return _refuse("OWNERSHIP_CONFLICT")
                 bin_ignored = False
-                _SKILLS_NEG_RE = re.compile(r"^!/?skills(?:/[^*?\[\]\\]*)?\Z")
-                for raw_line in obs_str.replace("\r\n", "\n").split("\n"):
-                    raw_r = raw_line.rstrip(" \t")
-                    ln = raw_line.strip()
+                _SKILLS_NEG_RE = re.compile(r"^!/?skills(?:/[^*?\[\]\\\x00-\x1f\x7f-\x9f]*)?\Z")
+                for raw_line in obs_norm.split("\n"):
+                    # Git strips ONLY unescaped trailing ASCII space (0x20), NEVER '\t' (closing /bin/\t bypass!)
+                    raw_r = raw_line.rstrip(" ")
+                    ln = raw_line.strip(" \t")
                     if not ln or raw_line.startswith("#"):
                         continue
                     if raw_r in ("/bin/", "/bin", "bin/", "bin"):
                         bin_ignored = True
                     elif raw_line.startswith("!") or ln.startswith("!"):
-                        # Fail closed on ANY negation line unless strictly scoped under skills/ with zero wildcards or '..'
-                        if not raw_line.startswith("!") or not _SKILLS_NEG_RE.match(raw_r) or ".." in raw_r.split("/"):
+                        # Fail closed on ANY negation line unless strictly scoped under skills/ with zero wildcards, '..', or controls/Bidi
+                        if (
+                            not raw_line.startswith("!")
+                            or not _SKILLS_NEG_RE.match(raw_r)
+                            or ".." in raw_r.split("/")
+                            or _has_ctrl_or_bidi(raw_r)
+                        ):
                             return _refuse("OWNERSHIP_CONFLICT")
                 if not bin_ignored:
                     return _refuse("OWNERSHIP_CONFLICT")
@@ -8266,6 +10366,12 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
         plat = inp.get("platform", "linux")
         if plat not in ("linux", "darwin", "windows"):
             return _refuse("WIRE_MEMBER")
+        posture_lr = inp.get("posture", "standard")
+        if posture_lr not in ("standard", "hardened"):
+            return _refuse("WIRE_MEMBER")
+        # DEC-15: In hardened posture on Windows, .cmd wrappers are FORBIDDEN (BatBadBut CVE-2024-24576 %* parsing)
+        if plat == "windows" and posture_lr == "hardened":
+            return _refuse("ARTIFACT_POLICY_DENIED")
 
         if kind == "generation_wheel":
             tool_name = inp.get("tool")
@@ -8278,14 +10384,17 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             if plat == "windows":
                 content = (
                     "@echo off\r\n"
+                    "setlocal DisableDelayedExpansion\r\n"
+                    "if not defined CURATOR_PYTHON3 exit /b 1\r\n"
+                    "if not defined PYTHONPYCACHEPREFIX exit /b 1\r\n"
                     f'"%CURATOR_PYTHON3%" -I -S -B -P -X utf8 -X "pycache_prefix=%PYTHONPYCACHEPREFIX%" -- "%~dp0..\\tool-libs\\{tool_name}\\entrypoint.py" %*\r\n'
                 )
                 line_ending = "crlf"
             else:
                 content = (
                     "#!/bin/sh\n"
-                    'GEN_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)\n'
-                    f'exec "${{CURATOR_PYTHON3:?}}" -I -S -B -P -X utf8 -X "pycache_prefix=${{PYTHONPYCACHEPREFIX:?}}" -- "$GEN_DIR/tool-libs/{tool_name}/entrypoint.py" "$@"\n'
+                    'GEN_DIR=$(CDPATH= cd -P -- "$(dirname -- "$0")/.." && pwd -P)\n'
+                    f'exec -- "${{CURATOR_PYTHON3:?}}" -I -S -B -P -X utf8 -X "pycache_prefix=${{PYTHONPYCACHEPREFIX:?}}" -- "$GEN_DIR/tool-libs/{tool_name}/entrypoint.py" "$@"\n'
                 )
                 line_ending = "lf"
             cbytes = content.encode("utf-8")
@@ -8313,16 +10422,21 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
 
         if kind == "generation_binary":
             rel_p = inp.get("rel_posix_path")
-            rerr = _validate_pkg_rel(rel_p)
+            rerr = _validate_pkg_rel(rel_p, platform=plat)
             if rerr:
                 return _refuse(rerr)
             assert isinstance(rel_p, str)
             if plat == "windows":
                 rel_win = rel_p.replace("/", "\\")
-                content = f'@echo off\r\n"%CURATOR_STORE_ROOT%\\{alg}\\{hex_val}\\{rel_win}" %*\r\n'
+                content = (
+                    "@echo off\r\n"
+                    "setlocal DisableDelayedExpansion\r\n"
+                    "if not defined CURATOR_STORE_ROOT exit /b 1\r\n"
+                    f'"%CURATOR_STORE_ROOT%\\{alg}\\{hex_val}\\{rel_win}" %*\r\n'
+                )
                 line_ending = "crlf"
             else:
-                content = f'#!/bin/sh\nexec "${{CURATOR_STORE_ROOT:?}}/{alg}/{hex_val}/{rel_p}" "$@"\n'
+                content = f'#!/bin/sh\nexec -- "${{CURATOR_STORE_ROOT:?}}/{alg}/{hex_val}/{rel_p}" "$@"\n'
                 line_ending = "lf"
             cbytes = content.encode("utf-8")
             return _ok({
@@ -8336,21 +10450,27 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
 
         if kind == "generation_script_worker":
             rel_p = inp.get("entry_rel_posix")
-            rerr = _validate_pkg_rel(rel_p)
+            rerr = _validate_pkg_rel(rel_p, platform=plat)
             if rerr:
                 return _refuse(rerr)
             assert isinstance(rel_p, str)
+            if not rel_p.startswith("scripts/"):
+                return _refuse("TREE_UNSAFE")
             if plat == "windows":
                 rel_win = rel_p.replace("/", "\\")
                 content = (
                     "@echo off\r\n"
-                    f'"%CURATOR_PYTHON3%" -E -s -B -P -X utf8 -X "pycache_prefix=%PYTHONPYCACHEPREFIX%" -- "%CURATOR_STORE_ROOT%\\{alg}\\{hex_val}\\{rel_win}" %*\r\n'
+                    "setlocal DisableDelayedExpansion\r\n"
+                    "if not defined CURATOR_STORE_ROOT exit /b 1\r\n"
+                    "if not defined CURATOR_PYTHON3 exit /b 1\r\n"
+                    "if not defined PYTHONPYCACHEPREFIX exit /b 1\r\n"
+                    f'"%CURATOR_PYTHON3%" -E -s -S -B -P -X utf8 -X "pycache_prefix=%PYTHONPYCACHEPREFIX%" -- "%CURATOR_STORE_ROOT%\\{alg}\\{hex_val}\\{rel_win}" %*\r\n'
                 )
                 line_ending = "crlf"
             else:
                 content = (
                     "#!/bin/sh\n"
-                    f'exec "${{CURATOR_PYTHON3:?}}" -E -s -B -P -X utf8 -X "pycache_prefix=${{PYTHONPYCACHEPREFIX:?}}" -- "${{CURATOR_STORE_ROOT:?}}/{alg}/{hex_val}/{rel_p}" "$@"\n'
+                    f'exec -- "${{CURATOR_PYTHON3:?}}" -E -s -S -B -P -X utf8 -X "pycache_prefix=${{PYTHONPYCACHEPREFIX:?}}" -- "${{CURATOR_STORE_ROOT:?}}/{alg}/{hex_val}/{rel_p}" "$@"\n'
                 )
                 line_ending = "lf"
             cbytes = content.encode("utf-8")
@@ -8363,9 +10483,9 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                 "host_independent": True,
             })
 
-        # kind == "project_bin": machine-local .agents/bin/<cmd> (DEC-05, DEC-09)
+        # kind == "project_bin": machine-local .agents/bin/<cmd> (DEC-05, DEC-09, DEC-15)
         rel_p = inp.get("rel_posix_path")
-        rerr = _validate_pkg_rel(rel_p)
+        rerr = _validate_pkg_rel(rel_p, platform=plat)
         if rerr:
             return _refuse(rerr)
         assert isinstance(rel_p, str)
@@ -8373,28 +10493,33 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(mgr_home, str) or not mgr_home:
             return _refuse("WIRE_MEMBER")
         if plat == "windows":
-            if mgr_home.startswith("\\\\?\\") or any(ch in _WIN_CMD_FORBIDDEN for ch in mgr_home):
-                return _refuse("TREE_UNSAFE")
-            if not (len(mgr_home) >= 3 and mgr_home[0].isascii() and mgr_home[0].isalpha() and mgr_home[1:3] == ":\\") or "/" in mgr_home:
-                return _refuse("TREE_UNSAFE")
-            home_clean = mgr_home.rstrip("\\")
-            segs_h = home_clean[3:].split("\\") if len(home_clean) > 3 else []
-            if any(s in ("", ".", "..") for s in segs_h):
-                return _refuse("TREE_UNSAFE")
+            werr = _validate_win_path_hygiene(mgr_home, is_manager_home=True)
+            if werr:
+                return _refuse(werr)
             rel_win = rel_p.replace("/", "\\")
-            abs_target = f"{home_clean}\\store\\{alg}\\{hex_val}\\{rel_win}"
+            abs_target = f"{mgr_home}\\store\\{alg}\\{hex_val}\\{rel_win}"
             escaped_target = abs_target.replace("%", "%%")
-            content = f'@echo off\r\n"{escaped_target}" %*\r\n'
+            content = (
+                "@echo off\r\n"
+                "setlocal DisableDelayedExpansion\r\n"
+                f'"{escaped_target}" %*\r\n'
+            )
             line_ending = "crlf"
         else:
-            if not mgr_home.startswith("/") or mgr_home.startswith("//") or any(ch in "\x00\r\n" for ch in mgr_home):
+            if (
+                not mgr_home.startswith("/")
+                or mgr_home == "/"
+                or mgr_home.startswith("//")
+                or mgr_home.endswith("/")
+                or "\\" in mgr_home
+                or _has_ctrl_or_bidi(mgr_home)
+            ):
                 return _refuse("TREE_UNSAFE")
-            home_clean = mgr_home.rstrip("/")
-            if not home_clean or any(s in ("", ".", "..") for s in home_clean.split("/")[1:]):
+            if any(s in ("", ".", "..") for s in mgr_home.split("/")[1:]):
                 return _refuse("TREE_UNSAFE")
-            abs_target = f"{home_clean}/store/{alg}/{hex_val}/{rel_p}"
+            abs_target = f"{mgr_home}/store/{alg}/{hex_val}/{rel_p}"
             escaped_target = abs_target.replace("'", "'\\''")
-            content = f"#!/bin/sh\nexec '{escaped_target}' \"$@\"\n"
+            content = f"#!/bin/sh\nexec -- '{escaped_target}' \"$@\"\n"
             line_ending = "lf"
         cbytes = content.encode("utf-8")
         return _ok({
@@ -8541,37 +10666,59 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                 or any(_ascii_lower(seg) == "vendor" for seg in pkg_target.split("/"))
             ):
                 return _refuse("MANIFEST_INVALID")
-        if inp.get("go_mod_tools"):
+        if inp.get("go_mod_tools") or inp.get("go_mod_godebug"):
             return _refuse("MANIFEST_INVALID")
-        for rep in inp.get("go_mod_replaces", []):
+        raw_replaces = inp.get("go_mod_replaces", [])
+        if not isinstance(raw_replaces, list):
+            return _refuse("WIRE_MEMBER")
+        for rep in raw_replaces:
             if (
                 not isinstance(rep, str)
                 or not rep
+                or _u151_nfc(rep) != rep
                 or rep.startswith("/")
                 or "\\" in rep
                 or ":" in rep
                 or ".." in rep.split("/")
                 or any(ch in rep for ch in ('"', "'", "`"))
-                or any(ord(c) <= 0x20 or (0x7F <= ord(c) <= 0x9F) for c in rep)
+                or any(
+                    ord(c) <= 0x20
+                    or (0x7F <= ord(c) <= 0x9F)
+                    or _u151_is_forbidden_format(ord(c))
+                    or not _u151_is_assigned(ord(c))
+                    for c in rep
+                )
             ):
                 return _refuse("SCOPE_SOURCE_INVALID")
-        for emb in inp.get("go_embeds", []):
+        raw_embeds = inp.get("go_embeds", [])
+        if not isinstance(raw_embeds, list):
+            return _refuse("WIRE_MEMBER")
+        for emb in raw_embeds:
             if (
                 not isinstance(emb, str)
                 or not emb
+                or _u151_nfc(emb) != emb
                 or any(ch in emb for ch in ('"', "'", "`"))
-                or any(ord(c) <= 0x20 or (0x7F <= ord(c) <= 0x9F) for c in emb)
+                or any(
+                    ord(c) <= 0x20
+                    or (0x7F <= ord(c) <= 0x9F)
+                    or _u151_is_forbidden_format(ord(c))
+                    or not _u151_is_assigned(ord(c))
+                    for c in emb
+                )
             ):
                 return _refuse("SCOPE_SOURCE_INVALID")
-            emb_clean = emb[4:] if emb.startswith("all:") else emb
+            has_all_pfx = emb.startswith("all:")
+            emb_clean = emb[4:] if has_all_pfx else emb
             emb_segs = emb_clean.split("/")
             if (
                 not emb_clean
+                or emb_clean in (".", "./")
                 or emb_clean.startswith("/")
                 or "\\" in emb_clean
                 or ":" in emb_clean
                 or ".." in emb_segs
-                or any(_u151_full_casefold(seg) == ".git" or _u151_simple_upper(seg) == ".GIT" for seg in emb_segs)
+                or any(_go_embed_seg_matches_dotgit(seg, has_all_prefix=has_all_pfx) for seg in emb_segs)
             ):
                 return _refuse("SCOPE_SOURCE_INVALID")
         raw_files = inp.get("scan_files", [])
@@ -8758,14 +10905,21 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                         continue
                 return _refuse("MANIFEST_INVALID")
 
-        # Fail closed when build_env is omitted or non-hermetic!
+        # Fail closed when build_env is omitted, non-dict, non-string value, or non-hermetic!
         if not isinstance(build_env, dict):
+            return _refuse("ARTIFACT_POLICY_DENIED")
+        if any(not isinstance(k, str) or not isinstance(v, str) for k, v in build_env.items()):
             return _refuse("ARTIFACT_POLICY_DENIED")
         for req_k, req_v in GO_REQUIRED_BUILD_ENV.items():
             if build_env.get(req_k) != req_v:
                 return _refuse("ARTIFACT_POLICY_DENIED")
         if any(k not in GO_HERMETIC_BUILD_ENV_ALLOWLIST for k in build_env):
             return _refuse("ARTIFACT_POLICY_DENIED")
+        mount_ns_go = bool(inp.get("mount_namespace_isolated", False))
+        for env_tmp_k in ("TMPDIR", "TEMP", "TMP", "GOCACHE", "GOMODCACHE"):
+            if env_tmp_k in build_env:
+                if _is_blocked_scratch_dir(build_env[env_tmp_k], mount_namespace_isolated=mount_ns_go):
+                    return _refuse("CONTAINMENT_UNAVAILABLE")
 
         if (inp.get("containment_required") or posture == "hardened") and not inp.get("containment_available", False):
             return _refuse("CONTAINMENT_UNAVAILABLE")
@@ -8780,7 +10934,7 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
         return _ok({"build_admitted": True, "scan_surface_digest": f"sha256:{scan_digest}"})
 
     if op == "build_swiftpm":
-        # PROFILE-build-swiftpm-v1 (CR-LOCK-005 source_files, Package.swift + Package.resolved required, .swiftpm/configuration/* banned, scratch_dir normpath, fail-closed containment)
+        # PROFILE-build-swiftpm-v1 (CR-LOCK-005 source_files, Package.swift + Package.resolved required, ALL .swiftpm/* banned, hardened scratch_dir & build_env, fail-closed containment)
         enabled = set(inp.get("enabled_modules", ["core", "build-swiftpm-v1"]))
         if not _module_closure_satisfied(ctx, "build-swiftpm-v1", enabled):
             return _refuse("MODULE_UNSUPPORTED")
@@ -8794,7 +10948,7 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             return _refuse(perr)
         for sf in src_files:
             low = _ascii_lower(sf)
-            if low.startswith(".swiftpm/configuration/") or "/.swiftpm/configuration/" in low:
+            if low == ".swiftpm" or low.startswith(".swiftpm/") or "/.swiftpm/" in low or low.endswith("/.swiftpm"):
                 return _refuse("TREE_UNSAFE")
             leaf = low.rsplit("/", 1)[-1]
             if leaf.startswith("package@swift-") and leaf.endswith(".swift"):
@@ -8810,16 +10964,31 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             or (inp.get("posture") == "hardened" and not inp.get("source_signed"))
         ):
             return _refuse("ARTIFACT_POLICY_DENIED")
-        scratch_dir = inp.get("scratch_dir")
-        if isinstance(scratch_dir, str) and _is_shared_tmp_path(scratch_dir):
-            if not inp.get("mount_namespace_isolated", False):
+        mount_ns_sw = bool(inp.get("mount_namespace_isolated", False))
+        if "build_env" in inp and inp["build_env"] is not None:
+            sw_env = inp["build_env"]
+            if not isinstance(sw_env, dict) or any(not isinstance(k, str) or not isinstance(v, str) for k, v in sw_env.items()):
+                return _refuse("ARTIFACT_POLICY_DENIED")
+            sw_banned_exact = {
+                "SWIFT_EXEC", "DEVELOPER_DIR", "SDKROOT", "TOOLCHAINS", "CC", "CXX", "AR",
+                "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "SOCKS_PROXY", "FTP_PROXY",
+            }
+            for ek, ev in sw_env.items():
+                eu = _ascii_upper(ek)
+                if eu in sw_banned_exact or eu.startswith(("DYLD_", "LD_", "SWIFT_", "SSL_CERT_")):
+                    return _refuse("ARTIFACT_POLICY_DENIED")
+                if eu in ("TMPDIR", "TEMP", "TMP"):
+                    if _is_blocked_scratch_dir(ev, mount_namespace_isolated=mount_ns_sw):
+                        return _refuse("CONTAINMENT_UNAVAILABLE")
+        if "scratch_dir" in inp and inp["scratch_dir"] is not None:
+            if _is_blocked_scratch_dir(inp["scratch_dir"], mount_namespace_isolated=mount_ns_sw):
                 return _refuse("CONTAINMENT_UNAVAILABLE")
         if not inp.get("containment_available", False):
             return _refuse("CONTAINMENT_UNAVAILABLE")
         return _ok({"build_admitted": True})
 
     if op == "build_rust":
-        # PROFILE-build-rust-v1 (CR-LOCK-005 source_files, Cargo.toml + Cargo.lock required fail-closed, full Cargo path audit with trim-ban, scratch_dir normpath)
+        # PROFILE-build-rust-v1 (CR-LOCK-005 source_files, Cargo.toml + Cargo.lock required fail-closed, full Cargo path audit incl. exclude & list-type enforcement, hardened scratch_dir & build_env)
         enabled = set(inp.get("enabled_modules", ["core", "build-rust-v1"]))
         if not _module_closure_satisfied(ctx, "build-rust-v1", enabled):
             return _refuse("MODULE_UNSUPPORTED")
@@ -8836,13 +11005,20 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                 return _refuse("TREE_UNSAFE")
         if inp.get("has_cargo_patch") or inp.get("has_cargo_replace"):
             return _refuse("TREE_UNSAFE")
-        cargo_paths: list[Any] = (
-            list(inp.get("cargo_path_deps", []))
-            + list(inp.get("cargo_workspace_members", []))
-            + list(inp.get("cargo_target_paths", []))
-            + list(inp.get("cargo_workspace_deps", []))
-            + list(inp.get("cargo_target_deps", []))
-        )
+        cargo_paths: list[Any] = []
+        for list_field in (
+            "cargo_path_deps",
+            "cargo_workspace_members",
+            "cargo_workspace_exclude",
+            "cargo_target_paths",
+            "cargo_workspace_deps",
+            "cargo_target_deps",
+        ):
+            val = inp.get(list_field)
+            if val is not None:
+                if not isinstance(val, list):
+                    return _refuse("WIRE_MEMBER")
+                cargo_paths.extend(val)
         if inp.get("cargo_build_script") is not None:
             cargo_paths.append(inp["cargo_build_script"])
         if inp.get("cargo_package_workspace") is not None:
@@ -8862,9 +11038,28 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             return _refuse("MANIFEST_INVALID")
         if inp.get("posture") == "hardened" and not inp.get("source_signed"):
             return _refuse("ARTIFACT_POLICY_DENIED")
-        scratch_dir = inp.get("scratch_dir")
-        if isinstance(scratch_dir, str) and _is_shared_tmp_path(scratch_dir):
-            if not inp.get("mount_namespace_isolated", False):
+        mount_ns_rs = bool(inp.get("mount_namespace_isolated", False))
+        if "build_env" in inp and inp["build_env"] is not None:
+            rs_env = inp["build_env"]
+            if not isinstance(rs_env, dict) or any(not isinstance(k, str) or not isinstance(v, str) for k, v in rs_env.items()):
+                return _refuse("ARTIFACT_POLICY_DENIED")
+            rs_banned_exact = {
+                "CC", "CXX", "AR", "GCC_EXEC_PREFIX", "COMPILER_PATH", "PKG_CONFIG",
+                "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "SOCKS_PROXY", "FTP_PROXY",
+            }
+            for ek, ev in rs_env.items():
+                eu = _ascii_upper(ek)
+                if (
+                    eu in rs_banned_exact
+                    or eu.startswith(("LD_", "DYLD_", "RUST", "RUSTUP_", "PKG_CONFIG_", "SSL_CERT_"))
+                    or (eu.startswith("CARGO_") and eu not in ("CARGO_HOME", "CARGO_TARGET_DIR"))
+                ):
+                    return _refuse("ARTIFACT_POLICY_DENIED")
+                if eu in ("TMPDIR", "TEMP", "TMP", "CARGO_HOME", "CARGO_TARGET_DIR"):
+                    if _is_blocked_scratch_dir(ev, mount_namespace_isolated=mount_ns_rs):
+                        return _refuse("CONTAINMENT_UNAVAILABLE")
+        if "scratch_dir" in inp and inp["scratch_dir"] is not None:
+            if _is_blocked_scratch_dir(inp["scratch_dir"], mount_namespace_isolated=mount_ns_rs):
                 return _refuse("CONTAINMENT_UNAVAILABLE")
         if not inp.get("containment_available", False):
             return _refuse("CONTAINMENT_UNAVAILABLE")
@@ -8908,6 +11103,9 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                         u_err = _check_url_ssrf_w3(srv.get("endpoint"))
                         if u_err:
                             return _refuse(u_err)
+                    elif skind == "package":
+                        if srv.get("runtime_pin") not in ("uv_wheel", "binary") or not _is_valid_mcp_package_ref(srv.get("package_ref")):
+                            return _refuse("MANIFEST_INVALID")
                     elif "endpoint" in srv and srv["endpoint"] is not None:
                         return _refuse("WIRE_MEMBER")
                 if "endpoint_url" in ent and ent["endpoint_url"] is not None:
@@ -9009,13 +11207,18 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
         return _ok({"composition_mode": comp_mode, "admitted": True})
 
     if op == "osc_frame":
-        # PROFILE-session-host-v1 (CRIT-07: exact raw OSC 7501/7577 wire grammar + length-prefixed HMAC + monotonic seq + Bidi/Cf/BOM/negative-int ban!)
+        # PROFILE-session-host-v1 (CRIT-07 & ST-M2: exact raw OSC 7501/7577 wire grammar + VT500 abort rules + direction-bound length-prefixed HMAC + monotonic seq + Bidi/Cf/BOM/negative-int ban!)
         enabled = set(inp.get("enabled_modules", ["core", "session-host-v1"]))
         if not _module_closure_satisfied(ctx, "session-host-v1", enabled):
             return _refuse("MODULE_UNSUPPORTED")
         frame = inp["frame"]
+        if not isinstance(frame, str):
+            return _refuse("OSC_FRAME_INVALID")
         frame_bytes = frame.encode("utf-8")
         if len(frame_bytes) > 4096:
+            return _refuse("OSC_FRAME_INVALID")
+        # ST-M2: VT500 streaming abort bytes (CAN 0x18, SUB 0x1A, 8-bit C1 0x80..0x9F including 0x9C/0x9D)
+        if any(ord(ch) in (0x18, 0x1A) or (0x80 <= ord(ch) <= 0x9F) for ch in frame):
             return _refuse("OSC_FRAME_INVALID")
         kind = inp.get("osc_kind", "7501")
         m = OSC_7501_RE.match(frame) if kind == "7501" else (OSC_7577_RE.match(frame) if kind == "7577" else None)
@@ -9074,8 +11277,13 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             if seq_val is None or seq_val > MAX_UINT64:
                 return _refuse("OSC_FRAME_INVALID")
             last_seq = inp.get("last_accepted_seq", 0)
-            if isinstance(last_seq, bool) or not isinstance(last_seq, int) or last_seq < 0 or seq_val <= last_seq:
+            if type(last_seq) is not int or last_seq < 0 or seq_val <= last_seq:
                 return _refuse("OSC_FRAME_INVALID")
+            direction = inp.get("direction", "host_to_core")
+            dir_bytes = {"host_to_core": b"\x01", "core_to_host": b"\x02"}
+            if not isinstance(direction, str) or direction not in dir_bytes:
+                return _refuse("OSC_FRAME_INVALID")
+            dir_byte = dir_bytes[direction]
             key = _decode_hex_exact(inp.get("mac_key_hex"), 32)
             sid = inp.get("session_id")
             nonce = inp.get("incarnation_nonce")
@@ -9086,6 +11294,7 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             assert seq_val is not None and mac_hex is not None
             mac_input = (
                 b"curator-osc-7577/2\x00"
+                + dir_byte
                 + struct.pack(">I", len(sid_b)) + sid_b
                 + struct.pack(">I", len(nonce_b)) + nonce_b
                 + struct.pack(">Q", seq_val)
@@ -9165,6 +11374,63 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             return _refuse("QUALIFICATION_REQUIRED")
         return _ok({"attended_ssh_admitted": True})
 
+    if op == "skill_content_audit":
+        # SPEC-02 §3.2 CR-MNFT-004A (DEC-20): scan SKILL.md and references/*.md for invisible/spoofing Unicode
+        raw_files = inp.get("files")
+        posture = inp.get("posture", "standard")
+        mode = inp.get("mode", "audit")
+        if (
+            not isinstance(raw_files, list)
+            or posture not in ("standard", "hardened")
+            or mode not in ("audit", "skill_check")
+        ):
+            return _refuse("WIRE_MEMBER")
+        findings: list[dict[str, Any]] = []
+        for entry in raw_files:
+            if not isinstance(entry, dict):
+                return _refuse("WIRE_MEMBER")
+            fpath = entry.get("path")
+            content = entry.get("content")
+            if (
+                not isinstance(fpath, str)
+                or not fpath
+                or not isinstance(content, str)
+                or _u151_nfc(fpath) != fpath
+                or _validate_rel_path_segments(fpath) is not None
+            ):
+                return _refuse("WIRE_MEMBER")
+            is_target = fpath == "SKILL.md" or (fpath.startswith("references/") and _ascii_lower(fpath).endswith(".md"))
+            if not is_target:
+                continue
+            for idx, ch in enumerate(content):
+                cp = ord(ch)
+                cat: str | None = None
+                if (0xFE00 <= cp <= 0xFE0F) or (0xE0100 <= cp <= 0xE01EF):
+                    cat = "variation_selector"
+                elif (0x202A <= cp <= 0x202E) or (0x2066 <= cp <= 0x2069) or cp == 0x061C:
+                    cat = "bidi_override"
+                elif cp == 0xFEFF or (0x200B <= cp <= 0x200F) or (0x2060 <= cp <= 0x2064) or cp == 0x00AD:
+                    cat = "zero_width_or_bom"
+                elif 0xE0000 <= cp <= 0xE007F:
+                    cat = "unicode_tag"
+                if cat is not None:
+                    findings.append({
+                        "category": cat,
+                        "code": "SKILL_HIDDEN_UNICODE",
+                        "codepoint": f"U+{cp:04X}",
+                        "offset": idx,
+                        "path": fpath,
+                    })
+        findings.sort(key=lambda f: (f["path"].encode("utf-8"), f["offset"]))
+        if findings:
+            if posture == "hardened" and mode == "audit":
+                return _refuse(
+                    "ARTIFACT_POLICY_DENIED",
+                    outputs={"reason": "skill_hidden_unicode", "findings": findings, "warnings": ["SKILL_HIDDEN_UNICODE"]},
+                )
+            return _ok({"clean": False, "findings": findings, "warnings": ["SKILL_HIDDEN_UNICODE"]})
+        return _ok({"clean": True, "findings": [], "warnings": []})
+
     return _refuse("WIRE_MEMBER")
 
 
@@ -9225,8 +11491,12 @@ def run_trust_proof_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
     if op == "merkle_consistency":
         # RFC 9162 §2.1.4.2 over seallink-log-ckpt-{empty,node}/1.
         # CRITICAL MITM GUARD: unsigned corrupted consistency proof hashes ALWAYS refuse non-closing TICKET_PROOF_INVALID (ZERO durable_close!).
-        first = int(inp["first_size"])
-        second = int(inp["second_size"])
+        raw_first = inp.get("first_size")
+        raw_second = inp.get("second_size")
+        if type(raw_first) is not int or type(raw_second) is not int:
+            return _refuse("TICKET_PROOF_INVALID")
+        first = raw_first
+        second = raw_second
         first_root = _decode_hex_exact(inp.get("first_root"), 32)
         second_root = _decode_hex_exact(inp.get("second_root"), 32)
         raw_proof = inp.get("proof_hashes", inp.get("proof", []))
@@ -9274,10 +11544,14 @@ def run_trust_proof_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
         return _ok({"consistent": True})
 
     if op == "smt256_verify":
-        # SealLink v1.0.0-draft.26 byte-compatible Fixed-Depth-256 SMT verification (N-B4, CRIT-01, D6-HIGH-03):
+        # SealLink v1.0.0-draft.26 byte-compatible Fixed-Depth-256 SMT verification (N-B4, CRIT-01, D6-HIGH-03, W1.1):
         if "clock_skew_seconds" in inp and inp["clock_skew_seconds"] is not None:
             raw_skew = inp["clock_skew_seconds"]
-            if type(raw_skew) is not int or raw_skew < 0:
+            if type(raw_skew) is not int or raw_skew < CLOCK_SKEW_MIN or raw_skew > CLOCK_SKEW_MAX:
+                return _refuse("CONFIG_KNOB_UNKNOWN")
+        if "checkpoint_max_age_seconds" in inp and inp["checkpoint_max_age_seconds"] is not None:
+            raw_max_age = inp["checkpoint_max_age_seconds"]
+            if type(raw_max_age) is not int or raw_max_age < CHECKPOINT_MAX_AGE_MIN or raw_max_age > CHECKPOINT_MAX_AGE_MAX:
                 return _refuse("CONFIG_KNOB_UNKNOWN")
         denial_key = inp.get("denial_key")
         bitmap_bytes = _decode_hex_exact(inp.get("bitmap_hex"), 32)
@@ -9413,14 +11687,9 @@ def run_trust_proof_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
             if skew is None:
                 skew = 300
             max_age = inp.get("checkpoint_max_age_seconds", 86400)
-            if type(skew) is not int or skew < 0:
-                return _refuse("CONFIG_KNOB_UNKNOWN")
-            if (
-                type(c_iss) is not int
-                or type(n_utc) is not int
-                or type(max_age) is not int
-                or max_age < 1
-            ):
+            if max_age is None:
+                max_age = 86400
+            if type(c_iss) is not int or type(n_utc) is not int:
                 return _refuse("TICKET_PROOF_INVALID")
             if c_iss > n_utc + skew:
                 return _refuse("TICKET_PROOF_INVALID")
@@ -9469,7 +11738,7 @@ def run_trust_proof_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
         skew = inp.get("clock_skew_seconds", 300)
         if has_now and type(now_utc) is not int:
             return _refuse("CRYPTO_KEY_INVALID")
-        if type(skew) is not int or skew < 0:
+        if type(skew) is not int or skew < CLOCK_SKEW_MIN or skew > CLOCK_SKEW_MAX:
             return _refuse("CONFIG_KNOB_UNKNOWN")
         seen_lineages: set[str] = set()
         seen_materials: set[tuple[str, ...]] = set()
@@ -9586,7 +11855,14 @@ def run_trust_proof_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
         has_now = "now_utc" in inp and inp["now_utc"] is not None
         now_utc = inp.get("now_utc")
         skew_val = inp.get("clock_skew_seconds", 300)
-        if type(skew_val) is not int or skew_val < 0:
+        if skew_val is None:
+            skew_val = 300
+        if type(skew_val) is not int or skew_val < CLOCK_SKEW_MIN or skew_val > CLOCK_SKEW_MAX:
+            return _refuse("CONFIG_KNOB_UNKNOWN")
+        max_age_val = inp.get("checkpoint_max_age_seconds", 86400)
+        if max_age_val is None:
+            max_age_val = 86400
+        if type(max_age_val) is not int or max_age_val < CHECKPOINT_MAX_AGE_MIN or max_age_val > CHECKPOINT_MAX_AGE_MAX:
             return _refuse("CONFIG_KNOB_UNKNOWN")
         if has_now and type(now_utc) is not int:
             return _refuse("CRYPTO_KEY_INVALID")
@@ -9594,13 +11870,12 @@ def run_trust_proof_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
         # Reject future-dated checkpoints beyond clock_skew_seconds AND stale checkpoints beyond checkpoint_max_age_seconds (MED-03)
         if inp.get("checkpoint_issued_at") is not None and has_now:
             c_iss = inp["checkpoint_issued_at"]
-            max_age = inp.get("checkpoint_max_age_seconds", 86400)
-            if type(c_iss) is not int or type(max_age) is not int or max_age < 1:
+            if type(c_iss) is not int:
                 return _refuse("TICKET_PROOF_INVALID")
             assert isinstance(now_utc, int)
             if c_iss > now_utc + skew_val:
                 return _refuse("TICKET_PROOF_INVALID")
-            if now_utc - c_iss > max_age:
+            if now_utc - c_iss > max_age_val:
                 return _refuse("TRUST_VERIFICATION_UNAVAILABLE")
         if inp.get("min_verification_tier") == "tier2_spv" and inp.get("observed_verification_tier") != "tier2_spv":
             return _refuse("ARTIFACT_POLICY_DENIED")
@@ -9635,9 +11910,16 @@ def run_trust_proof_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
         seen_lineages: set[str] = set()
         seen_materials: set[tuple[str, ...]] = set()
         pub_kid = inp.get("publisher_key_id")
-        if lineage_map is not None and isinstance(pub_kid, str) and pub_kid in lineage_map:
-            seen_lineages.add(lineage_map[pub_kid]["lineage_root_id"])
-            seen_materials.update(lineage_map[pub_kid]["key_materials"])
+        if isinstance(pub_kid, str) and pub_kid:
+            if lineage_map is not None and pub_kid in lineage_map:
+                seen_lineages.add(lineage_map[pub_kid]["lineage_root_id"])
+                seen_materials.update(lineage_map[pub_kid]["key_materials"])
+            else:
+                cur = pub_kid
+                while cur in inline_sup:
+                    cur = inline_sup[cur]
+                seen_lineages.add(cur)
+                seen_lineages.add(pub_kid)
         passes = 0
         disqualified = 0
         for idx_v, v in enumerate(verdicts):
@@ -9726,8 +12008,8 @@ def run_trust_proof_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
             "$schema": ctx.cfg["schema_draft"],
             "$ref": f"{ctx.cfg['spec_base_url'].rstrip('/')}/schemas/curator-trust-records.schema.json#/$defs/TrustTicket",
         }
-        ticket_val = jsonschema.Draft202012Validator(ticket_schema, registry=ctx.schema_registry)
-        if list(ticket_val.iter_errors(ticket)):
+        ticket_val = ctx.validator_for("curator-trust-records.schema.json#/$defs/TrustTicket", ticket_schema)
+        if next(ticket_val.iter_errors(ticket), None) is not None:
             return _refuse("WIRE_MEMBER")
 
         def _has_null_val(node: Any) -> bool:
@@ -9770,7 +12052,14 @@ def run_trust_proof_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
 
         if type(now_utc) is not int or now_utc < 0:
             return _refuse("WIRE_MEMBER")
-        if type(skew) is not int or skew < 0 or type(max_age) is not int or max_age < 1:
+        if (
+            type(skew) is not int
+            or skew < CLOCK_SKEW_MIN
+            or skew > CLOCK_SKEW_MAX
+            or type(max_age) is not int
+            or max_age < CHECKPOINT_MAX_AGE_MIN
+            or max_age > CHECKPOINT_MAX_AGE_MAX
+        ):
             return _refuse("CONFIG_KNOB_UNKNOWN")
 
         # Validate local_tombstones[] and persisted_hwm wire formats strictly in Step 2 (no uncaught KeyError)
@@ -9988,6 +12277,10 @@ def run_trust_proof_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
         if rel_err is not None or rel_info is None:
             return rel_err or _refuse("CRYPTO_SIGNATURE_INVALID")
         rel_kid, rel_lineage_root, rel_key_materials, release_cred_id = rel_info
+        # W1.1 CT-H2: seed rel_key_materials with ALL pks[] inside release.signatures.policy.pks (not only verified pks[s.i])!
+        rel_key_materials = tuple(
+            set(rel_key_materials) | set(_extract_seallink_policy_all_materials(release["signatures"]["policy"]))
+        )
 
         notary_infos: list[tuple[str, str, tuple[tuple[str, ...], ...], str]] = []
         for n_env in notarizations:
@@ -10021,10 +12314,7 @@ def run_trust_proof_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
         for bnd in all_bindings:
             ec = bnd.get("entry_checkpoint")
             if ec is not None:
-                try:
-                    ec_key = jcs_encode(ec)
-                except ValueError:
-                    return _refuse("WIRE_MEMBER")
+                ec_key = jcs_encode(ec)
                 if ec_key not in verified_ec_cache:
                     _, ec_err = _verify_checkpoint(ec)
                     if ec_err is not None:
@@ -10033,66 +12323,71 @@ def run_trust_proof_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
                     verified_ec_cache[ec_key] = ec_sid
                     verified_ecs.append((ec, ec_sid))
 
-        # Step 4 & Step 5: Pre-existing local log tombstone & witness-signed 6-axis equivocation / rollback
-        # (checked strictly AFTER crypto verification, BOTH for persisted_hwm AND for every verified entry_checkpoint!)
+        # Step 4 & Step 5 (W1.1 CT-C1): Pre-existing local log tombstone & ALL-PAIRS symmetric 6-axis + checkpoint_state_id
+        # equivocation over [persisted_hwm?, head_ckpt, *verified_ecs] BEFORE rollback & Merkle checks!
         if f"log:{log_id}" in local_tombstone_scopes:
             return _refuse("TRUST_LOG_COMPROMISED", verdict="pending_close" if read_only else "close")
 
-        first_rollback_res: dict[str, Any] | None = None
+        def _pair_equivocates(
+            a: dict[str, Any], b: dict[str, Any], sid_a: bytes | None, sid_b: bytes | None
+        ) -> bool:
+            a_ckpt, b_ckpt = a["checkpoint_seq"], b["checkpoint_seq"]
+            a_rev, b_rev = a["revocation_state_seq"], b["revocation_state_seq"]
+            a_ts, b_ts = a["tree_size"], b["tree_size"]
+            a_cr, b_cr = a["checkpoints_root"], b["checkpoints_root"]
+            a_br, b_br = a["batch_root"], b["batch_root"]
+            a_den, b_den = a["denials_root"], b["denials_root"]
+            # Axis 1 + checkpoint_state_id parity on matching checkpoint_seq
+            if a_ckpt == b_ckpt:
+                if a_cr != b_cr or a_den != b_den or a_rev != b_rev or a_ts != b_ts or a_br != b_br:
+                    return True
+                if sid_a is not None and sid_b is not None and sid_a != sid_b:
+                    return True
+            # Axis 2: same revocation_state_seq with differing denials_root
+            if a_rev == b_rev and a_den != b_den:
+                return True
+            # Axis 3 (symmetric): strict checkpoint_seq order vs tree_size / revocation_state_seq
+            if a_ckpt > b_ckpt and (a_ts <= b_ts or a_rev < b_rev):
+                return True
+            if a_ckpt < b_ckpt and (a_ts >= b_ts or a_rev > b_rev):
+                return True
+            # Axis 4: same tree_size with differing checkpoints_root
+            if a_ts == b_ts and a_cr != b_cr:
+                return True
+            # Axis 5 (symmetric): differing tree_size with identical checkpoints_root
+            if a_ts != b_ts and a_cr == b_cr:
+                return True
+            # Axis 6 (symmetric): differing revocation_state_seq with identical denials_root
+            if a_rev != b_rev and a_den == b_den:
+                return True
+            return False
+
+        same_log_ckpts: list[tuple[dict[str, Any], bytes | None]] = []
         if persisted_hwm is not None and persisted_hwm["log_id"] == log_id:
-            rb_res = run_policy_eval(ctx, {
-                "op": "revocation_rollback",
-                "witness_signed": True,
-                "read_only": read_only,
-                "persisted_checkpoint_seq": persisted_hwm["checkpoint_seq"],
-                "observed_checkpoint_seq": ckpt["checkpoint_seq"],
-                "persisted_revocation_seq": persisted_hwm["revocation_state_seq"],
-                "observed_revocation_seq": ckpt["revocation_state_seq"],
-                "persisted_tree_size": persisted_hwm["tree_size"],
-                "observed_tree_size": ckpt["tree_size"],
-                "persisted_checkpoints_root": persisted_hwm["checkpoints_root"],
-                "observed_checkpoints_root": ckpt["checkpoints_root"],
-                "persisted_batch_root": persisted_hwm["batch_root"],
-                "observed_batch_root": ckpt["batch_root"],
-                "persisted_denials_root": persisted_hwm["denials_root"],
-                "observed_denials_root": ckpt["denials_root"],
-            })
-            if rb_res["verdict"] != "admit":
-                if rb_res["refusal_code"] == "TRUST_LOG_COMPROMISED":
-                    return rb_res
-                if first_rollback_res is None:
-                    first_rollback_res = rb_res
-
+            same_log_ckpts.append((persisted_hwm, None))
+        same_log_ckpts.append((ckpt, ckpt_state_id))
         for ec, ec_sid in verified_ecs:
-            if ec["log_id"] != log_id:
-                continue
-            ec_rb = run_policy_eval(ctx, {
-                "op": "revocation_rollback",
-                "witness_signed": True,
-                "read_only": read_only,
-                "persisted_checkpoint_seq": ec["checkpoint_seq"],
-                "observed_checkpoint_seq": ckpt["checkpoint_seq"],
-                "persisted_revocation_seq": ec["revocation_state_seq"],
-                "observed_revocation_seq": ckpt["revocation_state_seq"],
-                "persisted_tree_size": ec["tree_size"],
-                "observed_tree_size": ckpt["tree_size"],
-                "persisted_checkpoints_root": ec["checkpoints_root"],
-                "observed_checkpoints_root": ckpt["checkpoints_root"],
-                "persisted_batch_root": ec["batch_root"],
-                "observed_batch_root": ckpt["batch_root"],
-                "persisted_denials_root": ec["denials_root"],
-                "observed_denials_root": ckpt["denials_root"],
-            })
-            if ec_rb["verdict"] != "admit":
-                if ec_rb["refusal_code"] == "TRUST_LOG_COMPROMISED":
-                    return ec_rb
-                if first_rollback_res is None:
-                    first_rollback_res = ec_rb
-            if ec["checkpoint_seq"] == ckpt["checkpoint_seq"] and ec_sid != ckpt_state_id:
-                return _refuse("TRUST_LOG_COMPROMISED", verdict="pending_close" if read_only else "close")
+            if ec["log_id"] == log_id:
+                same_log_ckpts.append((ec, ec_sid))
 
-        if first_rollback_res is not None:
-            return first_rollback_res
+        for i_c in range(len(same_log_ckpts)):
+            for j_c in range(i_c + 1, len(same_log_ckpts)):
+                if _pair_equivocates(
+                    same_log_ckpts[i_c][0],
+                    same_log_ckpts[j_c][0],
+                    same_log_ckpts[i_c][1],
+                    same_log_ckpts[j_c][1],
+                ):
+                    return _refuse("TRUST_LOG_COMPROMISED", verdict="pending_close" if read_only else "close")
+
+        # Step 5: Rollback check ONLY after ruling out all-pairs witness-signed equivocation!
+        if persisted_hwm is not None and persisted_hwm["log_id"] == log_id:
+            if ckpt["checkpoint_seq"] < persisted_hwm["checkpoint_seq"] or ckpt["revocation_state_seq"] < persisted_hwm["revocation_state_seq"]:
+                return _refuse("REVOCATION_STATE_ROLLBACK")
+        for ec, _ in verified_ecs:
+            if ec["log_id"] == log_id:
+                if ec["checkpoint_seq"] > ckpt["checkpoint_seq"] or ec["revocation_state_seq"] > ckpt["revocation_state_seq"]:
+                    return _refuse("REVOCATION_STATE_ROLLBACK")
 
         # Step 6: Cross-object log_id & target_sha256 binding, timestamps, consistency, RecordInclusionBinding & SMT256
         if ckpt["batch_size"] == 0 and ckpt["batch_root"] != empty_batch_root_hex:
@@ -10147,8 +12442,6 @@ def run_trust_proof_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
                 if ec["batch_size"] == 0 and ec["batch_root"] != empty_batch_root_hex:
                     return _refuse("TICKET_PROOF_INVALID")
                 if ec["issued_at_unix"] > now_utc + skew:
-                    return _refuse("TICKET_PROOF_INVALID")
-                if ec["checkpoint_seq"] > ckpt["checkpoint_seq"] or ec["tree_size"] > ckpt["tree_size"]:
                     return _refuse("TICKET_PROOF_INVALID")
                 target_ckpt = ec
                 target_state_id = verified_ec_cache[jcs_encode(ec)]
@@ -10445,9 +12738,13 @@ def execute_suites(
 
 
 def _serve_trust_verifier_stdio(ctx: SpecContext) -> int:
-    """Reference trust-verifier/1 stdio-json provider serving verify-signature (DEC-02)."""
-    raw = sys.stdin.buffer.read().strip()
-    if not raw:
+    """Reference trust-verifier/1 stdio-json provider serving verify-signature (DEC-02, DEC-16, W1.3)."""
+    max_provider_bytes = int(ctx.limits.get("max_provider_payload_bytes", 4194304))
+    raw_in = sys.stdin.buffer.read(max_provider_bytes + 1)
+    if not raw_in or len(raw_in) > max_provider_bytes:
+        return 1
+    raw = raw_in[:-1] if raw_in.endswith(b"\n") else raw_in
+    if not raw or b"\n" in raw or b"\r" in raw:
         return 1
     req, perr = _parse_strict_json(raw, forbid_null=False)
     if perr is not None or not isinstance(req, dict):
@@ -10469,8 +12766,11 @@ def _serve_trust_verifier_stdio(ctx: SpecContext) -> int:
     if not isinstance(op_id, str) or not re.fullmatch(r"[0-9a-f]{32,64}\Z", op_id):
         return 1
 
+    binding = req.get("binding")
+    echo_rd = binding.get("request_digest") if isinstance(binding, dict) and isinstance(binding.get("request_digest"), str) else None
+
     def _emit_refuse(code: str, details: str) -> int:
-        resp_env = {
+        resp_env: dict[str, Any] = {
             "type": "curator-provider-envelope/2",
             "direction": "response",
             "role": "trust-verifier/1",
@@ -10481,9 +12781,17 @@ def _serve_trust_verifier_stdio(ctx: SpecContext) -> int:
             "refusal_code": code,
             "payload": {"details": details[:1024]},
         }
+        if echo_rd is not None:
+            resp_env["binding"] = {"request_digest": echo_rd}
         sys.stdout.buffer.write(jcs_encode(resp_env).encode("utf-8") + b"\n")
         sys.stdout.buffer.flush()
         return 0
+
+    try:
+        if raw != jcs_encode(req).encode("utf-8"):
+            return _emit_refuse("WIRE_NOT_CANONICAL", "request must be compact Restricted RFC 8785 JCS")
+    except ValueError:
+        return _emit_refuse("WIRE_NOT_CANONICAL", "request cannot be canonicalized")
 
     if (
         list(env_val.iter_errors(req))
@@ -10497,7 +12805,6 @@ def _serve_trust_verifier_stdio(ctx: SpecContext) -> int:
     if list(req_op_val.iter_errors(payload)):
         return _emit_refuse("WIRE_MEMBER", "invalid TrustVerifierVerifySignatureRequest payload")
 
-    binding = req.get("binding")
     if isinstance(binding, dict) and "request_digest" in binding:
         rd_canon = jcs_encode({"operation": "verify-signature", "payload": payload}).encode("utf-8")
         if binding["request_digest"] != "sha256:" + hashlib.sha256(rd_canon).hexdigest():
@@ -10508,18 +12815,25 @@ def _serve_trust_verifier_stdio(ctx: SpecContext) -> int:
     if ta_err is not None:
         return _emit_refuse(ta_err, "invalid TrustAnchor")
 
-    digest_b = pqc.b64url_decode_strict(payload["message_bytes_b64"], 32)
-    if digest_b is None:
-        return _emit_refuse("CRYPTO_DIGEST_MISMATCH", "invalid 32-byte base64url digest")
-
+    domain_prefix = payload["domain_prefix"]
     cp = payload["crypto_policy"]
     cp_inp: dict[str, Any] = {
-        "digest_hex": digest_b.hex(),
-        "domain_prefix": payload["domain_prefix"],
+        "domain_prefix": domain_prefix,
         "min_suite": cp["min_suite"],
         "anchor_roles": anc["roles"],
         "enabled_modules": cp.get("enabled_modules", ["core"]),
     }
+    if domain_prefix == "git":
+        sha512_b = _decode_hex_exact(payload.get("raw_payload_sha512_hex"), 64)
+        if sha512_b is None:
+            return _emit_refuse("CRYPTO_DIGEST_MISMATCH", "invalid 64-byte raw_payload_sha512_hex")
+        cp_inp["raw_payload_sha512_hex"] = sha512_b.hex()
+    else:
+        digest_b = pqc.b64url_decode_strict(payload.get("message_bytes_b64", ""), 32)
+        if digest_b is None:
+            return _emit_refuse("CRYPTO_DIGEST_MISMATCH", "invalid 32-byte base64url digest")
+        cp_inp["digest_hex"] = digest_b.hex()
+
     if "min_pq_category" in cp:
         cp_inp["min_pq_category"] = cp["min_pq_category"]
     if "denied_algorithms" in cp:
@@ -10532,6 +12846,8 @@ def _serve_trust_verifier_stdio(ctx: SpecContext) -> int:
         cp_inp["object_log_id"] = payload["object_log_id"]
     if "now_utc" in payload:
         cp_inp["now_utc"] = payload["now_utc"]
+    if "client_version" in payload:
+        cp_inp["client_version"] = payload["client_version"]
     if "alg" in anc:
         cp_inp["anchor_alg"] = anc["alg"]
     if "log_id" in anc:
@@ -10550,19 +12866,22 @@ def _serve_trust_verifier_stdio(ctx: SpecContext) -> int:
             cp_inp["anchor_pubkey"] = anc["pubkey"]
         if "pinned_policy_sha256" in payload:
             cp_inp["pinned_policy_sha256"] = payload["pinned_policy_sha256"]
+        # Never recurse inside the provider server itself
+        setattr(ctx, "trust_verifier_bin", None)
+        res = run_crypto_policy(ctx, cp_inp)
     else:
         sig_ent = payload["signature"]
         alg = sig_ent["alg"]
-        cp_inp["alg"] = alg
-        cp_inp["pubkey"] = anc["pubkey"]
-        cp_inp["sig"] = sig_ent["sig"]
-        alg_meta = ctx.crypto_algs.get(alg)
-        if isinstance(alg_meta, dict) and alg_meta.get("min_client_version"):
-            cp_inp["client_version"] = alg_meta["min_client_version"].split(">=", 1)[1].strip()
-
-    # Never recurse inside the provider server itself
-    setattr(ctx, "trust_verifier_bin", None)
-    res = run_crypto_policy(ctx, cp_inp)
+        # W1.1: enforce signature.key_id == anchor.key_id strictly
+        if sig_ent.get("key_id") != anc.get("key_id"):
+            res = _refuse("CRYPTO_KEY_INVALID")
+        else:
+            cp_inp["alg"] = alg
+            cp_inp["pubkey"] = anc["pubkey"]
+            cp_inp["sig"] = sig_ent["sig"]
+            # Never recurse inside the provider server itself (ZERO hardcoded client_version!)
+            setattr(ctx, "trust_verifier_bin", None)
+            res = run_crypto_policy(ctx, cp_inp)
 
     rpay: dict[str, Any] = {
         "valid": res["verdict"] == "admit",
@@ -10580,7 +12899,7 @@ def _serve_trust_verifier_stdio(ctx: SpecContext) -> int:
     else:
         rpay["refusal_code"] = res.get("refusal_code") or "CRYPTO_SIGNATURE_INVALID"
 
-    resp_env = {
+    resp_env: dict[str, Any] = {
         "type": "curator-provider-envelope/2",
         "direction": "response",
         "role": "trust-verifier/1",
@@ -10590,13 +12909,15 @@ def _serve_trust_verifier_stdio(ctx: SpecContext) -> int:
         "verdict": "admit",
         "payload": rpay,
     }
+    if echo_rd is not None:
+        resp_env["binding"] = {"request_digest": echo_rd}
     sys.stdout.buffer.write(jcs_encode(resp_env).encode("utf-8") + b"\n")
     sys.stdout.buffer.flush()
     return 0
 
 
 def _run_self_test_delegation(root: Path = ROOT) -> int:
-    """Prove DEC-02 --trust-verifier-bin delegation achieves 100% NDJSON parity on core-store crypto KATs + fail-closed error handling."""
+    """Prove DEC-02/DEC-16/W1.3 --trust-verifier-bin + --trust-verifier-sha256 delegation achieves 100% NDJSON parity + hardened fail-closed security."""
     import os
     import stat
     import tempfile
@@ -10669,9 +12990,11 @@ def _run_self_test_delegation(root: Path = ROOT) -> int:
             encoding="utf-8",
         )
         os.chmod(shim, stat.S_IRWXU)
+        shim_sha = hashlib.sha256(shim.read_bytes()).hexdigest()
 
         ctx_deleg = SpecContext(root)
         setattr(ctx_deleg, "trust_verifier_bin", str(shim))
+        setattr(ctx_deleg, "trust_verifier_sha256", shim_sha)
         setattr(ctx_deleg, "delegated_calls", 0)
         deleg_fails, deleg_sha = _eval_cases(ctx_deleg)
         deleg_calls = getattr(ctx_deleg, "delegated_calls", 0)
@@ -10685,10 +13008,102 @@ def _run_self_test_delegation(root: Path = ROOT) -> int:
             print(f"delegation self-test FAILED: NDJSON mismatch inproc={inproc_sha} deleg={deleg_sha}", file=sys.stderr)
             return 1
 
+        # Verify DEC-16 Git SSHSIG delegation on commit & tag KATs
+        from _pqc_kats import GIT_SSHSIG_KATS
+        for gname in ("commit_mldsa44_ed25519", "tag_mldsa44_ed25519"):
+            gkat = GIT_SSHSIG_KATS[gname]
+            gres = run_crypto_policy(ctx_deleg, {
+                "alg": gkat["alg"],
+                "pubkey": gkat["pubkey"],
+                "git_object_kind": gkat["git_object_kind"],
+                "git_object_utf8": gkat["git_object_utf8"],
+                "min_suite": "pqc-or-hybrid",
+            })
+            if gres["verdict"] != "admit":
+                print(f"delegation self-test FAILED on Git SSHSIG {gname}: {gres!r}", file=sys.stderr)
+                return 1
+
+        # Verify env={} isolation (secret in parent env MUST NOT leak into delegated helper!)
+        env_probe = Path(td) / "env-probe"
+        env_probe.write_text(
+            "#!/bin/sh\nexec "
+            + json.dumps(sys.executable)
+            + " -B -c 'import json,os,sys; req=json.loads(sys.stdin.read()); "
+            + "assert \"CURATOR_SECRET_PROBE\" not in os.environ, os.environ; "
+            + "out={\"direction\":\"response\",\"operation\":\"verify-signature\",\"operation_id\":req[\"operation_id\"],"
+            + "\"payload\":{\"alg\":\"ml-dsa-65\",\"key_id\":\"kat-ephemeral-key\",\"valid\":True},"
+            + "\"provider_id\":\"env-probe\",\"role\":\"trust-verifier/1\",\"type\":\"curator-provider-envelope/2\",\"verdict\":\"admit\"}; "
+            + "print(json.dumps(out,separators=(\",\",\":\"),sort_keys=True))'\n",
+            encoding="utf-8",
+        )
+        os.chmod(env_probe, stat.S_IRWXU)
+        env_probe_sha = hashlib.sha256(env_probe.read_bytes()).hexdigest()
+        os.environ["CURATOR_SECRET_PROBE"] = "must-not-leak"
+        try:
+            ctx_env = SpecContext(root)
+            setattr(ctx_env, "trust_verifier_bin", str(env_probe))
+            setattr(ctx_env, "trust_verifier_sha256", env_probe_sha)
+            eres = run_crypto_policy(ctx_env, sample_kat_inp)
+            if eres["verdict"] != "admit":
+                print(f"delegation self-test FAILED on env={{}} isolation: {eres!r}", file=sys.stderr)
+                return 1
+        finally:
+            os.environ.pop("CURATOR_SECRET_PROBE", None)
+
+        # W1.3 Custody negative tests (all MUST refuse PROVIDER_BINARY_UNTRUSTED)
+        sym_link = Path(td) / "sym-verifier"
+        sym_link.symlink_to(shim)
+        writable_dir = Path(td) / "writable-parent"
+        writable_dir.mkdir(mode=0o755)
+        os.chmod(writable_dir, 0o777)
+        wbin = writable_dir / "tv-bin"
+        wbin.write_bytes(shim.read_bytes())
+        os.chmod(wbin, stat.S_IRWXU)
+        custody_cases: list[tuple[str, str, str | None]] = [
+            ("relative_path", "mock-trust-verifier", shim_sha),
+            ("missing_sha256", str(shim), None),
+            ("wrong_sha256", str(shim), "0" * 64),
+            ("symlink_binary", str(sym_link), shim_sha),
+            ("writable_parent_dir", str(wbin), shim_sha),
+        ]
+        for label, bstr, bsha in custody_cases:
+            ctx_c = SpecContext(root)
+            setattr(ctx_c, "trust_verifier_bin", bstr)
+            setattr(ctx_c, "trust_verifier_sha256", bsha)
+            cres = run_crypto_policy(ctx_c, sample_kat_inp)
+            if cres["verdict"] != "refuse" or cres["refusal_code"] != "PROVIDER_BINARY_UNTRUSTED":
+                print(
+                    f"delegation self-test FAILED on custody case {label}: expected PROVIDER_BINARY_UNTRUSTED, got {cres!r}",
+                    file=sys.stderr,
+                )
+                return 1
+
         # Negative fail-closed tests for rogue/broken external trust-verifier/1 binaries
-        bad_scripts: list[tuple[str, str]] = [
-            ("malformed_json", "#!/bin/sh\nprintf 'not-json\\n'\n"),
-            ("nonzero_exit", "#!/bin/sh\nexit 2\n"),
+        bad_scripts: list[tuple[str, str, str]] = [
+            ("malformed_json", "#!/bin/sh\nprintf 'not-json\\n'\n", "PROVIDER_PROTOCOL_ERROR"),
+            ("nonzero_exit", "#!/bin/sh\nexit 2\n", "PROVIDER_PROTOCOL_ERROR"),
+            (
+                "non_canonical_jcs",
+                "#!/bin/sh\nexec "
+                + json.dumps(sys.executable)
+                + " -B -c 'import json,sys; req=json.loads(sys.stdin.read()); "
+                + "print(json.dumps({\"type\":\"curator-provider-envelope/2\",\"direction\":\"response\","
+                + "\"role\":\"trust-verifier/1\",\"provider_id\":\"bad\",\"operation\":\"verify-signature\","
+                + "\"operation_id\":req[\"operation_id\"],\"verdict\":\"admit\","
+                + "\"payload\":{\"valid\":True,\"alg\":\"ml-dsa-65\",\"key_id\":\"kat-ephemeral-key\"}}, indent=2))'\n",
+                "WIRE_NOT_CANONICAL",
+            ),
+            (
+                "admit_with_outer_refusal_code",
+                "#!/bin/sh\nexec "
+                + json.dumps(sys.executable)
+                + " -B -c 'import json,sys; req=json.loads(sys.stdin.read()); "
+                + "print(json.dumps({\"type\":\"curator-provider-envelope/2\",\"direction\":\"response\","
+                + "\"role\":\"trust-verifier/1\",\"provider_id\":\"bad\",\"operation\":\"verify-signature\","
+                + "\"operation_id\":req[\"operation_id\"],\"verdict\":\"admit\",\"refusal_code\":\"CRYPTO_KEY_INVALID\","
+                + "\"payload\":{\"valid\":True,\"alg\":\"ml-dsa-65\",\"key_id\":\"kat-ephemeral-key\"}},separators=(\",\",\":\"),sort_keys=True))'\n",
+                "PROVIDER_PROTOCOL_ERROR",
+            ),
             (
                 "valid_true_with_refusal_code",
                 "#!/bin/sh\nexec "
@@ -10697,7 +13112,8 @@ def _run_self_test_delegation(root: Path = ROOT) -> int:
                 + "print(json.dumps({\"type\":\"curator-provider-envelope/2\",\"direction\":\"response\","
                 + "\"role\":\"trust-verifier/1\",\"provider_id\":\"bad\",\"operation\":\"verify-signature\","
                 + "\"operation_id\":req[\"operation_id\"],\"verdict\":\"admit\","
-                + "\"payload\":{\"valid\":True,\"alg\":\"ml-dsa-65\",\"key_id\":\"kat-ephemeral-key\",\"refusal_code\":\"CRYPTO_KEY_INVALID\"}}))'\n",
+                + "\"payload\":{\"valid\":True,\"alg\":\"ml-dsa-65\",\"key_id\":\"kat-ephemeral-key\",\"refusal_code\":\"CRYPTO_KEY_INVALID\"}},separators=(\",\",\":\"),sort_keys=True))'\n",
+                "PROVIDER_PROTOCOL_ERROR",
             ),
             (
                 "valid_false_missing_refusal_code",
@@ -10707,7 +13123,8 @@ def _run_self_test_delegation(root: Path = ROOT) -> int:
                 + "print(json.dumps({\"type\":\"curator-provider-envelope/2\",\"direction\":\"response\","
                 + "\"role\":\"trust-verifier/1\",\"provider_id\":\"bad\",\"operation\":\"verify-signature\","
                 + "\"operation_id\":req[\"operation_id\"],\"verdict\":\"admit\","
-                + "\"payload\":{\"valid\":False,\"alg\":\"ml-dsa-65\",\"key_id\":\"kat-ephemeral-key\"}}))'\n",
+                + "\"payload\":{\"valid\":False,\"alg\":\"ml-dsa-65\",\"key_id\":\"kat-ephemeral-key\"}},separators=(\",\",\":\"),sort_keys=True))'\n",
+                "PROVIDER_PROTOCOL_ERROR",
             ),
             (
                 "unregistered_refusal_code",
@@ -10717,7 +13134,8 @@ def _run_self_test_delegation(root: Path = ROOT) -> int:
                 + "print(json.dumps({\"type\":\"curator-provider-envelope/2\",\"direction\":\"response\","
                 + "\"role\":\"trust-verifier/1\",\"provider_id\":\"bad\",\"operation\":\"verify-signature\","
                 + "\"operation_id\":req[\"operation_id\"],\"verdict\":\"admit\","
-                + "\"payload\":{\"valid\":False,\"alg\":\"ml-dsa-65\",\"key_id\":\"kat-ephemeral-key\",\"refusal_code\":\"NOT_A_REGISTERED_CODE\"}}))'\n",
+                + "\"payload\":{\"valid\":False,\"alg\":\"ml-dsa-65\",\"key_id\":\"kat-ephemeral-key\",\"refusal_code\":\"NOT_A_REGISTERED_CODE\"}},separators=(\",\",\":\"),sort_keys=True))'\n",
+                "PROVIDER_PROTOCOL_ERROR",
             ),
             (
                 "mismatched_operation_id",
@@ -10727,27 +13145,37 @@ def _run_self_test_delegation(root: Path = ROOT) -> int:
                 + "print(json.dumps({\"type\":\"curator-provider-envelope/2\",\"direction\":\"response\","
                 + "\"role\":\"trust-verifier/1\",\"provider_id\":\"bad\",\"operation\":\"verify-signature\","
                 + "\"operation_id\":\"0\"*32,\"verdict\":\"admit\","
-                + "\"payload\":{\"valid\":True,\"alg\":\"ml-dsa-65\",\"key_id\":\"kat-ephemeral-key\"}}))'\n",
+                + "\"payload\":{\"valid\":True,\"alg\":\"ml-dsa-65\",\"key_id\":\"kat-ephemeral-key\"}},separators=(\",\",\":\"),sort_keys=True))'\n",
+                "PROVIDER_PROTOCOL_ERROR",
+            ),
+            (
+                "oversized_stdout",
+                "#!/bin/sh\nexec "
+                + json.dumps(sys.executable)
+                + " -B -c 'import sys; sys.stdout.buffer.write(b\"x\"*(4*1024*1024+1024)); sys.stdout.buffer.flush()'\n",
+                "PROVIDER_PROTOCOL_ERROR",
             ),
         ]
-        for label, script_src in bad_scripts:
+        for label, script_src, exp_code in bad_scripts:
             bpath = Path(td) / f"bad-{label}"
             bpath.write_text(script_src, encoding="utf-8")
             os.chmod(bpath, stat.S_IRWXU)
+            bsha = hashlib.sha256(bpath.read_bytes()).hexdigest()
             ctx_bad = SpecContext(root)
             setattr(ctx_bad, "trust_verifier_bin", str(bpath))
+            setattr(ctx_bad, "trust_verifier_sha256", bsha)
             bres = run_crypto_policy(ctx_bad, sample_kat_inp)
-            if bres["verdict"] != "refuse" or bres["refusal_code"] != "PROVIDER_PROTOCOL_ERROR":
+            if bres["verdict"] != "refuse" or bres["refusal_code"] != exp_code:
                 print(
-                    f"delegation self-test FAILED on rogue shim {label}: expected PROVIDER_PROTOCOL_ERROR, got {bres!r}",
+                    f"delegation self-test FAILED on rogue shim {label}: expected {exp_code}, got {bres!r}",
                     file=sys.stderr,
                 )
                 return 1
 
     print(
         f"curator_verifier --self-test-delegation OK: core_store_crypto_cases={len(crypto_cases)}, "
-        f"delegated_calls={deleg_calls}, fail_closed_rogue_shims={len(bad_scripts)}, "
-        f"ndjson_parity_sha256={deleg_sha[:16]}..."
+        f"delegated_calls={deleg_calls}, custody_checks={len(custody_cases)}, "
+        f"fail_closed_rogue_shims={len(bad_scripts)}, ndjson_parity_sha256={deleg_sha[:16]}..."
     )
     return 0
 
@@ -10764,9 +13192,15 @@ def main() -> int:
     )
     parser.add_argument(
         "--trust-verifier-bin",
-        type=Path,
+        type=str,
         default=None,
-        help="Delegate real cryptographic signature verification to external trust-verifier/1 executable over stdio-json (DEC-02)",
+        help="Delegate real cryptographic signature verification to external trust-verifier/1 executable over stdio-json (DEC-02; requires --trust-verifier-sha256)",
+    )
+    parser.add_argument(
+        "--trust-verifier-sha256",
+        type=str,
+        default=None,
+        help="Required 64-lowercase-hex SHA-256 pin for --trust-verifier-bin (W1.3)",
     )
     parser.add_argument(
         "--serve-trust-verifier",
@@ -10776,7 +13210,7 @@ def main() -> int:
     parser.add_argument(
         "--self-test-delegation",
         action="store_true",
-        help="Verify DEC-02 --trust-verifier-bin delegation achieves byte-identical NDJSON parity on core-store crypto KATs",
+        help="Verify DEC-02/DEC-16/W1.3 --trust-verifier-bin delegation achieves byte-identical NDJSON parity on core-store crypto KATs",
     )
     parser.add_argument("suites", nargs="*", help="Optional specific vector JSON files")
     args = parser.parse_args()
@@ -10788,7 +13222,8 @@ def main() -> int:
     if args.serve_trust_verifier:
         return _serve_trust_verifier_stdio(ctx)
     if args.trust_verifier_bin is not None:
-        setattr(ctx, "trust_verifier_bin", str(args.trust_verifier_bin))
+        setattr(ctx, "trust_verifier_bin", args.trust_verifier_bin)
+        setattr(ctx, "trust_verifier_sha256", args.trust_verifier_sha256)
         setattr(ctx, "delegated_calls", 0)
     if args.suites:
         paths = [Path(s) for s in args.suites]

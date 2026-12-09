@@ -1,6 +1,6 @@
 # PROFILE-session-import-v1: Cross-Harness Session Conversion & Explicit Native Adoption
 
-- **Version:** `2.0.0-draft.7`
+- **Version:** `2.0.0-draft.8`
 - **Status:** `decided`
 - **Module ID:** `session-import-v1` (registered in [`registry/modules.json`](../registry/modules.json))
 - **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md), [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md), [`SPEC-06`](../spec/SPEC-06-homes-generations-and-run.md), [`SPEC-07`](../spec/SPEC-07-cli-contract.md)
@@ -11,7 +11,7 @@
 
 This profile specifies safe cross-harness session conversion (`curator session convert` / `curator resume --to <harness> [--move]`) and explicit unmanaged native session adoption (`curator session adopt`) using the optional 7th provider role `session-converter/1` (`SPEC-05 §4.7`).
 
-- `PR-SIMP-001` (`decided`) **Fail-Closed Module Gate:** If `session-import-v1` is disabled, `session convert`, `session adopt`, `curator-import-bundle/2`, and `curator-import-receipt/2` MUST refuse `MODULE_UNSUPPORTED`.
+- `PR-SIMP-001` (`decided`) **Fail-Closed Module Gate & Read-Only GC Carve-Out:** If `session-import-v1` is disabled, `session convert`, `session adopt`, `curator-import-bundle/2`, and `curator-import-receipt/2` MUST refuse `MODULE_UNSUPPORTED`, **with the sole narrow read-only GC carve-out** that `core-store` / `curator gc` read-only root traversal (`gc_readonly_root_traversal == true`, `SPEC-03 §4.7`) MAY parse `curator-import-receipt/2` files under `<manager-home>/sessions/imports/*.json` strictly to pin `target_generation_digest` reachability roots without admitting any `session-import-v1` convert, adopt, or write operation.
 - **Explicit Non-Goals:** `session-converter/1` NEVER migrates system prompts, hooks, permissions, MCP server configs, credentials, or trust grants across harnesses. `curator run` and `curator resume` NEVER auto-adopt unmanaged native sessions silently.
 
 ---
@@ -39,7 +39,7 @@ This profile specifies safe cross-harness session conversion (`curator session c
   - `standard` default: **`allow`** (operator can convert freely across harnesses/local models);
   - `hardened` default: **`confirm`** (prompts interactive operator or requires explicit confirmation flag — NOT hardcoded `deny`);
   - System Policy MAY lock `deny`, which unconditionally refuses `SESSION_IMPORT_EGRESS_DENIED` (`reason: "cross_vendor_denied_by_policy"`). Lower layers or CLI flags attempting to widen policy refuse `POLICY_WIDENING_FORBIDDEN`.
-  - **Interaction with `network.sensitive_egress`:** When `network.sensitive_egress == true`, converting a session into a harness whose effective egress route is `"direct"` (or to an unapproved vendor) MUST refuse `SESSION_IMPORT_EGRESS_DENIED` (`reason: "sensitive_egress_forbids_vendor"`) / `NETWORK_ROUTE_CONFLICT` (`reason: "import_requires_direct_route"`).
+  - **Interaction with `network.sensitive_egress` (`B-17`):** When `network.sensitive_egress == true`, converting a session into a harness whose effective egress route is `"direct"` (or to an unapproved vendor) MUST unambiguously refuse **`SESSION_IMPORT_EGRESS_DENIED`** (`reason: "sensitive_egress_forbids_vendor"`; note `NETWORK_ROUTE_CONFLICT` applies strictly to runtime launch route selection in `SPEC-06 §4.2`).
 - `PR-SIMP-003` (`decided`) **Strict Converter Boundary & Role Closure:**
   1. Any `curator-import-bundle/2` containing `role: "system"`, mismatched `content_sha256`, or unknown fields refuses `WIRE_MEMBER` / `CRYPTO_DIGEST_MISMATCH`.
   2. Any converter attempting direct reads from source home or writes to target `harness_owned_paths[]` refuses `PROVIDER_PROTOCOL_ERROR`.
@@ -62,12 +62,12 @@ This profile specifies safe cross-harness session conversion (`curator session c
 
 1. `MODULE_UNSUPPORTED` — `session-import-v1` disabled.
 2. `POLICY_WIDENING_FORBIDDEN` — CLI/lower layer attempting to widen `session_import.cross_vendor`.
-3. `SESSION_IMPORT_EGRESS_DENIED` / `NETWORK_ROUTE_CONFLICT` — `session_import.cross_vendor == "deny"` or `network.sensitive_egress` forbids target vendor/route.
-4. `INTERACTION_REQUIRED` — `session_import.cross_vendor == "confirm"` without operator confirmation.
+3. `SESSION_IMPORT_EGRESS_DENIED` / `NETWORK_ROUTE_CONFLICT` — `session_import.cross_vendor == "deny"` or `network.sensitive_egress == true` forbids target vendor or `"direct"` route (`B-17`; route-level env overrides refuse `NETWORK_ROUTE_CONFLICT`).
+4. `TRUST_BIND_REQUIRED` / `INTERACTION_REQUIRED` — unmanaged native session adoption missing workspace trust (`PR-SIMP-005`), or `session_import.cross_vendor == "confirm"` without operator confirmation.
 5. `WIRE_MEMBER` / `CRYPTO_DIGEST_MISMATCH` — invalid `curator-import-bundle/2` (e.g. `role: "system"`) or `content_sha256` mismatch.
 6. `CONTAINMENT_UNAVAILABLE` / `PROVIDER_BINARY_UNTRUSTED` / `PROVIDER_PROTOCOL_ERROR` — missing mandatory containment, unpinned converter, or unauthorized home access.
 7. `SESSION_CAPABILITY_MISSING` — `official_harness_import` required but unsupported.
-8. `LEASE_CONFLICT` / `IMPORT_FAILED`.
+8. `LEASE_CONFLICT` / `IMPORT_FAILED` / `OUTCOME_UNKNOWN` (`SI-3` post-publication source-supersede journal failure, exit `6`).
 
 ---
 

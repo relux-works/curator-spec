@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Curator v2 Four-Mode AST Mutation Audit (CONFORMANCE.md §4).
+"""Curator v2 Five-Mode AST Mutation Audit (CONFORMANCE.md §4).
 
-Mutates pure-function runners (`run_*`) in `tools/curator_verifier.py` across 4
-deterministic AST mutation classes:
+Mutates pure-function runners (`run_*`) and security helpers in
+`tools/curator_verifier.py` across 5 deterministic AST mutation classes:
   1. refusal-return: replace `return _refuse(...)` with `return _ok()`
   2. wrong-code:     swap literal refusal code in `return _refuse("CODE", ...)`
   3. boundary:       flip `<`/`<=` and `>`/`>=` on boundary comparisons
   4. logic:          flip `==`/`!=` and `in`/`not in` on guard conditions
+  5. boolop:         flip `and` <-> `or` on boolean guard expressions (`ast.BoolOp`, T-2)
 
 Compiles each mutated `FunctionDef` into a shallow copy of the loaded verifier
 module namespace and runs all cases targeting that runner across `vectors/*.json`,
@@ -18,7 +19,11 @@ from __future__ import annotations
 import argparse
 import ast
 import json
+import multiprocessing as mp
+import os
+import signal
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -89,6 +94,30 @@ HELPER_TO_RUNNERS: dict[str, tuple[str, ...]] = {
     "_is_shared_tmp_path": ("profile_gate",),
     "_v1_extract_ref_pin": ("v1_translate",),
     "_get_refusal_codes": ("verdict_compose",),
+    # Wave 1-3 hardening helpers (draft.8; _prescan_toml_1_0 is shadowed by Py3.11 strict TOML 1.0 tomllib and verified on Py3.15)
+    "_u151_is_idna2008_valid": ("repo_cache_key", "git_resolve_and_delta", "http_redirects"),
+    "_parse_semver_200": ("policy_eval", "wire_validate", "git_resolve_and_delta", "dependency_resolve"),
+    "_compare_prerelease_safe": ("policy_eval", "wire_validate", "git_resolve_and_delta", "dependency_resolve"),
+    "_compare_semver_safe": ("policy_eval", "wire_validate"),
+    "_parse_v1_strict": ("v1_translate",),
+    "_has_proto_pollution_keys": ("v1_translate",),
+    "_is_valid_git_tag_name": ("v1_translate", "wire_validate", "git_resolve_and_delta"),
+    "_is_valid_mcp_package_ref": ("v1_translate", "wire_validate"),
+    "_is_shell_script_path": ("v1_translate",),
+    "_validate_git_endpoint_and_ssrf": ("v1_translate", "wire_validate"),
+    "_v1_validate_mcp_decl": ("v1_translate",),
+    "_v1_validate_tool_dep": ("v1_translate",),
+    "_v1_parse_source_def": ("v1_translate",),
+    "_v1_validate_cap_obj": ("v1_translate",),
+    "_canonical_pk_materials": ("crypto_policy", "trust_proof_gate", "wire_validate"),
+    "_extract_seallink_policy_all_materials": ("crypto_policy", "trust_proof_gate"),
+    "_parse_ver_tuple": ("crypto_policy",),
+    "_parse_comparator": ("git_resolve_and_delta", "dependency_resolve"),
+    "_is_valid_range_syntax": ("v1_translate", "git_resolve_and_delta", "dependency_resolve"),
+    "_validate_passthrough_env_name": ("provider_gate", "home_launch_gate", "policy_eval"),
+    "_is_structurally_unsafe_tmp_path": ("profile_gate",),
+    "_is_blocked_scratch_dir": ("profile_gate",),
+    "_go_embed_seg_matches_dotgit": ("profile_gate",),
 }
 
 
@@ -200,9 +229,13 @@ def _iter_mutants(tree: ast.Module, filename: str):
                     ast.In: ast.NotIn,
                     ast.NotIn: ast.In,
                 }
+                disp_names = {
+                    "op", "action", "phase", "sp", "obj_type", "kind",
+                    "role", "operation", "direction", "host_op", "legacy_kind", "scope_kind",
+                }
                 is_op_dispatch = (
                     isinstance(sub.test.left, ast.Name)
-                    and sub.test.left.id in {"op", "action", "phase", "sp", "obj_type", "kind"}
+                    and sub.test.left.id in disp_names
                 )
                 if not is_op_dispatch:
                     for src_cls, dst_cls in logic_map.items():
@@ -212,6 +245,48 @@ def _iter_mutants(tree: ast.Module, filename: str):
                             sub.test.ops[0] = op
                             yield ("logic", runner_keys, f"{func_name}:L{sub.lineno} {src_cls.__name__}->{dst_cls.__name__}", func_name, co4, is_helper)
                             break
+
+            # Mode 5 (T-2): BoolOp (and <-> or) on security-guard If boolean expressions
+            if isinstance(sub, ast.If) and isinstance(sub.test, ast.BoolOp):
+                disp_names = {
+                    "op", "action", "phase", "sp", "obj_type", "kind",
+                    "role", "operation", "direction", "host_op", "legacy_kind", "scope_kind",
+                }
+                is_disp_boolop = any(
+                    isinstance(v, ast.Compare)
+                    and isinstance(v.left, ast.Name)
+                    and v.left.id in disp_names
+                    for v in sub.test.values
+                )
+                # Restrict BoolOp mutation to direct refusal/boolean/error decision guards
+                # (excludes non-refusal structural traversal wrappers like `if isinstance(x, dict) and "k" in x: ...`)
+                is_decision_guard = len(sub.body) == 1 and isinstance(
+                    sub.body[0], (ast.Return, ast.Raise)
+                )
+                # Exclude mathematically equivalent `(err is not None or val is None)` paired error-tuple checks
+                val_names = [
+                    v.id if isinstance(v, ast.Name)
+                    else (v.left.id if isinstance(v, ast.Compare) and isinstance(v.left, ast.Name) else "")
+                    for v in sub.test.values
+                ]
+                is_err_pair = (
+                    isinstance(sub.test.op, ast.Or)
+                    and any("err" in vn for vn in val_names)
+                    and any(
+                        isinstance(v, ast.Compare)
+                        and any(isinstance(c, ast.Constant) and c.value is None for c in v.comparators)
+                        or isinstance(v, ast.UnaryOp) and isinstance(v.op, ast.Not)
+                        for v in sub.test.values
+                    )
+                )
+                if is_decision_guard and not is_disp_boolop and not is_err_pair:
+                    orig_bop = sub.test.op
+                    new_bop = ast.Or() if isinstance(orig_bop, ast.And) else ast.And()
+                    bname = "And->Or" if isinstance(orig_bop, ast.And) else "Or->And"
+                    sub.test.op = new_bop
+                    co5 = _compile_func(node)
+                    sub.test.op = orig_bop
+                    yield ("boolop", runner_keys, f"{func_name}:L{sub.lineno} {bname}", func_name, co5, is_helper)
 
 
 def _is_killed(fn: Any, ctx: cv.SpecContext, cases: list[dict[str, Any]]) -> bool:
@@ -230,9 +305,64 @@ def _is_killed(fn: Any, ctx: cv.SpecContext, cases: list[dict[str, Any]]) -> boo
     return False
 
 
+class _MutantTimeout(Exception):
+    pass
+
+
+def _alarm_handler(_signum: int, _frame: Any) -> None:
+    raise _MutantTimeout()
+
+
+# Shared read-only fork state populated right before spawning POSIX worker pool
+_FORK_MUTANTS: list[tuple[str, tuple[str, ...], str, str, Any, bool]] = []
+_FORK_BASE_NS: dict[str, Any] = {}
+_FORK_CTX: Any = None
+_FORK_CASES: dict[str, list[dict[str, Any]]] = {}
+
+
+def _eval_mutant_chunk(indices: list[int]) -> list[tuple[int, str, str, bool]]:
+    use_alarm = hasattr(signal, "SIGALRM") and hasattr(signal, "setitimer")
+    if use_alarm:
+        signal.signal(signal.SIGALRM, _alarm_handler)
+    results: list[tuple[int, str, str, bool]] = []
+    for idx in indices:
+        mode, runner_keys, desc, func_name, code_obj, is_helper = _FORK_MUTANTS[idx]
+        ns = dict(_FORK_BASE_NS)
+        if use_alarm:
+            signal.setitimer(signal.ITIMER_REAL, 2.5)
+        try:
+            exec(code_obj, ns)
+            mfn = ns[func_name]
+            if is_helper:
+                orig_helper = getattr(cv, func_name)
+                setattr(cv, func_name, mfn)
+                try:
+                    killed = any(
+                        _is_killed(cv.RUNNERS[rk], _FORK_CTX, _FORK_CASES[rk])
+                        for rk in runner_keys
+                    )
+                finally:
+                    setattr(cv, func_name, orig_helper)
+            else:
+                killed = _is_killed(mfn, _FORK_CTX, _FORK_CASES[runner_keys[0]])
+        except Exception:
+            killed = True
+        finally:
+            if use_alarm:
+                signal.setitimer(signal.ITIMER_REAL, 0)
+        results.append((idx, mode, desc, killed))
+    return results
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Curator v2 4-mode AST mutation audit")
+    parser = argparse.ArgumentParser(description="Curator v2 5-mode AST mutation audit (incl. BoolOp)")
     parser.add_argument("--show-survivors", action="store_true", help="Print surviving mutants for test tightening")
+    parser.add_argument(
+        "--jobs",
+        type=int,
+        default=min(8, os.cpu_count() or 1),
+        help="Parallel worker count on POSIX fork platforms (1 for sequential)",
+    )
     args = parser.parse_args()
 
     verifier_path = ROOT / "tools" / "curator_verifier.py"
@@ -249,7 +379,9 @@ def main() -> int:
 
     # Memoize pure mathematical PQC signature verification across unchanged curator_pqc module
     orig_verify_sig = pqc.verify_signature_bytes
+    orig_verify_git = pqc.verify_git_sshsig_sha512_bytes
     sig_cache: dict[tuple[Any, ...], tuple[bool, str | None]] = {}
+    git_sig_cache: dict[tuple[Any, ...], tuple[bool, str | None]] = {}
 
     def _cached_verify_sig(
         alg: str,
@@ -268,49 +400,81 @@ def main() -> int:
             sig_cache[key] = res
         return res
 
+    def _cached_verify_git(
+        alg: str,
+        pk_raw: bytes,
+        sig_raw: bytes,
+        sha512_64b: bytes,
+        namespace: str = "git",
+    ) -> tuple[bool, str | None]:
+        key = (alg, bytes(pk_raw) if isinstance(pk_raw, (bytes, bytearray)) else pk_raw,
+               bytes(sig_raw) if isinstance(sig_raw, (bytes, bytearray)) else sig_raw,
+               bytes(sha512_64b) if isinstance(sha512_64b, (bytes, bytearray)) else sha512_64b,
+               namespace)
+        res = git_sig_cache.get(key)
+        if res is None:
+            res = orig_verify_git(alg, pk_raw, sig_raw, sha512_64b, namespace)
+            git_sig_cache[key] = res
+        return res
+
     pqc.verify_signature_bytes = _cached_verify_sig
+    pqc.verify_git_sshsig_sha512_bytes = _cached_verify_git
     try:
         base_ns: dict[str, Any] = dict(vars(cv))
-        # Sanity check: unmutated runners pass 100%
+        # Sanity check + warm validator/PQC caches + sort cases fastest-first per runner
         for rk, fn in cv.RUNNERS.items():
-            if _is_killed(fn, ctx, cases_by_runner[rk]):
-                print(f"ERROR: baseline unmutated runner {rk} failed vectors!", file=sys.stderr)
-                return 1
+            timed_cases: list[tuple[float, dict[str, Any]]] = []
+            for case in cases_by_runner[rk]:
+                ts = time.perf_counter()
+                got = fn(ctx, case["inputs"])
+                dt = time.perf_counter() - ts
+                exp = case["expected"]
+                if (
+                    got.get("verdict") != exp["verdict"]
+                    or got.get("refusal_code") != exp["refusal_code"]
+                    or (got.get("outputs") or {}) != (exp.get("outputs") or {})
+                ):
+                    print(f"ERROR: baseline unmutated runner {rk} failed case {case['case_id']}!", file=sys.stderr)
+                    return 1
+                timed_cases.append((dt, case))
+            timed_cases.sort(key=lambda pair: pair[0])
+            cases_by_runner[rk] = [c for _, c in timed_cases]
 
         stats: dict[str, list[int]] = {
             "refusal-return": [0, 0],
             "wrong-code": [0, 0],
             "boundary": [0, 0],
             "logic": [0, 0],
+            "boolop": [0, 0],
         }
         survivors: list[tuple[str, str]] = []
 
-        for mode, runner_keys, desc, func_name, code_obj, is_helper in _iter_mutants(tree, str(verifier_path)):
+        mutants = list(_iter_mutants(tree, str(verifier_path)))
+        global _FORK_MUTANTS, _FORK_BASE_NS, _FORK_CTX, _FORK_CASES
+        _FORK_MUTANTS = mutants
+        _FORK_BASE_NS = base_ns
+        _FORK_CTX = ctx
+        _FORK_CASES = cases_by_runner
+
+        njobs = max(1, int(args.jobs))
+        can_fork = njobs > 1 and hasattr(os, "fork") and "fork" in mp.get_all_start_methods()
+        if can_fork and len(mutants) >= njobs * 4:
+            chunks = [list(range(w, len(mutants), njobs)) for w in range(njobs)]
+            with mp.get_context("fork").Pool(processes=njobs) as pool:
+                flat = [item for chunk_res in pool.map(_eval_mutant_chunk, chunks) for item in chunk_res]
+            flat.sort(key=lambda item: item[0])
+        else:
+            flat = _eval_mutant_chunk(list(range(len(mutants))))
+
+        for _, mode, desc, killed in flat:
             stats[mode][1] += 1
-            ns = dict(base_ns)
-            try:
-                exec(code_obj, ns)
-                mfn = ns[func_name]
-                if is_helper:
-                    orig_helper = getattr(cv, func_name)
-                    setattr(cv, func_name, mfn)
-                    try:
-                        killed = any(
-                            _is_killed(cv.RUNNERS[rk], ctx, cases_by_runner[rk])
-                            for rk in runner_keys
-                        )
-                    finally:
-                        setattr(cv, func_name, orig_helper)
-                else:
-                    killed = _is_killed(mfn, ctx, cases_by_runner[runner_keys[0]])
-            except Exception:
-                killed = True
             if killed:
                 stats[mode][0] += 1
             else:
                 survivors.append((mode, desc))
     finally:
         pqc.verify_signature_bytes = orig_verify_sig
+        pqc.verify_git_sshsig_sha512_bytes = orig_verify_git
 
     total_killed = sum(v[0] for v in stats.values())
     total_mutants = sum(v[1] for v in stats.values())

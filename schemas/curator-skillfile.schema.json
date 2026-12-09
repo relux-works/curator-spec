@@ -14,7 +14,7 @@
       "propertyNames": {
         "allOf": [
           { "$ref": "curator-common.schema.json#/$defs/SafeName" },
-          { "not": { "const": "self" } }
+          { "not": { "enum": ["self", "__proto__", "constructor", "prototype"] } }
         ]
       },
       "additionalProperties": { "$ref": "#/$defs/SourceDecl" }
@@ -30,7 +30,7 @@
       "type": "string",
       "minLength": 5,
       "maxLength": 2048,
-      "pattern": "^(https://([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*|\\[[0-9a-fA-F:]+\\])(:[1-9][0-9]{0,4})?(/[A-Za-z0-9_][A-Za-z0-9._-]*)+|ssh://([A-Za-z0-9][A-Za-z0-9._-]{0,63}@)?([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*|\\[[0-9a-fA-F:]+\\])(:[1-9][0-9]{0,4})?(/[A-Za-z0-9_][A-Za-z0-9._-]*)+|([A-Za-z0-9][A-Za-z0-9._-]{0,63}@)?[A-Za-z0-9][A-Za-z0-9-]*(\\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+:[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)*)$",
+      "pattern": "^(https://([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*|\\[[0-9a-fA-F:]+\\])(:[1-9][0-9]{0,4})?(/[A-Za-z0-9_][A-Za-z0-9._-]*)+|ssh://([A-Za-z0-9][A-Za-z0-9._-]{0,63}@)?([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*|\\[[0-9a-fA-F:]+\\])(:[1-9][0-9]{0,4})?(/[A-Za-z0-9_][A-Za-z0-9._-]*)+|([A-Za-z0-9][A-Za-z0-9._-]{0,63}@)?[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+:[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)*)$",
       "description": "Closed ASCII/A-label-only Git endpoint grammar forbidding shell metacharacters, ~, %, ?, #, leading-zero ports, empty // segments, '.'/'..' path segments, leading '/' in SCP-like syntax, HTTP userinfo, SSH passwords, single-letter scp hosts, and leading-dash user/host/path segments."
     },
     "SourceDecl": {
@@ -51,7 +51,11 @@
           "required": ["kind", "path"],
           "properties": {
             "kind": { "const": "local" },
-            "path": { "type": "string", "minLength": 1, "maxLength": 512 }
+            "path": {
+              "$ref": "curator-common.schema.json#/$defs/RelPosixPath",
+              "not": { "pattern": "(^|/)\\.\\.?($|/)" },
+              "description": "Non-escaping relative POSIX path strictly inside the declaring scope root (blocking absolute paths, backslashes, and '.'/'..' traversal; EB-H5)."
+            }
           }
         }
       ]
@@ -65,7 +69,7 @@
         "source": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
         "dir": { "type": "string", "maxLength": 512, "pattern": "^(|[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]+(/[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]+)*)$" },
         "range": { "type": "string", "minLength": 1, "maxLength": 64 },
-        "tag": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "tag": { "$ref": "curator-common.schema.json#/$defs/GitTagName" },
         "revision": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
         "mode": { "type": "string", "enum": ["full", "runtime"] }
       },
@@ -85,7 +89,7 @@
         "dir": { "type": "string", "maxLength": 512, "pattern": "^(|[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]+(/[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]+)*)$" },
         "tag_prefix": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9._/-]+$" },
         "range": { "type": "string", "minLength": 1, "maxLength": 64 },
-        "tag": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "tag": { "$ref": "curator-common.schema.json#/$defs/GitTagName" },
         "revision": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" }
       },
       "allOf": [
@@ -116,10 +120,22 @@
             {
               "type": "object",
               "additionalProperties": false,
-              "required": ["kind", "package_ref"],
+              "required": ["kind", "package_ref", "runtime_pin"],
               "properties": {
                 "kind": { "const": "package" },
-                "package_ref": { "type": "string", "minLength": 1, "maxLength": 256 },
+                "package_ref": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "pattern": "^[A-Za-z0-9@][A-Za-z0-9._/@:+=-]{0,255}$",
+                  "not": {
+                    "anyOf": [
+                      { "pattern": "\\.\\." },
+                      { "pattern": "(^|[/:@=_.+-])([Nn][Pp][Xx]|[Pp][Nn][Pp][Xx]|[Bb][Uu][Nn][Xx]|[Uu][Vv][Xx])($|[/:@=_.+-])" }
+                    ]
+                  },
+                  "description": "Pinned store/catalog package identifier forbidding whitespace, shell metacharacters, '..' traversal, and ephemeral npx/pnpx/bunx/uvx runners (PR-MCPV-003, EB-H7)."
+                },
                 "runtime_pin": { "type": "string", "enum": ["uv_wheel", "binary"] }
               }
             }

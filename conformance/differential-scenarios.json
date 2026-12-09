@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Normative Differential Field Mask, Verb Data Schema Pointers & 18-Scenario Relay Catalog (SPEC-07 §6, CONFORMANCE.md §3). Normative authority moved out of tools/differential_gate.py into conformance/ + schemas/curator-cli-envelope.schema.json#/$defs/.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.7",
+  "version": "2.0.0-draft.8",
   "pinned_ambient_env": {
     "CURATOR_FIXED_UNIX": "1765000000",
     "CURATOR_FIXED_UUID_SEED": "00000000000000000000000000000001",
@@ -63,7 +63,54 @@
       "projects/<project_id>/roots/<ROOT_HASH32>/project-context.json",
       "LaunchSpec.plan_digest"
     ],
-    "plan_digest_mask_rule": "self_consistent_launch_spec_only"
+    "plan_digest_mask_rule": "self_consistent_launch_spec_only",
+    "mask_sentinels": {
+      "kernel_id": "<MASKED>",
+      "test_mode": "<MASKED>",
+      "free_text": "<MASKED_FREE_TEXT>",
+      "plan_digest": "<MASKED_PLAN_DIGEST>",
+      "root_hash32": "<ROOT_HASH32>",
+      "manager_home": "<MANAGER_HOME>",
+      "project_root": "<PROJECT_ROOT>",
+      "worktree_root": "<WORKTREE_ROOT>",
+      "claims_file_id": "file_id:<platform>:<MASKED>:<MASKED>",
+      "claims_parent_leaf": "parent_leaf:<platform>:<MASKED>:<MASKED>:<leaf_hex>"
+    }
+  },
+  "differential_digest_spec": {
+    "$comment": "Normative multi-scenario differential_digest_sha256 preimage (W-01, GOVERNANCE.md §4.2, CONFORMANCE.md §5.1, SPEC-07 §6).",
+    "algorithm": "sha256",
+    "encoding": "lowercase_hex64",
+    "scenario_sort_order": "ascending_utf8_scenario_id",
+    "snapshot_key_sort_order": "ascending_utf8_normalized_rel_path",
+    "serialization": "compact_rfc8785_jcs_utf8_lf_terminated",
+    "require_non_empty": true,
+    "require_unique_scenario_ids": true,
+    "require_registered_scenario_ids": true,
+    "forbid_all_zero_digest": true,
+    "record_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scenario_id", "snapshot"],
+      "properties": {
+        "scenario_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "snapshot": { "type": "object" }
+      }
+    },
+    "non_json_encoding": {
+      "format": "raw_sha256_object",
+      "description": "Every non-JSON regular file (e.g. .agents/.gitattributes, .agents/.gitignore, or binary/raw files) is encoded as a closed JSON object binding exact byte_length and SHA-256 of raw bytes.",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["byte_length", "encoding", "sha256"],
+        "properties": {
+          "byte_length": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "encoding": { "const": "raw_sha256" },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        }
+      }
+    }
   },
   "verb_data_schema_refs": {
     "status": "schemas/curator-cli-envelope.schema.json#/$defs/CliDataStatus",
@@ -84,10 +131,10 @@
       "impl_a_class": "core-store",
       "impl_b_class": "core-launch",
       "data_schema": "doctor",
-      "description": "doctor/status/--dry-run hash entire isolated HOME before & after; zero bytes written and CliDataDoctor parity",
+      "description": "doctor/profile status/--dry-run hash entire isolated HOME before & after; zero bytes written and CliDataDoctor parity",
       "fixture": {
         "scope": "profile",
-        "commands": ["doctor --json", "status --json", "profile install --dry-run --json"]
+        "commands": ["doctor --json", "profile status --json", "profile install --dry-run --json"]
       },
       "expect": {
         "verdict": "admit",
@@ -315,7 +362,7 @@
       "description": "Replaying deliver with identical (operation_id, request_digest) returns byte-identical WAL receipt; altered digest refuses SESSION_OPERATION_CONFLICT",
       "fixture": {
         "test_double": "curator-fake-host/1",
-        "commands": ["session deliver --operation-id op1 (same digest)", "session deliver --operation-id op1 (altered digest)"]
+        "commands": ["session deliver --operation-id 00000000000000000000000000000001 (same digest)", "session deliver --operation-id 00000000000000000000000000000001 (altered digest)"]
       },
       "expect": {
         "replay_verdict": "admit",
@@ -410,7 +457,8 @@
       "description": "core-launch Impl A crashes mid-worktree_create (both pre- and post-rekey_parent_leaf); core-launch Impl B executes unlock -> force-remove, conditional branch delete (created_by_core && at base_commit && not checked out elsewhere), session ref delete, claim cleanup, and journal removal",
       "fixture": {
         "scope": "project",
-        "step_a": "run --workspace worktree --test-crash-at worktree_create (pre-rekey and post-rekey)",
+        "step_a": "run --workspace worktree --test-crash-at worktree_create:pre_rekey / worktree_create:post_rekey",
+        "crash_points": ["worktree_create:pre_rekey", "worktree_create:post_rekey"],
         "step_b": "recover --json"
       },
       "expect": {

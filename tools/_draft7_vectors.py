@@ -57,10 +57,12 @@ def _with_binding_req_digest(env: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def _osc7577(key_hex: str, sid: str, nonce: str, seq: int, payload_bytes: bytes) -> str:
+def _osc7577(key_hex: str, sid: str, nonce: str, seq: int, payload_bytes: bytes, direction: str = "host_to_core") -> str:
     b64 = base64.b64encode(payload_bytes).decode("ascii")
+    dir_byte = b"\x01" if direction == "host_to_core" else b"\x02"
     msg = (
         b"curator-osc-7577/2\x00"
+        + dir_byte
         + struct.pack(">I", len(sid.encode("utf-8")))
         + sid.encode("utf-8")
         + struct.pack(">I", len(nonce.encode("utf-8")))
@@ -760,7 +762,7 @@ def build_draft7_security_cases(
             {
                 "doc": {
                     "type": "curator-rc1-evidence/2",
-                    "version": "2.0.0-draft.7",
+                    "version": "2.0.0-draft.8",
                     "repo_commit_locator": "a" * 40,
                     "normative_tree_sha256": h_a,
                     "vectors_tree_sha256": h_b,
@@ -798,7 +800,7 @@ def build_draft7_security_cases(
             {
                 "doc": {
                     "type": "curator-rc1-evidence/2",
-                    "version": "2.0.0-draft.7",
+                    "version": "2.0.0-draft.8",
                     "repo_commit_locator": None,
                     "normative_tree_sha256": h_a,
                     "vectors_tree_sha256": h_b,
@@ -1574,7 +1576,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-claims-rekey-missing-fencing-token-refused",
             "cli_contract_gate",
-            "Draft.7 W3.1: rekey_parent_leaf missing fencing_token on both request & claim refuses WIRE_MEMBER (fail-closed)",
+            "Draft.7 W3.1: rekey_parent_leaf missing fencing_token on both request & claim refuses LEASE_CONFLICT (fail-closed)",
             {
                 "op": "claims_check",
                 "action": "rekey_parent_leaf",
@@ -1781,14 +1783,13 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-wire-lock-mcp-endpoint-omits-tree-digest-admit",
             "wire_validate",
-            "Draft.7 W3.2: curator-lock/2 kind='mcp' with mcp_pin.server_kind='endpoint' legally omits tree_digest",
+            "Draft.7/8 W3.2: curator-lock/2 kind='mcp' with mcp_pin.server_kind='endpoint' legally omits tree_digest and mode",
             {
                 "doc": _with_lock_digest({
                     **valid_core_lock,
                     "entries": [{
-                        "resource_id": {"scope": "profile", "kind": "mcp", "source_id": "endpoint:" + ("a" * 32), "dir": "", "name": "docs-mcp"},
+                        "resource_id": {"scope": "project", "kind": "mcp", "source_id": "endpoint:" + ("a" * 32), "dir": "", "name": "docs-mcp"},
                         "manifest_mode": "manifest",
-                        "mode": "full",
                         "requested": {"tag": "v1.0.0"},
                         "mcp_pin": {
                             "server_kind": "endpoint",
@@ -2024,7 +2025,7 @@ def build_draft7_security_cases(
             {"op": "tool_provision", "expected_digest": d_a, "observed_digest": d_a, "wheel_entries": ["demo-1.0.data/scripts/evil"]},
             {"verdict": "refuse", "refusal_code": "TREE_UNSAFE"},
             module="tool-provisioning-v1",
-            rule_ids=["PR-TOOL-003"],
+            rule_ids=["PR-TOOL-004"],
             positive_control_id="sec-d7-tool-provision-clean-wheel-admit",
         ),
         case_fn(
@@ -2034,7 +2035,7 @@ def build_draft7_security_cases(
             {"op": "tool_provision", "expected_digest": d_a, "observed_digest": d_a, "wheel_entries": ["pkg/__init__.py", "evil.pth"]},
             {"verdict": "refuse", "refusal_code": "TREE_UNSAFE"},
             module="tool-provisioning-v1",
-            rule_ids=["PR-TOOL-003"],
+            rule_ids=["PR-TOOL-004"],
             positive_control_id="sec-d7-tool-provision-clean-wheel-admit",
         ),
         case_fn(
@@ -2044,7 +2045,7 @@ def build_draft7_security_cases(
             {"op": "tool_provision", "expected_digest": d_a, "observed_digest": d_a, "wheel_entries": ["pkg/A.py", "pkg/a.py"]},
             {"verdict": "refuse", "refusal_code": "TREE_UNSAFE"},
             module="tool-provisioning-v1",
-            rule_ids=["PR-TOOL-003", "CR-LOCK-005"],
+            rule_ids=["PR-TOOL-004", "CR-LOCK-005"],
             positive_control_id="sec-d7-tool-provision-clean-wheel-admit",
         ),
         case_fn(
@@ -2054,7 +2055,7 @@ def build_draft7_security_cases(
             {"op": "tool_provision", "expected_digest": d_a, "observed_digest": d_a, "wheel_entries": ["pkg/__init__.py", "demo-1.0.dist-info/METADATA"]},
             {"verdict": "admit", "refusal_code": None, "outputs": {"tool_admitted": True, "builtin_catalog": True}},
             module="tool-provisioning-v1",
-            rule_ids=["PR-TOOL-003"],
+            rule_ids=["PR-TOOL-004"],
         ),
 
         # W3.5 Part A: DEC-05/09/13 launcher_render goldens & injection refusals
@@ -2080,11 +2081,11 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-launcher-generation-wheel-and-entrypoint-golden",
             "profile_gate",
-            "Draft.7 W3.5 (DEC-13): Host-independent generation_wheel launcher + sealed entrypoint.py using CURATOR_PYTHON3 & PYTHONPYCACHEPREFIX",
+            "Draft.7/8 W3.5 (DEC-13/15): Host-independent generation_wheel launcher + sealed entrypoint.py (sys.path.append) using CURATOR_PYTHON3 & PYTHONPYCACHEPREFIX",
             {"op": "launcher_render", "kind": "generation_wheel", "platform": "linux", "tool": "ruff-cli", "module_name": "ruff.cli", "attr_name": "main"},
             {"verdict": "admit", "refusal_code": None},
             module="tool-provisioning-v1",
-            rule_ids=["PR-TOOL-003"],
+            rule_ids=["PR-TOOL-004"],
         ),
         case_fn(
             "sec-d7-launcher-wheel-entrypoint-injection-refused",
@@ -2093,13 +2094,13 @@ def build_draft7_security_cases(
             {"op": "launcher_render", "kind": "wheel_entrypoint", "module_name": 'os");import sys#', "attr_name": "main"},
             {"verdict": "refuse", "refusal_code": "TREE_UNSAFE"},
             module="tool-provisioning-v1",
-            rule_ids=["PR-TOOL-003"],
+            rule_ids=["PR-TOOL-004"],
             positive_control_id="sec-d7-launcher-generation-wheel-and-entrypoint-golden",
         ),
         case_fn(
             "sec-d7-launcher-generation-script-worker-posix-golden",
             "profile_gate",
-            "Draft.7 W3.5 (DEC-13): Host-independent generation_script_worker POSIX launcher pins -E -s -B -P -X utf8",
+            "Draft.7/8 W3.5 (DEC-13/15): Host-independent generation_script_worker POSIX launcher pins -E -s -S -B -P -X utf8",
             {"op": "launcher_render", "kind": "generation_script_worker", "platform": "darwin", "alg": "sha256", "hex": h_a, "entry_rel_posix": "scripts/run.py"},
             {"verdict": "admit", "refusal_code": None},
             module="script-worker-v1",
@@ -2277,7 +2278,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-digest-protected-commands-live-pin-golden",
             "digest_compute",
-            "Draft.7 W3.4: Live data/protected-commands.json (202 commands, 11 prefixes incl. swift-) hashes to exact pinned digest",
+            "Draft.7/8 W3.4: Live data/protected-commands.json (209 commands, 11 prefixes incl. swift-) hashes to exact pinned digest",
             {
                 "kind": "protected_commands",
                 "inventory_version": pc_live["inventory_version"],
@@ -2288,7 +2289,7 @@ def build_draft7_security_cases(
             {
                 "verdict": "admit",
                 "refusal_code": None,
-                "outputs": {"digest": "sha256:5135f5d88b1cdeb8688321a33c0f086d3365db613b01fcc3464fd37a21ab84ed"},
+                "outputs": {"digest": "sha256:e78634489b5dda0dedd861413362166a19e5965bbbc3a9e298ba7bd1560de5f5"},
             },
             rule_ids=["CR-WIRE-005", "CR-LOCK-007"],
         ),
@@ -2622,12 +2623,13 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-session-host-reconcile-missing-session-not-started-admit",
             "provider_gate",
-            "Draft.7 W3.4: Core-authenticated reconcile on missing session returns {'state': 'not_started'}",
+            "Draft.7/8 W3.4: host_admin_token-authenticated reconcile on missing session returns {'state': 'not_started'}",
             {
                 "op": "session_host_op",
                 "host_op": "reconcile",
                 "enforce_auth": True,
-                "core_authenticated": True,
+                "expected_host_admin_token": "9" * 64,
+                "observed_host_admin_token": "9" * 64,
                 "session_exists": False,
                 "observed_control_capability_token": "2" * 64,
             },
@@ -3049,11 +3051,13 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-wire-run-request-valid-golden",
             "wire_validate",
-            "Draft.7 W3.5: Closed curator-run-request/2 with safe worktree_branch validates cleanly",
+            "Draft.7/8 W3.5: Closed curator-run-request/2 with bounded TTL, 16+ char operation_id, and safe worktree_branch validates cleanly",
             {
                 "doc": {
                     "type": "curator-run-request/2",
-                    "operation_id": "op.run-01",
+                    "issued_at_unix": 1765000000,
+                    "expires_at_unix": 1765000300,
+                    "operation_id": "op.run-0000000001",
                     "harness": "claude-code",
                     "profile": "default",
                     "worktree_mode": "worktree",
@@ -3068,8 +3072,8 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-wire-run-request-bad-worktree-branch-refused",
             "wire_validate",
-            "Draft.7 W3.5: curator-run-request/2 refuses leading-dash worktree_branch '-evil' with WIRE_MEMBER",
-            {"doc": {"type": "curator-run-request/2", "worktree_branch": "-evil"}},
+            "Draft.7/8 W3.5: curator-run-request/2 refuses leading-dash worktree_branch '-evil' with WIRE_MEMBER",
+            {"doc": {"type": "curator-run-request/2", "issued_at_unix": 1765000000, "expires_at_unix": 1765000300, "worktree_branch": "-evil"}},
             {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
             rule_ids=["CR-CLI-001"],
             positive_control_id="sec-d7-wire-run-request-valid-golden",
@@ -3077,12 +3081,13 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-wire-run-operation-multiline-remedy-admit",
             "wire_validate",
-            "Draft.7 W3.5: curator-run-operation/2 admits embedded result_envelope with multiline remedy & warnings[].message",
+            "Draft.7/8 W3.5: curator-run-operation/2 admits owner-scoped record with embedded result_envelope multiline remedy & warnings[].message",
             {
                 "doc": (lambda _re: {
                     "type": "curator-run-operation/2",
-                    "operation_id": "op-multiline-1",
-                    "run_op_key": "run-" + hashlib.sha256(b"curator-run-op/2\x00op-multiline-1").hexdigest()[:32],
+                    "owner": "operator",
+                    "operation_id": "op-multiline-0001",
+                    "run_op_key": "run-" + hashlib.sha256(b"curator-run-op/2\x00operator\x00op-multiline-0001").hexdigest()[:32],
                     "request_digest": d_a,
                     "state": "refused",
                     "result_digest": "sha256:" + hashlib.sha256(b"curator-run-result-digest/2\x00" + cv.jcs_encode(_re, allow_lf=True).encode("utf-8")).hexdigest(),
@@ -3221,8 +3226,8 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-vtt-entry-ckpt-future-issued-at-refused",
             "trust_proof_gate",
-            "Draft.7 W1.3: Re-signed entry_checkpoint with future issued_at_unix > now_utc + skew refuses TICKET_PROOF_INVALID",
-            {"op": "verify_trust_ticket", "ticket": d7["ticket_entry_ckpt_future"], "trust_anchors": ta, "now_utc": 1765000100, "clock_skew_seconds": 60},
+            "Draft.7/8 W1.3: Re-signed entry_checkpoint with future issued_at_unix > now_utc + skew refuses TICKET_PROOF_INVALID",
+            {"op": "verify_trust_ticket", "ticket": (lambda _t: ([np.__setitem__("entry_checkpoint", copy.deepcopy(_t["release_inclusion_proof"]["entry_checkpoint"])) for np in _t["notarization_inclusion_proofs"]], _t)[1])(copy.deepcopy(d7["ticket_entry_ckpt_future"])), "trust_anchors": ta, "now_utc": 1765000100, "clock_skew_seconds": 60},
             {"verdict": "refuse", "refusal_code": "TICKET_PROOF_INVALID"},
             module="registry-service-v1",
             rule_ids=["PR-REGS-002"],
@@ -3281,6 +3286,7 @@ def build_draft7_security_cases(
                     **d7["persisted_hwm_ckpt1"],
                     "checkpoint_seq": tf["checkpoint"]["checkpoint_seq"] + 5,
                     "tree_size": tf["checkpoint"]["tree_size"] + 5,
+                    "checkpoints_root": "99" * 32,
                 },
             },
             {"verdict": "refuse", "refusal_code": "REVOCATION_STATE_ROLLBACK"},
@@ -3629,17 +3635,17 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-launcher-generation-wheel-windows-golden",
             "profile_gate",
-            "Draft.7 W3.5 (DEC-13): Host-independent generation_wheel Windows .cmd launcher uses %CURATOR_PYTHON3% and CRLF",
+            "Draft.7/8 W3.5 (DEC-13/15): Host-independent generation_wheel Windows .cmd launcher uses DisableDelayedExpansion + %CURATOR_PYTHON3% and CRLF",
             {"op": "launcher_render", "kind": "generation_wheel", "platform": "windows", "tool": "ruff-cli"},
             {"verdict": "admit", "refusal_code": None},
             module="tool-provisioning-v1",
             platforms=["windows"],
-            rule_ids=["PR-TOOL-003"],
+            rule_ids=["PR-TOOL-004"],
         ),
         case_fn(
             "sec-d7-launcher-generation-script-worker-windows-golden",
             "profile_gate",
-            "Draft.7 W3.5 (DEC-13): Host-independent generation_script_worker Windows .cmd launcher uses %CURATOR_PYTHON3% and %CURATOR_STORE_ROOT%",
+            "Draft.7/8 W3.5 (DEC-13/15): Host-independent generation_script_worker Windows .cmd launcher uses DisableDelayedExpansion + -S + %CURATOR_PYTHON3% and %CURATOR_STORE_ROOT%",
             {"op": "launcher_render", "kind": "generation_script_worker", "platform": "windows", "alg": "sha256", "hex": h_a, "entry_rel_posix": "scripts/run.py"},
             {"verdict": "admit", "refusal_code": None},
             module="script-worker-v1",
@@ -3653,7 +3659,7 @@ def build_draft7_security_cases(
             {"op": "launcher_render", "kind": "generation_wheel", "platform": "linux", "tool": "ruff-cli", "enabled_modules": ["core"]},
             {"verdict": "refuse", "refusal_code": "MODULE_UNSUPPORTED"},
             module="tool-provisioning-v1",
-            rule_ids=["CR-ARCH-006", "PR-TOOL-003"],
+            rule_ids=["CR-ARCH-006", "PR-TOOL-004"],
             positive_control_id="sec-d7-launcher-generation-wheel-and-entrypoint-golden",
         ),
         case_fn(
@@ -4023,7 +4029,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-wire-session-host-ephemeral-pipe-missing-nonce-refused",
             "wire_validate",
-            "Draft.7 W3.4: Windows ephemeral_named_pipe secret channel omitting pipe_nonce_hex refuses WIRE_MEMBER",
+            "Draft.7/8 W3.4 (W-02): Windows flat string env_secret_channel='ephemeral_named_pipe' with valid pipe_name & host_admin_token omitting ONLY env_secret_pipe_nonce refuses WIRE_MEMBER",
             {
                 "doc": _with_binding_req_digest({
                     "type": "curator-provider-envelope/2",
@@ -4039,9 +4045,11 @@ def build_draft7_security_cases(
                         "session_id": "ses-0123456789abcdef",
                         "launch_id": "b" * 32,
                         "fencing_token": 1,
+                        "host_admin_token": "8" * 64,
                         "read_capability_token": "1" * 64,
                         "control_capability_token": "2" * 64,
-                        "env_secret_channel": {"kind": "ephemeral_named_pipe", "pipe_name": "\\\\.\\pipe\\curator-sec-01"},
+                        "env_secret_channel": "ephemeral_named_pipe",
+                        "env_secret_pipe_name": "\\\\.\\pipe\\curator-sec-" + ("a" * 64),
                         "launch_spec": _base_launch_spec(extra={"env_secret_bindings": [{"env_var": "API_TOKEN", "credential_ref_id": "r1", "channel": "exec_env_from_broker"}]}),
                     },
                 }),
@@ -4113,7 +4121,7 @@ def build_draft7_security_cases(
             "sec-d7-cli-data-session-deliver-missing-accepted-refused",
             "wire_validate",
             "Draft.7 W3.5 (DEC-10): CliDataSessionDeliver missing accepted refuses WIRE_MEMBER",
-            {"doc": _cli_env("session deliver", {"session_id": "ses-0123456789abcdef", "operation_id": "op-1"})},
+            {"doc": _cli_env("session deliver", {"session_id": "ses-0123456789abcdef", "operation_id": "1" * 32})},
             {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
             rule_ids=["CR-CLI-002"],
             positive_control_id="sec-d7-cli-data-session-deliver-admit",
@@ -4122,7 +4130,7 @@ def build_draft7_security_cases(
             "sec-d7-cli-data-session-convert-extra-key-refused",
             "wire_validate",
             "Draft.7 W3.5 (DEC-10): CliDataSessionConvert rejects unknown extra field with WIRE_MEMBER",
-            {"doc": _cli_env("session convert", {"operation_id": "op-2", "bundle_digest": d_a, "target_home_id": "c" * 32, "target_generation_digest": d_b, "extra": True})},
+            {"doc": _cli_env("session convert", {"operation_id": "2" * 32, "bundle_digest": d_a, "target_home_id": "c" * 32, "target_generation_digest": d_b, "extra": True})},
             {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
             rule_ids=["CR-CLI-002"],
             positive_control_id="sec-d7-cli-data-session-convert-admit",
@@ -4189,7 +4197,7 @@ def build_draft7_security_cases(
             {"op": "tool_provision", "expected_digest": d_a, "observed_digest": d_a, "wheel_entries": "not-a-list"},
             {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
             module="tool-provisioning-v1",
-            rule_ids=["PR-TOOL-003"],
+            rule_ids=["PR-TOOL-004"],
             positive_control_id="sec-d7-tool-provision-clean-wheel-admit",
         ),
         case_fn(
@@ -4199,7 +4207,7 @@ def build_draft7_security_cases(
             {"op": "tool_provision", "expected_digest": d_a, "observed_digest": d_a, "wheel_entries": [123]},
             {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
             module="tool-provisioning-v1",
-            rule_ids=["PR-TOOL-003"],
+            rule_ids=["PR-TOOL-004"],
             positive_control_id="sec-d7-tool-provision-clean-wheel-admit",
         ),
         case_fn(
@@ -4209,7 +4217,7 @@ def build_draft7_security_cases(
             {"op": "tool_provision", "expected_digest": d_a, "observed_digest": d_a, "wheel_entries": ["pkg/a.py", "pkg/a.py"]},
             {"verdict": "refuse", "refusal_code": "TREE_UNSAFE"},
             module="tool-provisioning-v1",
-            rule_ids=["PR-TOOL-003"],
+            rule_ids=["PR-TOOL-004"],
             positive_control_id="sec-d7-tool-provision-clean-wheel-admit",
         ),
         case_fn(
@@ -4329,7 +4337,7 @@ def build_draft7_security_cases(
             {"op": "launcher_render", "kind": "generation_wheel", "platform": "linux", "tool": ""},
             {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
             module="tool-provisioning-v1",
-            rule_ids=["PR-TOOL-003"],
+            rule_ids=["PR-TOOL-004"],
             positive_control_id="sec-d7-launcher-generation-wheel-and-entrypoint-golden",
         ),
         case_fn(
@@ -4339,7 +4347,7 @@ def build_draft7_security_cases(
             {"op": "launcher_render", "kind": "generation_wheel", "platform": "linux", "tool": "a/b"},
             {"verdict": "refuse", "refusal_code": "TREE_UNSAFE"},
             module="tool-provisioning-v1",
-            rule_ids=["PR-TOOL-003"],
+            rule_ids=["PR-TOOL-004"],
             positive_control_id="sec-d7-launcher-generation-wheel-and-entrypoint-golden",
         ),
         case_fn(
@@ -4349,7 +4357,7 @@ def build_draft7_security_cases(
             {"op": "launcher_render", "kind": "generation_wheel", "platform": "linux", "tool": "BadTool"},
             {"verdict": "refuse", "refusal_code": "TREE_UNSAFE"},
             module="tool-provisioning-v1",
-            rule_ids=["PR-TOOL-003"],
+            rule_ids=["PR-TOOL-004"],
             positive_control_id="sec-d7-launcher-generation-wheel-and-entrypoint-golden",
         ),
         case_fn(
@@ -4762,7 +4770,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-recover-multistep-exact-256-steps-admit",
             "crash_recover",
-            "Draft.7 W4.3: Multi-step journal at exact 256-step boundary admits cleanly",
+            "Draft.7 W4.3: Multi-step journal at maximum 256-step boundary admits cleanly",
             {"phase": "prepared", "linearization_step_index": 0, "steps": [{"op": "create", "committed": False, "staging_intact": True} for _ in range(256)]},
             {"verdict": "admit", "refusal_code": None, "outputs": {"journal_retained": False, "action": "rollback_all_staging"}},
             rule_ids=["CR-LOCK-013"],
@@ -4967,14 +4975,14 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-smt256-neg-clock-skew-refused",
             "trust_proof_gate",
-            "Draft.7 W4.3: smt256_verify clock_skew_seconds=-1 refuses CONFIG_KNOB_UNKNOWN",
+            "Draft.7/8 W4.3 (B-03): smt256_verify clock_skew_seconds=-1 with valid expected_denials_root refuses CONFIG_KNOB_UNKNOWN",
             {
                 "op": "smt256_verify",
                 "denial_key": "target:" + h_a + "|*",
                 "state": "absent",
                 "siblings": [],
                 "bitmap_hex": "00" * 32,
-                "denials_root": cv.h_tag("seallink-smt256-empty/1", b"").hex(),
+                "expected_denials_root": cv.SMT_EMPTY[0].hex(),
                 "checkpoint_issued_at": 1765000000,
                 "now_utc": 1765000100,
                 "clock_skew_seconds": -1,
@@ -4987,19 +4995,19 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-smt256-zero-max-age-refused",
             "trust_proof_gate",
-            "Draft.7 W4.3: smt256_verify checkpoint_max_age_seconds=0 refuses TICKET_PROOF_INVALID",
+            "Draft.7/8 W4.3 (B-03): smt256_verify checkpoint_max_age_seconds=0 with valid expected_denials_root refuses unified CONFIG_KNOB_UNKNOWN",
             {
                 "op": "smt256_verify",
                 "denial_key": "target:" + h_a + "|*",
                 "state": "absent",
                 "siblings": [],
                 "bitmap_hex": "00" * 32,
-                "denials_root": cv.h_tag("seallink-smt256-empty/1", b"").hex(),
+                "expected_denials_root": cv.SMT_EMPTY[0].hex(),
                 "checkpoint_issued_at": 1765000000,
                 "now_utc": 1765000100,
                 "checkpoint_max_age_seconds": 0,
             },
-            {"verdict": "refuse", "refusal_code": "TICKET_PROOF_INVALID"},
+            {"verdict": "refuse", "refusal_code": "CONFIG_KNOB_UNKNOWN"},
             module="registry-service-v1",
             rule_ids=["PR-REGS-002"],
             positive_control_id="sec-d7-vtt-notary-multiline-summary-admit",
@@ -5007,9 +5015,9 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-gatekeeper-zero-max-age-refused",
             "trust_proof_gate",
-            "Draft.7 W4.3: gatekeeper_eval checkpoint_max_age_seconds=0 refuses TICKET_PROOF_INVALID",
+            "Draft.7/8 W4.3: gatekeeper_eval checkpoint_max_age_seconds=0 refuses unified CONFIG_KNOB_UNKNOWN",
             {"op": "gatekeeper_eval", "notary_verdicts": ["pass"], "quorum": 1, "checkpoint_issued_at": 1765000000, "now_utc": 1765000100, "checkpoint_max_age_seconds": 0},
-            {"verdict": "refuse", "refusal_code": "TICKET_PROOF_INVALID"},
+            {"verdict": "refuse", "refusal_code": "CONFIG_KNOB_UNKNOWN"},
             module="registry-service-v1",
             rule_ids=["PR-REGS-003"],
             positive_control_id="sec-d7-gatekeeper-inconclusive-plus-pass-admit",

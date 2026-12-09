@@ -61,7 +61,8 @@
       "type": "string",
       "minLength": 5,
       "maxLength": 64,
-      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$"
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-((0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?(\\+[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$",
+      "description": "Strict RE2-safe SemVer 2.0.0 grammar forbidding leading-zero numeric prerelease identifiers (e.g. '2.0.0-01') and empty dot segments (e.g. '2.0.0-.', '2.0.0-..a')."
     },
     "RelPosixPath": {
       "type": "string",
@@ -69,6 +70,31 @@
       "maxLength": 512,
       "pattern": "^[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]+(/[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]+)*$",
       "description": "Portable UTF-8 relative POSIX path segment sequence; semantic checks additionally refuse '.', '..', '.git' (case/Cf-insensitive), Cf format chars, Windows reserved devices, 8.3 short names, and trailing dots/spaces (SPEC-01 CR-WIRE-005, HIGH-01)."
+    },
+    "GitTagName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[^-./\\x00-\\x20\\x7f~^:?*\\[\\\\][^\\x00-\\x20\\x7f~^:?*\\[\\\\]*$",
+      "not": {
+        "anyOf": [
+          { "pattern": "\\.\\." },
+          { "pattern": "@\\{" },
+          { "pattern": "//" },
+          { "pattern": "/\\." },
+          { "pattern": "\\.lock($|/)" },
+          { "pattern": "[./]$" },
+          { "pattern": "^refs/" }
+        ]
+      },
+      "description": "RE2-safe closed Git tag name forbidding leading '-' / '.' / '/', trailing '.' / '/', whitespace and ASCII controls, '..', '@{', '//', '/.', '~^:?*[\\', '.lock' suffix/segment, and 'refs/' prefix (EB-H4)."
+    },
+    "GitBranchName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*(/[A-Za-z0-9][A-Za-z0-9_-]*)*$",
+      "description": "Portable safe Git branch name forbidding leading '-', '.', '..', '.lock', '@{', whitespace, and empty segments (semantic git check-ref-format --branch also enforced; SPEC-03 §3.4, SPEC-06 §3.4)."
     },
     "Scope": {
       "type": "string",

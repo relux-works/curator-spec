@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Authoritative Conformance Module Registry (CONFORMANCE.md §1.1). Every optional profile maps 1-to-1 to a module ID here with explicit dependency graph (`requires`). Disabled modules MUST fail closed with MODULE_UNSUPPORTED and preserve safe absence.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.7",
+  "version": "2.0.0-draft.8",
   "disabled_refusal_code": "MODULE_UNSUPPORTED",
   "modules": [
     {
@@ -16,7 +16,7 @@
       "kind": "optional",
       "requires": [],
       "owning_doc": "spec/SPEC-02-manifests-and-scopes.md",
-      "description": "Optional deterministic legacy Curator v1 manifest translation (agent-skill.json schema 1..10, csk-skill.json schema 1..8, Skillfile.json schema 1..3, agent-context.json schema 1..2 -> canonical v2 JCS; agents/runtime.json refused; DEC-11). Included in standard-manager; NOT required by pure v2 core-store or core-launch implementations."
+      "description": "Optional deterministic legacy Curator v1 manifest translation (agent-skill.json schema 1..9, csk-skill.json schema 1..8, Skillfile.json schema 1..3, agent-context.json schema 1..5 -> canonical v2 JCS; agents/runtime.json refused; DEC-11, DEC-17). Included in standard-manager; NOT required by pure v2 core-store or core-launch implementations."
     },
     {
       "id": "tool-provisioning-v1",

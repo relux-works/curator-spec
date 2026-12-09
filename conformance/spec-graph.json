@@ -8,9 +8,9 @@
     "refusal_codes": 75,
     "refusal_coverage_pct": 100.0,
     "registries": 16,
-    "rules": 153,
+    "rules": 154,
     "schemas": 27,
-    "vector_cases": 1919,
+    "vector_cases": 2553,
     "vector_suites": 9
   },
   "legacy_p1_obligations": {
@@ -38,7 +38,7 @@
     "tool-provisioning-v1",
     "v1-compat-v1"
   ],
-  "normative_tree_sha256": "fda04cbdffa849a4c20f7c5c31507a93a057c67ecd5515552d19b0a70a78295e",
+  "normative_tree_sha256": "145560b75f6c2e66552f566e8f776b2908a952134a9017f733b6b62877bf0a2d",
   "protocol": "Curator",
   "rules": {
     "CR-ARCH-001": {
@@ -234,6 +234,10 @@
       "state": "decided"
     },
     "CR-MNFT-004": {
+      "doc": "spec/SPEC-02-manifests-and-scopes.md",
+      "state": "decided"
+    },
+    "CR-MNFT-004A": {
       "doc": "spec/SPEC-02-manifests-and-scopes.md",
       "state": "decided"
     },
@@ -656,5 +660,5 @@
   },
   "seallink_pin": "1.0.0-draft.26",
   "spec_base_url": "https://curator.example/spec/v2",
-  "version": "2.0.0-draft.7"
+  "version": "2.0.0-draft.8"
 }

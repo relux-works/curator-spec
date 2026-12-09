@@ -1,6 +1,6 @@
 # PROFILE-mcp-v1: Unified Profile & Project MCP Server Provisioning and Ownership
 
-- **Version:** `2.0.0-draft.7`
+- **Version:** `2.0.0-draft.8`
 - **Status:** `decided`
 - **Module ID:** `mcp-v1` (registered in [`registry/modules.json`](../registry/modules.json))
 - **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-02`](../spec/SPEC-02-manifests-and-scopes.md), [`SPEC-03`](../spec/SPEC-03-state-locks-and-store.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md), [`SPEC-06`](../spec/SPEC-06-homes-generations-and-run.md)
@@ -40,7 +40,7 @@ This profile specifies unified, digest-bound MCP server governance across both p
   2. Machine-private per-root project ownership & projection state lives at `<manager-home>/projects/<project_id>/roots/<root_hash32>/ownership.json` (where `<root_hash32>` is the exact 32-hex `curator-scope-lock/2` hash of that checkout/worktree's canonical root, guarded 1-to-1 by `<manager-home>/locks/scope-project-<root_hash32>.lock` — NEVER inside portable `.agents/` or user-editable repo `.mcp.json`!), and `mcp_pin` records `carrier_rel_path` explicitly.
 - `PR-MCPV-003` (`decided`) **Closed Server Kinds & No Inline Project Servers:**
   1. Every MCP declaration MUST specify `server_kind` in `{"package", "endpoint"}` (zero inline `command`/`args` or `npx`).
-  2. `package` servers resolve exclusively from pinned store/catalog packages verified under `SPEC-03`/`PROFILE-tool-provisioning-v1`.
+  2. `package` servers (`McpDecl.server.kind == "package"`) MUST declare a mandatory `runtime_pin ∈ {"uv_wheel", "binary"}` and a strict `package_ref` matching `^[A-Za-z0-9@][A-Za-z0-9._/@:+=-]{0,255}$` (forbidding whitespace, shell metacharacters, `..` traversal, and ephemeral package runners `npx`, `pnpx`, `bunx`, `uvx` case-insensitively across schema, translator, and runtime verifier; `EB-H7`), resolving exclusively from pinned store/catalog packages verified under `SPEC-03`/`PROFILE-tool-provisioning-v1`.
   3. `endpoint` servers (`McpDecl.server.endpoint` and `mcp_pin.endpoint_url`, required iff `server_kind == "endpoint"`) MUST use `https://` (including bare origin `https://host[:port]`) with valid RFC 1123 ASCII/A-label hostnames (strictly forbidding `_` underscores in hostnames and embedded userinfo per `SPEC-02` `CR-MNFT-009`), MUST enforce the full closed RFC 6890 global-unicast-only SSRF guard (`TRANSPORT_ENDPOINT_DENIED`, `reason: "ssrf_blocked"` on loopback, link-local, RFC 1918, `localhost`, or non-global IP literals), MUST satisfy `allowed_endpoints`, and MUST authenticate strictly via `auth.mode ∈ {"none", "broker_ref", "browser_sso_mediated"}` (requiring `credential_ref_id` iff `auth.mode == "broker_ref"` and forbidding it otherwise) — raw tokens are NEVER written into projected MCP configs (`SECRET_CARRIER_FORBIDDEN`).
   4. Any project declaration supplying an inline command/args server MUST refuse **`OWNERSHIP_CONFLICT`** (`reason: "inline_project_mcp_forbidden"`). Every MCP server `name` in a scope manifest, lockfile, or approval set MUST be unique (duplicate MCP server names refuse `WIRE_MEMBER`).
 - `PR-MCPV-004` (`decided`) **Subject-Scoped Digest-Bound Cumulative Consent (`W7`):** Before projecting any MCP entry, Core verifies all MCP server names in `mcp_entries[]` are unique (refusing `WIRE_MEMBER` on duplicate names), sorts `mcp_entries[]` strictly in ascending UTF-8 byte order of each entry's canonical server `name`, computes `cumulative_approval_digest = "sha256:" || hex(SHA256("curator-mcp-approval/2\x00" || JCS(sorted_by_name(mcp_entries[]))))` (`SPEC-01 §3.4.3`), and wraps it in the canonical **`curator-consent-target/2`** preimage for `scope_kind = "mcp_delta"`: `target_digest = "sha256:" || hex(SHA256("curator-consent-target/2\x00mcp_delta\x00" || JCS({"mcp_approval_digest": cumulative_approval_digest, "scope": scope})))` (`SPEC-01 §3.4.3`). If the operator has not explicitly consented to `(subject_kind: "project" | "profile", subject_id: project_id | profile_name, scope_kind: "mcp_delta", target_digest)` in `curator-workspace-trust/2`, Core refuses `INTERACTION_REQUIRED` (or `OWNERSHIP_CONFLICT`, `reason: "approval_digest_mismatch"` on digest tamper).
@@ -56,11 +56,12 @@ This profile specifies unified, digest-bound MCP server governance across both p
 
 1. `MODULE_UNSUPPORTED` — `mcp-v1` disabled.
 2. `QUALIFICATION_REQUIRED` — harness lacks `mcp_suppression_qualified` when safe absence is required in `hardened`.
-3. `WIRE_MEMBER` / `MANIFEST_INVALID` — schema failure on `curator-lock/2` `mcp_pin` or `curator-ownership/2`.
-4. `OWNERSHIP_CONFLICT` (`inline_project_mcp_forbidden`) — inline project MCP server attempted.
-5. `SECRET_CARRIER_FORBIDDEN` — raw credential in MCP declaration or projected file.
-6. `TRUST_BIND_REQUIRED` / `INTERACTION_REQUIRED` — missing workspace trust or unapproved subject-scoped `cumulative_approval_digest`.
-7. `OWNERSHIP_CONFLICT` (`entry_ownership_conflict` / `duplicate_key_in_coowned_file` / `owned_entry_drifted` / `approval_digest_mismatch`) — foreign same-name MCP entry, unpreservable syntax, or out-of-band edit (`G07-C05`).
+3. `WIRE_MEMBER` / `MANIFEST_INVALID` — schema failure on `curator-lock/2` `mcp_pin` or `curator-ownership/2`, invalid `package_ref`/missing `runtime_pin`, or non-`https://` MCP endpoint.
+4. `TRANSPORT_ENDPOINT_DENIED` — MCP `endpoint` / `endpoint_url` blocked by SSRF, private/loopback IP, or host allowlist policy (`PR-MCP-002`).
+5. `OWNERSHIP_CONFLICT` (`inline_project_mcp_forbidden`) — inline project MCP server attempted.
+6. `SECRET_CARRIER_FORBIDDEN` — raw credential in MCP declaration or projected file.
+7. `TRUST_BIND_REQUIRED` / `INTERACTION_REQUIRED` — missing workspace trust or unapproved subject-scoped `cumulative_approval_digest`.
+8. `OWNERSHIP_CONFLICT` (`entry_ownership_conflict` / `duplicate_key_in_coowned_file` / `owned_entry_drifted` / `approval_digest_mismatch`) — foreign same-name MCP entry, unpreservable syntax, or out-of-band edit (`G07-C05`).
 
 ---
 

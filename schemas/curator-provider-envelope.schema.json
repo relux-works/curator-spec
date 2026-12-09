@@ -59,6 +59,63 @@
     },
     {
       "if": {
+        "required": ["direction", "verdict"],
+        "properties": {
+          "direction": { "const": "response" },
+          "verdict": { "const": "admit" }
+        }
+      },
+      "then": {
+        "not": { "required": ["refusal_code"] }
+      }
+    },
+    {
+      "if": {
+        "required": ["direction", "verdict"],
+        "properties": {
+          "direction": { "const": "response" },
+          "verdict": { "enum": ["refuse", "close", "pending_close"] }
+        }
+      },
+      "then": {
+        "required": ["refusal_code"],
+        "properties": {
+          "refusal_code": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{2,63}$" }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["direction", "verdict"],
+        "properties": {
+          "direction": { "const": "response" },
+          "verdict": { "const": "refuse" }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": { "$ref": "curator-provider-ops.schema.json#/$defs/ProviderRefusalPayload" }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["direction", "verdict"],
+        "properties": {
+          "direction": { "const": "response" },
+          "verdict": { "enum": ["close", "pending_close"] }
+        }
+      },
+      "then": {
+        "properties": {
+          "role": { "const": "trust-verifier/1" },
+          "operation": { "enum": ["verify-artifact", "verify-bundle", "check-revocation", "sync-state"] },
+          "refusal_code": { "enum": ["TRUST_LOG_COMPROMISED", "TRUST_REVOKED_PERMANENT"] }
+        }
+      }
+    },
+    {
+      "if": {
         "required": ["direction", "role", "operation"],
         "properties": {
           "direction": { "const": "request" },
@@ -88,6 +145,28 @@
         "properties": {
           "binding": {
             "required": ["launch_id"]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["direction", "role", "operation", "payload"],
+        "properties": {
+          "direction": { "const": "request" },
+          "role": { "const": "session-host/1" },
+          "operation": { "const": "attach" },
+          "payload": {
+            "required": ["read_only"],
+            "properties": { "read_only": { "const": false } }
+          }
+        }
+      },
+      "then": {
+        "required": ["binding"],
+        "properties": {
+          "binding": {
+            "required": ["session_id", "launch_id", "fencing_token", "request_digest"]
           }
         }
       }

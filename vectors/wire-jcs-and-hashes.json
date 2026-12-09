@@ -1576,5 +1576,5 @@
   ],
   "protocol": "Curator",
   "suite": "wire-jcs-and-hashes",
-  "version": "2.0.0-draft.7"
+  "version": "2.0.0-draft.8"
 }

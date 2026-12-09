@@ -20,7 +20,83 @@
   "properties": {
     "type": { "const": "curator-cli-envelope/2" },
     "spec_version": { "$ref": "curator-common.schema.json#/$defs/Semver" },
-    "verb": { "type": "string", "pattern": "^[a-z][a-z0-9 -]{0,63}$" },
+    "verb": {
+      "type": "string",
+      "enum": [
+        "status",
+        "install",
+        "update",
+        "config get",
+        "config set",
+        "config unset",
+        "config effective",
+        "profile install",
+        "profile update",
+        "profile rollback",
+        "profile list",
+        "profile status",
+        "profile remove",
+        "profile exec",
+        "project init",
+        "project add",
+        "project set",
+        "project rebind",
+        "project install",
+        "project update",
+        "project status",
+        "project remove",
+        "project trust",
+        "project context approve",
+        "mcp status",
+        "mcp restore",
+        "trust status",
+        "trust import-bundle",
+        "trust reanchor",
+        "env status",
+        "env repair",
+        "env materialize",
+        "env migrate-credentials",
+        "env trust-hooks",
+        "tool list",
+        "tool status",
+        "tool prune",
+        "runtime list",
+        "runtime status",
+        "runtime pin",
+        "runtime qualify",
+        "provider list",
+        "provider status",
+        "provider verify",
+        "plan",
+        "exec",
+        "run",
+        "resume",
+        "session list",
+        "session show",
+        "session status",
+        "session attach",
+        "session deliver",
+        "session stop",
+        "session close",
+        "session reconcile",
+        "session adopt",
+        "session convert",
+        "session import",
+        "session events",
+        "skill check",
+        "gc",
+        "recover",
+        "audit",
+        "doctor",
+        "migrate",
+        "migrate v1-to-v2",
+        "completion",
+        "__complete",
+        "schema",
+        "schema list",
+        "schema show"
+      ]
+    },
     "verdict": { "$ref": "curator-common.schema.json#/$defs/Verdict" },
     "exit_code": {
       "type": "integer",
@@ -105,12 +181,21 @@
   "allOf": [
     {
       "if": { "required": ["verdict"], "properties": { "verdict": { "const": "admit" } } },
-      "then": { "properties": { "data": { "not": { "type": "null" } } } }
+      "then": {
+        "properties": {
+          "exit_code": { "const": 0 },
+          "refusal_code": { "type": "null" },
+          "obligations": { "maxItems": 0 },
+          "data": { "not": { "type": "null" } }
+        }
+      }
     },
     {
       "if": { "required": ["verdict"], "properties": { "verdict": { "enum": ["refuse", "close", "pending_close"] } } },
       "then": {
         "properties": {
+          "exit_code": { "type": "integer", "minimum": 1, "maximum": 6 },
+          "refusal_code": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{2,63}$" },
           "data": {
             "oneOf": [
               { "type": "null" },
@@ -119,6 +204,19 @@
           }
         }
       }
+    },
+    {
+      "if": { "required": ["verdict"], "properties": { "verdict": { "enum": ["close", "pending_close"] } } },
+      "then": {
+        "properties": {
+          "refusal_code": { "enum": ["TRUST_LOG_COMPROMISED", "TRUST_REVOKED_PERMANENT"] },
+          "obligations": { "minItems": 1 }
+        }
+      }
+    },
+    {
+      "if": { "required": ["complete"], "properties": { "complete": { "const": false } } },
+      "then": { "required": ["truncation_bound"] }
     },
     {
       "if": {
@@ -195,7 +293,7 @@
         "required": ["verdict", "verb"],
         "properties": {
           "verdict": { "const": "admit" },
-          "verb": { "const": "session status" }
+          "verb": { "enum": ["session status", "session reconcile"] }
         }
       },
       "then": { "properties": { "data": { "$ref": "#/$defs/CliDataSessionStatus" } } }
@@ -243,7 +341,7 @@
       "required": ["scope", "currentness", "pending_recovery"],
       "properties": {
         "scope": { "type": "string", "enum": ["project", "profile", "home"] },
-        "profile_name": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "profile_name": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
         "project_id": { "$ref": "curator-common.schema.json#/$defs/ProjectID" },
         "currentness": { "type": "string", "enum": ["current", "stale", "drifted", "corrupt", "unavailable"] },
         "lock_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
@@ -280,7 +378,7 @@
       "required": ["scope", "lock_digest", "entries_written"],
       "properties": {
         "scope": { "$ref": "curator-common.schema.json#/$defs/Scope" },
-        "profile_name": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "profile_name": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
         "project_id": { "$ref": "curator-common.schema.json#/$defs/ProjectID" },
         "lock_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
         "generation_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
@@ -312,7 +410,7 @@
       "properties": {
         "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
         "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
-        "operation_id": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,128}$" },
+        "operation_id": { "type": "string", "minLength": 16, "maxLength": 128, "pattern": "^[A-Za-z0-9._-]{16,128}$" },
         "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
         "generation_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
         "lease_state": {

@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Authoritative Canonical Object Type Registry (SPEC-01..07 & Standard Profiles; 47 types, SealLink v1.0.0-draft.26 aligned). Every type declares its exact on-disk/wire encoding: 'compact_jcs' (Restricted RFC 8785 JCS UTF-8, no BOM, no trailing LF), 'pretty_jcs' (Git-committed curator-lock/2: RFC 8785 key order, 2-space indent, single LF; lock_digest always computed over compact JCS), or 'authored' (human-edited manifests/configs accepting RFC 8259 formatting).",
   "protocol": "Curator",
-  "version": "2.0.0-draft.7",
+  "version": "2.0.0-draft.8",
   "reserved_internal_domains": [
     "curator-dir-tree-sha256/2",
     "curator-dir-tree-sha512/2",
@@ -34,9 +34,9 @@
     "curator-test-id/2",
     "curator-test-cap/2",
     "curator-go-scan-surface/2",
-    "curator-registry-checkpoint/2",
     "curator-checkpoint-state-id/2",
-    "curator-rc1-evidence/2",
+    "curator-toolchain-digest/2",
+    "curator-op-id/2",
     "seallink-artifact-id/1",
     "seallink-log-id/1",
     "seallink-log-entry/1",
@@ -97,6 +97,6 @@
     {"type": "seallink-log-reinstatement/1", "signed": true, "encoding": "compact_jcs", "module": "seallink-trust-v1", "modules": ["registry-service-v1", "seallink-trust-v1"], "max_bytes": 131072, "owning_spec": "PROFILE-seallink-trust-v1", "schema": "schemas/curator-trust-records.schema.json#/$defs/LogReinstatement", "description": "Canonical SealLink v1.0.0-draft.26 wrapped envelope {payload, signatures} denial-key reinstatement (state_seq >= 2, prev_record_id required, zero null members, PQ-ONLY ThresholdPolicy)."},
     {"type": "seallink-ticket/1", "signed": false, "encoding": "compact_jcs", "module": "seallink-trust-v1", "max_bytes": 4194304, "owning_spec": "PROFILE-seallink-trust-v1", "schema": "schemas/curator-trust-records.schema.json#/$defs/SealLinkTicketRef", "description": "Decentralized SealLink v1.0.0-draft.26 PROFILE-artifact-v1 PQC ticket verified via trust-verifier/1."},
     {"type": "curator-project-context/2", "signed": false, "encoding": "compact_jcs", "module": "project-context-v1", "max_bytes": 262144, "owning_spec": "PROFILE-project-context-v1", "schema": "schemas/curator-project-context.schema.json", "description": "Registered project-context composition record binding approved vs candidate copies and kernel-liveness external lease reference."},
-    {"type": "curator-rc1-evidence/2", "signed": true, "encoding": "compact_jcs", "module": "core", "max_bytes": 524288, "owning_spec": "GOVERNANCE", "schema": "schemas/curator-rc1-evidence.schema.json", "description": "Signed pre-RC1 / release-candidate multi-implementation conformance evidence bundle binding normative_tree_sha256, vectors_tree_sha256, canonical_ndjson_sha256, differential_digest_sha256, per-implementation attestations, and detached PQC + OpenSSH 10.6+ signatures."}
+    {"type": "curator-rc1-evidence/2", "signed": true, "encoding": "compact_jcs", "module": "core", "max_bytes": 524288, "owning_spec": "GOVERNANCE", "schema": "schemas/curator-rc1-evidence.schema.json", "description": "Signed pre-RC.1 / release-candidate multi-implementation conformance evidence bundle binding normative_tree_sha256, vectors_tree_sha256, canonical_ndjson_sha256, differential_digest_sha256, per-implementation attestations, and detached PQC + OpenSSH 10.6+ signatures."}
   ]
 }

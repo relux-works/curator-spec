@@ -65,9 +65,9 @@
   },
   "allOf": [
     {
-      "anyOf": [
-        { "required": ["workspace_file_id"] },
-        { "required": ["pending_worktree_claim"] }
+      "oneOf": [
+        { "required": ["workspace_file_id"], "not": { "required": ["pending_worktree_claim"] } },
+        { "required": ["pending_worktree_claim"], "not": { "required": ["workspace_file_id"] } }
       ]
     },
     {

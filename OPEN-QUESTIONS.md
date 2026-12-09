@@ -2,7 +2,7 @@
 
 Every normative rule tagged `open` across `spec/` and decided `profiles/` MUST have a corresponding entry here. `tools/speclint.py` enforces 1-to-1 synchronization between `open` rules and this file.
 
-**Release Gate:** This file MUST contain zero unresolved Core `open` items prior to tagging `v2.0.0-rc1`.
+**Release Gate:** This file MUST contain zero unresolved Core `open` items prior to tagging `v2.0.0-rc.1`.
 
 ---
 
