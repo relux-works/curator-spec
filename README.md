@@ -1,8 +1,8 @@
 # Curator Protocol Specification (v2.0)
 
-- **Version:** `2.0.0-draft.8`
+- **Version:** `2.0.0-draft.9`
 - **Status:** `draft` (normative rules tagged `decided` or `open`; open items tracked in [`OPEN-QUESTIONS.md`](OPEN-QUESTIONS.md))
-- **Evidence / Maturity:** `vectors` (All 8 Core chapters `SPEC-00..07`, 15 Standard Profiles + optional `v1-compat-v1`, 16 SSOT registries, 17 conformance modules, 7 Core MTI Post-Quantum signature algorithms aligned bit-for-bit with SealLink `v1.0.0-draft.26`, 47 object types, 31 knobs, 27 closed Draft 2020-12 schemas with 45/45 typed provider operations, 22 pure-function runners, **2,553** executable vectors (`1,141` `core-store`, `1,707` `core-launch`, 100% exact `expected.outputs` equality), **95.17%** 5-mode AST mutation kill rate (incl. `ast.BoolOp` `and`/`or`) across all 22 runners & 82 security helpers, 19/19 legacy P1s vectored, real OpenSSL 4.x & OpenSSH 10.6+ PQC + 8 Git SSHSIG + 5/5 `legacy-ecc-v1` + end-to-end re-signed ML-DSA-65 `verify_trust_ticket` KAT vectors, 100% refusal coverage across 75/75 orthogonal codes)
+- **Evidence / Maturity:** `vectors` (All 8 Core chapters `SPEC-00..07`, 15 Standard Profiles + optional `v1-compat-v1`, 16 SSOT registries, 17 conformance modules, 7 Core MTI Post-Quantum signature algorithms aligned bit-for-bit with SealLink `v1.0.0-draft.26`, 47 object types, 31 knobs, 27 closed Draft 2020-12 schemas with 45/45 typed provider operations, 22 pure-function runners, **3,370** executable vectors (`1,489` `core-store`, `2,269` `core-launch`, 100% exact `expected.outputs` equality), **95.45%** 5-mode AST mutation kill rate (incl. `ast.BoolOp` `and`/`or`) across all 22 runners & 89 security helpers, 19/19 legacy P1s vectored, real OpenSSL 4.x & OpenSSH 10.6+ PQC + 8 Git SSHSIG + 5/5 `legacy-ecc-v1` + end-to-end re-signed ML-DSA-65 `verify_trust_ticket` KAT vectors, 100% refusal coverage across 75/75 orthogonal codes)
 - **Authors:** Ivan Oparin, Alexey Grigorev
 - **License:** MIT ([`LICENSE`](LICENSE))
 - **Legacy v1 Archive:** Frozen on branch `v1-legacy` (`v1.0.0-rc.14` / `015993d`)

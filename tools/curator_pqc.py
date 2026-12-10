@@ -1217,6 +1217,13 @@ def parse_sshsig_armor(armor_text: str) -> dict[str, Any] | None:
     }
 
 
+_GIT_COMMIT_TREE_RE = re.compile(rb"^tree (?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
+_GIT_COMMIT_PARENT_RE = re.compile(rb"^parent (?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
+_GIT_TAG_OBJECT_RE = re.compile(rb"^object (?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
+_GIT_TAG_TYPE_RE = re.compile(rb"^type (?:commit|tree|blob|tag)\Z")
+_GIT_COMMIT_FORBIDDEN_HDRS = frozenset({b"object", b"type", b"tag", b"tagger", b"gpgsig", b"gpgsig-sha256"})
+
+
 def extract_git_armored_sshsig(raw_object: bytes, kind: str) -> tuple[bytes, str] | None:
     """Extract unsigned M_git bytes and armored signature block from a raw Git commit or tag object (DEC-16)."""
     if not isinstance(raw_object, (bytes, bytearray)) or kind not in ("commit", "tag"):
@@ -1226,6 +1233,8 @@ def extract_git_armored_sshsig(raw_object: bytes, kind: str) -> tuple[bytes, str
     if sep == -1:
         return None
     headers = raw[:sep]
+    if b"\r" in headers:
+        return None
     body = raw[sep + 2 :]
     if kind == "commit":
         hlines = headers.split(b"\n")
@@ -1243,11 +1252,43 @@ def extract_git_armored_sshsig(raw_object: bytes, kind: str) -> tuple[bytes, str
                     armor_lines.append(hlines[i][1:])
                     i += 1
                 continue
-            if ln.startswith(b"gpgsig-sha256 "):
+            if ln.startswith(b"gpgsig-sha256 ") or ln in (b"gpgsig", b"gpgsig-sha256"):
                 return None
             kept.append(ln)
             i += 1
-        if not armor_lines:
+        # Reject missing armor or empty continuation lines (e.g., trailing " \n" after -----END SSH SIGNATURE-----)
+        if not armor_lines or any(al == b"" for al in armor_lines):
+            return None
+        # Validate canonical Git commit header structure (blocks tag-as-commit replay & arbitrary non-Git blobs)
+        if not kept or not _GIT_COMMIT_TREE_RE.match(kept[0]):
+            return None
+        tree_count = 0
+        author_count = 0
+        committer_count = 0
+        for ln in kept:
+            if not ln:
+                return None
+            if ln.startswith(b" "):
+                continue
+            hdr = ln.split(b" ", 1)[0]
+            if hdr in _GIT_COMMIT_FORBIDDEN_HDRS:
+                return None
+            if hdr == b"tree":
+                if not _GIT_COMMIT_TREE_RE.match(ln):
+                    return None
+                tree_count += 1
+            elif hdr == b"parent":
+                if not _GIT_COMMIT_PARENT_RE.match(ln):
+                    return None
+            elif hdr == b"author":
+                if not ln.startswith(b"author ") or len(ln) <= 7:
+                    return None
+                author_count += 1
+            elif hdr == b"committer":
+                if not ln.startswith(b"committer ") or len(ln) <= 10:
+                    return None
+                committer_count += 1
+        if tree_count != 1 or author_count != 1 or committer_count != 1:
             return None
         try:
             armor_text = b"\n".join(armor_lines).decode("utf-8")
@@ -1256,7 +1297,19 @@ def extract_git_armored_sshsig(raw_object: bytes, kind: str) -> tuple[bytes, str
         unsigned_bytes = b"\n".join(kept) + b"\n\n" + body
         return (unsigned_bytes, armor_text)
 
-    # kind == "tag": trailing armored block starts at a line boundary inside body
+    # kind == "tag": require exact canonical Git tag headers (object, type, tag, tagger) before blank line + body
+    hlines = headers.split(b"\n")
+    if (
+        len(hlines) != 4
+        or not _GIT_TAG_OBJECT_RE.match(hlines[0])
+        or not _GIT_TAG_TYPE_RE.match(hlines[1])
+        or not hlines[2].startswith(b"tag ")
+        or len(hlines[2]) <= 4
+        or not hlines[3].startswith(b"tagger ")
+        or len(hlines[3]) <= 7
+    ):
+        return None
+    # Trailing armored block starts at a line boundary inside body
     idx = body.rfind(b"\n-----BEGIN ")
     if idx != -1:
         armor_start = idx + 1

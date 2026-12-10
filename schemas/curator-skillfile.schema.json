@@ -87,7 +87,20 @@
         "name": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
         "source": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
         "dir": { "type": "string", "maxLength": 512, "pattern": "^(|[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]+(/[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]+)*)$" },
-        "tag_prefix": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9._/-]+$" },
+        "tag_prefix": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9_][a-z0-9._/-]*$",
+          "not": {
+            "anyOf": [
+              { "pattern": "\\.\\." },
+              { "pattern": "//" },
+              { "pattern": "/\\." },
+              { "pattern": "\\.[Ll][Oo][Cc][Kk]($|/)" }
+            ]
+          }
+        },
         "range": { "type": "string", "minLength": 1, "maxLength": 64 },
         "tag": { "$ref": "curator-common.schema.json#/$defs/GitTagName" },
         "revision": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" }
@@ -127,14 +140,15 @@
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 256,
-                  "pattern": "^[A-Za-z0-9@][A-Za-z0-9._/@:+=-]{0,255}$",
+                  "pattern": "^(@[a-z0-9._-]+/)?[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}(==|@)[A-Za-z0-9._+-]{1,128}$",
                   "not": {
                     "anyOf": [
                       { "pattern": "\\.\\." },
+                      { "pattern": "://|[Ff][Ii][Ll][Ee]:|[Gg][Ii][Tt]\\+|[Hh][Tt][Tt][Pp][Ss]?:|[Ss][Ss][Hh]:|[Ff][Tt][Pp]:|@([Hh][Tt][Tt][Pp]|[Ff][Ii][Ll][Ee]|[Gg][Ii][Tt]\\+)" },
                       { "pattern": "(^|[/:@=_.+-])([Nn][Pp][Xx]|[Pp][Nn][Pp][Xx]|[Bb][Uu][Nn][Xx]|[Uu][Vv][Xx])($|[/:@=_.+-])" }
                     ]
                   },
-                  "description": "Pinned store/catalog package identifier forbidding whitespace, shell metacharacters, '..' traversal, and ephemeral npx/pnpx/bunx/uvx runners (PR-MCPV-003, EB-H7)."
+                  "description": "Closed pinned store/catalog package identifier forbidding URL/VCS schemes (://, file:, git+, http:, https:, ssh:, ftp:, @http, @file, @git+), whitespace, shell metacharacters, '..' traversal, and ephemeral npx/pnpx/bunx/uvx runners (PR-MCPV-003, EB-H7)."
                 },
                 "runtime_pin": { "type": "string", "enum": ["uv_wheel", "binary"] }
               }

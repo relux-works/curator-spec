@@ -373,6 +373,33 @@
       "runner": "cli_contract_gate"
     },
     {
+      "case_id": "cli-claims-admit-isolated-different-user-home",
+      "conformance_class": "core-launch",
+      "description": "Separate-user managed home admits 'isolated_from_other_homes' claim (D-56)",
+      "expected": {
+        "outputs": {
+          "claim_admitted": "isolated_from_other_homes"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "claim": "isolated_from_other_homes",
+        "op": "claims_check",
+        "same_user": false
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-CLI-002"
+      ],
+      "runner": "cli_contract_gate"
+    },
+    {
       "case_id": "cli-claims-forbid-isolated-on-same-user-home",
       "conformance_class": "core-launch",
       "description": "Same-user managed home MUST NOT emit 'isolated_from_other_homes' claim (D-56)",
@@ -391,7 +418,7 @@
         "darwin",
         "windows"
       ],
-      "positive_control_id": "cli-claims-admit-turn-completed-with-capability",
+      "positive_control_id": "cli-claims-admit-isolated-different-user-home",
       "rule_ids": [
         "CR-CLI-002"
       ],
@@ -687,5 +714,5 @@
   ],
   "protocol": "Curator",
   "suite": "cli-and-exit-contracts",
-  "version": "2.0.0-draft.8"
+  "version": "2.0.0-draft.9"
 }

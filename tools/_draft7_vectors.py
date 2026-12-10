@@ -733,7 +733,7 @@ def build_draft7_security_cases(
             {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
             module="seallink-trust-v1",
             rule_ids=["CR-WIRE-007", "PR-REGS-002"],
-            positive_control_id="sec-med02-seallink-release-admitted-under-registry-service-alone",
+            positive_control_id="seallink-ticket-ref-valid-schema",
         ),
         case_fn(
             "sec-d7-wire-verify-sig-resp-invalid-missing-refusal-code",
@@ -846,7 +846,7 @@ def build_draft7_security_cases(
             {"op": "system_policy_layer", "min_instruction_version": "2.0.0", "observed_instruction_version": "2.0.0-alpha.1"},
             {"verdict": "refuse", "refusal_code": "BOUNDARY_VERSION_BELOW_FLOOR"},
             rule_ids=["CR-WIRE-002", "CR-PLCY-001"],
-            positive_control_id="sec-d7-semver-compose-knobs-prerelease-below-stable-overridden",
+            positive_control_id="sec-crit04-policy-unconditional-monotone-machine-overridden",
         ),
         case_fn(
             "sec-d7-semver-wire-min-spec-version-stable-exceeds-draft7-refused",
@@ -1790,7 +1790,6 @@ def build_draft7_security_cases(
                     "entries": [{
                         "resource_id": {"scope": "project", "kind": "mcp", "source_id": "endpoint:" + ("a" * 32), "dir": "", "name": "docs-mcp"},
                         "manifest_mode": "manifest",
-                        "requested": {"tag": "v1.0.0"},
                         "mcp_pin": {
                             "server_kind": "endpoint",
                             "endpoint_url": "https://api.example/mcp",
@@ -1947,6 +1946,9 @@ def build_draft7_security_cases(
                 "operation": "worktree_create",
                 "phase": "committing",
                 "target_present": True,
+                "file_id_matches": True,
+                "lock_reason_matches": True,
+                "branch_matches": True,
                 "created_by_core": True,
                 "branch_at_base_commit": True,
                 "branch_checked_out_elsewhere": False,
@@ -1976,6 +1978,8 @@ def build_draft7_security_cases(
                 "phase": "committing",
                 "target_present": False,
                 "worktree_admin_present": True,
+                "lock_reason_matches": True,
+                "branch_matches": True,
                 "created_by_core": True,
                 "branch_at_base_commit": True,
                 "branch_checked_out_elsewhere": True,
@@ -2278,7 +2282,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-digest-protected-commands-live-pin-golden",
             "digest_compute",
-            "Draft.7/8 W3.4: Live data/protected-commands.json (209 commands, 11 prefixes incl. swift-) hashes to exact pinned digest",
+            "Draft.7/8/9 W3.4: Live data/protected-commands.json (214 commands, 11 prefixes incl. swift-) hashes to exact pinned digest",
             {
                 "kind": "protected_commands",
                 "inventory_version": pc_live["inventory_version"],
@@ -2289,7 +2293,7 @@ def build_draft7_security_cases(
             {
                 "verdict": "admit",
                 "refusal_code": None,
-                "outputs": {"digest": "sha256:e78634489b5dda0dedd861413362166a19e5965bbbc3a9e298ba7bd1560de5f5"},
+                "outputs": {"digest": "sha256:4221d6c595c0bc5f60216fa2744c007e3890bafd012619701e43e7c112fb3390"},
             },
             rule_ids=["CR-WIRE-005", "CR-LOCK-007"],
         ),
@@ -2594,7 +2598,7 @@ def build_draft7_security_cases(
             {"op": "session_host_op", "host_op": "status", "enforce_auth": True, "expected_control_capability_token": "2" * 64, "observed_control_capability_token": "2" * 64},
             {"verdict": "refuse", "refusal_code": "SESSION_OPERATION_CONFLICT"},
             rule_ids=["CR-PROV-008"],
-            positive_control_id="session-host-admit-exact-65536-byte-payload",
+            positive_control_id="sec-d7-session-host-fresh-spawn-session-not-exists-admit",
         ),
         case_fn(
             "sec-d7-session-host-enforce-auth-no-existence-oracle-refused",
@@ -2603,17 +2607,19 @@ def build_draft7_security_cases(
             {"op": "session_host_op", "host_op": "status", "enforce_auth": True, "session_exists": False},
             {"verdict": "refuse", "refusal_code": "SESSION_OPERATION_CONFLICT"},
             rule_ids=["CR-PROV-008"],
-            positive_control_id="session-host-admit-exact-65536-byte-payload",
+            positive_control_id="sec-d7-session-host-fresh-spawn-session-not-exists-admit",
         ),
         case_fn(
             "sec-d7-session-host-fresh-spawn-session-not-exists-admit",
             "provider_gate",
-            "Draft.7 W3.4: Fresh session-host/1 spawn with session_exists=False and valid split tokens admits cleanly",
+            "Draft.7 W3.4: Fresh session-host/1 spawn with session_exists=False and valid admin + split tokens admits cleanly",
             {
                 "op": "session_host_op",
                 "host_op": "spawn",
                 "enforce_auth": True,
                 "session_exists": False,
+                "expected_host_admin_token": "9" * 64,
+                "observed_host_admin_token": "9" * 64,
                 "read_capability_token": "1" * 64,
                 "control_capability_token": "2" * 64,
             },
@@ -2649,7 +2655,7 @@ def build_draft7_security_cases(
             },
             {"verdict": "refuse", "refusal_code": "POLICY_WIDENING_FORBIDDEN"},
             rule_ids=["CR-PROV-008", "PR-SESS-002"],
-            positive_control_id="session-host-admit-exact-65536-byte-payload",
+            positive_control_id="sec-d7-session-host-fresh-spawn-session-not-exists-admit",
         ),
         case_fn(
             "sec-d7-session-host-precedence-pty-hardened-widening-before-cap",
@@ -2666,7 +2672,7 @@ def build_draft7_security_cases(
             },
             {"verdict": "refuse", "refusal_code": "POLICY_WIDENING_FORBIDDEN"},
             rule_ids=["CR-PROV-008", "PR-SESS-002"],
-            positive_control_id="session-host-admit-exact-65536-byte-payload",
+            positive_control_id="sec-d7-session-host-fresh-spawn-session-not-exists-admit",
         ),
 
         # osc_frame Bidi/Cf/BOM/negative-int + project_context_gate + gateway_and_passthrough + mcp_gate + session_converter_gate
@@ -2896,13 +2902,14 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-lease-exec-lost-spawn-exact-retry-bypass-admit",
             "home_launch_gate",
-            "Draft.7 W3.4: Lost-spawn exact (launch_id, request_digest) retry on start_requested lease admits cleanly",
+            "Draft.7 W3.4: Lost-spawn exact (launch_id, request_digest) retry on start_requested lease authenticated by host_admin admits cleanly",
             {
                 "op": "lease_and_exec",
                 "existing_lease_phase": "start_requested",
                 "existing_start_receipt": True,
                 "launch_id_already_used": True,
                 "spawn_retry_exact_match": True,
+                "host_admin_authenticated": True,
                 "previous_request_digest": d_a,
                 "request_digest": d_a,
                 "existing_lease_launch_id": "b" * 32,
@@ -3392,7 +3399,7 @@ def build_draft7_security_cases(
             {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
             module="seallink-trust-v1",
             rule_ids=["CR-WIRE-007", "PR-REGS-002"],
-            positive_control_id="sec-med02-seallink-release-admitted-under-registry-service-alone",
+            positive_control_id="seallink-ticket-ref-valid-schema",
         ),
 
         # Wave 2 extended: SemVer prerelease, v1_translate csk schema 3 & 6, BuildDriverBuildRequest, SSH port 22, mount_namespace_isolated, Skillfile self, Lock mcp missing mcp_pin
@@ -3574,6 +3581,9 @@ def build_draft7_security_cases(
                 "operation": "worktree_create",
                 "phase": "committing",
                 "target_present": True,
+                "file_id_matches": True,
+                "lock_reason_matches": True,
+                "branch_matches": True,
                 "created_by_core": False,
                 "branch_at_base_commit": True,
                 "branch_checked_out_elsewhere": False,
@@ -3602,6 +3612,9 @@ def build_draft7_security_cases(
                 "operation": "worktree_create",
                 "phase": "committing",
                 "target_present": True,
+                "file_id_matches": True,
+                "lock_reason_matches": True,
+                "branch_matches": True,
                 "created_by_core": True,
                 "branch_at_base_commit": False,
                 "branch_checked_out_elsewhere": False,
@@ -3723,11 +3736,13 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-session-host-lost-spawn-idempotent-replay-admit",
             "provider_gate",
-            "Draft.7 W3.4: session_host_op spawn replay with identical (previous_digest == request_digest) returns idempotent_replay=True",
+            "Draft.7 W3.4: session_host_op spawn replay with identical (previous_digest == request_digest) and valid admin + control tokens returns idempotent_replay=True",
             {
                 "op": "session_host_op",
                 "host_op": "spawn",
                 "enforce_auth": True,
+                "expected_host_admin_token": "9" * 64,
+                "observed_host_admin_token": "9" * 64,
                 "expected_control_capability_token": "2" * 64,
                 "control_capability_token": "2" * 64,
                 "previous_digest": d_a,
@@ -3744,6 +3759,8 @@ def build_draft7_security_cases(
                 "op": "session_host_op",
                 "host_op": "spawn",
                 "enforce_auth": True,
+                "expected_host_admin_token": "9" * 64,
+                "observed_host_admin_token": "9" * 64,
                 "expected_control_capability_token": "2" * 64,
                 "control_capability_token": "2" * 64,
                 "previous_digest": d_a,
@@ -3756,12 +3773,13 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-session-host-reconcile-bad-control-token-refused",
             "provider_gate",
-            "Draft.7 W3.4: Core-authenticated reconcile with malformed control token refuses SESSION_OPERATION_CONFLICT",
+            "Draft.7 W3.4: Admin-authenticated reconcile with malformed control token refuses SESSION_OPERATION_CONFLICT",
             {
                 "op": "session_host_op",
                 "host_op": "reconcile",
                 "enforce_auth": True,
-                "core_authenticated": True,
+                "expected_host_admin_token": "9" * 64,
+                "observed_host_admin_token": "9" * 64,
                 "session_exists": False,
                 "observed_control_capability_token": "not-64-hex",
             },
@@ -4990,7 +5008,7 @@ def build_draft7_security_cases(
             {"verdict": "refuse", "refusal_code": "CONFIG_KNOB_UNKNOWN"},
             module="registry-service-v1",
             rule_ids=["CR-PLCY-001", "PR-REGS-002"],
-            positive_control_id="sec-d7-vtt-notary-multiline-summary-admit",
+            positive_control_id="registry-smt256-absent-admits",
         ),
         case_fn(
             "sec-d7-smt256-zero-max-age-refused",
@@ -5010,7 +5028,7 @@ def build_draft7_security_cases(
             {"verdict": "refuse", "refusal_code": "CONFIG_KNOB_UNKNOWN"},
             module="registry-service-v1",
             rule_ids=["PR-REGS-002"],
-            positive_control_id="sec-d7-vtt-notary-multiline-summary-admit",
+            positive_control_id="registry-smt256-absent-admits",
         ),
         case_fn(
             "sec-d7-gatekeeper-zero-max-age-refused",

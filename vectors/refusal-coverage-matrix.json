@@ -562,40 +562,42 @@
       "runner": "crypto_policy"
     },
     {
-      "case_id": "rcm-pos-registry-gatekeeper-quorum-admits",
-      "conformance_class": "optional-module",
-      "description": "Pinned offline/Tier-2 SPV ticket meeting quorum with zero fail vetoes admits cleanly",
+      "case_id": "rcm-pos-sec-crypto-valid-window-and-exact-lengths-admit",
+      "conformance_class": "core-store",
+      "description": "ML-DSA-87 within validity window with canonical base64url 2592-byte pubkey, 4627-byte sig, and real digest_hex admitted",
       "expected": {
         "outputs": {
-          "gatekeeper_admitted": true,
-          "passes": 2
+          "alg": "ml-dsa-87",
+          "suite_tier": "pqc-only",
+          "warnings": []
         },
         "refusal_code": null,
         "verdict": "admit"
       },
       "inputs": {
-        "bundle_key_pinned": true,
-        "min_verification_tier": "tier2_spv",
-        "notary_verdicts": [
-          "pass",
-          "pass"
+        "alg": "ml-dsa-87",
+        "anchor_roles": [
+          "registry_witness"
         ],
-        "observed_verification_tier": "tier2_spv",
-        "offline_bundle": true,
-        "op": "gatekeeper_eval",
-        "quorum": 2
+        "clock_skew_seconds": 300,
+        "digest_hex": "509adb2dcd3364fa2635fc3d71614e5899ede650272dfcf9e254234cb3fc25e6",
+        "not_after": 2000,
+        "not_before": 1000,
+        "now_utc": 1500,
+        "pubkey": "lf3PWgrOHSuF_X-w32TdCHPtdEcVREc8aKiVFhc2oasdAPNiu3dW_N_IfJ58ZnkISpaGA8SuJtY9Z1x7t1WivBjA2ipcNJt3MTPwN5C5HD3-rr2Fpm7UFYrQ0mnZ_b5B1EbAEk1sgzpLgUw6UWOhAUJYXNjv75uELWdO5TNyxXn5XPpa2LLugFDywtl7xG-pYM2VRwLGeNxM9xzsOq2u_p4oBNAz_bNGisierPOEJiSDYbnaR06GL6j6gX0fZZNYPINBhkdbTLR49d_vtRWhq8tjJ8p5L3xTiGIib5ZzfsVf91F4Tch1eQlQo3yGfitmMu-IGTl7d3WJV7OXKYXwHjOOrT-_USUedxNumyc26hX5QgSfMdCCP052PoBfPTNOMphEn58LegHBkDZoPw2Xtbcn6pOn-4dqR8yeIesrLaLSi9QQn-r6TIMk48OU1IAfmd7C4GQd_65d87pJRhceL1oETPB4aIkGYE71B16p4MClgU75ZQciHReZsHQEoc9qz702O06Q5HC1bb2cU9JwkZ_b7xKINTlJwUyoj8ZpqM7LUt2-q7vOztdFft3um3rYYHAD38XFxLVpv8S2aJawP6sQc9xChyiKGhBoy8027W_uLIVACiq239avItnO0o-oTFzUVHyRc4Wb4Eo-H0iaOKJAODO29N-dXk9ZWwoYOdf6G8DHnDhrEIUAwhH2zKaEBI8_eIHyg_rmMmbdH4p-jp93KszOGmAwLAslfLA4oqvvNVlEH-JhZn6rXZCnDoHercSy0wMt8HwJaoAwJvTBJ1l1rTAGtxVGA2zzJS4y3X3NtuV2aR0T2DNHXLmHa3hIMiCPC-J8c1XaOVnfl0UKrrYjk3oQAfPHj4fwNoYCsuD4OY6sNqLzH2FiFdHNjdmH8e7FdF0AObJotEhIj7FE4Jfb_LzjWIzpYl1SWjlI18wk2w4-8YzdYklA9KFMEDb493OtZ5xkf84JK3wZIHbco4jT24u1Z280vDi4qScmY74N7ZevNZOODf4vrtjg9VLW8sGBchaAsZg23EpBqK_czBZM11tzZYb05KrU9yWAuJOduyUpBhCylhLZwWdcuLE9FDVciJ5Fwhi8y82bIVPD_5_ijmnPZIguCmJe8RDiWefJCAERWQ3jpiu14ymbkIcUP9DUrKfwRe9juQrZ4emrHgp73w4Ie2IKaGIOjik74Y1UcIX5o3QZbDEbHEc8bGGOoBlAMPXeop-DPtfHUWUGaoQJ4xXd1fAMo5WKHsN9ZSIlHoaLGoSkFLgxEWzptEonGkprIveJcr0Mrs0z9GujsZI9xkbZHd0NX4iQeqGNWHBumDizteNXcK_fVJNos-_jPVg9U_Sjmt0Sw9HjvNAaVUwsSRoGNXx8vefgrzOt_87M-_TxQL-x2USLwFEwxSJncyPlgjYa1WL-hVHzXfBrKVwzatZnc56-cfsjL4SJSCJ-yKPAsrLhBoDFyGPd5jkAPjHCJp3oiN9HecaBdm75g-eghDrIDVg1eoLTRaDSIfOgZmOBXDTfnsZ32Zt33F5OmSAaOTO-t8lxKTIZpI7JCOqtYKhiKjlU7YvY_0UQPn9beN9IOuxDYT-2PjVilJ6pDtS3hqOJZeGz4BEJi_EPy03-v1_Wj5u_ByW20Oei898S3dJcpZqHHjOoO2-7afMNYXDtr5cwO3I9mSzdlUXEZ-Aw5ZSfnQaiB0Bs7AvXqWnImHTKznX4uuceLObGz_4FPjXWV8mGhLS5VV7UCHSDPYdQClGAO1IH-iBQNMUWPBVyhwMzYZ8EePFM2ySwxaRDSh6jm3vNnAC8ndD1710083s89RPqwgzeXNkbyOX_QuguVGCt4gK3xtdmtTEhxIhOF7dpP3JNCq2i7SDMXCfl0vYx6pIJJrAB9o2RO79cTYWv5IAidbr_MnfhW-2KP3NMu17erMhMXadM1sR7GLnGSASRAjQrvlTczu5MKWz2OUKMU3tyRlwzTMGOtAw65gwYoAFRjx8hJ-SeoiC8JNJCERkZbbrImzKbfNwCynuHweSTlMEqS3S05zqIu4DLqfNur4R83s2XC5xYbRjqG0dX2K5AQ-V5JU8D68UPMyOuydQi3zm2xw-DOQhnKT1iUPjoyxDRrYi-DFuJH518mT-SiAEWz_a5UbMBl_PPqFWWEkHGG3MSG787oEPY7HiJc-ChZ3cnO33b-h9VOCMh255W_W1GAUJEkadH1ZzfIjAwnjmB1VZXFrOenxHc9nQnIX3_1qxXtJMzBFX0LNtmL7mO-y7h7VqtDUq0NlXY4g3LjqJ0uZuNE9Yky4dxhqdVCu30sa7e5iuvQ82jXYLZhqq0QyD3J5hqIV0ALnNP_5xeAHVKFw9AN4po48igm1xWKvNfRIJP5bBjTiMb7Ju0Ou8CslbfivJAJ3e40JUNH_wJcOeEG-E0jXd_AGlnlM_Eyxu97_oEBnur0Q4Wzr7TuaZ7_FhwJoneeOcap1KOIvbmVWCfhOE_ODZYZqOTqNOePoM2S40y5zh-3cTlqQdz2Rjhh0OlLTcZy544oy8ol9fIDlMEgQ6xzrhrhAhGjTyMAv8eocD3vJE1h4h-rMCHcGYXXqaw6wl3EirRmzb-_J1pROB7SPm0jMrNZNSb8e3iem_GF3A29VP3M0H0sbuOZS4QqZeAJXOFWGlc-Oerntjs2To1bkCk1Aoe5QiMhKYn3ZkXAM9Kl6dCFMW5Jc2B9q34RnEKtMMb8WdiIpqOEtx2APFWBOkcmhj-bZCKiWtDhIZxD14iFrkQoKCZSeLLOL5Hi0vwGC-z9YAc6vc4Ie3ZA_8gBylJqtiDgvCSz9nv7fH9WM8Qs6PtZ-c7RfXs_W8LzrvhDQ4hYwrLihMQmABbLJ3Pc-iELT1o1c_38PUVQtWg2BJjok47Df7A5S8I2Agqh8P0LvUmXDWpk0uxLx4dtaPAt05p8ebUlM4yNPNZS2gh9hKRI3uFNfO23nHKcEE8nsIuKDEEZDzt4-8wm2m4Fta2vdX6qnYQcPiDu35UkRcyQHJgFLbvK_O96Pu5reOaTsAQEkbPuqDPdg1od61pme67GW7wmXCTPWHjyh9wyvyvLI9VWuSuJtNeARyt5TrPR75XnPmODygHB7dUvsTETnYr4qRPnAB8lJnPmuUsXIlyswz-_bAmzuHeSm-AHsykbNXlyw5F12nlCiRG3fD9bSZmOXKXXOqoWBRA0Io9wETQO2vGhCJ16jAks1PrtVhTY3T0dBh-ok5wYpxniYP8an1ULsKKv11MJojs1FHFRy-4P5tS4rVGbkkfD2Vi652uZGGnD7vM6itWuMNTnaijZjlnq0kSdH_3PBpy-vWtrjpIk1QGaOAbJKaepIIJqlZAOAOAIXP6Fk9ATpjO3D-OFF0OoSYlsdkBs_PYwlL831gXiRdcyPfbn1YC-Vbmz0CCuW9NEtrm5ScwMybyviTCzMRcEBAl-gjVtWIdv-sNDZr8",
+        "required_role": "registry_witness",
+        "sig": "UMLGfh0Hyw2PuJbNeFi7nvWeeKIwKUfb_lT-CxjSMbru0WRgZkOxYKj1TG2oip1-8N3RNv1ue55klHuonNV_ZpMMDQJAq_UgTb-hvpTdJM36xkqpHbtMAaz_-TD7KVr8-R8ywMyKykOSfx7FifqShl_WhpNaiZtXQ9WPClZJOwSVohxhk8Eu3l9kTfnRcWYbWF0vmAandhjZ7mInautmFkxN49uwEmTy8bPimHzsfvdlOqVn9jTI8YrAvRphtJ8y0vuvUpyJjTNIlccuJqVpX4vZk_YPb3unBNRdCTvw_2k7HtNq_7gIQi87CWfPqfKy9wXqaNKpa_hpaPUy4sXP2QtlB-CWyonOrz3AzaGlLBjbISIPeggZP_aehOku1hHlQG_5xg5Ps-hDlPZLH1q7TROiYFj3Q68D-sgToqbPZOFTkWUVbZvRuSCCpls92Smf40pJk1b8ux7CWB_7-XJIzarpyi27fY7YyfNJCBc0QZW_POv3YXV40Wmv8Xd6XG22Hnb5uxjH58lVlXY-7CwPFEJQH27NYdlmC9Jcu7qWyEPuMxJ7v5xd_puKb7cbd2fUKNCkO9i2v4KrrFiYvr5mA19en6rnHC535W-RifCNsG0WbySy0KJjtbUoLrQsKVg0wUZFo6XEeHSX1Hmtbmj4PCLMtcIREncV-D6r0FTpFyR5Q1k86ThkOSWQQO1d9QTUBun_owpNNvR1fzCuejwi1Tgj5oTxIZf3b7GPW17o26QjcshVfBWcStknt7RjYc96pEEletkGQGEKTdk3pSZwSEAUblJ9O-fPj6ap_Y0lyHAyCnLykcg74GQCJsU6_v_YjRWiFFPNbNE-7fJSs43U3M0PLF5jym9PtkiKkRO2r7Jv5ZQknwX3AtRv1KjkalORUimS6rQ5wx0P84cnqH2JCtms4G-38rsJecztMa234M3wfKIaOHSjorowifzm8LAL7Z_M1eVfBA1Wx71Mzk_wO8PrS0dwNTOt6JGPpyxHNv5N7-0DpBVkMUy7gmDLoAwCNiAJSwxOq7zjhswSa3-kPrWOgv3BraQxl5IMvVKXuyiHB9-RGu5BYj02Jb7S-vq4Ln_oSZjgqzfs1g0C7t0sbD19kwGrSh_2Q8fddsfjiEy2zyFMW62F27hC2u2HpGTkOws8EN1JpVszUcP8N_qmPDf7nmlxuLPBol97bq6zhvmNiY6zb2wgenKCWiE3RQnbHA1Dcu3bqx2WvaMXRBI8rMmdTh9OgFAK3hwLZZpjYZZkGkH1EufCCe6VBwn5Oi1sviBrT1X2AaRYCLsh0vCbB_7tRYlVJU0k9Y_yqMyg96uDH6ELNoVcSay_adQlPCkFuaOi10BwNEQmT0XU8Lv8nRNCz1JSkwfhbemYymxtC1I9qoUcOx1kKpTviUzLEZNQm5Xh1jK7gARN3f9BHVlj259U-07y9WPrklWQ2oVwroX6kzcY5dd7Wf_DzHruw1_hDudJCp9je_6_ppuce6veSdNaZV7sbH6tfntcpViAHAofNVPr5TbvajIMKwliCPS1hbPPpyC4Lh4hg5oAoXj2b1Flh5JyDsWLDNmTDSctcX5BuQo_p7xdxlk8FMTLyOxX4hNLErxDqPXxlxnpIhja7JpYqpVuThooRW-7Tv3bvq6FoQNZ_pNLSk2nuFuZ5U44yiCRDhNXaBVSiZ82EM7KVGFrL3efsWks-cw4fcbGz74_f3MQ308SybiN52WKS6h7p7CdH7NYljhGraqUAPoZ4EIFdos9MoXKKzOgqIrP0Aen-l_c-v2W7S4Dlec2uCnBGftjlAkR0DOMt5H81wzFTRgAqEAHchMtUIfM_6KBoFA2HrVxY4RYB6jJG01a_LU5atlDUgbY4dN3hhIVucUoMfSUIQohnMI_CDkioNZ2CMUvwS8N1xTq3hY-d70IYY6k6U0dkxKbwI9LWFlIu7YiA7o4umdAYuo5cccXGseXRmnig69hk1qjNbRIKE8_eFPoo6PERP2RrKfELhH12wrWCdLSU5R4vUG_uOmccUXtv5rFxx57NP-M1FpmqGWODpolvw4RY56_hY2_GotKULLzt-o0D_3AtaEqKrhXroEG6V5tS5l0BLnWAhYcKIpl7q8cMa9Kg4L77LzjXYEF11GnQnLityokfL61N22kY_vFHSBEngLSR3zv4I0pSnNHdhY0f1LlcXqsOQbz1YtlWEU2ieCPFEXZrJFyd35hEXkGAmYh4BDxwEBJgUO9XYjPCw_hUQQPmY3hoRZoGqNtb8FEyuqmBcPFV2fKTeC5bL3xLz3nr-wyy4BAonPbgTeN8ttWJxg0htPWz2cfi1DW329erhnCY0mUMj5iniysCCDvyqy05OXCzuhbxj3aZmVGWKxJkIKSWcBonbcPvKWXpAZEvZojrgCNJQJoifAra3S_jv-VXwfHvzkLZQUsX_xUTbs84mdcAUapcgjPlWiO29yT1psmO0Pr_r--XDDIMtQNiZyybDKr8ZHvgdy33UsqceX4d6jNu_23-0x40i12lJcyOS2gJ9toHiLQLsWYsennwiUS5Gfu_hSk2Tq9llHugT_5j4cXXSYanaK1moCP5STGiZQiao41HpLwwc-xkcMEBTYL9dshjcQjBw7Owd5Fgy5Kej0bAK30_xCZjOrTxPSX0KxT51TmTPKuYfS14juAAasItnL4XuQ2uz_SgMzR-eKwk1eIAtHuddk5XUWr4s66Qju5bMHwjumGqTWJXw4xTIH8vKGnlAU1wVgr1ICVU94dfMRjAtYmqLUCOKLLZLPc6FkbpDr2Q-i7SxtccOAM7Lgz-Y188ekN_HDGbfQ2yW6kZV_pRZuhlwpTnLfX7U472UkEmbXYpmD2P4Mt3izaS1rGNVZUOlt7Jd6Ub-lVYs5QOju0Hl8_L_Fn1OPqNVmpieh_chXvafTqZQP0eho3Xu4hpUkSREwBa8q-2SNbJeV7zgZtp3kynDzBJmlAEYTxz-0QFF61Wdujyc9NIWkNjPT26phF0REv276pwyW39w8Bg4u3ikvKApU8U4YV9zwbwenQdoUa3z3HBT2_Hbii_wUs8jfJL4K2DEzJdhiIjtqQmUv7ShVxk5fWmwNrglfuNwOoLdK6sWWlVRGNWOdfKFASg5abGK8x9R5YyDOf-6JBgVOjZi8zzglzrL87hqGUBCAGXD2n2h8lb3tcNdvl7VsqKV2Z5n3LxGSU1HJEJU0g2RBrrV7CIs_iRb-5lV2PG0pneIJpyAIkITzXfNgvruAWvyUZculp7qRLQUWyNo5gnbgMc3BA7te5P04ir2d-JnEJKDbcDTbT4eoA7YquntupruGmptmHHfXsfQwKmRKXb4d3GX2q86w8SHS-lUsJNm7lo_BW1kz7-zXyc7ckx5cLf2Wq5YTZy5cVZ9gqssQHYfJuoExtiko6ND4J0MIMSkllp9g0lS88XTAPvnxtdpY_YA6RMxmvGwRhUO4mlk7HlEb03C2XhunmpXSEoZRhWxTF2pjNtwk_aqTnoIHIxtSLPZ-6E3OnZ2GMiVBcwcx-fki5TOzSgqN_lk-BEwz9wbJcLDEpNiGHOw9Tyjjj4oF2ncf9T023choTzLvXdOVZ2aFi5x3SrEpY5cq1dXFwWNj4ur1uT4s7s3seaaTcmKM501ioncHU4ll6I0-V7HCl0grtRxa0j0bARYVqefMJBhHpTwrNJonQpsfil8_XW1c6pltTWNDq4UlYsmIV82n-_gQrKhwGndkalCtOlob82IKfmO_P3V_CDVHuatskZ9J7Hynvo-IslkEBteTYhjUdAnMxiG2xKmdjqh269jpZrQi-T6cWHF2wCRv2QtUqCc_a-XzxC6OwN-r8LsVkr7ZXnlBo67MPQ640mqhYATonxDhWpfGmyzZo53P8SlBE_hHsVZXW321jCh9yBDPf4uHBIKHT9jR9WPZ1J1T5J8XH4qdEmamAk-k9oLWtYBbilG7tMIEKioqwW40jaZjm0z9fxwak5AgKkRMohR5JlHzJAQupyJSKZWCfuktho2z-2mo95sr7bNdFrP9_fDmEfhd2-hlBBA0ttxEW7Z-AQU4x03Iiq-MocoEcs1FCeDVzPP5DUIyK0CcYW7LWBExxnR2dD0FgydCRInNgh_VA__0biGWsgvqST7Acu69fBYzHNLeZOe-F7eojlBeoWKNjvs7svhDO2w2Bv1VUJHBucfGwC8wFfZ3dDTK3rJ4p6EHZ_ehiTTjw2dbx3QzJHOsg3qPfWeoWlOPXCPO6iDS3sW2SydnW-0-4gBwS3HSdbmMuAqzxTD1HI707cVxu0mhVyvD19qbqjeSJsTnPXQzyXJxjt7JZpbNGtk76HzUC5uJ9v1tUzIWWEY95mcM_ppZV40t1pFJhYj11nMUlN6oy7SXb1GyNnZnHaFlHZpqibMi0vnpzGhI2StvhzNoej25VX4afH5RnR1Auj7bd_Et8WZBFnfTQXyRU8De3_fNY0ewt1VgfMZdrsxivREFACVzccQL5XxXLMJyTQ4QQjwAqYx1fagOvd8SBOldGmZZheSbTM-s7L5vasiSl5h2W6Dv7nDZTGZycYk6_xEX7O4VehmQWkMRSk-O4_c4YmA6hp9CMueZdxtpMcVwnWnfDsypP0lP_T0rNN7I1QOLBJp66sKG5jtvbBpyb3MTbFHqKPTAJHe0sZE-BmR45pRG2ErteiZuf6ZlJ6ljDqCNgQk_kr1qJwIPlQX0dDPBRWUu2-8Qwu6toXPYdlkOeJaiDg9J0xs3wBt7CHLlWUejCj-lUo8rG4MYJrwKn-3YtnkkgPXRhalsdYL3EZptscG3Rt9QMiugm2qioICo66n8Tdhg3FIERbappOYFX61NuB9jnc-ZHdrRliGMnZLv7aaMXnFu9CZVGM1YFw2dUHi98VJLrWe7v-dyrrtuFuAvszhKc5kAMRk_jx9WUx_MS4nB3yig-Ts6qDxj1JDALwEHncU_mFZdtPofj2x3s4ZNQTimbVbAD0MO3qkZFXNeY7YVEb0zWLSM0hrN8Rhs-9OLabpE1hlsj8OMV5-njc5DgTNFtb2GYnxfPV0Z1mPOHvd9pUqgSsk_aQIh92PmqIupWoMkxxL7uP387liFHaJ1_ezIwSafE3DWRmgGrERfofrCtLy_972sbKAR5hAHsa5BpjlX1xE3wKB0U3SUClcnJRMripALWyHQYFci__R47tPLV7KNaCbUskR7kivV7SXTpH2GGdQAJ62VEmALh-J1IG4yxpg5dm56k4xGqUwMsBD84xs1rQJ9ZkczC8521IORVSLXN6pgKHohiik4M0ONFDbaHLoH5IUbmKLakU7CGTJam9bNQye3dZlU_JZIqqgq5G2CvsouCy6SR0IFfLRaca3XzMJOCGdiZruzfDReoj_BR8lti7BXczh0ul48oNN81hiYeP8BQRdzMA_tzPIyLUx5PkFZh8mZHsyIv1PtbVMnB9iPJB80858tvLQHl7s-RI0-mftyxUX2bM5O13Qfcrl8toGB_l8_x6O6dszKiwiU4G9Kc8RFcwrJ7B1nrr6MUVE36bl0l_BPm7bgfWF73FiXPEHH_7pprCsL9gE4dnZDBElM-KRwVUrFPygJKV7dZAVDthEPCYKYriwItQOXMRWN2HinEWq57LpkQp8llfy0LYdZz4b07HyhWdHe4qKEplcX00py1j_VwCZ99v-gGxfBetZEZrjWbqD9jr3jZWX6ViVWwsA4knuxdNB4NV7I4imJmvCMp8fqkA_2OJkqFvEfjfPkq67c52MKafpl0UBcYBcx50LyvNIAgDdiKo6nXm0dsW-tkBAq7HXT_NwvCfkOD-pKcXRRiTL-TIXHNIl0EPvK0WFpOdGP9zMmHPkQsyWLoAEB2fTgEm5cCzuU4XcjBV1guDA7NmWBdMb48WbJNQf2kj8gyxheosXI7RsBS9fE-zRXhfv0JOBDV9FO_I96Pq3GqeWJ6MF5uiiXNuu9Id1mWkWYCW2QdUcr8pVOU-HoJqALnR6IvWrJZ9dbX-BALiIf1Z3D3b8gVRgh74SdmoFCvliiaXP7bK1FpCOCrtg5a42PaeBzgZEHsKIxF1IL-zGg-0fUaNENbpbfK6PEeIChKV3WBsc4WrsRtscXQLU9bsj1JaX2W6vIhKj9TmTdTeX6stNjg6QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJEhUZHSQpMg"
       },
-      "module": "registry-service-v1",
+      "module": "core",
       "platforms": [
         "linux",
         "darwin",
         "windows"
       ],
       "rule_ids": [
-        "PR-REGS-006",
-        "PR-SLNK-004"
+        "CR-WIRE-007"
       ],
-      "runner": "trust_proof_gate"
+      "runner": "crypto_policy"
     },
     {
       "case_id": "rcm-crypto-key-invalid",
@@ -615,7 +617,7 @@
         "darwin",
         "windows"
       ],
-      "positive_control_id": "rcm-pos-registry-gatekeeper-quorum-admits",
+      "positive_control_id": "rcm-pos-sec-crypto-valid-window-and-exact-lengths-admit",
       "rule_ids": [
         "CR-WIRE-007"
       ],
@@ -848,6 +850,41 @@
       "runner": "git_resolve_and_delta"
     },
     {
+      "case_id": "rcm-pos-sec-med06-semver-prerelease-numeric-ordering",
+      "conformance_class": "core-store",
+      "description": "MED-06: SemVer 2.0.0 §11 compares prerelease numeric identifiers numerically (1.0.0-rc.10 > 1.0.0-rc.2)",
+      "expected": {
+        "outputs": {
+          "confirm_triggered": false,
+          "delta_status": "unchanged",
+          "manifest_mode": "manifestless",
+          "resolved_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "constraint": {
+          "range": "^1.0.0-rc.1"
+        },
+        "repo_tags": {
+          "v1.0.0-rc.10": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "v1.0.0-rc.2": "2222222222222222222222222222222222222222"
+        },
+        "url": "https://git.example/org/skills.git"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-MNFT-008"
+      ],
+      "runner": "git_resolve_and_delta"
+    },
+    {
       "case_id": "rcm-host-prerequisite-missing",
       "conformance_class": "core-store",
       "description": "Missing host OS commands declared in dependencies.system_commands[] refuse HOST_PREREQUISITE_MISSING",
@@ -874,7 +911,7 @@
         "darwin",
         "windows"
       ],
-      "positive_control_id": "rcm-pos-tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "positive_control_id": "rcm-pos-sec-med06-semver-prerelease-numeric-ordering",
       "rule_ids": [
         "CR-MNFT-003"
       ],
@@ -1061,7 +1098,7 @@
         "darwin",
         "windows"
       ],
-      "positive_control_id": "rcm-pos-tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "positive_control_id": "rcm-pos-sec-med06-semver-prerelease-numeric-ordering",
       "rule_ids": [
         "CR-MNFT-010"
       ],
@@ -1085,7 +1122,7 @@
         "darwin",
         "windows"
       ],
-      "positive_control_id": "rcm-pos-tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "positive_control_id": "rcm-pos-sec-med06-semver-prerelease-numeric-ordering",
       "rule_ids": [
         "CR-ARCH-002",
         "CR-MNFT-009"
@@ -1203,31 +1240,45 @@
       "runner": "dir_tree_digest"
     },
     {
-      "case_id": "rcm-pos-marker-v2-admits-owned-and-ds-store",
+      "case_id": "rcm-pos-lock-requested-tag-admitted",
       "conformance_class": "core-store",
-      "description": "Valid curator-ownership/2 admits owned files and ignores regular .DS_Store",
+      "description": "curator-lock/2 LockEntry.requested with tag passes Draft 2020-12 schema",
       "expected": {
         "outputs": {
-          "verified_count": 1
+          "type": "curator-lock/2"
         },
         "refusal_code": null,
         "verdict": "admit"
       },
       "inputs": {
-        "actual_entries": [
-          {
-            "kind": "file",
-            "path": "skills/demo/SKILL.md"
+        "doc": {
+          "entries": [
+            {
+              "manifest_mode": "manifest",
+              "mode": "full",
+              "requested": {
+                "tag": "v0.1.2"
+              },
+              "resource_id": {
+                "dir": "skills/colab-g4-glm53",
+                "kind": "skill",
+                "name": "colab-g4-glm53",
+                "scope": "profile",
+                "source_id": "colab"
+              },
+              "tree_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          ],
+          "lock_digest": "sha256:c30c51031e1c68a3e6b81f2c25f5788a5b0434e9a8d49c06bb954e2268c5af6d",
+          "profile_name": "colab-g4",
+          "protected_commands_pin": {
+            "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "version": "2.0.0"
           },
-          {
-            "kind": "file",
-            "path": "skills/demo/.DS_Store"
-          }
-        ],
-        "op": "marker_check",
-        "owned_paths": [
-          "skills/demo/SKILL.md"
-        ]
+          "scope": "profile",
+          "spec_version": "2.0.0",
+          "type": "curator-lock/2"
+        }
       },
       "module": "core",
       "platforms": [
@@ -1236,10 +1287,9 @@
         "windows"
       ],
       "rule_ids": [
-        "CR-LOCK-003",
-        "CR-LOCK-005"
+        "CR-LOCK-002"
       ],
-      "runner": "ownership_and_commands"
+      "runner": "wire_validate"
     },
     {
       "case_id": "rcm-legacy-state-migration-required",
@@ -1259,7 +1309,7 @@
         "darwin",
         "windows"
       ],
-      "positive_control_id": "rcm-pos-marker-v2-admits-owned-and-ds-store",
+      "positive_control_id": "rcm-pos-lock-requested-tag-admitted",
       "rule_ids": [
         "CR-LOCK-001",
         "CR-LOCK-003"
@@ -1389,6 +1439,45 @@
       "runner": "crash_recover"
     },
     {
+      "case_id": "rcm-pos-marker-v2-admits-owned-and-ds-store",
+      "conformance_class": "core-store",
+      "description": "Valid curator-ownership/2 admits owned files and ignores regular .DS_Store",
+      "expected": {
+        "outputs": {
+          "verified_count": 1
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "actual_entries": [
+          {
+            "kind": "file",
+            "path": "skills/demo/SKILL.md"
+          },
+          {
+            "kind": "file",
+            "path": "skills/demo/.DS_Store"
+          }
+        ],
+        "op": "marker_check",
+        "owned_paths": [
+          "skills/demo/SKILL.md"
+        ]
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-LOCK-003",
+        "CR-LOCK-005"
+      ],
+      "runner": "ownership_and_commands"
+    },
+    {
       "case_id": "rcm-ownership-conflict",
       "conformance_class": "core-store",
       "description": "Unowned sibling file inside managed root refuses OWNERSHIP_CONFLICT",
@@ -1483,6 +1572,32 @@
       "runner": "cli_contract_gate"
     },
     {
+      "case_id": "rcm-pos-sec-d8-mc2-ownership-marker-corrupt-admit",
+      "conformance_class": "core-store",
+      "description": "Draft.8 MC2: ownership_and_commands currentness marker_corrupt=True reports currentness='corrupt'",
+      "expected": {
+        "outputs": {
+          "currentness": "corrupt"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "marker_corrupt": true,
+        "op": "currentness"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-LOCK-004"
+      ],
+      "runner": "ownership_and_commands"
+    },
+    {
       "case_id": "rcm-lock-timeout",
       "conformance_class": "core-store",
       "description": "Bounded scope/home lock wait expiring refuses LOCK_TIMEOUT",
@@ -1500,7 +1615,7 @@
         "darwin",
         "windows"
       ],
-      "positive_control_id": "rcm-pos-tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "positive_control_id": "rcm-pos-sec-d8-mc2-ownership-marker-corrupt-admit",
       "rule_ids": [
         "CR-LOCK-012"
       ],
@@ -2027,6 +2142,38 @@
       "runner": "verdict_compose"
     },
     {
+      "case_id": "rcm-pos-sec-d9-pos-gatekeeper-eval-core-admit",
+      "conformance_class": "core-store",
+      "description": "Draft.9 W4 (D8-T08): gatekeeper_eval core positive control admits 2-of-2 passing notary verdicts",
+      "expected": {
+        "outputs": {
+          "gatekeeper_admitted": true,
+          "passes": 2
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "notary_verdicts": [
+          "pass",
+          "pass"
+        ],
+        "op": "gatekeeper_eval",
+        "quorum": 2,
+        "verifier_unreachable": false
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-WIRE-007"
+      ],
+      "runner": "trust_proof_gate"
+    },
+    {
       "case_id": "rcm-trust-verification-unavailable",
       "conformance_class": "core-store",
       "description": "Unreachable trust-verifier/1 refuses TRUST_VERIFICATION_UNAVAILABLE (never degrades to admit)",
@@ -2044,7 +2191,7 @@
         "darwin",
         "windows"
       ],
-      "positive_control_id": "rcm-pos-registry-gatekeeper-quorum-admits",
+      "positive_control_id": "rcm-pos-sec-d9-pos-gatekeeper-eval-core-admit",
       "rule_ids": [
         "CR-ARCH-002",
         "CR-PLCY-006"
@@ -2260,6 +2407,41 @@
       "runner": "verdict_compose"
     },
     {
+      "case_id": "rcm-pos-sec-d9-pos-register-provider-admit",
+      "conformance_class": "core-launch",
+      "description": "Draft.9 W4 (D8-T08): register_provider admits pinned external provider with matching SHA-256 and non-writable ancestry",
+      "expected": {
+        "outputs": {
+          "registered": "custom-prov-1"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "ancestry_writable": false,
+        "executable_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "kind": "external",
+        "observed_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "op": "register_provider",
+        "provider_id": "custom-prov-1",
+        "provider_unregistered": false,
+        "require_sha256": true,
+        "system_or_bundled_ids": [
+          "builtin-prov"
+        ]
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-PROV-001"
+      ],
+      "runner": "provider_gate"
+    },
+    {
       "case_id": "rcm-provider-unregistered",
       "conformance_class": "core-launch",
       "description": "Unregistered provider role or ID refuses PROVIDER_UNREGISTERED",
@@ -2278,7 +2460,7 @@
         "darwin",
         "windows"
       ],
-      "positive_control_id": "rcm-pos-tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "positive_control_id": "rcm-pos-sec-d9-pos-register-provider-admit",
       "rule_ids": [
         "CR-PROV-001"
       ],
@@ -2615,6 +2797,44 @@
       "runner": "provider_gate"
     },
     {
+      "case_id": "rcm-pos-sec-d3-passthrough-arity1-eq-admit",
+      "conformance_class": "core-launch",
+      "description": "Draft.3: Arity-1 allowlisted flag with matching =value and arity-0 bare flag admitted in hardened posture",
+      "expected": {
+        "outputs": {
+          "route_and_args_admitted": true
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "allowlisted_native_tail": [
+          "--verbose",
+          {
+            "arity": 1,
+            "flag": "--model",
+            "value_pattern": "^[a-z0-9-]+$"
+          }
+        ],
+        "op": "gateway_and_passthrough",
+        "passthrough_args": [
+          "--verbose",
+          "--model=opus-4"
+        ],
+        "posture": "hardened"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-HOME-007"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
       "case_id": "rcm-hook-setup-failed",
       "conformance_class": "core-launch",
       "description": "Third-party hook failing exact owner/mode/nlink metadata admission refuses HOOK_SETUP_FAILED",
@@ -2633,7 +2853,7 @@
         "darwin",
         "windows"
       ],
-      "positive_control_id": "rcm-pos-tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "positive_control_id": "rcm-pos-sec-d3-passthrough-arity1-eq-admit",
       "rule_ids": [
         "CR-HOME-003"
       ],
@@ -2789,7 +3009,7 @@
         "darwin",
         "windows"
       ],
-      "positive_control_id": "rcm-pos-tool-builtin-catalog-admitted-in-standard-g12-c35",
+      "positive_control_id": "rcm-pos-sec-d3-passthrough-arity1-eq-admit",
       "rule_ids": [
         "CR-HOME-006"
       ],
@@ -3095,36 +3315,35 @@
       "runner": "provider_gate"
     },
     {
-      "case_id": "rcm-pos-osc-7577-admit-valid-mac",
-      "conformance_class": "optional-module",
-      "description": "OSC 7577 authenticated resume with valid raw grammar, monotonic seq, and curator-osc-7577/2 HMAC admitted",
+      "case_id": "rcm-pos-cli-resume-explicit-session-id-admits",
+      "conformance_class": "core-launch",
+      "description": "Explicit --session matching catalog selects exact session",
       "expected": {
         "outputs": {
-          "decoded_bytes": 18,
-          "osc_kind": "7577"
+          "selected_session": "ses-1111111111111111"
         },
         "refusal_code": null,
         "verdict": "admit"
       },
       "inputs": {
-        "frame": "\u001b]7577;1;eyJzdGF0dXMiOiJyZWFkeSJ9;f02851b48bd5ecca97e323a96aa8f4debec3d4d6857362c11329452db7e16482\u001b\\",
-        "incarnation_nonce": "nonce-01",
-        "last_accepted_seq": 0,
-        "mac_key_hex": "1111111111111111111111111111111111111111111111111111111111111111",
-        "op": "osc_frame",
-        "osc_kind": "7577",
-        "session_id": "ses-0123456789abcdef"
+        "action": "resolve_resume",
+        "explicit_session_id": "ses-1111111111111111",
+        "matching_sessions": [
+          "ses-1111111111111111",
+          "ses-2222222222222222"
+        ],
+        "op": "project_and_resume_parse"
       },
-      "module": "session-host-v1",
+      "module": "core",
       "platforms": [
         "linux",
         "darwin",
         "windows"
       ],
       "rule_ids": [
-        "PR-SESS-005"
+        "CR-CLI-001"
       ],
-      "runner": "profile_gate"
+      "runner": "cli_contract_gate"
     },
     {
       "case_id": "rcm-session-unavailable",
@@ -3145,7 +3364,7 @@
         "darwin",
         "windows"
       ],
-      "positive_control_id": "rcm-pos-osc-7577-admit-valid-mac",
+      "positive_control_id": "rcm-pos-cli-resume-explicit-session-id-admits",
       "rule_ids": [
         "PR-SESS-001"
       ],
@@ -3412,6 +3631,38 @@
       "runner": "policy_eval"
     },
     {
+      "case_id": "rcm-pos-osc-7577-admit-valid-mac",
+      "conformance_class": "optional-module",
+      "description": "OSC 7577 authenticated resume with valid raw grammar, monotonic seq, and curator-osc-7577/2 HMAC admitted",
+      "expected": {
+        "outputs": {
+          "decoded_bytes": 18,
+          "osc_kind": "7577"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "frame": "\u001b]7577;1;eyJzdGF0dXMiOiJyZWFkeSJ9;f02851b48bd5ecca97e323a96aa8f4debec3d4d6857362c11329452db7e16482\u001b\\",
+        "incarnation_nonce": "nonce-01",
+        "last_accepted_seq": 0,
+        "mac_key_hex": "1111111111111111111111111111111111111111111111111111111111111111",
+        "op": "osc_frame",
+        "osc_kind": "7577",
+        "session_id": "ses-0123456789abcdef"
+      },
+      "module": "session-host-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-SESS-005"
+      ],
+      "runner": "profile_gate"
+    },
+    {
       "case_id": "rcm-osc-frame-invalid",
       "conformance_class": "optional-module",
       "description": "OSC 7501 frame exceeding 4096 bytes refuses OSC_FRAME_INVALID",
@@ -3439,5 +3690,5 @@
   ],
   "protocol": "Curator",
   "suite": "refusal-coverage-matrix",
-  "version": "2.0.0-draft.8"
+  "version": "2.0.0-draft.9"
 }

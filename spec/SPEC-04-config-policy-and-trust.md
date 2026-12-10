@@ -1,6 +1,6 @@
 # SPEC-04: Typed Configuration, Monotone Policy, Workspace Trust, and Artifact Gatekeeper
 
-- **Version:** `2.0.0-draft.8`
+- **Version:** `2.0.0-draft.9`
 - **Status:** `draft` (all normative rules tagged `decided`)
 - **Evidence / Maturity:** `vectors`
 - **Normative Language:** RFC 2119 and RFC 8174

@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Normative Differential Field Mask, Verb Data Schema Pointers & 18-Scenario Relay Catalog (SPEC-07 §6, CONFORMANCE.md §3). Normative authority moved out of tools/differential_gate.py into conformance/ + schemas/curator-cli-envelope.schema.json#/$defs/.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.8",
+  "version": "2.0.0-draft.9",
   "pinned_ambient_env": {
     "CURATOR_FIXED_UNIX": "1765000000",
     "CURATOR_FIXED_UUID_SEED": "00000000000000000000000000000001",
@@ -58,18 +58,19 @@
     "free_text_mask_fields": ["warnings[].message", "remedy", "checks[].detail"],
     "free_text_mask_rule": "cli_envelope_free_text_only",
     "differing_temp_roots_derived_masks": [
-      "locks/scope-project-<ROOT_HASH32>.lock",
-      "projects/<project_id>/roots/<ROOT_HASH32>/ownership.json",
-      "projects/<project_id>/roots/<ROOT_HASH32>/project-context.json",
+      "locks/scope-project-<ROOT_HASH32_<i>>.lock",
+      "projects/<project_id>/roots/<ROOT_HASH32_<i>>/ownership.json",
+      "projects/<project_id>/roots/<ROOT_HASH32_<i>>/project-context.json",
       "LaunchSpec.plan_digest"
     ],
+    "root_hash32_normalization_rule": "per_scenario_indexed_first_appearance_no_collision",
     "plan_digest_mask_rule": "self_consistent_launch_spec_only",
     "mask_sentinels": {
       "kernel_id": "<MASKED>",
       "test_mode": "<MASKED>",
       "free_text": "<MASKED_FREE_TEXT>",
       "plan_digest": "<MASKED_PLAN_DIGEST>",
-      "root_hash32": "<ROOT_HASH32>",
+      "root_hash32": "<ROOT_HASH32_<i>>",
       "manager_home": "<MANAGER_HOME>",
       "project_root": "<PROJECT_ROOT>",
       "worktree_root": "<WORKTREE_ROOT>",
@@ -78,16 +79,30 @@
     }
   },
   "differential_digest_spec": {
-    "$comment": "Normative multi-scenario differential_digest_sha256 preimage (W-01, GOVERNANCE.md §4.2, CONFORMANCE.md §5.1, SPEC-07 §6).",
+    "$comment": "Normative multi-scenario differential_digest_sha256 preimage (W-01, D8-W01, GOVERNANCE.md §4.2, CONFORMANCE.md §5.1, SPEC-07 §6).",
     "algorithm": "sha256",
     "encoding": "lowercase_hex64",
     "scenario_sort_order": "ascending_utf8_scenario_id",
-    "snapshot_key_sort_order": "ascending_utf8_normalized_rel_path",
+    "snapshot_key_sort_order": "rfc8785_utf16be_normalized_rel_path",
     "serialization": "compact_rfc8785_jcs_utf8_lf_terminated",
     "require_non_empty": true,
+    "forbid_empty_snapshot": true,
     "require_unique_scenario_ids": true,
     "require_registered_scenario_ids": true,
+    "forbid_duplicate_json_keys": true,
     "forbid_all_zero_digest": true,
+    "snapshot_key_conventions": {
+      "root_prefixes": {
+        "manager_home": "manager_home/",
+        "project_root": "project_root/",
+        "worktree_root": "worktree_root/"
+      },
+      "cli_envelope_keys": {
+        "single_command": "cli/00-envelope.json",
+        "multi_command_pattern": "^cli/[0-9]{2}-[a-z0-9-]+\\.json$"
+      },
+      "differing_temp_roots": true
+    },
     "record_schema": {
       "type": "object",
       "additionalProperties": false,

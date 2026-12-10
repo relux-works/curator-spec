@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Unified 2-Scope Registry & Canonical Shared <manager-home> Layout (SPEC-02, SPEC-03, SPEC-06). Legacy 'global' scope collapses into reserved profile 'default'. Project locks live strictly under <manager-home>/locks/scope-project-<root_hash32>.lock (never inside mutable .agents/) and machine-local per-root project ownership lives at <manager-home>/projects/<project_id>/roots/<root_hash32>/ownership.json so .agents/ is 100% portable Git-tracked state.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.8",
+  "version": "2.0.0-draft.9",
   "resource_id_tuple": ["scope", "kind", "source_id", "dir", "name"],
   "reserved_default_profile": "default",
   "scopes": [

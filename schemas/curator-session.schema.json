@@ -153,7 +153,7 @@
         "control_capability_token": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
         "broker_capability_token": {
           "$ref": "curator-common.schema.json#/$defs/Hex64",
-          "description": "Core-minted 256-bit credential-broker/1 capability token (mandatory whenever credential-broker/1 is active for the session; delivered raw strictly over the spawn secret channel while broker stores only SHA256(token); pairwise distinct from read_capability_token, control_capability_token, host_admin_token, and env_secret_pipe_nonce; DEC-07, S-6r, D7-7)."
+          "description": "Core-minted 256-bit credential-broker/1 capability token (mandatory whenever credential-broker/1 is active for the session; raw 64-hex token persisted strictly in owner-only 0600 sessions/<session_id>.caps.json while ONLY its SHA-256 digest session_capability_token_sha256 crosses persistent daemon IPC during prepare-lease authenticated by broker_admin_token; pairwise distinct from read_capability_token, control_capability_token, host_admin_token, broker_admin_token, and env_secret_pipe_nonce; DEC-07, DEC-21, S-6r, D7-7)."
         },
         "created_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
@@ -187,7 +187,7 @@
         "result_envelope": { "$ref": "curator-cli-envelope.schema.json" },
         "issued_at_unix": {
           "$ref": "curator-common.schema.json#/$defs/Uint53",
-          "description": "Optional originating RunRequest issuance Unix timestamp (SPEC-07 §3.1; MUST satisfy issued_at_unix <= created_at_unix when present)."
+          "description": "Optional originating RunRequest issuance Unix timestamp (SPEC-07 §3.1; MUST satisfy issued_at_unix <= created_at_unix and issued_at_unix > pruned_before_unix when present)."
         },
         "pruned_before_unix": {
           "$ref": "curator-common.schema.json#/$defs/Uint53",
@@ -240,7 +240,7 @@
       ]
     },
     "RunRequest": {
-      "description": "Closed machine-caller request object for `curator run --request -` / `--request-fd N` and canonical normalized preimage for flag-only `curator run --operation-id` context-bound curator-run-request-digest/2 computation (SPEC-07 §3.1, SCH-H3). Required issued_at_unix/expires_at_unix MUST satisfy issued_at_unix <= expires_at_unix <= issued_at_unix + 300.",
+      "description": "Closed machine-caller request object for `curator run --request -` / `--request-fd N` and canonical normalized preimage for flag-only `curator run --operation-id` context-bound curator-run-request-digest/2 computation (SPEC-07 §3.1, SCH-H3, DEC-25). Required issued_at_unix/expires_at_unix MUST satisfy 0 <= issued_at_unix <= expires_at_unix <= issued_at_unix + 300 (validated BEFORE ledger lookup and excluded alongside operation_id from curator-run-request-digest/2).",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "issued_at_unix", "expires_at_unix"],

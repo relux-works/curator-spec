@@ -3,29 +3,35 @@
 
 Normative schemas, field masks, and scenario definitions are loaded directly from:
   - `schemas/curator-cli-envelope.schema.json#/$defs/CliData*` (10 closed verb `data` schemas)
-  - `conformance/differential-scenarios.json` (field mask, state surface, and 18 scenarios)
+  - `conformance/differential-scenarios.json` (field mask, state surface, snapshot key conventions, and 18 scenarios)
+  - `conformance/floor.json` (`min_differential_scenarios` floor)
 
 Provides:
   1. Byte-identical canonical JCS NDJSON comparator (`--compare <a.ndjson> <b.ndjson>`)
      for verifying independent conforming implementations against `curator_verifier.py`.
-  2. Concrete closed host-dependent field masking (`SPEC-07 §6`) normalizing ONLY:
+  2. Pre-mask Draft 2020-12 & field-type validation followed by concrete closed host-dependent
+     field masking (`SPEC-07 §6`) normalizing ONLY:
      - KernelFileID (`volume_id`, `file_id`, `boot_id`, `volume_uuid`; preserving `platform`),
-     - KernelProcessIdentity (`boot_id`, `pid`, `start_time`, `uid`, `pid_namespace_id`),
+     - KernelProcessIdentity (`boot_id`, `pid`, `start_time`, `uid`, `pid_namespace_id`; validating strict integer `pid` before masking!),
      - `claims.json` `file_id:*` and `parent_leaf:*` keys (preserving `platform`, `leaf_hex`, AND exact array order — unsorted `claims.json` MUST fail!),
      - host root prefixes with strict `/` segment boundary checks,
-     - `test_mode` and CLI envelope free-text strings (`warnings[].message`, `remedy`, `data.checks[].detail` ONLY — preserving codes/statuses!), and
-     - (when comparing across differing temporary roots) derived `scope-project-<root_hash32>` /
-       `roots/<root_hash32>/{ownership,project-context}.json` hashes and self-consistent
-       `LaunchSpec.plan_digest` ONLY (never arbitrary recursive `plan_digest` keys!).
-  3. Normative multi-scenario `differential_digest_sha256` aggregation (`W-01`, `GOVERNANCE.md §4.2`):
-     sorts closed `{"scenario_id","snapshot"}` records in ascending UTF-8 byte order of `scenario_id`,
-     encodes non-JSON regular files as `{"byte_length","encoding":"raw_sha256","sha256"}`,
-     serializes each record as compact Restricted RFC 8785 JCS UTF-8 terminated by `0x0A`,
+     - `curator-cli-envelope/2` `test_mode` (strictly scoped to `curator-cli-envelope/2`, NEVER non-envelope objects!) and CLI envelope free-text strings (`warnings[].message`, `remedy`, `doctor` `data.checks[].detail` ONLY — preserving codes/statuses!), and
+     - (when comparing across differing temporary roots) deterministic per-scenario indexed
+       `scope-project-<ROOT_HASH32_<i>>.lock` / `roots/<ROOT_HASH32_<i>>/{ownership,project-context}.json`
+       hashes in first-appearance order (refusing any normalized snapshot key collision!) and
+       self-consistent `LaunchSpec.plan_digest` ONLY (never arbitrary recursive `plan_digest` keys!).
+  3. Normative multi-scenario `differential_digest_sha256` aggregation (`W-01`, `D8-W01`, `GOVERNANCE.md §4.2`):
+     parses suite JSON strictly (rejecting duplicate keys), enforces `len(suite) >= min_differential_scenarios`,
+     forbids empty `{}` snapshots, sorts closed `{"scenario_id","snapshot"}` records in ascending UTF-8 byte
+     order of `scenario_id`, encodes non-JSON regular files as `{"byte_length","encoding":"raw_sha256","sha256"}`,
+     serializes each record via canonical RFC 8785 UTF-16BE JCS UTF-8 terminated by `0x0A`,
      verifies byte-for-byte stream parity across implementations (`--compare-suite <a.json> <b.json>`),
      and computes the non-zero 64-char lowercase hex SHA-256 over the concatenated stream.
-  4. `--self-test` verifying field masking, multi-scenario `differential_digest_sha256`,
-     divergence detection, normative verb `data` schemas, scenario catalog floor compliance,
-     and NDJSON stream parity.
+  4. `--self-test` verifying field masking, indexed `<ROOT_HASH32_<i>>` collision refusal,
+     pre-mask schema/type validation, duplicate-key / empty-snapshot / floor enforcement,
+     `test_mode` envelope scoping, RFC 8785 UTF-16BE JCS sorting, multi-scenario
+     `differential_digest_sha256`, divergence detection, normative verb `data` schemas,
+     scenario catalog floor compliance, and NDJSON stream parity.
 """
 
 from __future__ import annotations
@@ -41,11 +47,18 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import curator_verifier as cv  # noqa: E402
+
 SCENARIOS_PATH = ROOT / "conformance" / "differential-scenarios.json"
+FLOOR_PATH = ROOT / "conformance" / "floor.json"
 CLI_ENVELOPE_SCHEMA_PATH = ROOT / "schemas" / "curator-cli-envelope.schema.json"
 
 # Canonical paths verified against registry/scopes.json#canonical_layout & conformance/differential-scenarios.json
 _REQUIRED_CANONICAL_STATE_PATHS = (
+    ".agents/.gitattributes",
+    ".agents/.gitignore",
     ".agents/curator-lock.json",
     "projects/<project_id>/roots/<root_hash32>/ownership.json",
     "projects/<project_id>/roots/<root_hash32>/project-context.json",
@@ -59,12 +72,35 @@ _REQUIRED_CANONICAL_STATE_PATHS = (
 )
 
 
+def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for k, v in pairs:
+        if k in out:
+            raise ValueError(f"duplicate JSON object key: {k!r}")
+        out[k] = v
+    return out
+
+
+def loads_strict_json(raw: str | bytes) -> Any:
+    """Parse strict UTF-8 JSON rejecting duplicate object keys."""
+    text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else raw
+    return json.loads(text, object_pairs_hook=_reject_duplicate_keys)
+
+
 def _load_normative_catalog() -> dict[str, Any]:
-    return json.loads(SCENARIOS_PATH.read_text(encoding="utf-8"))
+    return loads_strict_json(SCENARIOS_PATH.read_text(encoding="utf-8"))
+
+
+def _load_min_differential_scenarios() -> int:
+    floor = loads_strict_json(FLOOR_PATH.read_text(encoding="utf-8"))
+    val = floor.get("floors", {}).get("min_differential_scenarios")
+    if type(val) is not int or val < 1:
+        raise ValueError(f"invalid min_differential_scenarios in {FLOOR_PATH}: {val!r}")
+    return val
 
 
 def _load_verb_data_schemas(catalog: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    cli_doc = json.loads(CLI_ENVELOPE_SCHEMA_PATH.read_text(encoding="utf-8"))
+    cli_doc = loads_strict_json(CLI_ENVELOPE_SCHEMA_PATH.read_text(encoding="utf-8"))
     defs = cli_doc.get("$defs", {})
     out: dict[str, dict[str, Any]] = {}
     for verb, ref in catalog.get("verb_data_schema_refs", {}).items():
@@ -78,18 +114,20 @@ def _load_verb_data_schemas(catalog: dict[str, Any]) -> dict[str, dict[str, Any]
 
 
 _CATALOG = _load_normative_catalog()
+MIN_DIFFERENTIAL_SCENARIOS: int = _load_min_differential_scenarios()
 PINNED_AMBIENT_ENV: dict[str, str] = dict(_CATALOG["pinned_ambient_env"])
 NORMATIVE_STATE_SURFACE: tuple[str, ...] = tuple(_CATALOG["normative_state_surface"])
 TEST_DOUBLES: tuple[str, ...] = tuple(_CATALOG["test_doubles"])
 DIFFERENTIAL_FIELD_MASK: dict[str, Any] = dict(_CATALOG["field_mask"])
 DIFFERENTIAL_DIGEST_SPEC: dict[str, Any] = dict(_CATALOG["differential_digest_spec"])
+SNAPSHOT_KEY_CONVENTIONS: dict[str, Any] = dict(DIFFERENTIAL_DIGEST_SPEC["snapshot_key_conventions"])
 VERB_DATA_SCHEMAS: dict[str, dict[str, Any]] = _load_verb_data_schemas(_CATALOG)
 DIFFERENTIAL_SCENARIOS: list[dict[str, Any]] = list(_CATALOG["scenarios"])
 REGISTERED_SCENARIO_IDS: frozenset[str] = frozenset(sc["id"] for sc in DIFFERENTIAL_SCENARIOS)
 
-_SCOPE_LOCK_HASH_RE = re.compile(r"scope-project-[0-9a-f]{32}\.lock")
+_SCOPE_LOCK_HASH_RE = re.compile(r"(scope-project-)([0-9a-f]{32})(\.lock)")
 _PROJECT_ROOT_FILE_RE = re.compile(
-    r"(projects/proj-[0-9a-f]{32,64}/roots/)[0-9a-f]{32}(/(?:ownership|project-context)\.json)"
+    r"(projects/proj-[0-9a-f]{32,64}/roots/)([0-9a-f]{32})(/(?:ownership|project-context)\.json)"
 )
 _CLAIM_FILE_ID_KEY_RE = re.compile(
     r"^file_id:(linux|darwin|windows):(0|[1-9][0-9]{0,38}):(0|[1-9][0-9]{0,38})\Z"
@@ -97,12 +135,28 @@ _CLAIM_FILE_ID_KEY_RE = re.compile(
 _CLAIM_PARENT_LEAF_KEY_RE = re.compile(
     r"^parent_leaf:(linux|darwin|windows):(0|[1-9][0-9]{0,38}):(0|[1-9][0-9]{0,38}):([0-9a-f]{16,64})\Z"
 )
+_CLAIM_OPAQUE_KEY_RE = re.compile(r"^opaque:[a-z0-9][a-z0-9:._-]{0,127}\Z")
+_CLI_ENVELOPE_SINGLE_KEY: str = str(SNAPSHOT_KEY_CONVENTIONS["cli_envelope_keys"]["single_command"])
+_CLI_ENVELOPE_MULTI_RE = re.compile(
+    str(SNAPSHOT_KEY_CONVENTIONS["cli_envelope_keys"]["multi_command_pattern"]).removesuffix("$") + r"\Z"
+)
+
+
+def _is_valid_cli_envelope_key(key: str) -> bool:
+    return key == _CLI_ENVELOPE_SINGLE_KEY or bool(_CLI_ENVELOPE_MULTI_RE.match(key))
+_UINT128_RE = re.compile(r"^(0|[1-9][0-9]{0,38})\Z")
+_MAX_UINT128 = (1 << 128) - 1
+_MAX_UINT53 = 9007199254740991
+_VALID_PLATFORMS = frozenset({"linux", "darwin", "windows"})
+
 _KERNEL_FILE_ID_REQ = frozenset({"platform", "boot_id", "volume_id", "file_id"})
 _KERNEL_FILE_ID_ALL = frozenset({"platform", "boot_id", "volume_id", "file_id", "volume_uuid"})
 _KERNEL_PROC_ID_REQ = frozenset({"boot_id", "pid", "start_time", "uid"})
 _KERNEL_PROC_ID_ALL = frozenset({"boot_id", "pid", "start_time", "uid", "pid_namespace_id"})
 
 _SCHEMA_REGISTRY_CACHE: Any = None
+_CLI_ENVELOPE_VALIDATOR_CACHE: Any = None
+_VERB_DATA_VALIDATORS_CACHE: dict[str, Any] = {}
 
 
 def _get_schema_registry() -> Any:
@@ -113,7 +167,7 @@ def _get_schema_registry() -> Any:
 
     resources = []
     for sp in sorted((ROOT / "schemas").glob("*.schema.json")):
-        doc = json.loads(sp.read_text(encoding="utf-8"))
+        doc = loads_strict_json(sp.read_text(encoding="utf-8"))
         res = Resource.from_contents(doc)
         if "$id" in doc:
             resources.append((doc["$id"], res))
@@ -122,21 +176,108 @@ def _get_schema_registry() -> Any:
     return _SCHEMA_REGISTRY_CACHE
 
 
+def _get_cli_envelope_validator() -> Any:
+    global _CLI_ENVELOPE_VALIDATOR_CACHE
+    if _CLI_ENVELOPE_VALIDATOR_CACHE is not None:
+        return _CLI_ENVELOPE_VALIDATOR_CACHE
+    import jsonschema  # type: ignore
+
+    cli_doc = loads_strict_json(CLI_ENVELOPE_SCHEMA_PATH.read_text(encoding="utf-8"))
+    _CLI_ENVELOPE_VALIDATOR_CACHE = jsonschema.Draft202012Validator(
+        cli_doc, registry=_get_schema_registry()
+    )
+    return _CLI_ENVELOPE_VALIDATOR_CACHE
+
+
+def _is_valid_uint128_str(val: Any) -> bool:
+    if type(val) is not str:
+        return False
+    if not _UINT128_RE.match(val):
+        return False
+    return int(val) <= _MAX_UINT128
+
+
+def _validate_kernel_file_id(node: dict[str, Any]) -> None:
+    """Validate KernelFileID schema & field types strictly BEFORE masking."""
+    platform = node.get("platform")
+    if type(platform) is not str or platform not in _VALID_PLATFORMS:
+        raise ValueError(f"KernelFileID.platform invalid: {platform!r}")
+    boot_id = node.get("boot_id")
+    if (
+        type(boot_id) is not str
+        or not (1 <= len(boot_id) <= 128)
+        or not cv._check_string_hygiene(boot_id, allow_lf=False, allow_tab=False)
+    ):
+        raise ValueError(f"KernelFileID.boot_id invalid: {boot_id!r}")
+    if not _is_valid_uint128_str(node.get("volume_id")):
+        raise ValueError(f"KernelFileID.volume_id invalid: {node.get('volume_id')!r}")
+    if not _is_valid_uint128_str(node.get("file_id")):
+        raise ValueError(f"KernelFileID.file_id invalid: {node.get('file_id')!r}")
+    if "volume_uuid" in node:
+        vuuid = node["volume_uuid"]
+        if (
+            type(vuuid) is not str
+            or not (1 <= len(vuuid) <= 128)
+            or not cv._check_string_hygiene(vuuid, allow_lf=False, allow_tab=False)
+        ):
+            raise ValueError(f"KernelFileID.volume_uuid invalid: {vuuid!r}")
+
+
+def _validate_kernel_process_identity(node: dict[str, Any]) -> None:
+    """Validate KernelProcessIdentity schema & field types strictly BEFORE masking (e.g. pid must be PositiveUint53 int)."""
+    boot_id = node.get("boot_id")
+    if (
+        type(boot_id) is not str
+        or not (1 <= len(boot_id) <= 128)
+        or not cv._check_string_hygiene(boot_id, allow_lf=False, allow_tab=False)
+    ):
+        raise ValueError(f"KernelProcessIdentity.boot_id invalid: {boot_id!r}")
+    pid = node.get("pid")
+    if type(pid) is not int or not (1 <= pid <= _MAX_UINT53):
+        raise ValueError(f"KernelProcessIdentity.pid must be integer in [1, {_MAX_UINT53}], got {pid!r}")
+    if not _is_valid_uint128_str(node.get("start_time")):
+        raise ValueError(f"KernelProcessIdentity.start_time invalid: {node.get('start_time')!r}")
+    uid = node.get("uid")
+    if (
+        type(uid) is not str
+        or not (1 <= len(uid) <= 128)
+        or not cv._check_string_hygiene(uid, allow_lf=False, allow_tab=False)
+    ):
+        raise ValueError(f"KernelProcessIdentity.uid invalid: {uid!r}")
+    if "pid_namespace_id" in node:
+        if not _is_valid_uint128_str(node["pid_namespace_id"]):
+            raise ValueError(f"KernelProcessIdentity.pid_namespace_id invalid: {node['pid_namespace_id']!r}")
+
+
+def validate_cli_envelope(node: dict[str, Any]) -> list[str]:
+    """Validate a curator-cli-envelope/2 object (including closed CliData* / CliRefusalData) BEFORE masking."""
+    if not isinstance(node, dict):
+        return ["curator-cli-envelope/2 must be an object"]
+    try:
+        validator = _get_cli_envelope_validator()
+    except ImportError:
+        return ["jsonschema is required for Draft 2020-12 curator-cli-envelope/2 validation"]
+    return [e.message for e in validator.iter_errors(node)]
+
+
 def _normalize_prefixes(
     manager_home: str | None,
     project_root: str | None,
     worktree_root: str | None,
 ) -> list[tuple[str, str]]:
     pairs: list[tuple[str, str]] = []
-    for raw, placeholder in (
-        (manager_home, "<MANAGER_HOME>"),
-        (project_root, "<PROJECT_ROOT>"),
-        (worktree_root, "<WORKTREE_ROOT>"),
+    for name, raw, placeholder in (
+        ("manager_home", manager_home, "<MANAGER_HOME>"),
+        ("project_root", project_root, "<PROJECT_ROOT>"),
+        ("worktree_root", worktree_root, "<WORKTREE_ROOT>"),
     ):
-        if raw:
-            clean = raw.replace("\\", "/").rstrip("/")
-            if clean:
-                pairs.append((clean, placeholder))
+        if raw is None:
+            continue
+        if type(raw) is not str:
+            raise ValueError(f"{name} prefix must be a string or None, got {type(raw).__name__}")
+        clean = raw.replace("\\", "/").rstrip("/")
+        if clean:
+            pairs.append((clean, placeholder))
     pairs.sort(key=lambda p: len(p[0]), reverse=True)
     return pairs
 
@@ -153,10 +294,20 @@ def _replace_prefix_strict(text: str, pref: str, placeholder: str) -> str:
     return pat.sub(placeholder, text)
 
 
+def _sub_root_hash(m: re.Match[str], root_hash_map: dict[str, str]) -> str:
+    raw_hash = m.group(2)
+    tag = root_hash_map.get(raw_hash)
+    if tag is None:
+        tag = f"<ROOT_HASH32_{len(root_hash_map)}>"
+        root_hash_map[raw_hash] = tag
+    return f"{m.group(1)}{tag}{m.group(3)}"
+
+
 def _mask_string(
     value: str,
     prefix_pairs: list[tuple[str, str]],
     differing_temp_roots: bool,
+    root_hash_map: dict[str, str],
 ) -> str:
     out = value
     if prefix_pairs:
@@ -167,19 +318,27 @@ def _mask_string(
         if replaced != norm:
             out = replaced
     if differing_temp_roots:
-        out = _SCOPE_LOCK_HASH_RE.sub("scope-project-<ROOT_HASH32>.lock", out)
-        out = _PROJECT_ROOT_FILE_RE.sub(r"\1<ROOT_HASH32>\2", out)
+        out = _SCOPE_LOCK_HASH_RE.sub(lambda m: _sub_root_hash(m, root_hash_map), out)
+        out = _PROJECT_ROOT_FILE_RE.sub(lambda m: _sub_root_hash(m, root_hash_map), out)
     return out
 
 
-def _mask_claim_key(key_str: str) -> str:
-    m_fid = _CLAIM_FILE_ID_KEY_RE.match(key_str)
-    if m_fid:
+def _mask_claim_key(key_kind: str, key_str: str) -> str:
+    if key_kind == "file_id":
+        m_fid = _CLAIM_FILE_ID_KEY_RE.match(key_str)
+        if not m_fid or int(m_fid.group(2)) > _MAX_UINT128 or int(m_fid.group(3)) > _MAX_UINT128:
+            raise ValueError(f"invalid file_id claim key: {key_str!r}")
         return f"file_id:{m_fid.group(1)}:<MASKED>:<MASKED>"
-    m_pl = _CLAIM_PARENT_LEAF_KEY_RE.match(key_str)
-    if m_pl:
+    if key_kind == "parent_leaf":
+        m_pl = _CLAIM_PARENT_LEAF_KEY_RE.match(key_str)
+        if not m_pl or int(m_pl.group(2)) > _MAX_UINT128 or int(m_pl.group(3)) > _MAX_UINT128:
+            raise ValueError(f"invalid parent_leaf claim key: {key_str!r}")
         return f"parent_leaf:{m_pl.group(1)}:<MASKED>:<MASKED>:{m_pl.group(4)}"
-    return key_str
+    if key_kind == "opaque_claim":
+        if not _CLAIM_OPAQUE_KEY_RE.match(key_str):
+            raise ValueError(f"invalid opaque_claim key: {key_str!r}")
+        return key_str
+    raise ValueError(f"unknown claim key_kind: {key_kind!r}")
 
 
 def _launch_spec_plan_digest_is_self_consistent(node: dict[str, Any]) -> bool:
@@ -189,7 +348,7 @@ def _launch_spec_plan_digest_is_self_consistent(node: dict[str, Any]) -> bool:
         return False
     body = {k: v for k, v in node.items() if k != "plan_digest"}
     try:
-        canon = _jcs_compact_bytes(body)
+        canon = cv.jcs_encode(body, allow_signed_int=True).encode("utf-8")
     except ValueError:
         return False
     expected = "sha256:" + hashlib.sha256(b"curator-launch-digest/2\x00" + canon).hexdigest()
@@ -203,18 +362,21 @@ def mask_differential_object(
     project_root: str | None = None,
     worktree_root: str | None = None,
     differing_temp_roots: bool = False,
+    root_hash_map: dict[str, str] | None = None,
 ) -> Any:
-    """Apply the closed SPEC-07 §6 differential field mask without hiding semantic drift."""
+    """Validate schemas/types BEFORE applying the closed SPEC-07 §6 differential field mask."""
     prefix_pairs = _normalize_prefixes(manager_home, project_root, worktree_root)
+    rhm: dict[str, str] = root_hash_map if root_hash_map is not None else {}
 
     def _walk(node: Any) -> Any:
         if isinstance(node, str):
-            return _mask_string(node, prefix_pairs, differing_temp_roots)
+            return _mask_string(node, prefix_pairs, differing_temp_roots, rhm)
         if isinstance(node, list):
             return [_walk(item) for item in node]
         if isinstance(node, dict):
             keys = set(node.keys())
             if _KERNEL_FILE_ID_REQ.issubset(keys) and keys.issubset(_KERNEL_FILE_ID_ALL):
+                _validate_kernel_file_id(node)
                 masked_fid: dict[str, Any] = {
                     "platform": node["platform"],
                     "boot_id": "<MASKED>",
@@ -225,6 +387,7 @@ def mask_differential_object(
                     masked_fid["volume_uuid"] = "<MASKED>"
                 return masked_fid
             if _KERNEL_PROC_ID_REQ.issubset(keys) and keys.issubset(_KERNEL_PROC_ID_ALL):
+                _validate_kernel_process_identity(node)
                 masked_pid: dict[str, Any] = {
                     "boot_id": "<MASKED>",
                     "pid": "<MASKED>",
@@ -234,55 +397,86 @@ def mask_differential_object(
                 if "pid_namespace_id" in node:
                     masked_pid["pid_namespace_id"] = "<MASKED>"
                 return masked_pid
+
             is_cli_envelope = node.get("type") == "curator-cli-envelope/2"
+            if is_cli_envelope:
+                env_errs = validate_cli_envelope(node)
+                if env_errs:
+                    raise ValueError(f"invalid curator-cli-envelope/2 before masking: {env_errs[0]}")
+
             is_launch_spec = node.get("type") == "curator-launch-spec/2"
             mask_this_plan_digest = (
                 differing_temp_roots
                 and is_launch_spec
                 and _launch_spec_plan_digest_is_self_consistent(node)
             )
-            is_claim_entry = (
-                "key_kind" in node
-                and "key" in node
-                and node.get("key_kind") in ("file_id", "parent_leaf", "opaque_claim")
-                and isinstance(node.get("key"), str)
-            )
+            is_claim_entry = "key_kind" in node and "key" in node
+            if is_claim_entry:
+                kk = node.get("key_kind")
+                kv = node.get("key")
+                if kk not in ("file_id", "parent_leaf", "opaque_claim") or type(kv) is not str:
+                    raise ValueError(f"invalid claim entry key_kind/key: key_kind={kk!r}, key={kv!r}")
+
             out: dict[str, Any] = {}
-            for k in sorted(node.keys()):
+            for k in sorted(node.keys(), key=lambda s: s.encode("utf-16-be")):
                 v = node[k]
-                if k == "test_mode" and isinstance(v, bool):
+                if is_cli_envelope and k == "test_mode":
+                    if type(v) is not bool:
+                        raise ValueError(f"curator-cli-envelope/2#test_mode must be bool, got {v!r}")
                     out[k] = "<MASKED>"
                 elif is_cli_envelope and k == "remedy" and isinstance(v, str):
+                    if not cv._check_string_hygiene(v, allow_lf=True, allow_tab=True):
+                        raise ValueError(f"curator-cli-envelope/2#remedy fails WIRE_STRING hygiene: {v!r}")
                     out[k] = "<MASKED_FREE_TEXT>"
                 elif is_cli_envelope and k == "warnings" and isinstance(v, list):
                     masked_warns: list[Any] = []
                     for w in v:
                         if isinstance(w, dict):
-                            mw = _walk(w)
-                            if isinstance(mw.get("message"), str):
-                                mw["message"] = "<MASKED_FREE_TEXT>"
+                            mw: dict[str, Any] = {}
+                            for wk in sorted(w.keys(), key=lambda s: s.encode("utf-16-be")):
+                                if wk == "message" and isinstance(w[wk], str):
+                                    if not cv._check_string_hygiene(w[wk], allow_lf=True, allow_tab=True):
+                                        raise ValueError(
+                                            f"curator-cli-envelope/2#warnings[].message fails WIRE_STRING hygiene: {w[wk]!r}"
+                                        )
+                                    mw[wk] = "<MASKED_FREE_TEXT>"
+                                else:
+                                    mw[wk] = _walk(w[wk])
                             masked_warns.append(mw)
                         else:
                             masked_warns.append(_walk(w))
                     out[k] = masked_warns
                 elif is_cli_envelope and k == "data" and isinstance(v, dict):
-                    md = _walk(v)
-                    if isinstance(md.get("checks"), list):
-                        masked_checks: list[Any] = []
-                        for chk in md["checks"]:
-                            if isinstance(chk, dict):
-                                mc = dict(chk)
-                                if isinstance(mc.get("detail"), str):
-                                    mc["detail"] = "<MASKED_FREE_TEXT>"
-                                masked_checks.append(mc)
+                    if node.get("verb") == "doctor" and isinstance(v.get("checks"), list):
+                        md: dict[str, Any] = {}
+                        for dk in sorted(v.keys(), key=lambda s: s.encode("utf-16-be")):
+                            if dk == "checks":
+                                masked_checks: list[Any] = []
+                                for chk in v["checks"]:
+                                    if isinstance(chk, dict):
+                                        mc: dict[str, Any] = {}
+                                        for ck in sorted(chk.keys(), key=lambda s: s.encode("utf-16-be")):
+                                            if ck == "detail" and isinstance(chk[ck], str):
+                                                if not cv._check_string_hygiene(chk[ck], allow_lf=True, allow_tab=True):
+                                                    raise ValueError(
+                                                        f"curator-cli-envelope/2#data.checks[].detail fails WIRE_STRING hygiene: {chk[ck]!r}"
+                                                    )
+                                                mc[ck] = "<MASKED_FREE_TEXT>"
+                                            else:
+                                                mc[ck] = _walk(chk[ck])
+                                        masked_checks.append(mc)
+                                    else:
+                                        masked_checks.append(_walk(chk))
+                                md["checks"] = masked_checks
                             else:
-                                masked_checks.append(chk)
-                        md["checks"] = masked_checks
-                    out[k] = md
+                                md[dk] = _walk(v[dk])
+                        out[k] = md
+                    else:
+                        out[k] = _walk(v)
                 elif k == "plan_digest" and mask_this_plan_digest:
                     out[k] = "<MASKED_PLAN_DIGEST>"
                 elif k == "key" and is_claim_entry and isinstance(v, str):
-                    out[k] = _mask_claim_key(v)
+                    out[k] = _mask_claim_key(node["key_kind"], v)
                 else:
                     out[k] = _walk(v)
             # NEVER blindly re-sort curator-claims-index/2#claims[]: unsorted claims.json MUST fail differential parity!
@@ -304,24 +498,85 @@ def encode_non_json_bytes(raw: bytes) -> dict[str, Any]:
     }
 
 
-def _reject_floats_for_jcs(node: Any) -> None:
-    """Reject IEEE 754 float values (including NaN/Infinity) per Restricted RFC 8785 JCS (SPEC-01 §3.2)."""
+def _validate_restricted_jcs(
+    node: Any,
+    *,
+    allow_signed_int: bool = False,
+    allow_lf: bool = True,
+    allow_tab: bool = True,
+) -> bool:
+    """Enforce Restricted RFC 8785 JCS value rules; returns True iff any object key is non-ASCII."""
+    if node is None or isinstance(node, bool):
+        return False
     if isinstance(node, float):
         raise ValueError(f"float value forbidden in Restricted RFC 8785 JCS: {node!r}")
+    if isinstance(node, int):
+        lo = -cv.MAX_UINT53 if allow_signed_int else 0
+        if node < lo or node > cv.MAX_UINT53:
+            raise ValueError(f"integer out of Restricted RFC 8785 JCS bounds: {node!r}")
+        return False
+    if isinstance(node, str):
+        if not cv._check_string_hygiene(node, allow_lf=allow_lf, allow_tab=allow_tab):
+            raise ValueError(f"string fails WIRE_STRING hygiene in JCS: {node!r}")
+        return False
+    if isinstance(node, list):
+        has_non_ascii = False
+        for item in node:
+            if _validate_restricted_jcs(
+                item,
+                allow_signed_int=allow_signed_int,
+                allow_lf=allow_lf,
+                allow_tab=allow_tab,
+            ):
+                has_non_ascii = True
+        return has_non_ascii
     if isinstance(node, dict):
+        has_non_ascii = False
         for k, v in node.items():
             if not isinstance(k, str):
                 raise ValueError(f"non-string object key forbidden in JCS: {k!r}")
-            _reject_floats_for_jcs(v)
-    elif isinstance(node, list):
-        for item in node:
-            _reject_floats_for_jcs(item)
+            if not cv._check_string_hygiene(k, allow_lf=False, allow_tab=False):
+                raise ValueError(f"object key fails WIRE_STRING hygiene in JCS: {k!r}")
+            if not k.isascii():
+                has_non_ascii = True
+            if _validate_restricted_jcs(
+                v,
+                allow_signed_int=allow_signed_int,
+                allow_lf=allow_lf,
+                allow_tab=allow_tab,
+            ):
+                has_non_ascii = True
+        return has_non_ascii
+    raise ValueError(f"unsupported type in Restricted RFC 8785 JCS: {type(node).__name__}")
 
 
-def _jcs_compact_bytes(obj: Any) -> bytes:
-    """Serialize a normalized differential record as compact Restricted RFC 8785 JCS UTF-8 bytes."""
-    _reject_floats_for_jcs(obj)
-    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
+def _jcs_compact_bytes(
+    obj: Any,
+    *,
+    allow_signed_int: bool = False,
+    allow_lf: bool = True,
+    allow_tab: bool = True,
+) -> bytes:
+    """Serialize a normalized differential record as compact Restricted RFC 8785 UTF-16BE JCS UTF-8 bytes.
+
+    Delegates canonical serialization directly to `curator_verifier` (`jcs_encode` for pure-ASCII-keyed
+    Curator wire objects, and `_jcs_encode_rfc8785` with RFC 8785 §3.2.3 UTF-16BE key sorting whenever
+    snapshot paths contain non-ASCII UTF-8 characters).
+    """
+    has_non_ascii_key = _validate_restricted_jcs(
+        obj,
+        allow_signed_int=allow_signed_int,
+        allow_lf=allow_lf,
+        allow_tab=allow_tab,
+    )
+    if has_non_ascii_key:
+        return cv._jcs_encode_rfc8785(obj).encode("utf-8")
+    return cv.jcs_encode(
+        obj,
+        allow_signed_int=allow_signed_int,
+        allow_lf=allow_lf,
+        allow_tab=allow_tab,
+    ).encode("utf-8")
 
 
 def mask_state_snapshot(
@@ -332,11 +587,27 @@ def mask_state_snapshot(
     worktree_root: str | None = None,
     differing_temp_roots: bool = False,
 ) -> dict[str, Any]:
-    """Normalize a {rel_path: parsed_json_or_raw_bytes} snapshot map under SPEC-07 §6 masking."""
+    """Normalize a non-empty {rel_path: parsed_json_or_raw_bytes} snapshot map under SPEC-07 §6 masking."""
+    if not isinstance(snapshot, dict) or not snapshot:
+        raise ValueError("state snapshot must be a non-empty object")
     prefix_pairs = _normalize_prefixes(manager_home, project_root, worktree_root)
+    root_hash_map: dict[str, str] = {}
     masked: dict[str, Any] = {}
     for rel_path, content in sorted(snapshot.items(), key=lambda kv: kv[0].encode("utf-8")):
-        norm_key = _mask_string(rel_path, prefix_pairs, differing_temp_roots)
+        if not isinstance(rel_path, str) or not rel_path:
+            raise ValueError(f"invalid snapshot relative path key: {rel_path!r}")
+        norm_key = _mask_string(rel_path, prefix_pairs, differing_temp_roots, root_hash_map)
+        if norm_key in masked:
+            raise ValueError(f"normalized snapshot key collision: {norm_key!r} (from {rel_path!r})")
+        if norm_key == "envelope.json" or norm_key.startswith("cli/"):
+            if not _is_valid_cli_envelope_key(norm_key):
+                raise ValueError(
+                    f"CLI envelope snapshot key {norm_key!r} violates snapshot_key_conventions.cli_envelope_keys"
+                )
+            if not isinstance(content, dict) or content.get("type") != "curator-cli-envelope/2":
+                raise ValueError(
+                    f"CLI envelope snapshot key {norm_key!r} MUST contain a curator-cli-envelope/2 object"
+                )
         if isinstance(content, (bytes, bytearray)):
             masked[norm_key] = encode_non_json_bytes(content)
         else:
@@ -346,8 +617,9 @@ def mask_state_snapshot(
                 project_root=project_root,
                 worktree_root=worktree_root,
                 differing_temp_roots=differing_temp_roots,
+                root_hash_map=root_hash_map,
             )
-    return dict(sorted(masked.items(), key=lambda kv: kv[0].encode("utf-8")))
+    return dict(sorted(masked.items(), key=lambda kv: kv[0].encode("utf-16-be")))
 
 
 def build_multi_scenario_stream(
@@ -355,18 +627,29 @@ def build_multi_scenario_stream(
     *,
     ctx_by_scenario: dict[str, dict[str, str | None]] | None = None,
     default_ctx: dict[str, str | None] | None = None,
-    differing_temp_roots: bool = False,
+    differing_temp_roots: bool = True,
     require_registered: bool = True,
+    min_scenarios: int = MIN_DIFFERENTIAL_SCENARIOS,
 ) -> tuple[bytes, str]:
     """Build the normative multi-scenario differential JCS stream and compute differential_digest_sha256 (W-01).
 
-    Sorts records strictly in ascending UTF-8 byte order of `scenario_id`, masks each scenario's
-    snapshot (encoding raw bytes via `encode_non_json_bytes`, never re-sorting `claims.json`),
-    serializes each `{"scenario_id": sid, "snapshot": masked}` as compact Restricted RFC 8785 JCS
-    UTF-8 terminated by `0x0A`, and returns `(stream_bytes, lowercase_hex64_sha256)`.
+    Enforces `len(scenario_snapshots) >= min_scenarios` (defaulting to `conformance/floor.json` floor 15),
+    forbids empty `{}` snapshots, sorts records strictly in ascending UTF-8 byte order of `scenario_id`,
+    validates schemas/types before masking each scenario's snapshot (with deterministic per-scenario indexed
+    `<ROOT_HASH32_<i>>` normalization and key-collision refusal, encoding raw bytes via `encode_non_json_bytes`,
+    never re-sorting `claims.json`), serializes each `{"scenario_id": sid, "snapshot": masked}` as compact
+    Restricted RFC 8785 UTF-16BE JCS UTF-8 terminated by `0x0A`, and returns `(stream_bytes, lowercase_hex64_sha256)`.
     """
     if not isinstance(scenario_snapshots, dict) or not scenario_snapshots:
         raise ValueError("scenario_snapshots must be a non-empty mapping of {scenario_id: snapshot_dict}")
+    if len(scenario_snapshots) < min_scenarios:
+        raise ValueError(
+            f"differential suite has {len(scenario_snapshots)} scenario(s) < required floor {min_scenarios}"
+        )
+    if ctx_by_scenario is not None and not isinstance(ctx_by_scenario, dict):
+        raise ValueError("ctx_by_scenario must be an object when provided")
+    if default_ctx is not None and not isinstance(default_ctx, dict):
+        raise ValueError("default_ctx must be an object when provided")
     per_ctx = ctx_by_scenario or {}
     base_ctx = default_ctx or {}
     lines: list[bytes] = []
@@ -376,9 +659,15 @@ def build_multi_scenario_stream(
         if require_registered and sid not in REGISTERED_SCENARIO_IDS:
             raise ValueError(f"unregistered differential scenario_id: {sid!r}")
         snap = scenario_snapshots[sid]
-        if not isinstance(snap, dict):
-            raise ValueError(f"snapshot for scenario {sid!r} must be an object")
-        c = per_ctx.get(sid, base_ctx) or {}
+        if not isinstance(snap, dict) or not snap:
+            raise ValueError(f"snapshot for scenario {sid!r} must be a non-empty object")
+        raw_c = per_ctx.get(sid, base_ctx)
+        if raw_c is None:
+            c: dict[str, Any] = {}
+        elif isinstance(raw_c, dict):
+            c = raw_c
+        else:
+            raise ValueError(f"ctx_by_scenario[{sid!r}] must be an object, got {type(raw_c).__name__}")
         masked_snap = mask_state_snapshot(
             snap,
             manager_home=c.get("manager_home"),
@@ -403,10 +692,11 @@ def compare_multi_scenario_snapshots(
     ctx_b: dict[str, str | None] | None = None,
     ctx_a_by_scenario: dict[str, dict[str, str | None]] | None = None,
     ctx_b_by_scenario: dict[str, dict[str, str | None]] | None = None,
-    differing_temp_roots: bool = False,
+    differing_temp_roots: bool = True,
     label_a: str = "impl_a",
     label_b: str = "impl_b",
     require_registered: bool = True,
+    min_scenarios: int = MIN_DIFFERENTIAL_SCENARIOS,
 ) -> tuple[bool, str]:
     """Compare two multi-scenario snapshot maps and return (True, differential_digest_sha256) or (False, diff)."""
     stream_a, _ = build_multi_scenario_stream(
@@ -415,6 +705,7 @@ def compare_multi_scenario_snapshots(
         default_ctx=ctx_a,
         differing_temp_roots=differing_temp_roots,
         require_registered=require_registered,
+        min_scenarios=min_scenarios,
     )
     stream_b, _ = build_multi_scenario_stream(
         runs_b,
@@ -422,6 +713,7 @@ def compare_multi_scenario_snapshots(
         default_ctx=ctx_b,
         differing_temp_roots=differing_temp_roots,
         require_registered=require_registered,
+        min_scenarios=min_scenarios,
     )
     return compare_ndjson_bytes(stream_a, stream_b, label_a, label_b)
 
@@ -436,6 +728,10 @@ def compare_masked_snapshots(
     label_a: str = "impl_a",
     label_b: str = "impl_b",
 ) -> tuple[bool, str]:
+    if ctx_a is not None and not isinstance(ctx_a, dict):
+        raise ValueError("ctx_a must be an object when provided")
+    if ctx_b is not None and not isinstance(ctx_b, dict):
+        raise ValueError("ctx_b must be an object when provided")
     ca = ctx_a or {}
     cb = ctx_b or {}
     ma = mask_state_snapshot(
@@ -461,32 +757,26 @@ def validate_verb_data(verb: str, data: dict[str, Any]) -> list[str]:
     """Validate a curator-cli-envelope/2#data object against schemas/curator-cli-envelope.schema.json#/$defs/CliData*."""
     if verb not in VERB_DATA_SCHEMAS:
         return [f"unknown differential verb data schema: {verb!r}"]
-    cli_doc = json.loads(CLI_ENVELOPE_SCHEMA_PATH.read_text(encoding="utf-8"))
-    ref = _CATALOG["verb_data_schema_refs"][verb]
-    def_name = ref.split("#/$defs/", 1)[1]
-    base_id = cli_doc["$id"]
-    target_schema = {
-        "$schema": cli_doc["$schema"],
-        "$ref": f"{base_id}#/$defs/{def_name}",
-    }
     try:
         import jsonschema  # type: ignore
 
-        v = jsonschema.Draft202012Validator(target_schema, registry=_get_schema_registry())
-        return [e.message for e in v.iter_errors(data)]
+        validator = _VERB_DATA_VALIDATORS_CACHE.get(verb)
+        if validator is None:
+            cli_doc = loads_strict_json(CLI_ENVELOPE_SCHEMA_PATH.read_text(encoding="utf-8"))
+            ref = _CATALOG["verb_data_schema_refs"][verb]
+            def_name = ref.split("#/$defs/", 1)[1]
+            base_id = cli_doc["$id"]
+            target_schema = {
+                "$schema": cli_doc["$schema"],
+                "$ref": f"{base_id}#/$defs/{def_name}",
+            }
+            validator = jsonschema.Draft202012Validator(
+                target_schema, registry=_get_schema_registry()
+            )
+            _VERB_DATA_VALIDATORS_CACHE[verb] = validator
+        return [e.message for e in validator.iter_errors(data)]
     except ImportError:
-        schema = VERB_DATA_SCHEMAS[verb]
-        errs: list[str] = []
-        if not isinstance(data, dict):
-            return ["data must be an object"]
-        for req in schema.get("required", []):
-            if req not in data:
-                errs.append(f"missing required field {req!r}")
-        allowed = set(schema.get("properties", {}).keys())
-        for k in data:
-            if k not in allowed:
-                errs.append(f"unexpected property {k!r}")
-        return errs
+        return ["jsonschema is required for Draft 2020-12 CliData* validation"]
 
 
 def compare_ndjson_bytes(a: bytes, b: bytes, label_a: str = "impl_a", label_b: str = "impl_b") -> tuple[bool, str]:
@@ -506,19 +796,64 @@ def compare_ndjson_bytes(a: bytes, b: bytes, label_a: str = "impl_a", label_b: s
 
 def _compute_launch_digest(body: dict[str, Any]) -> str:
     clean = {k: v for k, v in body.items() if k != "plan_digest"}
-    canon = _jcs_compact_bytes(clean)
+    canon = cv.jcs_encode(clean, allow_signed_int=True).encode("utf-8")
     return "sha256:" + hashlib.sha256(b"curator-launch-digest/2\x00" + canon).hexdigest()
 
 
+def _make_cli_envelope(
+    *,
+    verb: str,
+    data: dict[str, Any] | None,
+    verdict: str = "admit",
+    exit_code: int = 0,
+    refusal_code: str | None = None,
+    test_mode: bool = True,
+    remedy: str | None = None,
+    warnings: list[dict[str, str]] | None = None,
+) -> dict[str, Any]:
+    env: dict[str, Any] = {
+        "type": "curator-cli-envelope/2",
+        "spec_version": str(_CATALOG.get("version", "2.0.0-draft.9")),
+        "verb": verb,
+        "verdict": verdict,
+        "exit_code": exit_code,
+        "refusal_code": refusal_code,
+        "evidence_class": "observed",
+        "complete": True,
+        "test_mode": test_mode,
+        "obligations": [],
+        "warnings": list(warnings) if warnings is not None else [],
+        "data": data,
+    }
+    if remedy is not None:
+        env["remedy"] = remedy
+    return env
+
+
 def run_mask_and_schema_self_test() -> tuple[bool, str]:
-    """Verify field masking, differing-temp-root normalization, drift detection, and verb data schemas."""
+    """Verify field masking, indexed root-hash collision refusal, pre-mask validation, and multi-scenario digest."""
     for req_p in _REQUIRED_CANONICAL_STATE_PATHS:
         if req_p not in NORMATIVE_STATE_SURFACE:
             return False, f"conformance/differential-scenarios.json missing normative state path {req_p!r}"
 
+    # Verify closed snapshot_key_conventions in conformance/differential-scenarios.json (D8-W01)
+    skc = DIFFERENTIAL_DIGEST_SPEC.get("snapshot_key_conventions")
+    if (
+        not isinstance(skc, dict)
+        or not isinstance(skc.get("root_prefixes"), dict)
+        or set(skc["root_prefixes"].keys()) != {"manager_home", "project_root", "worktree_root"}
+        or not isinstance(skc.get("cli_envelope_keys"), dict)
+        or not skc["cli_envelope_keys"].get("single_command")
+        or not skc["cli_envelope_keys"].get("multi_command_pattern")
+        or skc.get("differing_temp_roots") is not True
+    ):
+        return False, f"conformance/differential-scenarios.json invalid snapshot_key_conventions: {skc!r}"
+
     proj_id = "proj-" + ("a" * 32)
-    hash_a = "1" * 32
-    hash_b = "2" * 32
+    hash_a0 = "1" * 32
+    hash_a1 = "2" * 32
+    hash_b0 = "a" * 32
+    hash_b1 = "b" * 32
     digest_lock = "sha256:" + ("a" * 64)
     digest_gen = "sha256:" + ("b" * 64)
 
@@ -544,8 +879,29 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
     }
     ls_b["plan_digest"] = _compute_launch_digest(ls_b)
 
-    snap_a = {
-        f"projects/{proj_id}/roots/{hash_a}/ownership.json": {
+    env_doctor_a = _make_cli_envelope(
+        verb="doctor",
+        test_mode=True,
+        remedy="Run curator project update --path /tmp/run-a/repo",
+        warnings=[{"code": "LOCK_FORMAT_NON_CANONICAL", "message": "Impl A wording for non-canonical lockfile"}],
+        data={
+            "checks": [{"name": "store_l3", "status": "ok", "detail": "Verified 12 files in 4ms"}],
+            "pending_recovery": False,
+        },
+    )
+    env_doctor_b = _make_cli_envelope(
+        verb="doctor",
+        test_mode=False,
+        remedy="Execute `curator project update` to refresh",
+        warnings=[{"code": "LOCK_FORMAT_NON_CANONICAL", "message": "Impl B alternate wording"}],
+        data={
+            "checks": [{"name": "store_l3", "status": "ok", "detail": "All L3 digests OK in 9ms"}],
+            "pending_recovery": False,
+        },
+    )
+
+    snap_a: dict[str, Any] = {
+        f"manager_home/projects/{proj_id}/roots/{hash_a0}/ownership.json": {
             "type": "curator-ownership/2",
             "owner_scope": "project",
             "lock_digest": digest_lock,
@@ -560,12 +916,18 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
                 }
             ],
         },
-        f"projects/{proj_id}/roots/{hash_a}/project-context.json": {
+        f"manager_home/projects/{proj_id}/roots/{hash_a0}/project-context.json": {
             "type": "curator-project-context/2",
             "project_id": proj_id,
             "checkout_root": "/tmp/run-a/repo",
         },
-        "state/claims.json": {
+        f"manager_home/projects/{proj_id}/roots/{hash_a1}/ownership.json": {
+            "type": "curator-ownership/2",
+            "owner_scope": "project",
+            "lock_digest": digest_gen,
+            "entries": [],
+        },
+        "manager_home/state/claims.json": {
             "type": "curator-claims-index/2",
             "claims": [
                 {
@@ -582,24 +944,19 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
                 },
             ],
         },
-        f"locks/scope-project-{hash_a}.lock": {
+        f"manager_home/locks/scope-project-{hash_a0}.lock": {
             "holder": {"boot_id": "boot-a", "pid": 1111, "start_time": "1000", "uid": "501", "pid_namespace_id": "4026531836"},
-            "lock_keys": [f"scope-project-{hash_a}.lock"],
+            "lock_keys": [f"scope-project-{hash_a0}.lock", f"scope-project-{hash_a1}.lock"],
+        },
+        f"manager_home/locks/scope-project-{hash_a1}.lock": {
+            "holder": {"boot_id": "boot-a", "pid": 1112, "start_time": "1001", "uid": "501"},
+            "lock_keys": [f"scope-project-{hash_a1}.lock"],
         },
         "plan-spec.json": ls_a,
-        "envelope.json": {
-            "type": "curator-cli-envelope/2",
-            "test_mode": True,
-            "remedy": "Run curator project update --path /tmp/run-a/repo",
-            "warnings": [{"code": "LOCK_FORMAT_NON_CANONICAL", "message": "Impl A wording for non-canonical lockfile"}],
-            "data": {
-                "workspace_path": "/tmp/run-a/repo",
-                "checks": [{"name": "store_l3", "status": "ok", "detail": "Verified 12 files in 4ms"}],
-            },
-        },
+        "cli/00-doctor.json": env_doctor_a,
     }
-    snap_b = {
-        f"projects/{proj_id}/roots/{hash_b}/ownership.json": {
+    snap_b: dict[str, Any] = {
+        f"manager_home/projects/{proj_id}/roots/{hash_b0}/ownership.json": {
             "type": "curator-ownership/2",
             "owner_scope": "project",
             "lock_digest": digest_lock,
@@ -614,12 +971,18 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
                 }
             ],
         },
-        f"projects/{proj_id}/roots/{hash_b}/project-context.json": {
+        f"manager_home/projects/{proj_id}/roots/{hash_b0}/project-context.json": {
             "type": "curator-project-context/2",
             "project_id": proj_id,
             "checkout_root": "/tmp/run-b/repo",
         },
-        "state/claims.json": {
+        f"manager_home/projects/{proj_id}/roots/{hash_b1}/ownership.json": {
+            "type": "curator-ownership/2",
+            "owner_scope": "project",
+            "lock_digest": digest_gen,
+            "entries": [],
+        },
+        "manager_home/state/claims.json": {
             "type": "curator-claims-index/2",
             "claims": [
                 {
@@ -636,21 +999,16 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
                 },
             ],
         },
-        f"locks/scope-project-{hash_b}.lock": {
+        f"manager_home/locks/scope-project-{hash_b0}.lock": {
             "holder": {"boot_id": "boot-b", "pid": 2222, "start_time": "2000", "uid": "1000", "pid_namespace_id": "4026539999"},
-            "lock_keys": [f"scope-project-{hash_b}.lock"],
+            "lock_keys": [f"scope-project-{hash_b0}.lock", f"scope-project-{hash_b1}.lock"],
+        },
+        f"manager_home/locks/scope-project-{hash_b1}.lock": {
+            "holder": {"boot_id": "boot-b", "pid": 2223, "start_time": "2001", "uid": "1000"},
+            "lock_keys": [f"scope-project-{hash_b1}.lock"],
         },
         "plan-spec.json": ls_b,
-        "envelope.json": {
-            "type": "curator-cli-envelope/2",
-            "test_mode": False,
-            "remedy": "Execute `curator project update` to refresh",
-            "warnings": [{"code": "LOCK_FORMAT_NON_CANONICAL", "message": "Impl B alternate wording"}],
-            "data": {
-                "workspace_path": "/tmp/run-b/repo",
-                "checks": [{"name": "store_l3", "status": "ok", "detail": "All L3 digests OK in 9ms"}],
-            },
-        },
+        "cli/00-doctor.json": env_doctor_b,
     }
     ok_eq, info_eq = compare_masked_snapshots(
         snap_a,
@@ -662,13 +1020,48 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
     if not ok_eq:
         return False, f"masked snapshots failed to match across differing temp roots:\n{info_eq}"
 
-    # Verify strict `/` prefix boundary: `/tmp/run-a/home` MUST NOT rewrite `/tmp/run-a/home2/untouched`!
+    # NEW-DIFF-1: Verify deterministic per-scenario indexed <ROOT_HASH32_0> and <ROOT_HASH32_1> remain distinct!
     masked_a = mask_state_snapshot(
         snap_a,
         manager_home="/tmp/run-a/home",
         project_root="/tmp/run-a/repo",
         differing_temp_roots=True,
     )
+    if (
+        f"manager_home/projects/{proj_id}/roots/<ROOT_HASH32_0>/ownership.json" not in masked_a
+        or f"manager_home/projects/{proj_id}/roots/<ROOT_HASH32_1>/ownership.json" not in masked_a
+        or "manager_home/locks/scope-project-<ROOT_HASH32_0>.lock" not in masked_a
+        or "manager_home/locks/scope-project-<ROOT_HASH32_1>.lock" not in masked_a
+    ):
+        return False, f"NEW-DIFF-1 failed: expected distinct <ROOT_HASH32_0>/<ROOT_HASH32_1> keys, got {sorted(masked_a.keys())!r}"
+    if masked_a["manager_home/locks/scope-project-<ROOT_HASH32_0>.lock"]["lock_keys"] != [
+        "scope-project-<ROOT_HASH32_0>.lock",
+        "scope-project-<ROOT_HASH32_1>.lock",
+    ]:
+        return False, "NEW-DIFF-1 failed: root hash index mapping drifted between keys and values"
+
+    # NEW-DIFF-1: Verify colliding normalized keys (pre-masked literal <ROOT_HASH32_0> + raw hash, or prefix collision) MUST raise ValueError!
+    snap_collide_hash = {
+        f"manager_home/projects/{proj_id}/roots/{hash_a0}/ownership.json": {"x": 1},
+        f"manager_home/projects/{proj_id}/roots/<ROOT_HASH32_0>/ownership.json": {"x": 2},
+    }
+    try:
+        mask_state_snapshot(snap_collide_hash, differing_temp_roots=True)
+        return False, "NEW-DIFF-1 failed: colliding <ROOT_HASH32_0> snapshot keys were not refused!"
+    except ValueError:
+        pass
+
+    snap_collide_prefix = {
+        "/tmp/run-a/mgrhome/state/claims.json": {"x": 1},
+        "<MANAGER_HOME>/state/claims.json": {"x": 2},
+    }
+    try:
+        mask_state_snapshot(snap_collide_prefix, manager_home="/tmp/run-a/mgrhome")
+        return False, "NEW-DIFF-1 failed: colliding normalized prefix snapshot keys were not refused!"
+    except ValueError:
+        pass
+
+    # Verify strict `/` prefix boundary: `/tmp/run-a/home` MUST NOT rewrite `/tmp/run-a/home2/untouched`!
     if masked_a["plan-spec.json"]["sibling_path"] != "/tmp/run-a/home2/untouched":
         return False, f"prefix boundary violated: got {masked_a['plan-spec.json']['sibling_path']!r}"
 
@@ -685,11 +1078,27 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
     if ok_bad_pd:
         return False, "masked comparator erroneously masked non-self-consistent LaunchSpec.plan_digest!"
 
-    # Verify arbitrary non-LaunchSpec plan_digest is NEVER recursively masked!
+    # Verify arbitrary non-LaunchSpec plan_digest (including CliDataPlan.plan_digest!) is NEVER recursively masked!
     snap_a_arb = json.loads(json.dumps(snap_a))
     snap_b_arb = json.loads(json.dumps(snap_b))
-    snap_a_arb["envelope.json"]["data"]["plan_digest"] = "sha256:" + ("1" * 64)
-    snap_b_arb["envelope.json"]["data"]["plan_digest"] = "sha256:" + ("2" * 64)
+    snap_a_arb["cli/01-plan.json"] = _make_cli_envelope(
+        verb="plan",
+        data={
+            "plan_digest": "sha256:" + ("1" * 64),
+            "launch_id": "d" * 32,
+            "generation_digest": digest_gen,
+            "lock_digest": digest_lock,
+        },
+    )
+    snap_b_arb["cli/01-plan.json"] = _make_cli_envelope(
+        verb="plan",
+        data={
+            "plan_digest": "sha256:" + ("2" * 64),
+            "launch_id": "d" * 32,
+            "generation_digest": digest_gen,
+            "lock_digest": digest_lock,
+        },
+    )
     ok_arb, _ = compare_masked_snapshots(
         snap_a_arb,
         snap_b_arb,
@@ -702,7 +1111,7 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
 
     # Verify non-masked semantic divergence (lock_digest changed) IS caught!
     snap_b_bad = json.loads(json.dumps(snap_b))
-    snap_b_bad[f"projects/{proj_id}/roots/{hash_b}/ownership.json"]["lock_digest"] = "sha256:" + ("f" * 64)
+    snap_b_bad[f"manager_home/projects/{proj_id}/roots/{hash_b0}/ownership.json"]["lock_digest"] = "sha256:" + ("f" * 64)
     ok_bad, _ = compare_masked_snapshots(
         snap_a,
         snap_b_bad,
@@ -715,7 +1124,7 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
 
     # Verify unsorted state/claims.json IS caught (NEVER silently re-sorted!)
     snap_b_unsorted = json.loads(json.dumps(snap_b))
-    snap_b_unsorted["state/claims.json"]["claims"].reverse()
+    snap_b_unsorted["manager_home/state/claims.json"]["claims"].reverse()
     ok_unsorted, _ = compare_masked_snapshots(
         snap_a,
         snap_b_unsorted,
@@ -728,7 +1137,7 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
 
     # Verify semantic warning code & doctor check status are NOT masked behind free-text masking!
     snap_b_wcode = json.loads(json.dumps(snap_b))
-    snap_b_wcode["envelope.json"]["warnings"][0]["code"] = "CONCURRENCY_IN_PLACE_SHARED"
+    snap_b_wcode["cli/00-doctor.json"]["warnings"][0]["code"] = "CONCURRENCY_IN_PLACE_SHARED"
     ok_wcode, _ = compare_masked_snapshots(
         snap_a,
         snap_b_wcode,
@@ -740,7 +1149,7 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
         return False, "masked comparator erroneously masked warnings[].code!"
 
     snap_b_cstatus = json.loads(json.dumps(snap_b))
-    snap_b_cstatus["envelope.json"]["data"]["checks"][0]["status"] = "error"
+    snap_b_cstatus["cli/00-doctor.json"]["data"]["checks"][0]["status"] = "fail"
     ok_cstatus, _ = compare_masked_snapshots(
         snap_a,
         snap_b_cstatus,
@@ -751,7 +1160,128 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
     if ok_cstatus:
         return False, "masked comparator erroneously masked checks[].status!"
 
-    # Verify every normative CliData* schema in schemas/curator-cli-envelope.schema.json validates positive + rejects extra field
+    # NEW-DIFF-2: Duplicate JSON keys, empty {} snapshots, bad KernelProcessIdentity pid / KernelFileID, and invalid CliData* BEFORE masking MUST fail!
+    for dup_raw in (
+        '{"a": 1, "a": 2}',
+        '{"diff-01-readonly-home-purity": {"a": 1}, "diff-01-readonly-home-purity": {"a": 2}}',
+    ):
+        try:
+            loads_strict_json(dup_raw)
+            return False, f"NEW-DIFF-2 failed: loads_strict_json did not reject duplicate keys in {dup_raw!r}"
+        except ValueError:
+            pass
+
+    try:
+        mask_state_snapshot({})
+        return False, "NEW-DIFF-2 failed: mask_state_snapshot accepted empty {} snapshot!"
+    except ValueError:
+        pass
+
+    # Bad KernelProcessIdentity pid ("not-an-int", True, 0) MUST fail BEFORE masking!
+    for bad_pid in ("not-an-int", True, 0, -5):
+        snap_bad_pid = json.loads(json.dumps(snap_a))
+        snap_bad_pid[f"manager_home/locks/scope-project-{hash_a0}.lock"]["holder"]["pid"] = bad_pid
+        try:
+            mask_state_snapshot(snap_bad_pid, differing_temp_roots=True)
+            return False, f"NEW-DIFF-2 failed: mask_state_snapshot accepted invalid KernelProcessIdentity.pid={bad_pid!r}"
+        except ValueError:
+            pass
+
+    # Bad KernelFileID (non-string file_id, leading-zero volume_id) MUST fail BEFORE masking!
+    snap_bad_fid = json.loads(json.dumps(snap_a))
+    snap_bad_fid[f"manager_home/projects/{proj_id}/roots/{hash_a0}/ownership.json"]["entries"][0]["file_id"]["file_id"] = 1001
+    try:
+        mask_state_snapshot(snap_bad_fid, differing_temp_roots=True)
+        return False, "NEW-DIFF-2 failed: mask_state_snapshot accepted non-string KernelFileID.file_id!"
+    except ValueError:
+        pass
+
+    # Invalid CLI envelope snapshot keys ("envelope.json", "cli/00.json") MUST be rejected against closed snapshot_key_conventions!
+    for bad_cli_key in ("envelope.json", "cli/00.json", "cli/00-doctor.json\n"):
+        try:
+            mask_state_snapshot({bad_cli_key: env_doctor_a}, differing_temp_roots=True)
+            return False, f"D8-W01 failed: invalid CLI envelope snapshot key {bad_cli_key!r} was not rejected!"
+        except ValueError:
+            pass
+
+    # Pre-mask WIRE_STRING hygiene on free-text CLI fields (remedy, warnings[].message, doctor checks[].detail) & KernelID strings!
+    bad_hygiene_envs = [
+        _make_cli_envelope(
+            verb="doctor",
+            remedy="bad\x00remedy",
+            data={"checks": [{"name": "store_l3", "status": "ok"}], "pending_recovery": False},
+        ),
+        _make_cli_envelope(
+            verb="doctor",
+            warnings=[{"code": "LOCK_FORMAT_NON_CANONICAL", "message": "bad\x00warning"}],
+            data={"checks": [{"name": "store_l3", "status": "ok"}], "pending_recovery": False},
+        ),
+        _make_cli_envelope(
+            verb="doctor",
+            data={"checks": [{"name": "store_l3", "status": "ok", "detail": "bad\x00detail"}], "pending_recovery": False},
+        ),
+    ]
+    for bh_env in bad_hygiene_envs:
+        try:
+            mask_state_snapshot({"cli/00-envelope.json": bh_env}, differing_temp_roots=True)
+            return False, f"NEW-DIFF-2 failed: control char in masked free-text was not rejected: {bh_env!r}"
+        except ValueError:
+            pass
+
+    snap_bad_boot = json.loads(json.dumps(snap_a))
+    snap_bad_boot[f"manager_home/locks/scope-project-{hash_a0}.lock"]["holder"]["boot_id"] = "boot\x00evil"
+    try:
+        mask_state_snapshot(snap_bad_boot, differing_temp_roots=True)
+        return False, "NEW-DIFF-2 failed: NUL control char in KernelProcessIdentity.boot_id was not rejected!"
+    except ValueError:
+        pass
+
+    # Non-string prefix values and non-dict per-scenario ctx MUST raise ValueError (never unhandled AttributeError)!
+    try:
+        mask_state_snapshot(snap_a, manager_home=123, differing_temp_roots=True)  # type: ignore[arg-type]
+        return False, "non-string manager_home prefix was not rejected with ValueError!"
+    except ValueError:
+        pass
+
+    # Invalid CliData* inside curator-cli-envelope/2 (bad status enum, missing pending_recovery, bad type) MUST fail BEFORE masking!
+    bad_envelopes = [
+        _make_cli_envelope(
+            verb="doctor",
+            data={"checks": [{"name": "store_l3", "status": "error"}], "pending_recovery": False},
+        ),
+        _make_cli_envelope(
+            verb="doctor",
+            data={"checks": [{"name": "store_l3", "status": "ok"}]},
+        ),
+        _make_cli_envelope(
+            verb="exec",
+            data={"session_id": "ses-" + ("0" * 16), "launch_id": "d" * 32, "lease_state": "bound", "fencing_token": "not-an-int"},
+        ),
+    ]
+    for bad_env in bad_envelopes:
+        try:
+            mask_state_snapshot({"cli/00-envelope.json": bad_env}, differing_temp_roots=True)
+            return False, f"NEW-DIFF-2 failed: invalid CliData* envelope was not rejected before masking: {bad_env!r}"
+        except ValueError:
+            pass
+
+    # NEW-DIFF-3: `test_mode` MUST NOT be masked on non-envelope objects!
+    snap_tm_a = {"state/non-envelope.json": {"type": "other-record/1", "test_mode": True}}
+    snap_tm_b = {"state/non-envelope.json": {"type": "other-record/1", "test_mode": False}}
+    ok_tm, _ = compare_masked_snapshots(snap_tm_a, snap_tm_b, differing_temp_roots=True)
+    if ok_tm:
+        return False, "NEW-DIFF-3 failed: test_mode on non-envelope object was erroneously masked!"
+    masked_tm_a = mask_state_snapshot(snap_tm_a, differing_temp_roots=True)
+    if masked_tm_a["state/non-envelope.json"]["test_mode"] is not True:
+        return False, f"NEW-DIFF-3 failed: non-envelope test_mode mutated to {masked_tm_a['state/non-envelope.json']['test_mode']!r}"
+
+    # NEW-DIFF-3: RFC 8785 §3.2.3 UTF-16BE JCS sorting (`U+10000` surrogate 0xD800 0xDC00 MUST sort BEFORE BMP `U+E000`!)
+    jcs_utf16 = _jcs_compact_bytes({"\uE000": 1, "\U00010000": 2})
+    expected_utf16 = '{"\U00010000":2,"\uE000":1}'.encode("utf-8")
+    if jcs_utf16 != expected_utf16:
+        return False, f"NEW-DIFF-3 failed: RFC 8785 UTF-16BE JCS sort wrong: got {jcs_utf16!r}, expected {expected_utf16!r}"
+
+    # Verify every normative CliData* schema in schemas/curator-cli-envelope.schema.json validates positive + rejects extra field & bad type
     sample_valid: dict[str, dict[str, Any]] = {
         "status": {"scope": "project", "project_id": proj_id, "currentness": "current", "lock_digest": digest_lock, "pending_recovery": False},
         "doctor": {"checks": [{"name": "store_l3", "status": "ok"}], "pending_recovery": False},
@@ -764,13 +1294,10 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
         "session_deliver": {"session_id": "ses-" + ("0" * 16), "operation_id": "a" * 32, "accepted": True, "delivery_state": "submitted"},
         "session_convert": {"operation_id": "a" * 32, "bundle_digest": digest_lock, "target_home_id": "b" * 32, "target_generation_digest": digest_gen},
     }
-    try:
-        import jsonschema  # type: ignore
+    import jsonschema  # type: ignore
 
-        cli_doc = json.loads(CLI_ENVELOPE_SCHEMA_PATH.read_text(encoding="utf-8"))
-        jsonschema.Draft202012Validator.check_schema(cli_doc)
-    except ImportError:
-        pass
+    cli_doc = loads_strict_json(CLI_ENVELOPE_SCHEMA_PATH.read_text(encoding="utf-8"))
+    jsonschema.Draft202012Validator.check_schema(cli_doc)
     for vname, sample in sample_valid.items():
         errs = validate_verb_data(vname, sample)
         if errs:
@@ -780,7 +1307,7 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
         if not validate_verb_data(vname, bad):
             return False, f"verb data schema {vname!r} failed to reject unexpected property"
 
-    # Verify normative multi-scenario differential_digest_sha256 aggregation (W-01)
+    # Verify normative multi-scenario differential_digest_sha256 aggregation (W-01 + NEW-DIFF-2 floor >= 15)
     if (
         DIFFERENTIAL_DIGEST_SPEC.get("algorithm") != "sha256"
         or DIFFERENTIAL_DIGEST_SPEC.get("scenario_sort_order") != "ascending_utf8_scenario_id"
@@ -791,22 +1318,40 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
 
     gitattr_bytes = b"curator-lock.json -text\n"
     snap_ro_a = {
-        ".agents/.gitattributes": gitattr_bytes,
-        "envelope.json": snap_a["envelope.json"],
+        "project_root/.agents/.gitattributes": gitattr_bytes,
+        "cli/00-doctor.json": env_doctor_a,
     }
     snap_ro_b = {
-        ".agents/.gitattributes": encode_non_json_bytes(gitattr_bytes),
-        "envelope.json": snap_b["envelope.json"],
+        "project_root/.agents/.gitattributes": encode_non_json_bytes(gitattr_bytes),
+        "cli/00-doctor.json": env_doctor_b,
     }
-    # Reverse insertion order on runs_b to prove deterministic ascending UTF-8 scenario_id sort!
-    runs_a = {
+
+    # NEW-DIFF-2: Default build_multi_scenario_stream MUST reject suites with < min_differential_scenarios (15)!
+    under_floor_runs = {
         "diff-01-readonly-home-purity": snap_ro_a,
         "diff-02-project-install-lock-ownership-parity": snap_a,
     }
-    runs_b = {
-        "diff-02-project-install-lock-ownership-parity": snap_b,
-        "diff-01-readonly-home-purity": snap_ro_b,
-    }
+    try:
+        build_multi_scenario_stream(under_floor_runs)
+        return False, f"NEW-DIFF-2 failed: build_multi_scenario_stream accepted {len(under_floor_runs)} < floor {MIN_DIFFERENTIAL_SCENARIOS} scenarios!"
+    except ValueError:
+        pass
+
+    # Build full 18-scenario valid suite (>= floor 15) and reverse insertion order on runs_b to prove ascending UTF-8 scenario_id sort!
+    all_sids = [sc["id"] for sc in DIFFERENTIAL_SCENARIOS]
+    runs_a: dict[str, dict[str, Any]] = {}
+    runs_b: dict[str, dict[str, Any]] = {}
+    for sid in all_sids:
+        if sid == "diff-01-readonly-home-purity":
+            runs_a[sid] = snap_ro_a
+        else:
+            runs_a[sid] = snap_a
+    for sid in reversed(all_sids):
+        if sid == "diff-01-readonly-home-purity":
+            runs_b[sid] = snap_ro_b
+        else:
+            runs_b[sid] = snap_b
+
     ok_multi, multi_digest = compare_multi_scenario_snapshots(
         runs_a,
         runs_b,
@@ -818,12 +1363,10 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
         return False, f"multi-scenario differential_digest_sha256 parity failed: {multi_digest}"
 
     # Verify single-byte non-JSON file divergence (CRLF vs LF in .agents/.gitattributes) IS caught!
-    runs_b_crlf = {
-        "diff-01-readonly-home-purity": {
-            ".agents/.gitattributes": b"curator-lock.json -text\r\n",
-            "envelope.json": snap_b["envelope.json"],
-        },
-        "diff-02-project-install-lock-ownership-parity": snap_b,
+    runs_b_crlf = dict(runs_b)
+    runs_b_crlf["diff-01-readonly-home-purity"] = {
+        "project_root/.agents/.gitattributes": b"curator-lock.json -text\r\n",
+        "cli/00-doctor.json": env_doctor_b,
     }
     ok_crlf, _ = compare_multi_scenario_snapshots(
         runs_a,
@@ -835,19 +1378,40 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
     if ok_crlf:
         return False, "multi-scenario comparator failed to detect non-JSON byte divergence!"
 
+    # Non-dict ctx_by_scenario[sid] MUST raise ValueError (never unhandled AttributeError)!
+    try:
+        build_multi_scenario_stream(
+            runs_a,
+            ctx_by_scenario={"diff-01-readonly-home-purity": "not-a-dict"},  # type: ignore[dict-item]
+        )
+        return False, "non-dict ctx_by_scenario entry was not rejected with ValueError!"
+    except ValueError:
+        pass
+
+    # Verify empty snapshot inside a >=15-scenario suite IS rejected!
+    runs_with_empty = dict(runs_a)
+    runs_with_empty["diff-01-readonly-home-purity"] = {}
+    try:
+        build_multi_scenario_stream(runs_with_empty)
+        return False, "NEW-DIFF-2 failed: build_multi_scenario_stream accepted empty {} scenario snapshot!"
+    except ValueError:
+        pass
+
     # Verify unregistered scenario IDs and empty scenario maps are rejected!
-    for bad_runs in ({}, {"diff-99-unregistered": snap_a}):
+    runs_unreg = dict(runs_a)
+    runs_unreg["diff-99-unregistered"] = snap_a
+    for bad_runs in ({}, runs_unreg):
         try:
             build_multi_scenario_stream(bad_runs)
-            return False, f"build_multi_scenario_stream failed to reject {bad_runs!r}"
+            return False, f"build_multi_scenario_stream failed to reject {list(bad_runs.keys())!r}"
         except ValueError:
             pass
 
-    # Verify Restricted RFC 8785 JCS rejects NaN, Infinity, and float values!
-    for bad_jcs in ({"a": float("nan")}, {"a": float("inf")}, {"a": 1.5}):
+    # Verify Restricted RFC 8785 JCS rejects NaN, Infinity, floats, and out-of-range ints!
+    for bad_jcs in ({"a": float("nan")}, {"a": float("inf")}, {"a": 1.5}, {"a": 1 << 53}, {"a": -1}):
         try:
             _jcs_compact_bytes(bad_jcs)
-            return False, f"_jcs_compact_bytes failed to reject float/non-finite {bad_jcs!r}"
+            return False, f"_jcs_compact_bytes failed to reject invalid JCS value {bad_jcs!r}"
         except ValueError:
             pass
 
@@ -855,8 +1419,7 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
 
 
 def run_self_test(suites: list[str] | None = None) -> int:
-    floor = json.loads((ROOT / "conformance" / "floor.json").read_text(encoding="utf-8"))
-    min_scenarios = int(floor.get("floors", {}).get("min_differential_scenarios", 0))
+    min_scenarios = MIN_DIFFERENTIAL_SCENARIOS
     if len(DIFFERENTIAL_SCENARIOS) < min_scenarios:
         print(
             f"differential_gate FAILED: scenarios={len(DIFFERENTIAL_SCENARIOS)} < floor {min_scenarios}",
@@ -884,7 +1447,7 @@ def run_self_test(suites: list[str] | None = None) -> int:
         seen.add(sc["id"])
         by_id[sc["id"]] = sc
 
-    # Verify draft.8 scenario catalog hygiene (diff-01 profile status, diff-13 32-hex op-id, diff-18 pre/post_rekey)
+    # Verify scenario catalog hygiene (diff-01 profile status, diff-13 32-hex op-id, diff-18 pre/post_rekey)
     d01_cmds = by_id.get("diff-01-readonly-home-purity", {}).get("fixture", {}).get("commands", [])
     if "status --json" in d01_cmds or "profile status --json" not in d01_cmds or "doctor --json" not in d01_cmds:
         print(f"differential_gate FAILED: diff-01 must use profile status --json & doctor --json (got {d01_cmds!r})", file=sys.stderr)
@@ -938,7 +1501,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Curator v2 Differential NDJSON, Field-Mask & Relay Gate")
     parser.add_argument("--compare", nargs=2, metavar=("A", "B"), help="Compare two canonical NDJSON files")
     parser.add_argument("--compare-suite", nargs=2, metavar=("A_JSON", "B_JSON"), help="Compare two multi-scenario snapshot JSON files and emit normative differential_digest_sha256")
-    parser.add_argument("--differing-temp-roots", action="store_true", help="Enable differing temporary root hash normalization for --compare-suite")
+    parser.add_argument("--differing-temp-roots", action="store_true", help="Enable differing temporary root hash normalization for --compare-suite (default true per snapshot_key_conventions)")
+    parser.add_argument("--same-temp-roots", action="store_true", help="Disable differing temporary root hash normalization for --compare-suite")
     parser.add_argument("--list-scenarios", action="store_true", help="Emit canonical JSON catalog of differential/relay scenarios, field mask, digest spec, and verb data schemas")
     parser.add_argument("--self-test", action="store_true", help="Run built-in masking, multi-scenario digest, schema, parity, divergence, and floor self-test")
     parser.add_argument("--suite", action="append", metavar="VECTOR_JSON", help="Optional specific vector suite(s) for --self-test NDJSON parity check (defaults to all suites)")
@@ -958,17 +1522,37 @@ def main() -> int:
         return run_self_test(suites=args.suite)
     if args.compare_suite:
         pa, pb = Path(args.compare_suite[0]), Path(args.compare_suite[1])
-        doc_a = json.loads(pa.read_text(encoding="utf-8"))
-        doc_b = json.loads(pb.read_text(encoding="utf-8"))
-        ok, info = compare_multi_scenario_snapshots(
-            doc_a.get("scenarios", doc_a),
-            doc_b.get("scenarios", doc_b),
-            ctx_a=doc_a.get("ctx") if isinstance(doc_a, dict) and "scenarios" in doc_a else None,
-            ctx_b=doc_b.get("ctx") if isinstance(doc_b, dict) and "scenarios" in doc_b else None,
-            differing_temp_roots=args.differing_temp_roots,
-            label_a=str(pa),
-            label_b=str(pb),
-        )
+        try:
+            doc_a = loads_strict_json(pa.read_text(encoding="utf-8"))
+            doc_b = loads_strict_json(pb.read_text(encoding="utf-8"))
+            if not isinstance(doc_a, dict) or not isinstance(doc_b, dict):
+                raise ValueError("suite JSON documents must be top-level JSON objects")
+            use_diff_roots = SNAPSHOT_KEY_CONVENTIONS.get("differing_temp_roots", True) is True
+            if args.same_temp_roots:
+                use_diff_roots = False
+            elif args.differing_temp_roots:
+                use_diff_roots = True
+            ctx_a = doc_a.get("ctx") if "scenarios" in doc_a else None
+            ctx_b = doc_b.get("ctx") if "scenarios" in doc_b else None
+            ctx_a_by = doc_a.get("ctx_by_scenario") if "scenarios" in doc_a else None
+            ctx_b_by = doc_b.get("ctx_by_scenario") if "scenarios" in doc_b else None
+            for lbl, cval in (("ctx_a", ctx_a), ("ctx_b", ctx_b), ("ctx_a_by_scenario", ctx_a_by), ("ctx_b_by_scenario", ctx_b_by)):
+                if cval is not None and not isinstance(cval, dict):
+                    raise ValueError(f"{lbl} must be an object when present")
+            ok, info = compare_multi_scenario_snapshots(
+                doc_a.get("scenarios", doc_a),
+                doc_b.get("scenarios", doc_b),
+                ctx_a=ctx_a,
+                ctx_b=ctx_b,
+                ctx_a_by_scenario=ctx_a_by,
+                ctx_b_by_scenario=ctx_b_by,
+                differing_temp_roots=use_diff_roots,
+                label_a=str(pa),
+                label_b=str(pb),
+            )
+        except (OSError, ValueError) as exc:
+            print(f"differential_gate SUITE ERROR: {exc}", file=sys.stderr)
+            return 1
         if not ok:
             print(info, file=sys.stderr)
             return 1

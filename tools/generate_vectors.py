@@ -31,6 +31,7 @@ from _draft5_vectors import build_draft5_security_cases, build_draft5_wire_cases
 from _draft6_vectors import build_draft6_security_cases  # noqa: E402
 from _draft7_vectors import build_draft7_security_cases  # noqa: E402
 from _draft8_vectors import build_draft8_security_cases  # noqa: E402
+from _draft9_vectors import build_draft9_security_cases  # noqa: E402
 from _go_vendor_fixtures import XCRYPTO_SHA3_V0380_FILES, XSYS_CPU_V0430_FILES, XSYS_UNIX_V0430_FILES  # noqa: E402
 from _pqc_kats import DRAFT5_KATS, DRAFT6_KATS, PQC_KATS  # noqa: E402
 
@@ -1181,6 +1182,7 @@ def build_locks_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                         "name": "colab-g4-glm53",
                     },
                     "manifest_mode": "manifest",
+                    "mode": "full",
                     "requested": req,
                     "tree_digest": sample_digest,
                 }
@@ -1229,7 +1231,7 @@ def build_locks_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"verdict": "refuse", "refusal_code": "LEGACY_STATE_MIGRATION_REQUIRED"},
             rule_ids=["CR-LOCK-001", "CR-LOCK-003"],
             legacy_p1="G06-C12",
-            positive_control_id="marker-v2-admits-owned-and-ds-store",
+            positive_control_id="lock-requested-tag-admitted",
         ),
         case(
             "marker-v2-admits-owned-and-ds-store",
@@ -2985,13 +2987,21 @@ def build_cli_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             rule_ids=["CR-CLI-005"],
         ),
         case(
+            "cli-claims-admit-isolated-different-user-home",
+            "cli_contract_gate",
+            "Separate-user managed home admits 'isolated_from_other_homes' claim (D-56)",
+            {"op": "claims_check", "claim": "isolated_from_other_homes", "same_user": False},
+            {"verdict": "admit", "refusal_code": None, "outputs": {"claim_admitted": "isolated_from_other_homes"}},
+            rule_ids=["CR-CLI-002"],
+        ),
+        case(
             "cli-claims-forbid-isolated-on-same-user-home",
             "cli_contract_gate",
             "Same-user managed home MUST NOT emit 'isolated_from_other_homes' claim (D-56)",
             {"op": "claims_check", "claim": "isolated_from_other_homes", "same_user": True},
             {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
             rule_ids=["CR-CLI-002"],
-            positive_control_id="cli-claims-admit-turn-completed-with-capability",
+            positive_control_id="cli-claims-admit-isolated-different-user-home",
         ),
         case(
             "cli-claims-forbid-turn-completed-without-capability",
@@ -3193,6 +3203,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                     "name": "demo-skill",
                 },
                 "manifest_mode": "manifest",
+                "mode": "full",
                 "tree_digest": d_b,
             }
         ],
@@ -3579,7 +3590,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"verdict": "refuse", "refusal_code": "INTERACTION_REQUIRED"},
             module="project-context-v1",
             rule_ids=["PR-PCTX-003"],
-            positive_control_id="project-context-valid-strict-additive",
+            positive_control_id="sec-d6-project-context-explicit-approve-matching-digest-admit",
         ),
         # --- PROFILE-session-host-v1 (OSC 7501 & 7577, CRIT-07) ---
         case(
@@ -3885,7 +3896,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"verdict": "refuse", "refusal_code": "ARTIFACT_POLICY_DENIED"},
             module="seallink-trust-v1",
             rule_ids=["PR-SLNK-004"],
-            positive_control_id="registry-gatekeeper-quorum-admits",
+            positive_control_id="sec-d9-pos-gatekeeper-eval-core-admit",
         ),
         case(
             "trust-verifier-unreachable-refuses-unavailable",
@@ -3894,7 +3905,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "gatekeeper_eval", "verifier_unreachable": True},
             {"verdict": "refuse", "refusal_code": "TRUST_VERIFICATION_UNAVAILABLE"},
             rule_ids=["CR-ARCH-002", "CR-PLCY-006"],
-            positive_control_id="registry-gatekeeper-quorum-admits",
+            positive_control_id="sec-d9-pos-gatekeeper-eval-core-admit",
         ),
         case(
             "registry-gatekeeper-quorum-admits",
@@ -3913,7 +3924,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"alg": "ml-dsa-87", "key_invalid": True},
             {"verdict": "refuse", "refusal_code": "CRYPTO_KEY_INVALID"},
             rule_ids=["CR-WIRE-007"],
-            positive_control_id="registry-gatekeeper-quorum-admits",
+            positive_control_id="sec-crypto-valid-window-and-exact-lengths-admit",
         ),
         case(
             "host-prerequisite-missing-reports-all-commands",
@@ -3922,7 +3933,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"url": "https://git.example/org/skills.git", "missing_system_commands": ["jq", "curl"]},
             {"verdict": "refuse", "refusal_code": "HOST_PREREQUISITE_MISSING", "outputs": {"missing_commands": ["curl", "jq"]}},
             rule_ids=["CR-MNFT-003"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-med06-semver-prerelease-numeric-ordering",
         ),
         case(
             "transport-timeout-stall-refuses",
@@ -3931,7 +3942,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"url": "https://git.example/org/skills.git", "timeout_kind": "stall"},
             {"verdict": "refuse", "refusal_code": "TRANSPORT_TIMEOUT"},
             rule_ids=["CR-MNFT-010"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-med06-semver-prerelease-numeric-ordering",
         ),
         case(
             "transport-timeout-overall-refuses",
@@ -3940,7 +3951,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"url": "https://git.example/org/skills.git", "timeout_kind": "overall"},
             {"verdict": "refuse", "refusal_code": "TRANSPORT_TIMEOUT"},
             rule_ids=["CR-MNFT-010"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-med06-semver-prerelease-numeric-ordering",
         ),
         case(
             "transport-remote-unreachable-refuses",
@@ -3949,7 +3960,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"url": "https://git.example/org/skills.git", "remote_unreachable": True},
             {"verdict": "refuse", "refusal_code": "TRANSPORT_UNAVAILABLE"},
             rule_ids=["CR-ARCH-002", "CR-MNFT-009"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-med06-semver-prerelease-numeric-ordering",
         ),
         case(
             "lock-wait-expired-refuses-lock-timeout",
@@ -3958,7 +3969,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "currentness", "lock_wait_expired": True},
             {"verdict": "refuse", "refusal_code": "LOCK_TIMEOUT"},
             rule_ids=["CR-LOCK-012"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-d8-mc2-ownership-marker-corrupt-admit",
         ),
         case(
             "provider-unregistered-role-refuses",
@@ -3967,7 +3978,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "register_provider", "provider_id": "unknown-drv", "provider_unregistered": True},
             {"verdict": "refuse", "refusal_code": "PROVIDER_UNREGISTERED"},
             rule_ids=["CR-PROV-001"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-d9-pos-register-provider-admit",
         ),
         case(
             "hook-setup-invalid-metadata-refuses",
@@ -3976,7 +3987,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "gateway_and_passthrough", "network_route": "direct", "hook_setup_invalid": True},
             {"verdict": "refuse", "refusal_code": "HOOK_SETUP_FAILED"},
             rule_ids=["CR-HOME-003"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-d3-passthrough-arity1-eq-admit",
         ),
         case(
             "gateway-unreachable-never-falls-back-direct",
@@ -3985,7 +3996,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "gateway_and_passthrough", "network_route": "gateway", "network_route_unavailable": True},
             {"verdict": "refuse", "refusal_code": "NETWORK_ROUTE_UNAVAILABLE"},
             rule_ids=["CR-HOME-006"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-d3-passthrough-arity1-eq-admit",
         ),
         case(
             "session-host-operation-expired-refuses",
@@ -3995,7 +4006,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"verdict": "refuse", "refusal_code": "SESSION_OPERATION_CONFLICT"},
             module="session-host-v1",
             rule_ids=["CR-PROV-008", "PR-SESS-002"],
-            positive_control_id="osc-7577-admit-valid-mac",
+            positive_control_id="session-host-admit-exact-65536-byte-payload",
         ),
         case(
             "session-identity-held-refuses",
@@ -4004,7 +4015,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "lease_and_exec", "session_key_held": True},
             {"verdict": "refuse", "refusal_code": "LEASE_CONFLICT"},
             rule_ids=["CR-HOME-008"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-h01-pinned-admit-with-generation-addressed-projection",
         ),
         case(
             "session-not-found-refuses-session-unavailable",
@@ -4014,7 +4025,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"verdict": "refuse", "refusal_code": "SESSION_UNAVAILABLE"},
             module="session-host-v1",
             rule_ids=["PR-SESS-001"],
-            positive_control_id="osc-7577-admit-valid-mac",
+            positive_control_id="cli-resume-explicit-session-id-admits",
         ),
         case(
             "post-stop-unobservable-refuses-outcome-unknown",
@@ -4023,7 +4034,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "project_and_resume_parse", "action": "resolve_resume", "outcome_unknown": True},
             {"verdict": "refuse", "refusal_code": "OUTCOME_UNKNOWN"},
             rule_ids=["CR-CLI-005"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="cli-resume-explicit-session-id-admits",
         ),
         # --- Exact boundary, disabled-module isolation & deep branch hardening cases ---
         case(
@@ -4136,7 +4147,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"artifact_identity": {"scheme": "sha256", "digest": "not-hex"}},
             {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
             rule_ids=["CR-WIRE-005"],
-            positive_control_id="wire-admit-min-spec-version-exact-200",
+            positive_control_id="sec-d7-artifact-target-id-fsverity-fixed-params-admit",
         ),
         case(
             "tree-admit-exact-file-and-byte-limits",
@@ -4234,7 +4245,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"alg": "ml-dsa-87", "digest_mismatch": True},
             {"verdict": "refuse", "refusal_code": "CRYPTO_DIGEST_MISMATCH"},
             rule_ids=["CR-WIRE-005"],
-            positive_control_id="registry-gatekeeper-quorum-admits",
+            positive_control_id="sec-crypto-valid-window-and-exact-lengths-admit",
         ),
         case(
             "http-redirect-admit-exact-9-hops-boundary",
@@ -4251,7 +4262,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"url": "https://evil.example/a/b.git", "allowed_hosts": ["git.example"], "constraint": {"revision": "1" * 40}},
             {"verdict": "refuse", "refusal_code": "TRANSPORT_ENDPOINT_DENIED"},
             rule_ids=["CR-MNFT-009"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-med06-semver-prerelease-numeric-ordering",
         ),
         case(
             "git-refuse-invalid-manifest-json-lstat",
@@ -4260,7 +4271,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"url": "https://git.example/a/b.git", "manifest_lstat": "invalid_json", "constraint": {"revision": "1" * 40}},
             {"verdict": "refuse", "refusal_code": "MANIFEST_INVALID"},
             rule_ids=["CR-MNFT-003"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-med06-semver-prerelease-numeric-ordering",
         ),
         case(
             "git-refuse-missing-skill-md",
@@ -4269,7 +4280,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"url": "https://git.example/a/b.git", "skill_md_present": False, "constraint": {"revision": "1" * 40}},
             {"verdict": "refuse", "refusal_code": "MANIFEST_INVALID"},
             rule_ids=["CR-MNFT-003"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-med06-semver-prerelease-numeric-ordering",
         ),
         case(
             "git-refuse-missing-exact-tag",
@@ -4278,7 +4289,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"url": "https://git.example/a/b.git", "skill_md_present": True, "constraint": {"tag": "v9.9.9"}, "repo_tags": {"v1.0.0": "1" * 40}},
             {"verdict": "refuse", "refusal_code": "SCOPE_RESOLUTION_CONFLICT"},
             rule_ids=["CR-MNFT-008"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-med06-semver-prerelease-numeric-ordering",
         ),
         case(
             "marker-refuse-symlink-ds-store",
@@ -4287,7 +4298,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "marker_check", "owned_paths": ["a"], "actual_entries": [{"path": ".DS_Store", "kind": "symlink"}]},
             {"verdict": "refuse", "refusal_code": "TREE_UNSAFE"},
             rule_ids=["CR-LOCK-005"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-d9-pos-marker-check-admit",
         ),
         case(
             "crash-prepared-preimage-diverged-retains",
@@ -4296,7 +4307,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"phase": "prepared", "target_present": True, "file_id_matches": True, "preimage_matches": False},
             {"verdict": "refuse", "refusal_code": "LOCK_INTEGRITY_FAILED", "outputs": {"journal_retained": True}},
             rule_ids=["CR-LOCK-013"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-crit06-cp5-post-rename-with-staging-file-id-finalizes",
         ),
         case(
             "crash-staging-preimage-diverged-retains",
@@ -4305,7 +4316,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"phase": "staging_written", "target_present": True, "file_id_matches": True, "preimage_matches": False},
             {"verdict": "refuse", "refusal_code": "LOCK_INTEGRITY_FAILED", "outputs": {"journal_retained": True}},
             rule_ids=["CR-LOCK-013"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-crit06-cp5-post-rename-with-staging-file-id-finalizes",
         ),
         case(
             "crash-preimage-verified-diverged-retains",
@@ -4314,7 +4325,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"phase": "preimage_verified", "target_present": True, "file_id_matches": True, "preimage_matches": False, "target_equals_staging": False},
             {"verdict": "refuse", "refusal_code": "LOCK_INTEGRITY_FAILED", "outputs": {"journal_retained": True}},
             rule_ids=["CR-LOCK-013"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-crit06-cp5-post-rename-with-staging-file-id-finalizes",
         ),
         case(
             "policy-refuse-optimistic-network-in-hardened",
@@ -4323,7 +4334,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "system_policy_layer", "system_posture": "hardened", "network_policy": "optimistic"},
             {"verdict": "refuse", "refusal_code": "NETWORK_ROUTE_CONFLICT"},
             rule_ids=["CR-PLCY-005"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-crit04-policy-unconditional-monotone-machine-overridden",
         ),
         case(
             "consent-refuse-mismatched-granted-digest",
@@ -4332,7 +4343,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "consent_check", "requires_consent": True, "headless": False, "granted_digest": d_a, "target_digest": d_b},
             {"verdict": "refuse", "refusal_code": "INTERACTION_REQUIRED"},
             rule_ids=["CR-PLCY-009"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-d8-mc3-policy-consent-matching-subject-admit",
         ),
         case(
             "session-import-refuse-unknown-knob-value",
@@ -4342,7 +4353,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"verdict": "refuse", "refusal_code": "CONFIG_KNOB_UNKNOWN"},
             module="session-import-v1",
             rule_ids=["CR-PLCY-001"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-d8-session-import-sensitive-egress-gateway-admit",
         ),
         case(
             "session-import-refuse-cli-widening-locked-deny",
@@ -4352,7 +4363,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"verdict": "refuse", "refusal_code": "POLICY_WIDENING_FORBIDDEN"},
             module="session-import-v1",
             rule_ids=["CR-PLCY-003", "PR-SIMP-002"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-d8-session-import-sensitive-egress-gateway-admit",
         ),
         case(
             "worktree-trust-refuse-untrusted-parent",
@@ -4361,7 +4372,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "worktree_trust", "parent_project_trusted": False},
             {"verdict": "refuse", "refusal_code": "TRUST_BIND_REQUIRED"},
             rule_ids=["CR-PLCY-008"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-d9-pos-worktree-trust-admit",
         ),
         case(
             "session-host-admit-exact-65536-byte-payload",
@@ -4379,7 +4390,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "broker_tombstone", "revocation_tombstone_active": False, "backing_store_unreadable": True},
             {"verdict": "refuse", "refusal_code": "CREDENTIAL_CHANNEL_UNAVAILABLE"},
             rule_ids=["CR-PROV-009"],
-            positive_control_id="session-host-admit-exact-65536-byte-payload",
+            positive_control_id="sec-d9-pos-broker-tombstone-admit",
         ),
         case(
             "converter-refuse-official-import-unsupported",
@@ -4389,7 +4400,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"verdict": "refuse", "refusal_code": "SESSION_CAPABILITY_MISSING"},
             module="session-import-v1",
             rule_ids=["PR-SIMP-004"],
-            positive_control_id="session-host-admit-exact-65536-byte-payload",
+            positive_control_id="sec-d7-session-converter-clean-admit",
         ),
         case(
             "home-refuse-legacy-v1-marker",
@@ -4398,7 +4409,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "home_origin_check", "legacy_v1_marker": True},
             {"verdict": "refuse", "refusal_code": "LEGACY_STATE_MIGRATION_REQUIRED"},
             rule_ids=["CR-HOME-001"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-d9-pos-home-origin-check-admit",
         ),
         case(
             "home-refuse-exported-command-missing",
@@ -4407,7 +4418,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "home_origin_check", "provisioning_origin": {"initial_lock_digest": d_a, "credential_domain": "none"}, "exported_command_missing": True},
             {"verdict": "refuse", "refusal_code": "HOME_REPAIR_REQUIRED"},
             rule_ids=["CR-HOME-001", "PR-TOOL-005"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-d9-pos-home-origin-check-admit",
         ),
         case(
             "home-cred-refuse-unattended-unconfigured",
@@ -4416,7 +4427,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "credential_domain_check", "unattended": True, "configured_domain": None},
             {"verdict": "refuse", "refusal_code": "CREDENTIAL_CHANNEL_UNAVAILABLE"},
             rule_ids=["CR-HOME-005"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-d8-mc2-credential-domain-unattended-configured-admit",
         ),
         case(
             "home-cred-refuse-detached-binding",
@@ -4425,7 +4436,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "credential_domain_check", "configured_domain": "credential_broker_ipc", "binding_state": "detached"},
             {"verdict": "refuse", "refusal_code": "HOME_REPAIR_REQUIRED"},
             rule_ids=["CR-HOME-005"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-d8-mc2-credential-domain-unattended-configured-admit",
         ),
         case(
             "lease-refuse-existing-start-receipt",
@@ -4434,7 +4445,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "lease_and_exec", "existing_start_receipt": True},
             {"verdict": "refuse", "refusal_code": "SESSION_OPERATION_CONFLICT"},
             rule_ids=["CR-HOME-009"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-h01-pinned-admit-with-generation-addressed-projection",
         ),
         case(
             "lease-refuse-workspace-identity-changed",
@@ -4443,7 +4454,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "lease_and_exec", "workspace_identity_changed": True},
             {"verdict": "refuse", "refusal_code": "IDENTITY_CHANGED"},
             rule_ids=["CR-HOME-004"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-h01-pinned-admit-with-generation-addressed-projection",
         ),
         case(
             "lease-refuse-pinned-generation-missing",
@@ -4452,7 +4463,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "lease_and_exec", "pinned_generation_missing": True},
             {"verdict": "refuse", "refusal_code": "SESSION_GENERATION_MISMATCH"},
             rule_ids=["CR-HOME-009"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-h01-pinned-admit-with-generation-addressed-projection",
         ),
         case(
             "lease-refuse-pinned-policy-reference-drift",
@@ -4461,7 +4472,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "lease_and_exec", "resume_policy": "pinned", "resume_reference_only_changed": True},
             {"verdict": "refuse", "refusal_code": "SESSION_GENERATION_MISMATCH"},
             rule_ids=["CR-HOME-009"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-h01-pinned-admit-with-generation-addressed-projection",
         ),
         case(
             "cli-enum-complete-nonzero-findings-refuses",
@@ -4470,7 +4481,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "enumeration_gate", "complete": True, "findings_count": 2},
             {"verdict": "refuse", "refusal_code": "ARTIFACT_POLICY_DENIED"},
             rule_ids=["CR-CLI-002"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-d9-pos-enumeration-gate-clean-admit",
         ),
         case(
             "cli-resume-explicit-session-id-admits",
@@ -4559,7 +4570,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"verdict": "refuse", "refusal_code": "MODULE_UNSUPPORTED"},
             module="project-context-v1",
             rule_ids=["PR-PCTX-001"],
-            positive_control_id="project-context-valid-strict-additive",
+            positive_control_id="sec-d6-project-context-explicit-approve-matching-digest-admit",
         ),
         case(
             "module-disabled-session-host-osc-refuses",
@@ -4681,7 +4692,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"verdict": "refuse", "refusal_code": "TRUST_BIND_REQUIRED"},
             module="project-context-v1",
             rule_ids=["PR-PCTX-003"],
-            positive_control_id="project-context-valid-strict-additive",
+            positive_control_id="sec-d6-project-context-explicit-approve-matching-digest-admit",
         ),
         case(
             "osc-7501-admit-exact-4096-byte-boundary",
@@ -4877,7 +4888,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "env_and_secret_check", "proposed_env_vars": ["SSL_CERT_FILE"]},
             {"verdict": "refuse", "refusal_code": "ENV_RESERVED_NAME"},
             rule_ids=["CR-PROV-002", "CR-HOME-007"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-d4-env-explicit-integration-a2a-admit",
         ),
         case(
             "sec-crit03-env-refuse-ld-preload-and-osc7577-token",
@@ -4886,7 +4897,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "env_and_secret_check", "proposed_env_vars": ["LD_PRELOAD", "OSC7577_TOKEN"]},
             {"verdict": "refuse", "refusal_code": "ENV_RESERVED_NAME"},
             rule_ids=["CR-PROV-002", "CR-HOME-007"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-d4-env-explicit-integration-a2a-admit",
         ),
         # --- CRIT-04: Unconditional monotone narrowing even without locks[] ---
         case(
@@ -4896,7 +4907,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "system_policy_layer", "system_posture": "standard", "system_permissions_level": "prompt", "permissions_locked": False, "cli_permissions_level": "bypass"},
             {"verdict": "refuse", "refusal_code": "POLICY_WIDENING_FORBIDDEN"},
             rule_ids=["CR-PLCY-003"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-crit04-policy-unconditional-monotone-machine-overridden",
         ),
         case(
             "sec-crit04-policy-unconditional-monotone-machine-overridden",
@@ -4914,7 +4925,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"url": "git@-oProxyCommand=id:org/repo.git"},
             {"verdict": "refuse", "refusal_code": "SCOPE_SOURCE_INVALID"},
             rule_ids=["CR-MNFT-009"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-med06-semver-prerelease-numeric-ordering",
         ),
         case(
             "sec-crit05-ssh-url-leading-dash-user-refused",
@@ -4923,7 +4934,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"url": "ssh://-oProxyCommand=id@git.example/org/repo.git"},
             {"verdict": "refuse", "refusal_code": "SCOPE_SOURCE_INVALID"},
             rule_ids=["CR-MNFT-009"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-med06-semver-prerelease-numeric-ordering",
         ),
         case(
             "sec-crit05-ssh-expandable-path-option-refused",
@@ -4932,7 +4943,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"url": "ssh://git@git.example/org/repo.git", "ssh_path_options": ["~/.ssh/id_ed25519"]},
             {"verdict": "refuse", "refusal_code": "SCOPE_SOURCE_INVALID"},
             rule_ids=["CR-MNFT-009"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-med06-semver-prerelease-numeric-ordering",
         ),
         # --- CRIT-06: CP-5 staging_file_id, create-new, CP-8 thawed post-rename ---
         case(
@@ -5118,7 +5129,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "gateway_and_passthrough", "denied_passthrough_selectors": ["-c", "-C", "--permission-mode"], "passthrough_args": ["-vc"]},
             {"verdict": "refuse", "refusal_code": "PASSTHROUGH_ARG_DENIED"},
             rule_ids=["CR-HOME-007"],
-            positive_control_id="sec-h01-pinned-admit-with-generation-addressed-projection",
+            positive_control_id="sec-d3-passthrough-arity1-eq-admit",
         ),
         case(
             "sec-high03-passthrough-refuse-prefix-abbrev",
@@ -5127,7 +5138,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "gateway_and_passthrough", "denied_permission_selectors": ["--permission-mode"], "passthrough_args": ["--permission-mo=bypass"]},
             {"verdict": "refuse", "refusal_code": "PASSTHROUGH_ARG_DENIED"},
             rule_ids=["CR-HOME-007"],
-            positive_control_id="sec-h01-pinned-admit-with-generation-addressed-projection",
+            positive_control_id="sec-d3-passthrough-arity1-eq-admit",
         ),
         case(
             "sec-high03-gateway-refuse-lowercase-no-proxy",
@@ -5144,7 +5155,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             },
             {"verdict": "refuse", "refusal_code": "NETWORK_ROUTE_CONFLICT"},
             rule_ids=["CR-HOME-006"],
-            positive_control_id="sec-h01-pinned-admit-with-generation-addressed-projection",
+            positive_control_id="sec-d3-passthrough-arity1-eq-admit",
         ),
         case(
             "sec-high03-hardened-refuse-unallowlisted-tail-arg",
@@ -5153,7 +5164,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "gateway_and_passthrough", "posture": "hardened", "allowlisted_native_tail": ["--model"], "passthrough_args": ["--unknown-flag"]},
             {"verdict": "refuse", "refusal_code": "PASSTHROUGH_ARG_DENIED"},
             rule_ids=["CR-HOME-007"],
-            positive_control_id="sec-h01-pinned-admit-with-generation-addressed-projection",
+            positive_control_id="sec-d3-passthrough-arity1-eq-admit",
         ),
         # --- HIGH-04: workspace_file_id changed between plan & exec ---
         case(
@@ -5215,7 +5226,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             },
             {"verdict": "refuse", "refusal_code": "INTERACTION_REQUIRED"},
             rule_ids=["CR-PLCY-009"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-d8-mc3-policy-consent-matching-subject-admit",
         ),
         # --- MED-01, MED-02, MED-04, MED-05, MED-06, LOW-01 ---
         case(
@@ -5225,7 +5236,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"artifact_identity": {"scheme": "fsverity-sha256", "digest": h_a, "params": {"block_size": 1024}}},
             {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
             rule_ids=["CR-WIRE-005"],
-            positive_control_id="wire-admit-min-spec-version-exact-200",
+            positive_control_id="sec-d7-artifact-target-id-fsverity-fixed-params-admit",
         ),
         case(
             "sec-med02-seallink-release-admitted-under-registry-service-alone",
@@ -5284,7 +5295,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"verdict": "refuse", "refusal_code": "PROTECTED_CMD_COLLISION"},
             platforms=["windows"],
             rule_ids=["CR-LOCK-007"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-cmd-posix-exe-not-stripped-admit",
         ),
         # --- Unified S-02 / B-01 New Schema Positive Controls ---
         case(
@@ -5395,7 +5406,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"alg": "ml-dsa-87", "required_role": "registry_witness", "anchor_roles": ["notary"]},
             {"verdict": "refuse", "refusal_code": "CRYPTO_KEY_INVALID"},
             rule_ids=["CR-WIRE-007"],
-            positive_control_id="wire-admit-min-spec-version-exact-200",
+            positive_control_id="sec-crypto-valid-window-and-exact-lengths-admit",
         ),
         case(
             "sec-crypto-refuse-wrong-pubkey-length",
@@ -5404,7 +5415,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"alg": "ml-dsa-87", "pubkey_hex": "aa" * 32},
             {"verdict": "refuse", "refusal_code": "CRYPTO_KEY_INVALID"},
             rule_ids=["CR-WIRE-007"],
-            positive_control_id="wire-admit-min-spec-version-exact-200",
+            positive_control_id="sec-crypto-valid-window-and-exact-lengths-admit",
         ),
         case(
             "sec-crypto-refuse-wrong-sig-length",
@@ -5413,7 +5424,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"alg": "ml-dsa-87", "sig_hex": "aa" * 64},
             {"verdict": "refuse", "refusal_code": "CRYPTO_SIGNATURE_INVALID"},
             rule_ids=["CR-WIRE-007"],
-            positive_control_id="wire-admit-min-spec-version-exact-200",
+            positive_control_id="sec-crypto-valid-window-and-exact-lengths-admit",
         ),
         # =====================================================================
         # Wave 3.5 Exact Boundary & Security-Helper Mutation-Hardening Vectors
@@ -5813,7 +5824,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "entry_ownership", "duplicate_key_in_coowned_file": True, "write_key": ["mcpServers", "docs"]},
             {"verdict": "refuse", "refusal_code": "OWNERSHIP_CONFLICT"},
             rule_ids=["CR-LOCK-003"],
-            positive_control_id="sec-cmd-posix-exe-not-stripped-admit",
+            positive_control_id="sec-d9-pos-entry-ownership-admit",
         ),
         # --- Crash Recovery CRIT-06 Full Coverage Vectors ---
         case(
@@ -5890,7 +5901,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             },
             {"verdict": "refuse", "refusal_code": "INTERACTION_REQUIRED"},
             rule_ids=["CR-PLCY-009"],
-            positive_control_id="sec-crit04-policy-unconditional-monotone-machine-overridden",
+            positive_control_id="sec-d8-mc3-policy-consent-matching-subject-admit",
         ),
         case(
             "sec-policy-import-sensitive-direct-refused",
@@ -5900,7 +5911,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"verdict": "refuse", "refusal_code": "SESSION_IMPORT_EGRESS_DENIED"},
             module="session-import-v1",
             rule_ids=["PR-SIMP-003"],
-            positive_control_id="sec-crit04-policy-unconditional-monotone-machine-overridden",
+            positive_control_id="sec-d8-session-import-sensitive-egress-gateway-admit",
         ),
         case(
             "sec-provider-line-encode-exact-limit-admit",
@@ -5918,7 +5929,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"verdict": "refuse", "refusal_code": "IMPORT_FAILED"},
             module="session-import-v1",
             rule_ids=["PR-SIMP-004"],
-            positive_control_id="sec-provider-line-encode-exact-limit-admit",
+            positive_control_id="sec-d7-session-converter-clean-admit",
         ),
         case(
             "sec-provider-converter-hardened-no-containment-refused",
@@ -5928,7 +5939,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"verdict": "refuse", "refusal_code": "CONTAINMENT_UNAVAILABLE"},
             module="session-import-v1",
             rule_ids=["PR-SIMP-004"],
-            positive_control_id="sec-provider-line-encode-exact-limit-admit",
+            positive_control_id="sec-d7-session-converter-clean-admit",
         ),
         case(
             "sec-home-passthrough-attached-short-nonalpha-refused",
@@ -5937,7 +5948,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "gateway_and_passthrough", "network_route": "direct", "denied_passthrough_selectors": ["-C"], "passthrough_args": ["-C/etc"]},
             {"verdict": "refuse", "refusal_code": "PASSTHROUGH_ARG_DENIED"},
             rule_ids=["CR-HOME-007"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-d3-passthrough-arity1-eq-admit",
         ),
         case(
             "sec-home-mcp-suppression-unqualified-refused",
@@ -5946,7 +5957,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "gateway_and_passthrough", "network_route": "direct", "mcp_suppression_required": True, "mcp_suppression_qualified": False},
             {"verdict": "refuse", "refusal_code": "QUALIFICATION_REQUIRED"},
             rule_ids=["CR-HOME-006"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-d3-passthrough-arity1-eq-admit",
         ),
         # --- Profile Gate Build-Go, MCP & OSC Vectors ---
         case(
@@ -6000,7 +6011,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
             module="mcp-v1",
             rule_ids=["PR-MCPV-001"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="mcp-owned-entry-clean-removal-admits-g07-c05",
         ),
         case(
             "sec-osc-malformed-framing-refused",
@@ -7088,7 +7099,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "env_and_secret_check", "proposed_env_vars": ["NODE_TLS_REJECT_UNAUTHORIZED"]},
             {"verdict": "refuse", "refusal_code": "ENV_RESERVED_NAME"},
             rule_ids=["CR-PROV-002", "CR-HOME-007"],
-            positive_control_id="sec-h09-monotonic-fencing-token-higher-epoch-admit",
+            positive_control_id="sec-d4-env-explicit-integration-a2a-admit",
         ),
         case(
             "sec-d3-passthrough-hardened-omitted-allowlist-refused",
@@ -7097,7 +7108,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "gateway_and_passthrough", "posture": "hardened", "passthrough_args": ["--model"]},
             {"verdict": "refuse", "refusal_code": "PASSTHROUGH_ARG_DENIED"},
             rule_ids=["CR-HOME-007"],
-            positive_control_id="sec-h01-pinned-admit-with-generation-addressed-projection",
+            positive_control_id="sec-d3-passthrough-arity1-eq-admit",
         ),
         case(
             "sec-d3-passthrough-single-dash-long-opt-refused",
@@ -7106,7 +7117,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "gateway_and_passthrough", "denied_permission_selectors": ["--permission-mode"], "passthrough_args": ["-permission-mode=bypass"]},
             {"verdict": "refuse", "refusal_code": "PASSTHROUGH_ARG_DENIED"},
             rule_ids=["CR-HOME-007"],
-            positive_control_id="sec-h01-pinned-admit-with-generation-addressed-projection",
+            positive_control_id="sec-d3-passthrough-arity1-eq-admit",
         ),
         case(
             "sec-d3-passthrough-short-prefix-len3-refused",
@@ -7115,7 +7126,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "gateway_and_passthrough", "denied_permission_selectors": ["--permission-mode"], "passthrough_args": ["--p=bypass"]},
             {"verdict": "refuse", "refusal_code": "PASSTHROUGH_ARG_DENIED"},
             rule_ids=["CR-HOME-007"],
-            positive_control_id="sec-h01-pinned-admit-with-generation-addressed-projection",
+            positive_control_id="sec-d3-passthrough-arity1-eq-admit",
         ),
         case(
             "sec-d3-passthrough-alnum-bundle-refused",
@@ -7124,7 +7135,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "gateway_and_passthrough", "denied_passthrough_selectors": ["-c"], "passthrough_args": ["-1c"]},
             {"verdict": "refuse", "refusal_code": "PASSTHROUGH_ARG_DENIED"},
             rule_ids=["CR-HOME-007"],
-            positive_control_id="sec-h01-pinned-admit-with-generation-addressed-projection",
+            positive_control_id="sec-d3-passthrough-arity1-eq-admit",
         ),
         case(
             "sec-d3-passthrough-camelcase-refused",
@@ -7133,7 +7144,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "gateway_and_passthrough", "denied_permission_selectors": ["--permission-mode"], "passthrough_args": ["--permissionMode=bypass"]},
             {"verdict": "refuse", "refusal_code": "PASSTHROUGH_ARG_DENIED"},
             rule_ids=["CR-HOME-007"],
-            positive_control_id="sec-h01-pinned-admit-with-generation-addressed-projection",
+            positive_control_id="sec-d3-passthrough-arity1-eq-admit",
         ),
         case(
             "sec-d3-passthrough-arity1-pattern-mismatch-refused",
@@ -7147,7 +7158,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             },
             {"verdict": "refuse", "refusal_code": "PASSTHROUGH_ARG_DENIED"},
             rule_ids=["CR-HOME-007"],
-            positive_control_id="sec-h01-pinned-admit-with-generation-addressed-projection",
+            positive_control_id="sec-d3-passthrough-arity1-eq-admit",
         ),
         case(
             "sec-d3-passthrough-arity1-eq-admit",
@@ -7431,7 +7442,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             },
             {"verdict": "refuse", "refusal_code": "PROTECTED_CMD_COLLISION"},
             rule_ids=["CR-LOCK-007"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="sec-cmd-posix-exe-not-stripped-admit",
         ),
         # =====================================================================
         # Draft.3 Pass 2 Golden Vectors (12 Final Review Blockers Closed)
@@ -8337,7 +8348,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "project_and_resume_parse", "action": "register_alias", "alias": "proj-myapp"},
             {"verdict": "refuse", "refusal_code": "CLI_USAGE_ERROR"},
             rule_ids=["CR-CLI-001"],
-            positive_control_id="tool-builtin-catalog-admitted-in-standard-g12-c35",
+            positive_control_id="cli-resume-explicit-session-id-admits",
         ),
     ]
     cases.extend(
@@ -8420,6 +8431,19 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
     )
     cases.extend(
         build_draft8_security_cases(
+            ctx,
+            case,
+            d_a=d_a,
+            d_b=d_b,
+            h_a=h_a,
+            h_b=h_b,
+            h_bin=h_bin,
+            proj_id=proj_id,
+            valid_core_lock=valid_core_lock,
+        )
+    )
+    cases.extend(
+        build_draft9_security_cases(
             ctx,
             case,
             d_a=d_a,
@@ -9301,7 +9325,7 @@ def _build_draft4_cases(
             {"op": "gateway_and_passthrough", "denied_passthrough_selectors": ["-C", "--cwd"], "passthrough_args": ["-vC/etc"]},
             {"verdict": "refuse", "refusal_code": "PASSTHROUGH_ARG_DENIED"},
             rule_ids=["CR-HOME-007"],
-            positive_control_id="sec-h01-pinned-admit-with-generation-addressed-projection",
+            positive_control_id="sec-d3-passthrough-arity1-eq-admit",
         ),
         case(
             "sec-d4-passthrough-camelcase-prefix-refused",
@@ -9310,7 +9334,7 @@ def _build_draft4_cases(
             {"op": "gateway_and_passthrough", "denied_permission_selectors": ["--permission-mode"], "passthrough_args": ["--permissionMod=bypass"]},
             {"verdict": "refuse", "refusal_code": "PASSTHROUGH_ARG_DENIED"},
             rule_ids=["CR-HOME-007"],
-            positive_control_id="sec-h01-pinned-admit-with-generation-addressed-projection",
+            positive_control_id="sec-d3-passthrough-arity1-eq-admit",
         ),
         case(
             "sec-d4-env-ambient-a2a-and-openssl-conf-refused",
@@ -10394,7 +10418,7 @@ def _build_draft4_cases(
             },
             {"verdict": "refuse", "refusal_code": "NETWORK_ROUTE_CONFLICT"},
             rule_ids=["CR-HOME-006"],
-            positive_control_id="sec-h01-pinned-admit-with-generation-addressed-projection",
+            positive_control_id="sec-d3-passthrough-arity1-eq-admit",
         ),
         case(
             "sec-d4-gateway-unqualified-repo-hook-suppression-refused",
@@ -10407,7 +10431,7 @@ def _build_draft4_cases(
             },
             {"verdict": "refuse", "refusal_code": "QUALIFICATION_REQUIRED"},
             rule_ids=["CR-HOME-006"],
-            positive_control_id="sec-h01-pinned-admit-with-generation-addressed-projection",
+            positive_control_id="sec-d3-passthrough-arity1-eq-admit",
         ),
         case(
             "sec-d4-script-worker-dangling-dash-x-refused",

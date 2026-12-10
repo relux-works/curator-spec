@@ -71,6 +71,29 @@
     },
     {
       "if": {
+        "required": ["direction", "role", "operation", "verdict"],
+        "properties": {
+          "direction": { "const": "response" },
+          "role": { "const": "trust-verifier/1" },
+          "operation": { "enum": ["verify-artifact", "verify-bundle", "check-revocation", "sync-state"] },
+          "verdict": { "const": "admit" }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "required": ["admission", "observation", "obligations"],
+            "properties": {
+              "admission": { "const": "admit" },
+              "observation": { "const": "present" },
+              "obligations": { "maxItems": 0 }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
         "required": ["direction", "verdict"],
         "properties": {
           "direction": { "const": "response" },
@@ -167,6 +190,24 @@
         "properties": {
           "binding": {
             "required": ["session_id", "launch_id", "fencing_token", "request_digest"]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["direction", "role", "operation"],
+        "properties": {
+          "direction": { "const": "request" },
+          "role": { "const": "credential-broker/1" },
+          "operation": { "enum": ["prepare-lease", "resolve-env-secret", "revoke-lease"] }
+        }
+      },
+      "then": {
+        "required": ["binding"],
+        "properties": {
+          "binding": {
+            "required": ["session_id", "launch_id", "request_digest"]
           }
         }
       }

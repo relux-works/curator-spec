@@ -1,30 +1,30 @@
 # GUIDE-02: Authoring Out-of-Process Curator v2 Providers
 
-> **Status:** Informative (non-normative). Normative provider rules live in [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md) and [`registry/provider-roles.json`](../registry/provider-roles.json).
+> **Status:** Informative (non-normative). Normative provider rules live in [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md), [`registry/provider-roles.json`](../registry/provider-roles.json), and [`schemas/curator-provider-ops.schema.json`](../schemas/curator-provider-ops.schema.json).
 
 ---
 
-## 1. The Seven Provider Roles
+## 1. The Seven Provider Roles (45 Typed Operations)
 
-Curator Core owns ALL state mutations, locks, markers, leases, journals, trust decisions, and CLI policy. Providers are stateless or scoped out-of-process executables speaking `curator-provider-envelope/2` over stdin/stdout (newline-delimited JSON, `<= 4 MiB` general / `<= 64 KiB` for `session-host/1`):
+Curator Core owns ALL state mutations, locks, markers, leases, journals, trust decisions, and CLI policy. Providers are stateless or scoped out-of-process executables speaking compact Restricted RFC 8785 JCS `curator-provider-envelope/2` over their registered transports (`stdio-json`, `uds-ndjson`, and/or `named-pipe-ndjson`; `credential-broker/1` is local-IPC-only over `uds-ndjson` / `named-pipe-ndjson`, NEVER `stdio-json`). Payload bounds are `<= 4 MiB` for general providers AND `session-host/1 spawn`, and `<= 64 KiB` for all other `session-host/1` control/event frames and `fd-4` refusal frames. Local-IPC roles MUST authenticate OS peer credentials (`SO_PEERCRED`/`SO_PEERPIDFD` on Linux, `LOCAL_PEERTOKEN` on macOS, `GetNamedPipeClientProcessId` + `CreationTime` over byte-stream `dwPipeMode` `PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS` on Windows) alongside constant-time capability tokens:
 
-| Role | Module | Core Responsibility |
-| --- | --- | --- |
-| `runtime-provider/1` | `core` | `describe`, `detect`, `inspect`, `resolve`, `probe-readiness`, `probe-capabilities`, `plan-projection`, `plan-launch`, `plan-import`, `export-snapshot`, `health` |
-| `build-driver/1` | `core` | `describe`, `probe`, `plan-build`, `build` inside OS containment |
-| `tool-provider/1` | `core` | Availability-only `describe`, `resolve`, `fetch` into Core staging |
-| `trust-verifier/1` | `core` | `describe`, `verify-artifact`, `verify-bundle`, `check-revocation`, `sync-state` |
-| `session-host/1` | `session-host-v1` | `describe`, `spawn`, `status`, `attach`, `events`, `read-tail`, `deliver`, `send`, `keys`, `stop`, `reconcile` (incl. `gui_host` capability) |
-| `credential-broker/1` | `core` | `describe`, `prepare-lease`, `revoke-lease`, `health` |
-| `session-converter/1` | `session-import-v1` | Offline staging-only `describe`, `probe`, `plan`, `stage`, `validate` |
+| Role | Module | Transports | Core Responsibility (45/45 Operations) |
+| --- | --- | --- | --- |
+| `runtime-provider/1` | `core` | `stdio-json` | `describe`, `detect`, `inspect`, `resolve`, `probe-readiness`, `probe-capabilities`, `plan-projection`, `plan-launch`, `plan-import`, `export-snapshot`, `health` |
+| `build-driver/1` | `core` | `stdio-json` | `describe`, `probe`, `plan-build`, `build` inside OS containment |
+| `tool-provider/1` | `tool-provisioning-v1` | `stdio-json` | Availability-only `describe`, `resolve`, `fetch` into Core staging (zero trust authority) |
+| `trust-verifier/1` | `core` | `stdio-json`, `uds-ndjson`, `named-pipe-ndjson` | `describe`, `verify-artifact`, `verify-bundle`, `verify-signature`, `check-revocation`, `sync-state` (incl. Core-native PQC & Git SSHSIG `verify-signature` delegation per `DEC-02`/`DEC-16`) |
+| `session-host/1` | `session-host-v1` | `stdio-json`, `uds-ndjson`, `named-pipe-ndjson` | `describe`, `spawn`, `status`, `attach`, `events`, `read-tail`, `deliver`, `send`, `keys`, `stop`, `reconcile` (incl. `gui_host` capability) |
+| `credential-broker/1` | `core` | `uds-ndjson`, `named-pipe-ndjson` | Local-IPC-only `describe`, `prepare-lease`, `revoke-lease`, `resolve-env-secret`, `health` (`DEC-21`: daemon-level `broker_admin_token` + `session_capability_token_sha256` in `prepare-lease`, mandatory `session_id` + per-session `capability_token` on `resolve-env-secret` & `revoke-lease`) |
+| `session-converter/1` | `session-import-v1` | `stdio-json` | Offline contained staging-only `describe`, `probe`, `plan`, `stage`, `validate` |
 
 ---
 
 ## 2. Hard Invariants for Every Provider Binary
 
-1. **Zero Secret Echoing:** Never print raw secrets or tokens to stdout, stderr, or `curator-launch-spec/2`. Declare every runtime-specific secret env var in `describe.reserved_credential_vars[]`.
-2. **Honest Read-Only Operations:** `describe`, `probe`, `plan-projection`, `plan-launch`, and `inspect` MUST write ZERO bytes to disk, even in `~/.cache` or `$TMPDIR`.
-3. **Closed Draft 2020-12 Envelopes:** Emit strictly valid `curator-provider-envelope/2` responses with no unknown keys, no floats, no `NaN`/`Infinity`, and ASCII object keys.
-4. **Custody & Pinning:** External providers MUST be distributed with reproducible SHA-256 checksums (`executable_sha256` pin is mandatory in `hardened` posture) and installed in non-group/world-writable directories.
-5. **Exact `argv` & `fencing_token` (for `session-host/1`):** Exec `LaunchSpec.argv` verbatim without reordering, enforce `fencing_token` on every mutating call, and write pre-exec host refusals to `fd-4`.
-6. **Offline Staging Only (for `session-converter/1`):** Read ONLY from the Core-staged transcript directory and write ONLY `curator-import-bundle/2` + create-only seed files into the Core-allocated staging sink; never touch source or target managed homes.
+1. **Zero Secret Echoing & Digest-Only Token Storage:** Never print raw secrets or capability tokens to stdout, stderr, logs, or `curator-launch-spec/2`. Declare every runtime-specific secret env var in `describe.reserved_credential_vars[]`. Relay spawn-time environment secrets strictly via `curator-env-secret-frame/2` (`inherited_fd` / `scm_rights` / Windows `ephemeral_named_pipe` in byte-stream `dwPipeMode` with `PIPE_REJECT_REMOTE_CLIENTS`), and store ONLY `SHA-256` digests of `host_admin_token`, `broker_admin_token`, and per-session capability tokens (never raw tokens on provider disk — Core persists raw tokens strictly in owner-only `0600` `sessions/<session_id>.caps.json`; under `DEC-21`, only `session_capability_token_sha256` crosses persistent `credential-broker/1` daemon IPC during `prepare-lease`).
+2. **Honest Read-Only Operations:** `describe`, `detect`, `inspect`, `resolve`, `probe`, `probe-readiness`, `probe-capabilities`, `plan-projection`, `plan-launch`, `plan-import`, `plan-build`, and `health` MUST write ZERO bytes to disk, even in `~/.cache` or `$TMPDIR`.
+3. **Closed Draft 2020-12 Envelopes & `binding.request_digest` Echo:** Emit strictly valid compact Restricted RFC 8785 JCS `curator-provider-envelope/2` responses matching [`schemas/curator-provider-ops.schema.json`](../schemas/curator-provider-ops.schema.json) with no unknown keys, no floats, no `NaN`/`Infinity`, and pure ASCII object keys. Echo `binding.request_digest` verbatim from the originating request on responses (never recompute it over the response payload).
+4. **Custody, Pinning & `DEC-16` Verification Discipline:** External providers MUST be distributed with reproducible SHA-256 checksums (`executable_sha256` pin is mandatory in `hardened` posture; `--trust-verifier-bin <abs-path> --trust-verifier-sha256 <hex64>` enforces FD-pinned custody and `env = {}` isolation) and installed in non-group/world-writable directories. `trust-verifier/1` MUST verify PQC and Git SSHSIG signatures natively (never shelling out to ambient `ssh-keygen`, `git verify-commit`, or `git verify-tag`).
+5. **Exact `provider_argv + passthrough_argv`, Capability-First Auth & `fencing_token` (for `session-host/1`):** Execute `LaunchSpec.provider_argv + LaunchSpec.passthrough_argv` element-for-element verbatim without reordering, deduplication, or flag synthesis. Authenticate OS peer credentials (`SO_PEERCRED`/`SO_PEERPIDFD` on Linux, `LOCAL_PEERTOKEN` on macOS, `GetNamedPipeClientProcessId` + `CreationTime` / byte-stream `dwPipeMode` on Windows) and constant-time split capability tokens (`host_admin_token` on `spawn`/`reconcile`, `read_capability_token` on read ops, `control_capability_token` on control ops) FIRST before checking session existence or `fencing_token`. Flush a durable WAL `in_flight` entry before process spawn, enforce exact active `fencing_token` equality on every mutating call, and write pre-exec host refusals to `fd-4` as `uint32_be(N)` + `curator-cli-envelope/2` JSON (`<= 64 KiB`, with `FD_CLOEXEC` set before child exec).
+6. **Offline Contained Staging Only (for `session-converter/1`):** Read ONLY from the Core-staged `0700` read-only snapshot directory (under mandatory OS containment in `hardened`) and write ONLY a single closed `curator-import-bundle/2` JSON file (roles strictly `user | assistant | tool_call | tool_result`, with per-event `content_sha256`) into the Core-allocated `0700` staging sink; MUST NEVER emit raw native seed files, settings, or hooks (`PROVIDER_PROTOCOL_ERROR`) and MUST NEVER touch source or target managed homes (Core owns Stage 3 `official_harness_import` / create-only `O_CREAT | O_EXCL` seed publication and `curator-import-receipt/2` authoring).

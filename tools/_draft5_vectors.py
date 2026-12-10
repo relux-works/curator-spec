@@ -2088,9 +2088,9 @@ def build_draft5_security_cases(
                 "op": "claims_check",
                 "action": "check_conflict",
                 "existing_claims": [
-                    {"key_kind": "file_id", "mode": "shared", "workspace_file_id": {"platform": "linux", "volume_id": "2049", "file_id": "881234"}}
+                    {"key_kind": "file_id", "mode": "shared", "workspace_file_id": {"platform": "linux", "boot_id": "boot-01", "volume_id": "2049", "file_id": "881234"}}
                 ],
-                "incoming": {"key_kind": "file_id", "mode": "shared", "workspace_file_id": {"platform": "linux", "volume_id": "2049", "file_id": "881234"}},
+                "incoming": {"key_kind": "file_id", "mode": "shared", "workspace_file_id": {"platform": "linux", "boot_id": "boot-01", "volume_id": "2049", "file_id": "881234"}},
             },
             {"verdict": "admit", "refusal_code": None},
             rule_ids=["CR-HOME-008"],
@@ -2103,9 +2103,9 @@ def build_draft5_security_cases(
                 "op": "claims_check",
                 "action": "check_conflict",
                 "existing_claims": [
-                    {"key_kind": "file_id", "mode": "shared", "workspace_file_id": {"platform": "linux", "volume_id": "2049", "file_id": "881234"}}
+                    {"key_kind": "file_id", "mode": "shared", "workspace_file_id": {"platform": "linux", "boot_id": "boot-01", "volume_id": "2049", "file_id": "881234"}}
                 ],
-                "incoming": {"key_kind": "file_id", "mode": "exclusive", "workspace_file_id": {"platform": "linux", "volume_id": "2049", "file_id": "881234"}},
+                "incoming": {"key_kind": "file_id", "mode": "exclusive", "workspace_file_id": {"platform": "linux", "boot_id": "boot-01", "volume_id": "2049", "file_id": "881234"}},
             },
             {"verdict": "refuse", "refusal_code": "LEASE_CONFLICT"},
             rule_ids=["CR-HOME-008"],
@@ -2122,12 +2122,12 @@ def build_draft5_security_cases(
                     {
                         "key_kind": "parent_leaf",
                         "mode": "exclusive",
-                        "parent_dir_file_id": {"platform": "linux", "volume_id": "2049", "file_id": "881000"},
+                        "parent_dir_file_id": {"platform": "linux", "boot_id": "boot-01", "volume_id": "2049", "file_id": "881000"},
                         "leaf_hex": "deadbeef01234567",
-                        "created_root_file_id": {"platform": "linux", "volume_id": "2049", "file_id": "881234"},
+                        "created_root_file_id": {"platform": "linux", "boot_id": "boot-01", "volume_id": "2049", "file_id": "881234"},
                     }
                 ],
-                "incoming": {"key_kind": "file_id", "mode": "shared", "workspace_file_id": {"platform": "linux", "volume_id": "2049", "file_id": "881234"}},
+                "incoming": {"key_kind": "file_id", "mode": "shared", "workspace_file_id": {"platform": "linux", "boot_id": "boot-01", "volume_id": "2049", "file_id": "881234"}},
             },
             {"verdict": "refuse", "refusal_code": "LEASE_CONFLICT"},
             rule_ids=["CR-HOME-008"],
@@ -2142,6 +2142,8 @@ def build_draft5_security_cases(
                 "action": "rekey_parent_leaf",
                 "claims_lock_held": True,
                 "already_start_requested": False,
+                "two_way_git_link_valid": True,
+                "common_git_dir_file_id_matches": True,
                 "lease_id": "a" * 32,
                 "fencing_token": 1,
                 "parent_leaf_key": "parent_leaf:linux:2049:881000:deadbeef01234567",
@@ -2580,7 +2582,7 @@ def build_draft5_security_cases(
             {"doc": valid_launch_spec_gui, "enabled_modules": ["core"]},
             {"verdict": "refuse", "refusal_code": "MODULE_UNSUPPORTED"},
             rule_ids=["CR-WIRE-009"],
-            positive_control_id="sec-d5-wire-session-host-spawn-scm-rights-admit",
+            positive_control_id="wire-admit-min-spec-version-exact-200",
         ),
         case_fn(
             "sec-d5-wire-spawn-envelope-nested-gui-disabled-refused",
@@ -2982,7 +2984,7 @@ def build_draft5_security_cases(
             {"op": "marker_check", "owned_paths": ["cafe\u0301/a.md"], "actual_entries": [{"path": "cafe\u0301/a.md"}]},
             {"verdict": "refuse", "refusal_code": "TREE_UNSAFE"},
             rule_ids=["CR-LOCK-003"],
-            positive_control_id="sec-d5-claims-rekey-parent-leaf-atomic-admit",
+            positive_control_id="sec-d9-pos-marker-check-admit",
         ),
         case_fn(
             "sec-d5-marker-check-non-nfc-actual-entry-refused",
@@ -2991,7 +2993,7 @@ def build_draft5_security_cases(
             {"op": "marker_check", "owned_paths": ["a.md"], "actual_entries": [{"path": "a.md"}, {"path": "cafe\u0301/.DS_Store"}]},
             {"verdict": "refuse", "refusal_code": "TREE_UNSAFE"},
             rule_ids=["CR-LOCK-003"],
-            positive_control_id="sec-d5-claims-rekey-parent-leaf-atomic-admit",
+            positive_control_id="sec-d9-pos-marker-check-admit",
         ),
         case_fn(
             "sec-d5-command-check-admit-clean-darwin",
@@ -3409,7 +3411,7 @@ def build_draft5_security_cases(
             {"op": "session_host_op", "host_op": "read-tail", "expected_read_capability_token": "a" * 64, "observed_read_capability_token": "b" * 64},
             {"verdict": "refuse", "refusal_code": "SESSION_OPERATION_CONFLICT"},
             rule_ids=["CR-PROV-008"],
-            positive_control_id="session-host-admit-exact-65536-byte-payload",
+            positive_control_id="sec-d7-session-host-fresh-spawn-session-not-exists-admit",
         ),
         case_fn(
             "sec-d5-session-host-nonexistent-session-refused",
@@ -3418,7 +3420,7 @@ def build_draft5_security_cases(
             {"op": "session_host_op", "host_op": "status", "expected_read_capability_token": "a" * 64, "observed_read_capability_token": "a" * 64, "session_exists": False},
             {"verdict": "refuse", "refusal_code": "SESSION_UNAVAILABLE"},
             rule_ids=["CR-PROV-008"],
-            positive_control_id="session-host-admit-exact-65536-byte-payload",
+            positive_control_id="sec-d7-session-host-fresh-spawn-session-not-exists-admit",
         ),
         case_fn(
             "sec-d5-session-host-payload-file-over-1mib-refused",
@@ -3434,7 +3436,7 @@ def build_draft5_security_cases(
             },
             {"verdict": "refuse", "refusal_code": "WIRE_SIZE"},
             rule_ids=["CR-PROV-008"],
-            positive_control_id="session-host-admit-exact-65536-byte-payload",
+            positive_control_id="sec-d7-session-host-fresh-spawn-session-not-exists-admit",
         ),
         case_fn(
             "sec-d5-env-runtime-provider-explicit-integration-refused",
@@ -3591,7 +3593,7 @@ def build_draft5_security_cases(
                 "op": "claims_check",
                 "action": "derive_key",
                 "key_kind": "parent_leaf",
-                "parent_dir_file_id": {"platform": "linux", "volume_id": "2049", "file_id": "77"},
+                "parent_dir_file_id": {"platform": "linux", "boot_id": "boot-01", "volume_id": "2049", "file_id": "77"},
                 "leaf_hex": "deadbeef01234567",
             },
             {"verdict": "admit", "refusal_code": None, "outputs": {"key_kind": "parent_leaf", "key": "parent_leaf:linux:2049:77:deadbeef01234567"}},
@@ -3631,11 +3633,12 @@ def build_draft5_security_cases(
                 "op": "claims_check",
                 "action": "rekey_parent_leaf",
                 "lease_id": "lease-1",
+                "fencing_token": 1,
                 "parent_leaf_key": "parent_leaf:linux:2049:77:deadbeef01234567",
-                "workspace_file_id": {"platform": "linux", "volume_id": "2049", "file_id": "88"},
+                "workspace_file_id": {"platform": "linux", "boot_id": "boot-01", "volume_id": "2049", "file_id": "88"},
                 "existing_claims": [
-                    {"lease_id": "lease-1", "key_kind": "parent_leaf", "key": "parent_leaf:linux:2049:77:deadbeef01234567", "mode": "exclusive"},
-                    {"lease_id": "lease-2", "key_kind": "file_id", "key": "file_id:linux:2049:88", "mode": "exclusive"},
+                    {"lease_id": "lease-1", "fencing_token": 1, "key_kind": "parent_leaf", "key": "parent_leaf:linux:2049:77:deadbeef01234567", "mode": "exclusive"},
+                    {"lease_id": "lease-2", "fencing_token": 1, "key_kind": "file_id", "key": "file_id:linux:2049:88", "mode": "exclusive"},
                 ],
             },
             {"verdict": "refuse", "refusal_code": "LEASE_CONFLICT"},
@@ -3650,8 +3653,9 @@ def build_draft5_security_cases(
                 "op": "claims_check",
                 "action": "rekey_parent_leaf",
                 "lease_id": "lease-1",
+                "fencing_token": 1,
                 "parent_leaf_key": "parent_leaf:linux:2049:77:deadbeef01234567",
-                "workspace_file_id": {"platform": "linux", "volume_id": "2049", "file_id": "88"},
+                "workspace_file_id": {"platform": "linux", "boot_id": "boot-01", "volume_id": "2049", "file_id": "88"},
                 "existing_claims": [],
             },
             {"verdict": "refuse", "refusal_code": "LEASE_CONFLICT"},
@@ -3807,7 +3811,7 @@ def build_draft5_security_cases(
             {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
             module="mcp-v1",
             rule_ids=["PR-MCPV-001"],
-            positive_control_id="mcp-canonical-project-id-and-carrier-valid-g07-c13",
+            positive_control_id="mcp-owned-entry-clean-removal-admits-g07-c05",
         ),
         case_fn(
             "sec-d5-osc-7501-negative-zero-json-refused",
@@ -4104,7 +4108,7 @@ def build_draft5_security_cases(
             },
             {"verdict": "refuse", "refusal_code": "WIRE_STRING"},
             rule_ids=["CR-WIRE-002"],
-            positive_control_id="sec-d5-wire-session-host-spawn-scm-rights-admit",
+            positive_control_id="wire-admit-min-spec-version-exact-200",
         ),
         case_fn(
             "sec-d5-ssrf-ipv6-5f00-srv6-rfc9637-refused",

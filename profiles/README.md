@@ -7,7 +7,7 @@ Standard Profiles extend Curator Core (`spec/SPEC-00..07`) with optional, domain
 ## Profile Rules
 
 1. **Fail-Closed Isolation & Safe Absence:** Implementations that do not enable a profile's module MUST refuse its wire objects, manifest fields, and provider actions with `MODULE_UNSUPPORTED` and zero side effects ([`CONFORMANCE.md`](../CONFORMANCE.md)). Disabling a module MUST NEVER allow a managed launch to silently load unapproved native workspace configs or hooks.
-2. **Core Invariants Are Non-Negotiable:** No profile may relax `CR-ARCH-001`..`CR-ARCH-013`, weaken `crypto.min_suite` monotonicity, bypass `env_clear()`/`FD_CLOEXEC`, or contradict Core refusal precedence.
+2. **Core Invariants Are Non-Negotiable:** No profile may relax `CR-ARCH-001`..`CR-ARCH-013`, weaken `crypto.min_suite` monotonicity, bypass stripped-environment spawning/`FD_CLOEXEC`, or contradict Core refusal precedence.
 3. **Drafts Quarantine:** Exploratory or unfinished profiles MUST live in `profiles/drafts/`. `tools/speclint.py` mechanically forbids any `profiles/drafts/` identifier from appearing in `registry/*.json`.
 4. **Mandatory Six-Section Template:** Every `PROFILE-*.md` document MUST contain:
    1. Scope, Module Tag & Explicit Non-Goals
@@ -24,7 +24,7 @@ Standard Profiles extend Curator Core (`spec/SPEC-00..07`) with optional, domain
 | Profile | Module ID | Status | Summary |
 | --- | --- | --- | --- |
 | [`PROFILE-tool-provisioning-v1.md`](PROFILE-tool-provisioning-v1.md) | `tool-provisioning-v1` | `decided` | Declarative `dependencies.tools` (`name@version`), 4-tier trust ladder, availability-only Aqua & symlink-free sealed PyPI wheel (`site-packages`) providers, `tools.builtin_catalog` hardened switch (closes `G12-C35`) |
-| [`PROFILE-script-worker-v1.md`](PROFILE-script-worker-v1.md) | `script-worker-v1` | `decided` | `python3-v1` white-box scripts: `python -E -s -B [-S] -X utf8 -X pycache_prefix=<empty-dir> -- <script>`, read-only skill trees, stripped inherited PATH, OS containment |
+| [`PROFILE-script-worker-v1.md`](PROFILE-script-worker-v1.md) | `script-worker-v1` | `decided` | `python3-v1` white-box scripts: `python -E -s -B -P [-S] -X utf8 -X pycache_prefix=<empty-dir> -- <script>`, read-only skill trees, stripped inherited PATH, OS containment |
 | [`PROFILE-build-go-v1.md`](PROFILE-build-go-v1.md) | `build-go-v1` | `decided` | `go-v1` / `go-repository-v1` over `build-driver/1`, toolchain-floors pinning, whole-package tree-digest pinned `data/go-audited-vendor-asm.json`, domain-tagged closed scan surface (closes `G12-C01`, `G12-C17`) |
 | [`PROFILE-build-swiftpm-v1.md`](PROFILE-build-swiftpm-v1.md) | `build-swiftpm-v1` | `decided` | `swiftpm-v1` macOS tool builds over `build-driver/1`, explicit opt-in `Package.swift` evaluation containment & signed-source policy |
 | [`PROFILE-build-rust-v1.md`](PROFILE-build-rust-v1.md) | `build-rust-v1` | `decided` | Offline `cargo --locked --offline` over `build-driver/1` with `.cargo/config*` + `rust-toolchain*` ban and honest `build.rs`/proc-macro OS containment |

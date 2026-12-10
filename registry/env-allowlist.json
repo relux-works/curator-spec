@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Authoritative Per-OS Environment Allowlist, Explicit Denylist & Reserved Variables (SPEC-05, SPEC-06; hardened for ASCII case-insensitive matching across all platforms). Ambient TLS CA roots, PATH, OpenSSL/toolchain/compiler/interpreter/home-redirect vars, A2A_* ambient inheritance, DBUS_SESSION_BUS_ADDRESS, XDG_RUNTIME_DIR (Core synthesizes a private empty 0700 dir on Linux instead), Unix SHELL, EDITOR/VISUAL/PAGER/MANPAGER/BROWSER/SUDO_EDITOR/FCEDIT, all 12 proxy vars (incl. SOCKS_PROXY/FTP_PROXY), and Windows SystemRoot/WINDIR/HOMEDRIVE/HOMEPATH/SYSTEMDRIVE/profile/shell/PATHEXT variables are NEVER inherited; DISPLAY/WAYLAND_DISPLAY are gated strictly to gui-host-v1; Core synthesizes required paths and CURATOR_STORE_ROOT/CURATOR_PYTHON3 from trusted policy/home roots.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.8",
+  "version": "2.0.0-draft.9",
   "allowlist_common": [
     "LANG",
     "LC_ALL",
@@ -56,7 +56,7 @@
     "CURATOR_PYTHON3"
   ],
   "core_synthesized_curator_vars_rule": "CURATOR_STORE_ROOT and CURATOR_PYTHON3 (alongside CURATOR_SESSION_ID and CURATOR_LAUNCH_ID) are explicitly synthesized by Core for host-independent generation launchers (DEC-13) and are exempt from the ambient CURATOR_* denylist ONLY when synthesized by Core; manifests, profiles, overlays, providers, and env.passthrough_allowlist MUST NEVER supply them (ENV_RESERVED_NAME). On Windows, SystemRoot and WINDIR are likewise synthesized strictly from trusted OS APIs (GetWindowsDirectoryW / SHGetKnownFolderPath) and NEVER inherited from the invoking shell.",
-  "wildcard_matching_rule": "Patterns in explicit_denylist_patterns, integration_reserved_patterns, and System Policy integration_env_patterns use exact ASCII-only '*' glob semantics: after ASCII-only uppercasing ('a'..'z' -> 'A'..'Z'), '*' matches zero or more ASCII characters, while '?' and '[...]' carry NO special wildcard meaning (zero regex). Exact env.passthrough_allowlist, proposed_env_vars, explicit_integration_vars, and env_secret_vars names MUST satisfy RE2 regex '^[A-Z][A-Z0-9_]{0,63}$' (forbidding '=', '\\n', '*', leading '_', and controls) BEFORE denylist matching (ENV_RESERVED_NAME), and compose_knobs(['env', 'passthrough_allowlist']) MUST cross-check every entry against denylist, reserved, synthesized, proxy, GUI-gated, and integration registries (ENV_RESERVED_NAME). All value_pattern fields in qualification records MUST use RE2-safe regex dialect (forbidding lookarounds and backreferences).",
+  "wildcard_matching_rule": "Patterns in explicit_denylist_patterns, integration_reserved_patterns, and System Policy integration_env_patterns use exact ASCII-only '*' glob semantics: after ASCII-only uppercasing ('a'..'z' -> 'A'..'Z'), '*' matches zero or more ASCII characters, while '?' and '[...]' carry NO special wildcard meaning (zero regex). Exact env.passthrough_allowlist, proposed_env_vars, explicit_integration_vars, and env_secret_vars names MUST satisfy RE2 regex '^[A-Z][A-Z0-9_]{0,63}$' (forbidding '=', '\\n', '*', leading '_', and controls) BEFORE denylist matching (ENV_RESERVED_NAME), and both compose_knobs(['env', 'passthrough_allowlist']) and compose_knobs(['env', 'integration_allowlist']) MUST cross-check every entry against syntax and all denylist, reserved, synthesized, proxy, GUI-gated, and credential registries (ENV_RESERVED_NAME; permitting integration_reserved_patterns such as A2A_* strictly inside env.integration_allowlist). All value_pattern fields in qualification records MUST use RE2-safe regex dialect (forbidding lookarounds and backreferences).",
   "core_never_exports_to_child": [
     "CURATOR_FENCING_TOKEN",
     "OSC7577_TOKEN"
@@ -289,7 +289,20 @@
     "COR_ENABLE_PROFILING",
     "CORECLR_ENABLE_PROFILING",
     "DOTNET_ROOT",
-    "ELECTRON_OVERRIDE_DIST_PATH"
+    "ELECTRON_OVERRIDE_DIST_PATH",
+    "COR_PROFILER_PATH*",
+    "CC_*",
+    "CXX_*",
+    "SWIFT_DRIVER_*",
+    "LD",
+    "LUA_PATH",
+    "AWKPATH",
+    "KRB5_CONFIG",
+    "SOCKS5_PROXY",
+    "DENO_AUTH_TOKENS",
+    "YARN_PLUGINS",
+    "COMPLUS_*",
+    "CODESIGN_ALLOCATE"
   ],
   "reserved_model_credential_vars": [
     "ANTHROPIC_API_KEY",

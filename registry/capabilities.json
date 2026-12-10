@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Authoritative Runtime, Session, Trust, and GUI Capability Registry (SPEC-05, SPEC-06, Profiles; reconciled per H-01, B-05, CRIT-07).",
   "protocol": "Curator",
-  "version": "2.0.0-draft.8",
+  "version": "2.0.0-draft.9",
   "capabilities": [
     {"id": "managed_home", "category": "runtime", "module": "core", "description": "Harness supports redirected isolated managed home directory."},
     {"id": "concurrent_home_safe", "category": "runtime", "module": "core", "description": "Harness credential and session storage is safe under concurrent shared managed-home leases across worktrees (H-01)."},

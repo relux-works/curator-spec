@@ -40,7 +40,7 @@
       "additionalProperties": false,
       "properties": {
         "range": { "type": "string", "minLength": 1, "maxLength": 128 },
-        "tag": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "tag": { "$ref": "curator-common.schema.json#/$defs/GitTagName" },
         "revision": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" }
       },
       "oneOf": [
@@ -86,11 +86,36 @@
                 { "required": ["exported_commands"] },
                 { "required": ["platforms"] },
                 { "required": ["build_receipt"] },
-                { "required": ["tool_receipt"] }
+                { "required": ["tool_receipt"] },
+                { "required": ["source_pin"] },
+                { "required": ["requested"] }
               ]
             }
           },
           "else": { "required": ["tree_digest"] }
+        },
+        {
+          "if": {
+            "required": ["resource_id", "mcp_pin"],
+            "properties": {
+              "resource_id": {
+                "required": ["kind"],
+                "properties": { "kind": { "const": "mcp" } }
+              },
+              "mcp_pin": {
+                "required": ["server_kind"],
+                "properties": { "server_kind": { "const": "package" } }
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                { "required": ["exported_commands"] },
+                { "required": ["platforms"] }
+              ]
+            }
+          }
         },
         {
           "if": {
@@ -115,6 +140,7 @@
               }
             }
           },
+          "then": { "required": ["mode"] },
           "else": { "not": { "required": ["mode"] } }
         },
         {
@@ -152,7 +178,7 @@
           "additionalProperties": false,
           "properties": {
             "range": { "type": "string", "minLength": 1, "maxLength": 128 },
-            "tag": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "tag": { "$ref": "curator-common.schema.json#/$defs/GitTagName" },
             "revision": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
             "by_requirer": {
               "type": "object",
@@ -187,7 +213,7 @@
             "path": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
             "endpoint": { "type": "string", "minLength": 1, "maxLength": 2048 },
             "commit_locator": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
-            "tag": { "type": "string", "minLength": 1, "maxLength": 128 }
+            "tag": { "$ref": "curator-common.schema.json#/$defs/GitTagName" }
           },
           "oneOf": [
             {
@@ -214,8 +240,13 @@
           "type": "array",
           "maxItems": 64,
           "uniqueItems": true,
-          "items": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
-          "description": "Informational reverse-dependency provenance (explicitly excluded from currentness evaluation; CSK-2)."
+          "items": {
+            "allOf": [
+              { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+              { "not": { "const": "root" } }
+            ]
+          },
+          "description": "Informational reverse-dependency provenance sorted in ascending ASCII order, strictly forbidding synthetic 'root'/'$root' (explicitly excluded from currentness evaluation; CSK-2)."
         },
         "exported_commands": { "type": "array", "maxItems": 64, "uniqueItems": true, "items": { "$ref": "curator-common.schema.json#/$defs/SafeName" } },
         "tool_receipt": {
@@ -225,7 +256,26 @@
           "properties": {
             "provider_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
             "archive_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
-            "catalog": { "$ref": "curator-common.schema.json#/$defs/SafeName" }
+            "catalog": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+            "console_scripts": {
+              "type": "object",
+              "maxProperties": 64,
+              "propertyNames": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 256,
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$",
+                "not": {
+                  "anyOf": [
+                    { "pattern": "__" },
+                    { "pattern": "(^|[.:])(False|None|True|and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield)([.:]|$)" },
+                    { "pattern": "^(site|os|sys|subprocess|builtins|importlib)([.:]|$)" }
+                  ]
+                }
+              },
+              "description": "Optional pinned [console_scripts] entry-point map (command SafeName -> '<module_name>:<attr_name>') for sealed PyPI wheels (SPEC-03 §4.2.5, PROFILE-tool-provisioning-v1 PR-TOOL-004, DEC-26); forbids dunders, Python 3 reserved keywords, and forbidden stdlib top-level targets."
+            }
           }
         },
         "build_receipt": {
@@ -262,7 +312,20 @@
           ],
           "properties": {
             "server_kind": { "type": "string", "enum": ["package", "endpoint"] },
-            "package_ref": { "type": "string", "minLength": 1, "maxLength": 256 },
+            "package_ref": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "^(@[a-z0-9._-]+/)?[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}(==|@)[A-Za-z0-9._+-]{1,128}$",
+              "not": {
+                "anyOf": [
+                  { "pattern": "\\.\\." },
+                  { "pattern": "://|[Ff][Ii][Ll][Ee]:|[Gg][Ii][Tt]\\+|[Hh][Tt][Tt][Pp][Ss]?:|[Ss][Ss][Hh]:|[Ff][Tt][Pp]:|@([Hh][Tt][Tt][Pp]|[Ff][Ii][Ll][Ee]|[Gg][Ii][Tt]\\+)" },
+                  { "pattern": "(^|[/:@=_.+-])([Nn][Pp][Xx]|[Pp][Nn][Pp][Xx]|[Bb][Uu][Nn][Xx]|[Uu][Vv][Xx])($|[/:@=_.+-])" }
+                ]
+              },
+              "description": "Closed pinned store/catalog package identifier forbidding URL/VCS schemes, '..' traversal, whitespace, shell metacharacters, and ephemeral npx/pnpx/bunx/uvx runners (PR-MCPV-003, EB-H7)."
+            },
             "endpoint_url": { "type": "string", "minLength": 10, "maxLength": 512, "pattern": "^https://([A-Za-z0-9][A-Za-z0-9.-]*|\\[[0-9a-fA-F:]+\\])(:[1-9][0-9]{0,4})?(/[A-Za-z0-9._~/-]*)?$" },
             "auth_mode": { "type": "string", "enum": ["none", "broker_ref", "browser_sso_mediated"] },
             "credential_ref_id": { "type": "string", "minLength": 1, "maxLength": 128 },

@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Authoritative Orthogonal Refusal Code Registry (75 codes: 72 core + 3 optional-profile; S-05, H-07). The 'module' field identifies the owning/gating conformance module (core codes are reachable whenever Core invokes the corresponding contract). Every code carries a closed reasons[] list and a 3-valued recovery_class ('none' | 'retry_safe' | 'reconcile_first'); exit 6 outcomes are strictly 'reconcile_first', never 'retry_safe'.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.8",
+  "version": "2.0.0-draft.9",
   "cli_exit_codes": {
     "0": "ok",
     "1": "runtime_or_io_error",

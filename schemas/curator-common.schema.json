@@ -78,23 +78,32 @@
       "pattern": "^[^-./\\x00-\\x20\\x7f~^:?*\\[\\\\][^\\x00-\\x20\\x7f~^:?*\\[\\\\]*$",
       "not": {
         "anyOf": [
+          { "const": "@" },
           { "pattern": "\\.\\." },
           { "pattern": "@\\{" },
           { "pattern": "//" },
           { "pattern": "/\\." },
-          { "pattern": "\\.lock($|/)" },
+          { "pattern": "\\./" },
+          { "pattern": "\\.[Ll][Oo][Cc][Kk]($|/)" },
           { "pattern": "[./]$" },
-          { "pattern": "^refs/" }
+          { "pattern": "^[Rr][Ee][Ff][Ss]/" },
+          { "pattern": "[\\s\\x80-\\x9f\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]" }
         ]
       },
-      "description": "RE2-safe closed Git tag name forbidding leading '-' / '.' / '/', trailing '.' / '/', whitespace and ASCII controls, '..', '@{', '//', '/.', '~^:?*[\\', '.lock' suffix/segment, and 'refs/' prefix (EB-H4)."
+      "description": "RE2-safe closed Git tag name forbidding '@', leading '-' / '.' / '/', trailing '.' / '/', ASCII and Unicode whitespace and controls, '..', '@{', '//', '/.', './', '~^:?*[\\', case-insensitive '.lock' suffix/segment, and case-insensitive 'refs/' prefix (EB-H4); semantic validation additionally enforces Unicode 15.1.0 NFC and forbids Cf/Default_Ignorable/unassigned code points."
     },
     "GitBranchName": {
       "type": "string",
       "minLength": 1,
       "maxLength": 255,
       "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*(/[A-Za-z0-9][A-Za-z0-9_-]*)*$",
-      "description": "Portable safe Git branch name forbidding leading '-', '.', '..', '.lock', '@{', whitespace, and empty segments (semantic git check-ref-format --branch also enforced; SPEC-03 §3.4, SPEC-06 §3.4)."
+      "not": {
+        "anyOf": [
+          { "const": "HEAD" },
+          { "pattern": "^refs/" }
+        ]
+      },
+      "description": "Portable safe Git branch name forbidding 'HEAD', 'refs/*' prefixes, leading '-', '.', '..', '.lock', '@{', whitespace, and empty segments (semantic git check-ref-format --branch also enforced; SPEC-03 §3.4, SPEC-06 §3.4)."
     },
     "Scope": {
       "type": "string",

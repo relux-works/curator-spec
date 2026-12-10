@@ -1,6 +1,6 @@
 # PROFILE-harness-qualification-v1: Harness Qualification Registry, Capability Drift & `D-RESUME`
 
-- **Version:** `2.0.0-draft.8`
+- **Version:** `2.0.0-draft.9`
 - **Status:** `decided`
 - **Module ID:** `harness-qualification-v1` (registered in [`registry/modules.json`](../registry/modules.json))
 - **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md), [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md), [`SPEC-06`](../spec/SPEC-06-homes-generations-and-run.md)
@@ -19,7 +19,7 @@ This profile specifies the signed, exact-build harness qualification registry (`
 ## 2. Honest Threat Model
 
 - **Silent Upstream Harness CLI Drift:** Agent CLIs frequently rename or alter permission flags (`--permission-mode`, `--approval-policy`, `--dangerously-skip-permissions`), change proxy env precedence, or alter native session storage schemas (e.g., JSONL -> SQLite). Keying qualification strictly by exact `(binary_sha256, platform)` prevents stale flag assumptions from silently widening permissions or leaking traffic after a binary auto-update.
-- **Read-Only Probe Pollution:** Invoking `<harness> --version` or `--help` against a real user `HOME` can create telemetry files or mutate caches. All capability probes MUST execute inside an ephemeral throwaway `0700` `HOME`/`XDG_*`/`TMPDIR` with `env_clear()` and `FD_CLOEXEC`.
+- **Read-Only Probe Pollution:** Invoking `<harness> --version` or `--help` against a real user `HOME` can create telemetry files or mutate caches. All capability probes MUST execute inside an ephemeral throwaway `0700` `HOME`/`XDG_*`/`TMPDIR` with a scrubbed empty environment and `FD_CLOEXEC`.
 
 ---
 

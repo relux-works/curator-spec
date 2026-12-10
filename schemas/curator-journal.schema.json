@@ -16,14 +16,17 @@
     "lock_keys": {
       "type": "array",
       "minItems": 1,
-      "maxItems": 16,
+      "maxItems": 4096,
       "uniqueItems": true,
       "items": {
         "type": "string",
         "maxLength": 160,
-        "pattern": "^(trust|claims|store|generation|home-[0-9a-f]{32,64}|scope-project-[0-9a-f]{32}|scope-profile-[a-z0-9]([a-z0-9._-]{0,126}[a-z0-9_-])?)\\.lock$"
+        "pattern": "^(trust|claims|store|generation|home-[0-9a-f]{32,64}|scope-project-[0-9a-f]{32}|scope-profile-[a-z0-9]([a-z0-9._-]{0,126}[a-z0-9_-])?)\\.lock$",
+        "not": {
+          "pattern": "^scope-profile-(con|prn|aux|nul|com[0-9]|lpt[0-9])(\\.|$)"
+        }
       },
-      "description": "Mandatory ordered set of canonical lock filenames under <manager-home>/locks/ restricted to the 7 canonical lock patterns and sorted by global 6-level lock tier rank (trust.lock [0], home-<home_id>.lock [1], claims.lock [2], scope-profile-<name>.lock / scope-project-<32-hex>.lock [3], store.lock [4], generation.lock [5]). Auto-recovery may recover ONLY journals whose lock_keys[] are ALL currently held exclusively by the caller."
+      "description": "Mandatory ordered set of canonical lock filenames under <manager-home>/locks/ restricted to the 7 canonical lock patterns (forbidding Windows reserved device stems in profile names) and sorted by global 6-level lock tier rank (trust.lock [0], home-<home_id>.lock [1], claims.lock [2], scope-profile-<name>.lock / scope-project-<32-hex>.lock [3], store.lock [4], generation.lock [5]). Auto-recovery may recover ONLY journals whose lock_keys[] are ALL currently held exclusively by the caller."
     },
     "holder": { "$ref": "curator-common.schema.json#/$defs/KernelProcessIdentity" },
     "linearization_step_index": {
@@ -55,6 +58,56 @@
       "if": { "required": ["operation"], "properties": { "operation": { "const": "worktree_create" } } },
       "then": { "required": ["worktree_meta"] },
       "else": { "not": { "required": ["worktree_meta"] } }
+    },
+    {
+      "if": {
+        "required": ["operation", "phase"],
+        "properties": {
+          "operation": { "const": "worktree_create" },
+          "phase": { "const": "prepared" }
+        }
+      },
+      "then": {
+        "properties": {
+          "worktree_meta": {
+            "properties": {
+              "created_by_core": { "const": false }
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "steps": {
+          "items": {
+            "if": {
+              "required": ["op"],
+              "properties": { "op": { "const": "replace" } }
+            },
+            "then": { "required": ["staging_path"] }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["phase"],
+        "properties": { "phase": { "enum": ["staging_written", "preimage_verified", "committing", "committed"] } }
+      },
+      "then": {
+        "properties": {
+          "steps": {
+            "items": {
+              "if": {
+                "required": ["op"],
+                "properties": { "op": { "const": "replace" } }
+              },
+              "then": { "required": ["staging_path", "staging_file_id", "staging_digest"] }
+            }
+          }
+        }
+      }
     },
     {
       "if": {

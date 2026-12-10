@@ -18,7 +18,7 @@ jobs:
           python-version: "3.12"
       - name: Install dev dependencies
         run: python -m pip install -r requirements-dev.txt
-      - name: Run speclint, vectors, verifier, 4-mode mutation audit, RC1 & differential self-tests
+      - name: Run speclint, vectors, verifier, 5-mode mutation audit, RC.1 & differential self-tests
         run: make check
       - name: Verify hash-seed determinism (PYTHONHASHSEED=1 vs 42)
         run: make determinism-check

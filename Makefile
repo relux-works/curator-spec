@@ -14,8 +14,14 @@ vectors:
 verify:
 	$(PYTHON) tools/generate_vectors.py --check
 	$(PYTHON) tools/curator_verifier.py
+	$(PYTHON) tools/curator_verifier.py --class core-store
+	$(PYTHON) tools/curator_verifier.py --class core-launch
+	$(PYTHON) tools/curator_verifier.py --self-test-delegation
 
 audit:
+	$(PYTHON) tools/curator_verifier.py --class core-store
+	$(PYTHON) tools/curator_verifier.py --class core-launch
+	$(PYTHON) tools/curator_verifier.py --self-test-delegation
 	$(PYTHON) tools/mutation_audit.py
 	$(PYTHON) tools/verify_rc1_gate.py --self-test
 	$(PYTHON) tools/differential_gate.py --self-test
@@ -24,6 +30,9 @@ check:
 	$(PYTHON) tools/speclint.py --check-graph
 	$(PYTHON) tools/generate_vectors.py --check
 	$(PYTHON) tools/curator_verifier.py
+	$(PYTHON) tools/curator_verifier.py --class core-store
+	$(PYTHON) tools/curator_verifier.py --class core-launch
+	$(PYTHON) tools/curator_verifier.py --self-test-delegation
 	$(PYTHON) tools/mutation_audit.py
 	$(PYTHON) tools/verify_rc1_gate.py --self-test
 	$(PYTHON) tools/differential_gate.py --self-test

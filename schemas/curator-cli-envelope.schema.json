@@ -183,11 +183,63 @@
       "if": { "required": ["verdict"], "properties": { "verdict": { "const": "admit" } } },
       "then": {
         "properties": {
-          "exit_code": { "const": 0 },
           "refusal_code": { "type": "null" },
           "obligations": { "maxItems": 0 },
           "data": { "not": { "type": "null" } }
-        }
+        },
+        "allOf": [
+          {
+            "if": {
+              "required": ["verb", "data"],
+              "properties": {
+                "verb": { "enum": ["exec", "run", "resume", "profile exec"] },
+                "data": {
+                  "not": { "type": "null" },
+                  "required": ["classified_as"],
+                  "properties": {
+                    "classified_as": { "const": "child_exit" }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "exit_code": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+                "data": {
+                  "required": ["child_exit_code"],
+                  "properties": {
+                    "child_exit_code": { "type": "integer", "minimum": 0, "maximum": 4294967295 }
+                  }
+                }
+              }
+            },
+            "else": {
+              "if": {
+                "required": ["verb", "data"],
+                "properties": {
+                  "verb": { "const": "gc" },
+                  "data": {
+                    "not": { "type": "null" },
+                    "required": ["outcome"],
+                    "properties": {
+                      "outcome": { "const": "incomplete" }
+                    }
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "exit_code": { "const": 1 }
+                }
+              },
+              "else": {
+                "properties": {
+                  "exit_code": { "const": 0 }
+                }
+              }
+            }
+          }
+        ]
       }
     },
     {
@@ -202,6 +254,36 @@
               { "$ref": "#/$defs/CliRefusalData" }
             ]
           }
+        }
+      }
+    },
+    {
+      "if": { "required": ["verdict"], "properties": { "verdict": { "const": "refuse" } } },
+      "then": {
+        "properties": {
+          "obligations": { "maxItems": 0 }
+        }
+      }
+    },
+    {
+      "if": { "required": ["verdict"], "properties": { "verdict": { "const": "close" } } },
+      "then": {
+        "properties": {
+          "obligations": {
+            "items": {
+              "properties": {
+                "status": { "not": { "const": "commit_failed" } }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "required": ["refusal_code"], "properties": { "refusal_code": { "const": "OUTCOME_UNKNOWN" } } },
+      "then": {
+        "properties": {
+          "exit_code": { "const": 6 }
         }
       }
     },

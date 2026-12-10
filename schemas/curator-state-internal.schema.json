@@ -125,7 +125,7 @@
       }
     },
     "ConsumedLaunches": {
-      "description": "Bounded single-use LaunchSpec replay-prevention ledger (<manager-home>/state/consumed-launches.json, max_bytes: 2097152, serialized under locks/trust.lock [rank 0] acquired BEFORE home-<home_id>.lock [rank 1]). entries[] MUST be sorted in deterministic ascending order of (issued_at_unix, launch_id). Core MUST prune oldest entries whenever serialized size exceeds 1572864 bytes OR entry count reaches 4096, monotonically advancing pruned_before_unix = max(pruned_before_unix, max(evicted.issued_at_unix)); any local LaunchSpec with issued_at_unix <= pruned_before_unix, issued_at_unix > now_utc (clock_skew_seconds = 0), expires_at_unix < issued_at_unix, expires_at_unix > issued_at_unix + 300, or now_utc > expires_at_unix refuses SESSION_OPERATION_CONFLICT.",
+      "description": "Bounded single-use LaunchSpec replay-prevention ledger (<manager-home>/state/consumed-launches.json, max_bytes: 2097152, serialized under locks/trust.lock [rank 0] acquired BEFORE home-<home_id>.lock [rank 1]). entries[] MUST be sorted in deterministic ascending order of (issued_at_unix, launch_id) with every entry satisfying issued_at_unix > pruned_before_unix. Whenever serialized size exceeds 1572864 bytes OR entry count reaches 4096, Core MUST perform expired-first whole-second bucket eviction (DEC-25): advancing pruned_before_unix to T < now_utc MUST evict EVERY entry with issued_at_unix <= T (never leaving partial-second survivors); if all 4096 slots are filled by entries with issued_at_unix >= now_utc, Core MUST fail closed with RESOURCE_LIMIT_EXCEEDED. Any local LaunchSpec with issued_at_unix <= pruned_before_unix, issued_at_unix > now_utc (clock_skew_seconds = 0), expires_at_unix < issued_at_unix, expires_at_unix > issued_at_unix + 300, or now_utc > expires_at_unix refuses SESSION_OPERATION_CONFLICT.",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "pruned_before_unix", "entries"],
@@ -240,6 +240,17 @@
                     "mode": { "const": "exclusive" }
                   },
                   "not": { "anyOf": [{ "required": ["workspace_file_id"] }, { "required": ["parent_dir_file_id"] }, { "required": ["leaf_hex"] }] }
+                }
+              },
+              {
+                "if": {
+                  "required": ["owner"],
+                  "not": { "properties": { "owner": { "const": "operator" } } }
+                },
+                "then": {
+                  "properties": {
+                    "mode": { "const": "exclusive" }
+                  }
                 }
               }
             ]

@@ -16,6 +16,7 @@
           "entries": [
             {
               "manifest_mode": "manifest",
+              "mode": "full",
               "requested": {
                 "tag": "v0.1.2"
               },
@@ -29,7 +30,7 @@
               "tree_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
             }
           ],
-          "lock_digest": "sha256:1dd9fd0c85c1b7c9b1b3dd2cff0117affb9c91df57ed8c32acf4ac103fa97001",
+          "lock_digest": "sha256:c30c51031e1c68a3e6b81f2c25f5788a5b0434e9a8d49c06bb954e2268c5af6d",
           "profile_name": "colab-g4",
           "protected_commands_pin": {
             "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -67,6 +68,7 @@
           "entries": [
             {
               "manifest_mode": "manifest",
+              "mode": "full",
               "requested": {
                 "range": "^0.1.0"
               },
@@ -80,7 +82,7 @@
               "tree_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
             }
           ],
-          "lock_digest": "sha256:4763f824d62f9e6e34ef88b55d0c463ccefa0d3499b30acdfe9c9b75169c96a6",
+          "lock_digest": "sha256:1316969823acbb8607206058d3748f37a61542197b760c2ce851f6027d845463",
           "profile_name": "colab-g4",
           "protected_commands_pin": {
             "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -118,6 +120,7 @@
           "entries": [
             {
               "manifest_mode": "manifest",
+              "mode": "full",
               "requested": {
                 "revision": "d40f2610061ae9c27172af37416f89141acfaced"
               },
@@ -131,7 +134,7 @@
               "tree_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
             }
           ],
-          "lock_digest": "sha256:ae9b674acf58c59e525da8e65aaa8d1359ddfd793e235478a8eec229919b496a",
+          "lock_digest": "sha256:11338613f480d298006bd99a305f0517ab9fc00f2ffdb37b2ce216a8248a7322",
           "profile_name": "colab-g4",
           "protected_commands_pin": {
             "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -166,6 +169,7 @@
           "entries": [
             {
               "manifest_mode": "manifest",
+              "mode": "full",
               "requested": {
                 "range": "^0.1.0",
                 "tag": "v0.1.2"
@@ -180,7 +184,7 @@
               "tree_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
             }
           ],
-          "lock_digest": "sha256:06d9135e38d883e10941631bbd81767bab65870ab0332445466efe4d442ad9e9",
+          "lock_digest": "sha256:f59d1317dccf1c4a6c5775c8f217685ec17c5b29a0d4ada484877847a3eef082",
           "profile_name": "colab-g4",
           "protected_commands_pin": {
             "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -222,7 +226,7 @@
         "darwin",
         "windows"
       ],
-      "positive_control_id": "marker-v2-admits-owned-and-ds-store",
+      "positive_control_id": "lock-requested-tag-admitted",
       "rule_ids": [
         "CR-LOCK-001",
         "CR-LOCK-003"
@@ -938,5 +942,5 @@
   ],
   "protocol": "Curator",
   "suite": "locks-markers-and-leases",
-  "version": "2.0.0-draft.8"
+  "version": "2.0.0-draft.9"
 }
