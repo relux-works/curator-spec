@@ -1,7 +1,7 @@
 {
-  "$comment": "Curator v2 Unified Out-of-Process Provider Role Registry (SPEC-05). Every single operation across all 7 roles declares explicit request_schema and response_schema $ref pointers into schemas/curator-provider-ops.schema.json (enforced 100% by tools/speclint.py).",
+  "$comment": "Curator v2 Unified Out-of-Process Provider Role Registry (SPEC-05). Every single operation across all 9 roles declares explicit request_schema and response_schema $ref pointers into schemas/curator-provider-ops.schema.json (enforced 100% by tools/speclint.py).",
   "protocol": "Curator",
-  "version": "2.0.0-draft.9",
+  "version": "2.0.0-draft.10",
   "envelope_type": "curator-provider-envelope/2",
   "ops_schema": "schemas/curator-provider-ops.schema.json",
   "max_payload_bytes": 4194304,
@@ -128,6 +128,38 @@
       },
       "default_timeout_ms": 60000,
       "description": "Optional offline OS-contained transcript converter operating strictly on Core-staged 0700 directories; Core owns export-snapshot capture, create-only/official-import publication, and receipt authoring."
+    },
+    {
+      "id": "network-gateway",
+      "protocol": "network-gateway/1",
+      "module": "network-gateway-v1",
+      "transports": ["stdio-json", "uds-ndjson", "named-pipe-ndjson"],
+      "operations": ["describe", "status", "acquire", "inspect", "release", "health"],
+      "operation_schemas": {
+        "describe": {"request": "ProviderDescribeRequest", "response": "ProviderDescribeResponse"},
+        "status": {"request": "NetworkGatewayStatusRequest", "response": "NetworkGatewayStatusResponse"},
+        "acquire": {"request": "NetworkGatewayAcquireRequest", "response": "NetworkGatewayAcquireResponse"},
+        "inspect": {"request": "NetworkGatewayInspectRequest", "response": "NetworkGatewayInspectResponse"},
+        "release": {"request": "NetworkGatewayReleaseRequest", "response": "NetworkGatewayReleaseResponse"},
+        "health": {"request": "ProviderHealthRequest", "response": "ProviderHealthResponse"}
+      },
+      "default_timeout_ms": 15000,
+      "description": "Managed egress network gateway and local loopback model backend orthogonal to credential-broker/1 (never triggering dual_credential_domains_present); supports drivers oauth2-device-gateway, local-loopback-backend, and external-uds-gateway with plan-safe read-only status, fenced per-session acquire/inspect/release, zero-argv-leak caller capabilities, and phase-split authenticated CONNECT relay."
+    },
+    {
+      "id": "model-fetcher",
+      "protocol": "model-fetcher/1",
+      "module": "model-fetcher-v1",
+      "transports": ["stdio-json", "uds-ndjson", "named-pipe-ndjson"],
+      "operations": ["describe", "probe", "fetch", "cancel"],
+      "operation_schemas": {
+        "describe": {"request": "ProviderDescribeRequest", "response": "ProviderDescribeResponse"},
+        "probe": {"request": "ModelFetcherProbeRequest", "response": "ModelFetcherProbeResponse"},
+        "fetch": {"request": "ModelFetcherFetchRequest", "response": "ModelFetcherFetchResponse"},
+        "cancel": {"request": "ModelFetcherCancelRequest", "response": "ModelFetcherCancelResponse"}
+      },
+      "default_timeout_ms": 30000,
+      "description": "Zero-trust model weight acquisition provider (https, huggingface, local_file, opt-in hardened bittorrent forbidden under sensitive_egress, and external plugins) separate from model serving; authority is bounded before I/O and Core independently enforces staging containment, quotas, RelPosixPath, O_NOFOLLOW, st_nlink==1, exact bytes, and SHA-256 verification before CAS promotion."
     }
   ]
 }

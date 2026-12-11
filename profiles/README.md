@@ -19,7 +19,7 @@ Standard Profiles extend Curator Core (`spec/SPEC-00..07`) with optional, domain
 
 ---
 
-## Standard Profile Index (15 Decided Profiles)
+## Standard Profile Index (17 Decided Profiles)
 
 | Profile | Module ID | Status | Summary |
 | --- | --- | --- | --- |
@@ -33,8 +33,10 @@ Standard Profiles extend Curator Core (`spec/SPEC-00..07`) with optional, domain
 | [`PROFILE-harness-qualification-v1.md`](PROFILE-harness-qualification-v1.md) | `harness-qualification-v1` | `decided` | Unified signed exact-build `curator-qualification-record/2` (harnesses, routes, GUI bundles, SSH clients), throwaway-`HOME` `capability_drift_probe`, native selector deny lists & allowlisted tail, `D-RESUME` policy |
 | [`PROFILE-mcp-v1.md`](PROFILE-mcp-v1.md) | `mcp-v1` | `decided` | Unified profile `requires.mcp` + project `Skillfile.json` MCP folded into `curator-lock/2` + `curator-ownership/2`: package/endpoint declarations, subject-scoped digest consent, owned-entry lifecycle, opaque `project_id` (closes `G07-C05`, `G07-C13`) |
 | [`PROFILE-project-context-v1.md`](PROFILE-project-context-v1.md) | `project-context-v1` | `decided` | Permanently additive project-context composition, candidate vs approved copies, honest native isolation claims, kernel-liveness `external_lease_id` |
-| [`PROFILE-registry-service-v1.md`](PROFILE-registry-service-v1.md) | `registry-service-v1` | `decided` | Centralized/federated Post-Quantum Native HTTPS transparency & revocation registry built on SealLink `v1.0.0-draft.26` wrapped types (`https-witness`), RFC 9162 + SMT256 proofs, offline bundles |
-| [`PROFILE-seallink-trust-v1.md`](PROFILE-seallink-trust-v1.md) | `seallink-trust-v1` | `decided` | Decentralized SealLink `v1.0.0-draft.26` `PROFILE-artifact-v1` verification (`seallink-ledger`, Zero-Exposure Rolling Custody L1 + PQ-only L2, Tier-1 ChainView & Tier-2 SPV) behind `trust-verifier/1` |
+| [`PROFILE-registry-service-v1.md`](PROFILE-registry-service-v1.md) | `registry-service-v1` | `decided` | Centralized/federated Post-Quantum Native HTTPS transparency & revocation registry using Curator PQC v4 wrapped types (`https-witness`), RFC 9162 + SMT256 proofs, offline bundles |
+| [`PROFILE-seallink-trust-v1.md`](PROFILE-seallink-trust-v1.md) | `seallink-trust-v1` | `decided` | Optional decentralized PQC-ledger (`seallink-ledger`) `PROFILE-artifact-v1` verification (Zero-Exposure Rolling Custody L1 + PQ-only L2 `H_tag512`, Tier-1 ChainView & Tier-2 SPV) behind `trust-verifier/1` |
 | [`PROFILE-attended-ssh-v1.md`](PROFILE-attended-ssh-v1.md) | `attended-ssh-v1` | `decided` | Interactive attended hardware-key (FIDO2/CTAP2) & passphrase Git-over-SSH: off by default, controlling TTY, qualified OpenSSH >= 10.6, `stty` restore |
 | [`PROFILE-session-import-v1.md`](PROFILE-session-import-v1.md) | `session-import-v1` | `decided` | 3-stage offline staging-only `session-converter/1`, create-only seed + `official_harness_import`, Core-written `curator-import-receipt/2`, monotone `session_import.cross_vendor`, `session adopt` |
 | [`PROFILE-legacy-ecc-v1.md`](PROFILE-legacy-ecc-v1.md) | `legacy-ecc-v1` | `decided` | Transitional verification of classical algorithms (`p384`, `rsa-pss-3072`, `ssh-ed25519`, `ed25519`, `p256`; zero `bip340`) strictly under `crypto.min_suite = "transitional"` |
+| [`PROFILE-network-gateway-v1.md`](PROFILE-network-gateway-v1.md) | `network-gateway-v1` | `decided` | Managed egress network gateway (`network-gateway/1`), phase-split authenticated CONNECT relay, `curator-catalog/2` narrow gateway-slot DI, local loopback models (`llama.cpp`/`strata`/`mlx-lm`/`vllm`/`ollama`), and `curator-route-witness/2` |
+| [`PROFILE-model-fetcher-v1.md`](PROFILE-model-fetcher-v1.md) | `model-fetcher-v1` | `decided` | Zero-trust local model weight acquisition (`model-fetcher/1`: `https`, `huggingface`, `local_file`, opt-in hardened `bittorrent` forbidden under `sensitive_egress`), `curator-model-bundle-sha256/2` CAS store, and 5-root GC protection |

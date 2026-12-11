@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Authoritative Per-OS Environment Allowlist, Explicit Denylist & Reserved Variables (SPEC-05, SPEC-06; hardened for ASCII case-insensitive matching across all platforms). Ambient TLS CA roots, PATH, OpenSSL/toolchain/compiler/interpreter/home-redirect vars, A2A_* ambient inheritance, DBUS_SESSION_BUS_ADDRESS, XDG_RUNTIME_DIR (Core synthesizes a private empty 0700 dir on Linux instead), Unix SHELL, EDITOR/VISUAL/PAGER/MANPAGER/BROWSER/SUDO_EDITOR/FCEDIT, all 12 proxy vars (incl. SOCKS_PROXY/FTP_PROXY), and Windows SystemRoot/WINDIR/HOMEDRIVE/HOMEPATH/SYSTEMDRIVE/profile/shell/PATHEXT variables are NEVER inherited; DISPLAY/WAYLAND_DISPLAY are gated strictly to gui-host-v1; Core synthesizes required paths and CURATOR_STORE_ROOT/CURATOR_PYTHON3 from trusted policy/home roots.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.9",
+  "version": "2.0.0-draft.10",
   "allowlist_common": [
     "LANG",
     "LC_ALL",
@@ -16,8 +16,23 @@
     "SSL_CERT_DIR",
     "NODE_EXTRA_CA_CERTS",
     "REQUESTS_CA_BUNDLE",
-    "CURL_CA_BUNDLE"
+    "CURL_CA_BUNDLE",
+    "CODEX_CA_CERTIFICATE"
   ],
+  "ca_bundle_synthesis_rule": "When a gateway configures ca_bundle_path, Core synthesizes a per-session 0600 combined CA bundle (native OS roots + corporate CA chain) for SSL_CERT_FILE, REQUESTS_CA_BUNDLE, CURL_CA_BUNDLE, and CODEX_CA_CERTIFICATE (preserving verification of public HTTPS endpoints from tools) while pointing NODE_EXTRA_CA_CERTS strictly at the corporate CA chain only.",
+  "safe_launch_env": [
+    "BASH_MAX_OUTPUT_LENGTH"
+  ],
+  "permission_escalation_env_vars": [
+    "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS"
+  ],
+  "core_synthesized_launch_env_exceptions": [
+    "ANTHROPIC_BASE_URL",
+    "ANTHROPIC_CUSTOM_HEADERS",
+    "ANTHROPIC_AUTH_TOKEN",
+    "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST"
+  ],
+  "launch_env_exception_rule": "Narrow Core-synthesized gateway/local-model launch exceptions (ANTHROPIC_BASE_URL, ANTHROPIC_CUSTOM_HEADERS, local dummy ANTHROPIC_AUTH_TOKEN, CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST=1) and Core-synthesized NO_PROXY (exact loopback + network.internal_no_proxy_suffixes[]) MAY ONLY be emitted by Core during live launch realization; caller/ambient/CLI --env, launch-defaults/2, manifests, profiles, and overlays MUST ALWAYS be refused with ENV_RESERVED_NAME or NETWORK_ROUTE_CONFLICT. Permission escalation variables in permission_escalation_env_vars are ALWAYS scrubbed from ambient env (even in direct mode!) and synthesized by Core ONLY when effective permissions.level=='bypass', permissions.allow_destructive_bypass==true, owner=='operator' AND launch_class=='interactive', and per-build qualification witness passes.",
   "network_route_managed_vars": [
     "HTTP_PROXY",
     "HTTPS_PROXY",
@@ -231,6 +246,13 @@
     "NODE_EXTRA_CA_CERTS",
     "REQUESTS_CA_BUNDLE",
     "CURL_CA_BUNDLE",
+    "CODEX_CA_CERTIFICATE",
+    "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS",
+    "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST",
+    "CODEX_ELECTRON_USER_DATA_PATH",
+    "PI_CODING_AGENT_DIR",
+    "LLAMA_ARG_*",
+    "LLAMA_API_KEY",
     "GRPC_DEFAULT_SSL_ROOTS_FILE_PATH",
     "OSC7577_TOKEN",
     "DOCKER_HOST",

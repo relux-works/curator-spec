@@ -1,6 +1,6 @@
 # PROFILE-session-import-v1: Cross-Harness Session Conversion & Explicit Native Adoption
 
-- **Version:** `2.0.0-draft.9`
+- **Version:** `2.0.0-draft.10`
 - **Status:** `decided`
 - **Module ID:** `session-import-v1` (registered in [`registry/modules.json`](../registry/modules.json))
 - **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md), [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md), [`SPEC-06`](../spec/SPEC-06-homes-generations-and-run.md), [`SPEC-07`](../spec/SPEC-07-cli-contract.md)

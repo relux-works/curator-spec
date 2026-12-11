@@ -15,6 +15,14 @@
           "description": "Minimum NIST PQC security category floor (0 permits transitional classical under min_suite == 'transitional'; SealLink L2 role policies enforce min_role_pq_category >= 1)."
         },
         "denied_algorithms": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "$ref": "curator-common.schema.json#/$defs/SignatureAlgorithm" } },
+        "allowed_crypto_families": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": { "type": "string", "enum": ["lattice", "hash", "hybrid", "classical"] },
+          "description": "Optional emergency cryptographic family allowlist (DEC-28; defaults to all families permitted). Algorithms whose crypto_family is excluded refuse CRYPTO_SUITE_POLICY_DENIED."
+        },
         "enabled_modules": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "$ref": "curator-common.schema.json#/$defs/ModuleID" } },
         "witness_threshold": { "type": "integer", "minimum": 1, "maximum": 16 },
         "notary_quorum": { "type": "integer", "minimum": 1, "maximum": 16 },
@@ -483,7 +491,7 @@
       }
     },
     "TrustVerifierVerifySignatureRequest": {
-      "description": "Signature verification request for trust-verifier/1 (DEC-02, DEC-16) supporting either a single SignatureEntry (requiring a single-key pubkey TrustAnchor, forbidding policy_sha256-only anchors) OR a SealLinkSignatureSet (mutually exclusive; if both anchor.policy_sha256 and pinned_policy_sha256 are supplied, verifiers MUST verify BOTH match SHA256(JCS(signature_set.policy))). For domain_prefix in {'seallink-v1', 'curator-v2'}, message_bytes_b64 (43-char unpadded base64url of 32-byte digest_32B) is REQUIRED and raw_payload_sha512_hex is FORBIDDEN; for domain_prefix == 'git' (Core-native Git SSHSIG delegation), raw_payload_sha512_hex (128-hex SHA-512 of unsigned M_git) and single-key SignatureEntry (ssh-mldsa44-ed25519 or legacy ssh-ed25519) are REQUIRED while message_bytes_b64 and signature_set are FORBIDDEN. Optional client_version forwards the observed SSH version for min_client_version enforcement; required_role and now_utc are optional (if anchor.revoked_at_unix is set while now_utc is omitted, verifiers MUST fail closed with CRYPTO_KEY_INVALID); when delegating raw KATs without a key_id, Core synthesizes anchor.key_id = 'kat-ephemeral-key'.",
+      "description": "Signature verification request for trust-verifier/1 (DEC-02, DEC-16, DEC-28) supporting either a single SignatureEntry (requiring a single-key pubkey TrustAnchor, forbidding policy_sha256-only anchors) OR a SealLinkSignatureSet (mutually exclusive; if both anchor.policy_sha256 and pinned_policy_sha256 are supplied, verifiers MUST verify BOTH match SHA256(JCS(signature_set.policy))). For domain_prefix in {'seallink-v1', 'curator-v2'}, message_bytes_b64 is REQUIRED and raw_payload_sha512_hex is FORBIDDEN: exact 86-char unpadded base64url of 64-byte signing_digest_512 = H_tag512(record_type, JCS(body)) for all pq_category >= 1 algorithms and all signature_set requests, or exact 43-char unpadded base64url of 32-byte digest_32B = H_tag(record_type, JCS(body)) strictly for pq_category == 0 legacy-ecc-v1 algorithms. For domain_prefix == 'git' (Core-native Git SSHSIG delegation), raw_payload_sha512_hex (128-hex SHA-512 of unsigned M_git) and single-key SignatureEntry (ssh-mldsa44-ed25519 or legacy ssh-ed25519) are REQUIRED while message_bytes_b64 and signature_set are FORBIDDEN. Optional client_version forwards the observed SSH version for min_client_version enforcement; required_role and now_utc are optional (if anchor.revoked_at_unix is set while now_utc is omitted, verifiers MUST fail closed with CRYPTO_KEY_INVALID); when delegating raw KATs without a key_id, Core synthesizes anchor.key_id = 'kat-ephemeral-key'.",
       "type": "object",
       "additionalProperties": false,
       "required": ["domain_tag", "domain_prefix", "anchor", "crypto_policy"],
@@ -504,9 +512,9 @@
         "message_bytes_b64": {
           "type": "string",
           "minLength": 43,
-          "maxLength": 43,
-          "pattern": "^[A-Za-z0-9_-]{43}$",
-          "description": "Exact 32-byte digest_32B encoded strictly as unpadded RFC 4648 §5 base64url (43 chars, canonical zero trailing bits); REQUIRED iff domain_prefix != 'git'."
+          "maxLength": 86,
+          "pattern": "^([A-Za-z0-9_-]{43}|[A-Za-z0-9_-]{86})$",
+          "description": "Unpadded RFC 4648 §5 base64url digest with canonical zero trailing bits: exact 86 chars (64-byte signing_digest_512 = H_tag512) for all pq_category >= 1 algorithms and all signature_set requests; exact 43 chars (32-byte digest_32B = H_tag) strictly for pq_category == 0 legacy-ecc-v1 algorithms. REQUIRED iff domain_prefix != 'git' (DEC-28)."
         },
         "raw_payload_sha512_hex": {
           "$ref": "curator-common.schema.json#/$defs/Hex128",
@@ -576,6 +584,54 @@
           "else": {
             "required": ["message_bytes_b64"],
             "not": { "required": ["raw_payload_sha512_hex"] }
+          }
+        },
+        {
+          "if": {
+            "required": ["signature_set"]
+          },
+          "then": {
+            "properties": {
+              "message_bytes_b64": { "minLength": 86, "maxLength": 86 }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["domain_prefix", "signature"],
+            "properties": {
+              "domain_prefix": { "enum": ["seallink-v1", "curator-v2"] },
+              "signature": {
+                "required": ["alg"],
+                "properties": {
+                  "alg": { "enum": ["ml-dsa-44", "ml-dsa-65", "ml-dsa-87", "slh-dsa-sha2-128s", "slh-dsa-sha2-192s", "p256+ml-dsa-65", "ssh-mldsa44-ed25519"] }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "message_bytes_b64": { "minLength": 86, "maxLength": 86 }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["domain_prefix", "signature"],
+            "properties": {
+              "domain_prefix": { "enum": ["seallink-v1", "curator-v2"] },
+              "signature": {
+                "required": ["alg"],
+                "properties": {
+                  "alg": { "enum": ["p256", "ed25519", "ssh-ed25519", "p384", "rsa-pss-3072"] }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "message_bytes_b64": { "minLength": 43, "maxLength": 43 }
+            }
           }
         }
       ]
@@ -1376,6 +1432,280 @@
       "properties": {
         "valid": { "type": "boolean" },
         "event_count": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "NetworkGatewayStatusRequest": {
+      "description": "Strictly plan-safe attribute-only gateway status request (zero network calls, zero disk writes, zero socket binds; PROFILE-network-gateway-v1).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["gateway_id"],
+      "properties": {
+        "gateway_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "runtime_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "local_model_profile_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "NetworkGatewayStatusResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["gateway_id", "driver", "custody_kind", "ready", "auth_state", "connect_relay_enabled", "data_plane_modes"],
+      "properties": {
+        "gateway_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "driver": { "type": "string", "enum": ["oauth2-device-gateway", "local-loopback-backend", "external-uds-gateway"] },
+        "custody_kind": { "type": "string", "enum": ["bundled", "external"] },
+        "ready": { "type": "boolean" },
+        "auth_state": { "type": "string", "enum": ["not_required", "authenticated", "login_required", "expired", "revoked", "unavailable"] },
+        "connect_relay_enabled": { "type": "boolean" },
+        "supported_dialects": {
+          "type": "array",
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": { "type": "string", "enum": ["openai_chat", "openai_responses", "anthropic"] }
+        },
+        "provider_prefixes": {
+          "type": "object",
+          "maxProperties": 32,
+          "propertyNames": { "pattern": "^[a-z][a-z0-9_-]{0,63}$" },
+          "additionalProperties": { "type": "string", "pattern": "^(/[A-Za-z0-9._~-]+)+$", "maxLength": 256 }
+        },
+        "data_plane_modes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": { "type": "string", "enum": ["loopback-http-header-cap", "loopback-https-ephemeral", "uds-http", "vsock-http"] }
+        },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "NetworkGatewayAcquireRequest": {
+      "description": "Fenced idempotent per-session gateway/local-model listener acquisition request (requires binding.{session_id, launch_id, fencing_token, request_digest} on envelope).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_id", "launch_id", "fencing_token", "operation_id", "gateway_id", "driver", "phase", "runtime_id", "data_plane_mode"],
+      "properties": {
+        "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
+        "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+        "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "gateway_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "driver": { "type": "string", "enum": ["oauth2-device-gateway", "local-loopback-backend", "external-uds-gateway"] },
+        "phase": { "type": "string", "enum": ["login", "run", "gui"] },
+        "runtime_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "provider_key": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,63}$" },
+        "local_model_profile_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "data_plane_mode": { "type": "string", "enum": ["loopback-http-header-cap", "loopback-https-ephemeral", "uds-http", "vsock-http"] },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "NetworkGatewayAcquireResponse": {
+      "description": "Metadata-only acquired route lease response returning ephemeral endpoints and secret-channel descriptors (zero raw capability tokens or OAuth JWTs in response JSON).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lease_id", "fencing_token", "driver", "data_plane_mode", "secret_channel_descriptors"],
+      "properties": {
+        "lease_id": { "type": "string", "pattern": "^gw-[0-9a-f]{16,64}$" },
+        "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+        "driver": { "type": "string", "enum": ["oauth2-device-gateway", "local-loopback-backend", "external-uds-gateway"] },
+        "data_plane_mode": { "type": "string", "enum": ["loopback-http-header-cap", "loopback-https-ephemeral", "uds-http", "vsock-http"] },
+        "reverse_proxy_url": { "type": "string", "minLength": 10, "maxLength": 256 },
+        "connect_proxy_url": { "type": "string", "minLength": 10, "maxLength": 256 },
+        "uds_socket_path": { "type": "string", "minLength": 1, "maxLength": 96 },
+        "capability_header": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9-]{0,63}$" },
+        "secret_channel_descriptors": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["purpose", "channel", "handle_or_ref"],
+            "properties": {
+              "purpose": { "type": "string", "enum": ["reverse_proxy_cap1", "connect_proxy_cap2", "local_engine_api_key", "combined_ca_bundle"] },
+              "channel": { "type": "string", "enum": ["inherited_fd", "file_0600", "exec_env_from_broker", "exec_env_from_fd"] },
+              "handle_or_ref": { "type": "string", "minLength": 1, "maxLength": 256 }
+            }
+          }
+        },
+        "bound_account_id": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "expires_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "NetworkGatewayInspectRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lease_id"],
+      "properties": {
+        "lease_id": { "type": "string", "pattern": "^gw-[0-9a-f]{16,64}$" },
+        "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "NetworkGatewayInspectResponse": {
+      "description": "Metadata-only gateway lease inspection response (zero secret material).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lease_id", "state", "driver", "active_holders", "revocation_epoch"],
+      "properties": {
+        "lease_id": { "type": "string", "pattern": "^gw-[0-9a-f]{16,64}$" },
+        "state": { "type": "string", "enum": ["active", "draining", "released", "unknown"] },
+        "driver": { "type": "string", "enum": ["oauth2-device-gateway", "local-loopback-backend", "external-uds-gateway"] },
+        "active_holders": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "bound_account_id": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "revocation_epoch": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "NetworkGatewayReleaseRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lease_id", "session_id", "fencing_token", "operation_id"],
+      "properties": {
+        "lease_id": { "type": "string", "pattern": "^gw-[0-9a-f]{16,64}$" },
+        "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
+        "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+        "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "force": { "type": "boolean" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "NetworkGatewayReleaseResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["released", "remaining_holders"],
+      "properties": {
+        "released": { "type": "boolean" },
+        "remaining_holders": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "ModelFetcherProbeRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fetcher", "sensitive_egress"],
+      "properties": {
+        "fetcher": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,63}$" },
+        "allowed_model_hosts": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "curator-gateway-profile.schema.json#/$defs/HostRuleList" }
+          ]
+        },
+        "local_file_allowed_roots": {
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 1024 }
+        },
+        "sensitive_egress": { "type": "boolean" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "ModelFetcherProbeResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fetcher", "available", "requires_containment", "supported_schemes"],
+      "properties": {
+        "fetcher": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,63}$" },
+        "available": { "type": "boolean" },
+        "requires_containment": { "type": "boolean" },
+        "supported_schemes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": { "type": "string", "enum": ["https", "huggingface", "local_file", "bittorrent"] }
+        },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "ModelFetcherFetchRequest": {
+      "description": "Zero-trust bounded model weight acquisition request (Core verifies allowed_model_hosts, staging_dir confinement, quotas, RelPosixPath, O_NOFOLLOW, st_nlink==1, exact bytes, and SHA-256 before CAS promotion; zero ambient secrets).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["operation_id", "fetcher", "source", "staging_dir", "max_bytes_quota", "transfer_timeout_seconds", "expected_files"],
+      "properties": {
+        "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "fetcher": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,63}$" },
+        "source": { "$ref": "curator-catalog.schema.json#/$defs/CatalogModelSource" },
+        "allowed_model_hosts": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "curator-gateway-profile.schema.json#/$defs/HostRuleList" }
+          ]
+        },
+        "local_file_allowed_roots": {
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 1024 }
+        },
+        "staging_dir": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "max_bytes_quota": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+        "transfer_timeout_seconds": { "type": "integer", "minimum": 10, "maximum": 86400 },
+        "expected_files": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 128,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["rel_path", "bytes", "sha256"],
+            "properties": {
+              "rel_path": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
+              "bytes": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+              "sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" }
+            }
+          }
+        },
+        "containment": { "$ref": "curator-common.schema.json#/$defs/ContainmentSpec" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "ModelFetcherFetchResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["staged_files", "bundle_sha256", "total_bytes"],
+      "properties": {
+        "staged_files": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 128,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["rel_path", "bytes", "sha256"],
+            "properties": {
+              "rel_path": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
+              "bytes": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+              "sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" }
+            }
+          }
+        },
+        "bundle_sha256": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "total_bytes": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "ModelFetcherCancelRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["operation_id"],
+      "properties": {
+        "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
+        "staging_dir": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "ModelFetcherCancelResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cancelled", "staging_cleaned"],
+      "properties": {
+        "cancelled": { "type": "boolean" },
+        "staging_cleaned": { "type": "boolean" },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     }

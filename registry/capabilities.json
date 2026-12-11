@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Authoritative Runtime, Session, Trust, and GUI Capability Registry (SPEC-05, SPEC-06, Profiles; reconciled per H-01, B-05, CRIT-07).",
   "protocol": "Curator",
-  "version": "2.0.0-draft.9",
+  "version": "2.0.0-draft.10",
   "capabilities": [
     {"id": "managed_home", "category": "runtime", "module": "core", "description": "Harness supports redirected isolated managed home directory."},
     {"id": "concurrent_home_safe", "category": "runtime", "module": "core", "description": "Harness credential and session storage is safe under concurrent shared managed-home leases across worktrees (H-01)."},
@@ -38,6 +38,9 @@
     {"id": "deliver_mcp_push", "category": "gui", "module": "gui-host-v1", "description": "GUI host CAP_ORDER tier 1 message delivery via MCP push."},
     {"id": "deliver_turn_boundary", "category": "gui", "module": "gui-host-v1", "description": "GUI host CAP_ORDER tier 2 delivery at turn boundary."},
     {"id": "deliver_notify_human", "category": "gui", "module": "gui-host-v1", "description": "GUI host CAP_ORDER tier 3 human operator notification fallback."},
+    {"id": "gui_gateway_peer_uid", "category": "gui", "module": "gui-host-v1", "description": "GUI host supports Tier 1 OS kernel TCP peer-UID lookup (net.inet.tcp.pcblist_n / NETLINK_SOCK_DIAG / GetExtendedTcpTable) with dedicated qualified gui_connect_allowed_hosts[] and loopback-callback-safe proxy bypass."},
+    {"id": "network_route_local_model", "category": "runtime", "module": "network-gateway-v1", "description": "Harness build is qualified for local loopback / UDS inference backends via bind_model_backend with verified dialect compatibility."},
+    {"id": "gateway_connect_relay", "category": "runtime", "module": "network-gateway-v1", "description": "Harness build supports phase-split authenticated CONNECT relay routing for OAuth login and token refresh."},
     {"id": "pqc_signing", "category": "trust", "module": "core", "description": "Provider natively signs/verifies FIPS 204 ML-DSA and/or FIPS 205 SLH-DSA."}
   ],
   "skill_script_capabilities": [

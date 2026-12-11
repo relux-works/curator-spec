@@ -184,7 +184,12 @@
               "type": "object",
               "minProperties": 2,
               "maxProperties": 64,
-              "propertyNames": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^(\\$root|[a-z0-9]([a-z0-9._-]{0,126}[a-z0-9_-])?)$" },
+              "propertyNames": {
+                "oneOf": [
+                  { "const": "$root" },
+                  { "$ref": "curator-common.schema.json#/$defs/SafeName" }
+                ]
+              },
               "additionalProperties": { "$ref": "#/$defs/RequestedConstraint" },
               "description": "Sorted object (canonical JCS ASCII key order) mapping each requirer ('$root' for root manifest declarations or SafeName for transitive package requirers) to its normalized constraint when multiple requirers declare distinct constraints on the same entry (SPEC-03 §3.2)."
             }
@@ -243,10 +248,10 @@
           "items": {
             "allOf": [
               { "$ref": "curator-common.schema.json#/$defs/SafeName" },
-              { "not": { "const": "root" } }
+              { "not": { "const": "$root" } }
             ]
           },
-          "description": "Informational reverse-dependency provenance sorted in ascending ASCII order, strictly forbidding synthetic 'root'/'$root' (explicitly excluded from currentness evaluation; CSK-2)."
+          "description": "Informational reverse-dependency provenance sorted in ascending ASCII order, strictly forbidding synthetic '$root' while allowing a real skill literally named 'root' (explicitly excluded from currentness evaluation; wire validation does NOT enforce cross-entry referential integrity against entries[].resource_id.name; D9-02, N-15)."
         },
         "exported_commands": { "type": "array", "maxItems": 64, "uniqueItems": true, "items": { "$ref": "curator-common.schema.json#/$defs/SafeName" } },
         "tool_receipt": {

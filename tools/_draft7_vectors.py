@@ -1,7 +1,7 @@
 """Deterministic 2.0.0-draft.7 Comprehensive Regression & Conformance Vectors (Waves 1–4).
 
 Covers 100% of Wave 1 (D7-CRIT-01/02/05/07/09, DEC-02/12), Wave 2 (SemVer §11,
-pure-table Unicode 15.1.0 IDNA, TOML raw vs AST split, real csk/Go v1_translate,
+pure-table Unicode 15.1.0 IDNA, TOML raw vs AST split, real Curator v1/Go v1_translate,
 dependency_resolve coalescing & cycle requirer union, no_proxy_match, Git/SSH
 HostKeyAlias & proxy-env strip, build/script driver hardening), Wave 3A
 (ClaimsIndex tuple uniqueness, rekey_parent_leaf fencing/TOCTOU, curator-lock/2
@@ -608,6 +608,22 @@ def build_draft7_security_cases(
                     "operation": "verify-signature",
                     "operation_id": "a" * 32,
                     "deadline_ms": 10000,
+                    "binding": {"request_digest": "sha256:" + hashlib.sha256(cv.jcs_encode({"operation": "verify-signature", "payload": {
+                        "domain_tag": "seallink-release/1",
+                        "domain_prefix": "seallink-v1",
+                        "required_role": "release_issuer",
+                        "message_bytes_b64": base64.urlsafe_b64encode(bytes.fromhex(kat_m65["digest_hex"])).decode("ascii").rstrip("="),
+                        "signature": {"alg": "ml-dsa-65", "key_id": "pub-1", "sig": kat_m65["sig"]},
+                        "anchor": {
+                            "key_id": "pub-1",
+                            "alg": "ml-dsa-65",
+                            "pubkey": kat_m65["pubkey"],
+                            "roles": ["release_issuer"],
+                            "not_before_unix": 2000,
+                            "not_after_unix": 1000,
+                        },
+                        "crypto_policy": {"min_suite": "pqc-only", "enabled_modules": ["core"]},
+                    }}).encode("utf-8")).hexdigest()},
                     "payload": {
                         "domain_tag": "seallink-release/1",
                         "domain_prefix": "seallink-v1",
@@ -643,6 +659,14 @@ def build_draft7_security_cases(
                     "operation": "verify-signature",
                     "operation_id": "a" * 32,
                     "deadline_ms": 10000,
+                    "binding": {"request_digest": "sha256:" + hashlib.sha256(cv.jcs_encode({"operation": "verify-signature", "payload": {
+                        "domain_tag": "curator-rc1-evidence/2",
+                        "domain_prefix": "curator-v2",
+                        "message_bytes_b64": base64.urlsafe_b64encode(bytes.fromhex(kat_m65["digest_hex"])).decode("ascii").rstrip("="),
+                        "signature": {"alg": "ml-dsa-65", "key_id": "kat-ephemeral-key", "sig": kat_m65["sig"]},
+                        "anchor": {"key_id": "kat-ephemeral-key", "alg": "ml-dsa-65", "pubkey": kat_m65["pubkey"], "roles": ["release_issuer"]},
+                        "crypto_policy": {"min_suite": "pqc-or-hybrid", "enabled_modules": ["core", "legacy-ecc-v1"]},
+                    }}).encode("utf-8")).hexdigest()},
                     "payload": {
                         "domain_tag": "curator-rc1-evidence/2",
                         "domain_prefix": "curator-v2",
@@ -769,14 +793,14 @@ def build_draft7_security_cases(
                     "canonical_ndjson_sha256": h_bin,
                     "differential_digest_sha256": h_a,
                     "implementations": {
-                        "go-curator": {
+                        "curator-go": {
                             "status": "pass",
                             "conformance_class": "all",
                             "canonical_ndjson_sha256": h_bin,
                             "differential_scenarios_passed": 15,
                             "crossover_relay_status": "pass",
                         },
-                        "python-cocoaskills": {
+                        "curator-py": {
                             "status": "pass",
                             "conformance_class": "core-store",
                             "canonical_ndjson_sha256": h_b,
@@ -999,17 +1023,17 @@ def build_draft7_security_cases(
             positive_control_id="sec-d7-wire-lock-pretty-jcs-require-canonical-admit",
         ),
 
-        # W2.2: Real v1_translate (DEC-11: csk-skill, Go v9, agents-runtime, shell scripts, Skillfile project/ignore_mode)
+        # W2.2: Real v1_translate (DEC-11/29: legacy agent-skill, Go v9, agents-runtime, shell scripts, Skillfile project/ignore_mode)
         case_fn(
-            "sec-d7-v1-translate-csk-skill-schema8-go-repo-golden",
+            "sec-d7-v1-translate-agent-skill-schema8-go-repo-golden",
             "v1_translate",
-            "Draft.7 W2.2 (DEC-11): Real csk-skill schema 8 with build_repositories, go-repository-v1, object capabilities & commands translates cleanly",
+            "Draft.7 W2.2 (DEC-11/29): Real legacy agent-skill schema 8 with build_repositories, go-repository-v1, object capabilities & commands translates cleanly",
             {
-                "legacy_kind": "csk-skill",
+                "legacy_kind": "agent-skill",
                 "enabled_modules": ["core", "v1-compat-v1", "build-go-v1"],
                 "raw_doc": {
                     "schema_version": 8,
-                    "name": "csk-demo",
+                    "name": "v1-demo",
                     "version": "1.4.0",
                     "build_repositories": {"toolrepo": {"url": "https://git.example/org/tool.git", "tag": "v1.4.0"}},
                     "capabilities": {"network": "none", "exec": ["mytool"]},
@@ -1084,7 +1108,7 @@ def build_draft7_security_cases(
             "v1_translate",
             "Draft.7 W2.2 (DEC-11): Legacy v1 shell script command refuses MANIFEST_INVALID with reason='v1_shell_script_unsupported'",
             {
-                "legacy_kind": "csk-skill",
+                "legacy_kind": "agent-skill",
                 "enabled_modules": ["core", "v1-compat-v1", "script-worker-v1"],
                 "raw_doc": {
                     "schema_version": 8,
@@ -1096,7 +1120,7 @@ def build_draft7_security_cases(
             {"verdict": "refuse", "refusal_code": "MANIFEST_INVALID", "outputs": {"reason": "v1_shell_script_unsupported"}},
             module="v1-compat-v1",
             rule_ids=["CR-MNFT-007"],
-            positive_control_id="sec-d7-v1-translate-csk-skill-schema8-go-repo-golden",
+            positive_control_id="sec-d7-v1-translate-agent-skill-schema8-go-repo-golden",
         ),
         case_fn(
             "sec-d7-v1-translate-agents-runtime-refused",
@@ -1110,12 +1134,12 @@ def build_draft7_security_cases(
             {"verdict": "refuse", "refusal_code": "MANIFEST_INVALID", "outputs": {"reason": "v1_shell_script_unsupported"}},
             module="v1-compat-v1",
             rule_ids=["CR-MNFT-007"],
-            positive_control_id="sec-d7-v1-translate-csk-skill-schema8-go-repo-golden",
+            positive_control_id="sec-d7-v1-translate-agent-skill-schema8-go-repo-golden",
         ),
         case_fn(
-            "sec-d7-v1-translate-skillfile-csk-project-ignore-mode-golden",
+            "sec-d7-v1-translate-skillfile-v3-project-ignore-mode-golden",
             "v1_translate",
-            "Draft.7 W2.2: Real csk Skillfile schema 3 carrying project & valid ignore_mode='git-exclude' translates cleanly with advisory warning",
+            "Draft.7 W2.2: Real v1 Skillfile schema 3 carrying project & valid ignore_mode='git-exclude' translates cleanly with advisory warning",
             {
                 "legacy_kind": "skillfile",
                 "enabled_modules": ["core", "v1-compat-v1"],
@@ -1143,7 +1167,7 @@ def build_draft7_security_cases(
             {"verdict": "refuse", "refusal_code": "MANIFEST_INVALID"},
             module="v1-compat-v1",
             rule_ids=["CR-MNFT-007"],
-            positive_control_id="sec-d7-v1-translate-skillfile-csk-project-ignore-mode-golden",
+            positive_control_id="sec-d7-v1-translate-skillfile-v3-project-ignore-mode-golden",
         ),
 
         # W2.3: dependency_resolve 3-root coalescing, 3-node cycle external-requirer union, unreachable prune
@@ -2075,7 +2099,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-launcher-generation-binary-windows-golden",
             "profile_gate",
-            "Draft.7 W3.5 (DEC-13): Host-independent generations/bin Windows .cmd launcher uses %CURATOR_STORE_ROOT% and CRLF",
+            "Draft.7/10 W3.5 (DEC-13/27): Host-independent generations/bin Windows PE trampoline (.exe + .curator-launch.json) references CURATOR_STORE_ROOT without cmd.exe",
             {"op": "launcher_render", "kind": "generation_binary", "platform": "windows", "alg": "sha256", "hex": h_a, "rel_posix_path": "bin/mytool.exe"},
             {"verdict": "admit", "refusal_code": None},
             conformance_class="core-launch",
@@ -2099,7 +2123,7 @@ def build_draft7_security_cases(
             {"verdict": "refuse", "refusal_code": "TREE_UNSAFE"},
             module="tool-provisioning-v1",
             rule_ids=["PR-TOOL-004"],
-            positive_control_id="sec-d7-launcher-generation-wheel-and-entrypoint-golden",
+            positive_control_id="sec-d10-w5b-launcher-wheel-entrypoint-admit",
         ),
         case_fn(
             "sec-d7-launcher-generation-script-worker-posix-golden",
@@ -2122,7 +2146,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-launcher-project-bin-windows-percent-escape-golden",
             "profile_gate",
-            "Draft.7 W3.5 (DEC-09): Machine-local .agents/bin Windows .cmd launcher doubles % to %%",
+            "Draft.7/10 W3.5 (DEC-09/27): Machine-local .agents/bin Windows PE trampoline descriptor stores manager_home verbatim (no cmd.exe %% escaping)",
             {"op": "launcher_render", "kind": "project_bin", "platform": "windows", "manager_home": "C:\\Curator%1\\home", "alg": "sha256", "hex": h_a, "rel_posix_path": "bin/tool.exe"},
             {"verdict": "admit", "refusal_code": None},
             conformance_class="core-store",
@@ -2273,7 +2297,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-command-check-swift-prefix-refused",
             "ownership_and_commands",
-            "Draft.7 W3.4: 11th reserved prefix 'swift-' rejects exported command 'swift-format' with PROTECTED_CMD_COLLISION",
+            "Draft.7/10 W3.4: Reserved prefix 'swift-' rejects exported command 'swift-format' with PROTECTED_CMD_COLLISION",
             {"op": "command_check", "platform": "darwin", "current_inventory": ["git"], "exports": [{"command": "swift-format", "owner": "s1"}]},
             {"verdict": "refuse", "refusal_code": "PROTECTED_CMD_COLLISION"},
             rule_ids=["CR-LOCK-007"],
@@ -2282,7 +2306,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-digest-protected-commands-live-pin-golden",
             "digest_compute",
-            "Draft.7/8/9 W3.4: Live data/protected-commands.json (214 commands, 11 prefixes incl. swift-) hashes to exact pinned digest",
+            "Draft.7/8/9/10 W3.4 (DEC-29): Live data/protected-commands.json (213 commands, 10 prefixes incl. swift-) hashes to exact pinned digest",
             {
                 "kind": "protected_commands",
                 "inventory_version": pc_live["inventory_version"],
@@ -2293,7 +2317,7 @@ def build_draft7_security_cases(
             {
                 "verdict": "admit",
                 "refusal_code": None,
-                "outputs": {"digest": "sha256:4221d6c595c0bc5f60216fa2744c007e3890bafd012619701e43e7c112fb3390"},
+                "outputs": {"digest": "sha256:f3e1e569cbad9c435743277903483082fb4df692301292a756eeeb75f8a98702"},
             },
             rule_ids=["CR-WIRE-005", "CR-LOCK-007"],
         ),
@@ -2385,6 +2409,13 @@ def build_draft7_security_cases(
                     "operation": "sync-state",
                     "operation_id": "a" * 32,
                     "deadline_ms": 5000,
+                    "binding": {"request_digest": "sha256:" + hashlib.sha256(cv.jcs_encode({"operation": "sync-state", "payload": {
+                        "endpoint": "https://127.0.0.1/v1",
+                        "trust_anchors": [{"key_id": "w1", "alg": "ml-dsa-65", "pubkey": kat_m65["pubkey"], "roles": ["registry_witness"]}],
+                        "trust_state": {"type": "curator-trust-state/2", "anchor_set_digest": d_a, "log_high_water_marks": [], "durable_closures": []},
+                        "crypto_policy": {"min_suite": "pqc-or-hybrid"},
+                        "now_utc": 1765000000,
+                    }}).encode("utf-8")).hexdigest()},
                     "payload": {
                         "endpoint": "https://127.0.0.1/v1",
                         "trust_anchors": [{"key_id": "w1", "alg": "ml-dsa-65", "pubkey": kat_m65["pubkey"], "roles": ["registry_witness"]}],
@@ -2722,7 +2753,7 @@ def build_draft7_security_cases(
             {"verdict": "refuse", "refusal_code": "OSC_FRAME_INVALID"},
             module="session-host-v1",
             rule_ids=["PR-SESS-003"],
-            positive_control_id="osc-7501-admit-exact-4096-byte-boundary",
+            positive_control_id="osc-7577-admit-valid-mac",
         ),
         case_fn(
             "sec-d7-project-context-native-unisolated-dishonest-claim-refused",
@@ -2868,7 +2899,7 @@ def build_draft7_security_cases(
             {"kind": "request_digest", "operation": "spawn", "payload": {"fencing_token": -1}},
             {"verdict": "refuse", "refusal_code": "WIRE_NUMBER"},
             rule_ids=["CR-WIRE-002", "CR-WIRE-005"],
-            positive_control_id="sec-d7-digest-projection-neg-entry-value-admit",
+            positive_control_id="sec-d6-digest-request-digest-golden",
         ),
 
         # ConsumedLaunches & lease_and_exec (clock_skew=0 unconditional, pruning, closing precedence, retry bypass, no shared default)
@@ -3339,7 +3370,7 @@ def build_draft7_security_cases(
             {
                 "checks": [
                     {"observation": "present", "verdict": "refuse", "refusal_code": "LEASE_CONFLICT"},
-                    {"observation": "present", "verdict": "pending_close", "refusal_code": "TRUST_LOG_COMPROMISED", "obligations": [{"kind": "durable_close"}]},
+                    {"observation": "present", "verdict": "pending_close", "refusal_code": "TRUST_LOG_COMPROMISED"},
                 ]
             },
             {"verdict": "pending_close", "refusal_code": "TRUST_LOG_COMPROMISED", "outputs": {"obligations_count": 1, "obligation_status": "pending_close", "secondary_refusal_code": "LEASE_CONFLICT"}},
@@ -3402,7 +3433,7 @@ def build_draft7_security_cases(
             positive_control_id="seallink-ticket-ref-valid-schema",
         ),
 
-        # Wave 2 extended: SemVer prerelease, v1_translate csk schema 3 & 6, BuildDriverBuildRequest, SSH port 22, mount_namespace_isolated, Skillfile self, Lock mcp missing mcp_pin
+        # Wave 2 extended: SemVer prerelease, v1_translate agent-skill schema 6, BuildDriverBuildRequest, SSH port 22, mount_namespace_isolated, Skillfile self, Lock mcp missing mcp_pin
         case_fn(
             "sec-d7-semver-compose-knobs-numeric-prerelease-order",
             "policy_eval",
@@ -3420,15 +3451,15 @@ def build_draft7_security_cases(
             rule_ids=["CR-WIRE-002", "CR-PLCY-001"],
         ),
         case_fn(
-            "sec-d7-v1-translate-csk-skill-schema6-golden",
+            "sec-d7-v1-translate-agent-skill-schema6-golden",
             "v1_translate",
-            "Draft.7 W2.2: Real csk-skill schema 6 translates cleanly emitting sha256:-prefixed translated_sha256",
+            "Draft.7 W2.2: Real legacy agent-skill schema 6 translates cleanly emitting sha256:-prefixed translated_sha256",
             {
-                "legacy_kind": "csk-skill",
+                "legacy_kind": "agent-skill",
                 "enabled_modules": ["core", "v1-compat-v1"],
                 "raw_doc": {
                     "schema_version": 6,
-                    "name": "csk-v6-demo",
+                    "name": "v1-v6-demo",
                     "version": "1.0.0",
                     "capabilities": {"network": "none"},
                 },
@@ -3648,7 +3679,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-launcher-generation-wheel-windows-golden",
             "profile_gate",
-            "Draft.7/8 W3.5 (DEC-13/15): Host-independent generation_wheel Windows .cmd launcher uses DisableDelayedExpansion + %CURATOR_PYTHON3% and CRLF",
+            "Draft.7/8/10 W3.5 (DEC-13/27): Host-independent generation_wheel Windows PE trampoline descriptor pins CURATOR_PYTHON3 and PYTHONPYCACHEPREFIX with CreateProcessW",
             {"op": "launcher_render", "kind": "generation_wheel", "platform": "windows", "tool": "ruff-cli"},
             {"verdict": "admit", "refusal_code": None},
             module="tool-provisioning-v1",
@@ -3658,7 +3689,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-launcher-generation-script-worker-windows-golden",
             "profile_gate",
-            "Draft.7/8 W3.5 (DEC-13/15): Host-independent generation_script_worker Windows .cmd launcher uses DisableDelayedExpansion + -S + %CURATOR_PYTHON3% and %CURATOR_STORE_ROOT%",
+            "Draft.7/8/10 W3.5 (DEC-13/27): Host-independent generation_script_worker Windows PE trampoline descriptor pins -E -s -S -B -P + CURATOR_PYTHON3 and CURATOR_STORE_ROOT",
             {"op": "launcher_render", "kind": "generation_script_worker", "platform": "windows", "alg": "sha256", "hex": h_a, "entry_rel_posix": "scripts/run.py"},
             {"verdict": "admit", "refusal_code": None},
             module="script-worker-v1",
@@ -3869,8 +3900,8 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-mcp-gate-inline-command-refused",
             "profile_gate",
-            "Draft.7 W3.4: mcp_gate rejects inline server.command with OWNERSHIP_CONFLICT",
-            {"op": "mcp_gate", "action": "validate_entries", "mcp_entries": [{"name": "bad", "server": {"kind": "stdio_command", "command": "/bin/sh"}}]},
+            "Draft.7 W3.4 (A-B03): mcp_gate rejects inline server (kind='inline' + command) with OWNERSHIP_CONFLICT",
+            {"op": "mcp_gate", "action": "validate_entries", "mcp_entries": [{"name": "bad", "server": {"kind": "inline", "command": "/bin/sh"}}]},
             {"verdict": "refuse", "refusal_code": "OWNERSHIP_CONFLICT"},
             module="mcp-v1",
             rule_ids=["PR-MCPV-002"],
@@ -4221,7 +4252,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-tool-provision-wheel-entries-bad-elem-refused",
             "profile_gate",
-            "Draft.7 W4.3: tool_provision non-string/non-dict wheel_entries element refuses WIRE_MEMBER",
+            "Draft.7 W4.3: tool_provision non-string/non-object wheel_entries element refuses WIRE_MEMBER",
             {"op": "tool_provision", "expected_digest": d_a, "observed_digest": d_a, "wheel_entries": [123]},
             {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
             module="tool-provisioning-v1",
@@ -4453,7 +4484,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-build-go-vendored-packages-elem-not-dict-refused",
             "profile_gate",
-            "Draft.7 W4.3: build_go rejects non-dict vendored_packages element with WIRE_MEMBER",
+            "Draft.7 W4.3: build_go rejects non-object vendored_packages element with WIRE_MEMBER",
             {"op": "build_go", "build_env": go_hermetic_env, "vendored_packages": ["not-dict"], "scan_files": [{"path": "go.mod", "sha256": h_a}]},
             {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
             module="build-go-v1",
@@ -4721,7 +4752,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-claims-rekey-existing-not-dict-refused",
             "cli_contract_gate",
-            "Draft.7 W4.3: rekey_parent_leaf rejects non-dict existing_claims element with WIRE_MEMBER",
+            "Draft.7 W4.3: rekey_parent_leaf rejects non-object existing_claims element with WIRE_MEMBER",
             {"op": "claims_check", "action": "rekey_parent_leaf", "lease_id": "a" * 32, "fencing_token": 1, "parent_leaf_key": "parent_leaf:linux:2049:99:" + ("d" * 16), "workspace_file_id": base_fid, "existing_claims": ["not-dict"]},
             {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
             rule_ids=["CR-HOME-008"],
@@ -4844,32 +4875,32 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-v1-translate-bad-cap-obj-key-refused",
             "v1_translate",
-            "Draft.7 W4.3: csk-skill capabilities dict with unregistered key refuses MANIFEST_INVALID",
-            {"legacy_kind": "csk-skill", "enabled_modules": ["core", "v1-compat-v1"], "raw_doc": {"schema_version": 8, "name": "badcap", "version": "1.0.0", "capabilities": {"unknown_cap": "none"}}},
+            "Draft.7 W4.3: legacy agent-skill capabilities object with unregistered key refuses MANIFEST_INVALID",
+            {"legacy_kind": "agent-skill", "enabled_modules": ["core", "v1-compat-v1"], "raw_doc": {"schema_version": 8, "name": "badcap", "version": "1.0.0", "capabilities": {"unknown_cap": "none"}}},
             {"verdict": "refuse", "refusal_code": "MANIFEST_INVALID"},
             module="v1-compat-v1",
             rule_ids=["CR-MNFT-007"],
-            positive_control_id="sec-d7-v1-translate-csk-skill-schema6-golden",
+            positive_control_id="sec-d7-v1-translate-agent-skill-schema6-golden",
         ),
         case_fn(
             "sec-d7-v1-translate-bad-cap-type-refused",
             "v1_translate",
-            "Draft.7 W4.3: csk-skill capabilities scalar integer refuses MANIFEST_INVALID",
-            {"legacy_kind": "csk-skill", "enabled_modules": ["core", "v1-compat-v1"], "raw_doc": {"schema_version": 8, "name": "badcap2", "version": "1.0.0", "capabilities": 123}},
+            "Draft.7 W4.3: legacy agent-skill capabilities scalar integer refuses MANIFEST_INVALID",
+            {"legacy_kind": "agent-skill", "enabled_modules": ["core", "v1-compat-v1"], "raw_doc": {"schema_version": 8, "name": "badcap2", "version": "1.0.0", "capabilities": 123}},
             {"verdict": "refuse", "refusal_code": "MANIFEST_INVALID"},
             module="v1-compat-v1",
             rule_ids=["CR-MNFT-007"],
-            positive_control_id="sec-d7-v1-translate-csk-skill-schema6-golden",
+            positive_control_id="sec-d7-v1-translate-agent-skill-schema6-golden",
         ),
         case_fn(
             "sec-d7-v1-translate-overlapping-build-runtime-roots-refused",
             "v1_translate",
-            "Draft.7 W4.3: csk-skill overlapping build_roots and runtime_roots refuses MANIFEST_INVALID",
-            {"legacy_kind": "csk-skill", "enabled_modules": ["core", "v1-compat-v1"], "raw_doc": {"schema_version": 8, "name": "overlap", "version": "1.0.0", "build_roots": ["src"], "runtime_roots": ["src/sub"]}},
+            "Draft.7 W4.3: legacy agent-skill overlapping build_roots and runtime_roots refuses MANIFEST_INVALID",
+            {"legacy_kind": "agent-skill", "enabled_modules": ["core", "v1-compat-v1"], "raw_doc": {"schema_version": 8, "name": "overlap", "version": "1.0.0", "build_roots": ["src"], "runtime_roots": ["src/sub"]}},
             {"verdict": "refuse", "refusal_code": "MANIFEST_INVALID"},
             module="v1-compat-v1",
             rule_ids=["CR-MNFT-007"],
-            positive_control_id="sec-d7-v1-translate-csk-skill-schema6-golden",
+            positive_control_id="sec-d7-v1-translate-agent-skill-schema6-golden",
         ),
         case_fn(
             "sec-d7-v1-translate-inline-source-collision-refused",
@@ -4894,9 +4925,9 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-v1-translate-script-exec-policy-and-syscmd-golden",
             "v1_translate",
-            "Draft.7 W4.3: csk-skill python3 script command with win_path & execution_policy + system_commands hint/search_policy translates cleanly",
+            "Draft.7 W4.3: legacy agent-skill python3 script command with win_path & execution_policy + system_commands hint/search_policy translates cleanly",
             {
-                "legacy_kind": "csk-skill",
+                "legacy_kind": "agent-skill",
                 "enabled_modules": ["core", "v1-compat-v1", "script-worker-v1"],
                 "raw_doc": {
                     "schema_version": 8,
@@ -5043,7 +5074,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-gatekeeper-dict-verdict-invalid-wire-member",
             "trust_proof_gate",
-            "Draft.7 W4.3: gatekeeper_eval dict notary_verdict with unknown verdict 'maybe' refuses WIRE_MEMBER",
+            "Draft.7 W4.3: gatekeeper_eval object notary_verdict with unknown verdict 'maybe' refuses WIRE_MEMBER",
             {"op": "gatekeeper_eval", "notary_verdicts": [{"key_id": "n1", "verdict": "maybe"}], "quorum": 1},
             {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
             module="registry-service-v1",

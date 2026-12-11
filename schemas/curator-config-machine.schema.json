@@ -148,7 +148,9 @@
         "default_profile": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
         "default_harness": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
         "default_host": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
-        "default_workspace": { "type": "string", "enum": ["in-place", "worktree"] }
+        "default_workspace": { "type": "string", "enum": ["in-place", "worktree"] },
+        "gateway": { "oneOf": [{ "$ref": "curator-common.schema.json#/$defs/SafeName" }, { "type": "null" }] },
+        "route": { "type": "string", "enum": ["direct", "proxy", "gateway"] }
       }
     },
     "OverlayRef": {
@@ -158,7 +160,7 @@
       "properties": {
         "source_endpoint": { "type": "string", "minLength": 1, "maxLength": 2048 },
         "dir": { "type": "string", "maxLength": 512, "pattern": "^(|[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]+(/[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]+)*)$" },
-        "tag_prefix": { "type": "string", "minLength": 1, "maxLength": 64 }
+        "tag_prefix": { "$ref": "curator-common.schema.json#/$defs/GitTagPrefix" }
       }
     },
     "RuntimeBinaryOverride": {

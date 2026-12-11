@@ -1,0 +1,308 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://curator.example/spec/v2/schemas/curator-catalog.schema.json",
+  "title": "Curator v2 Profile, Overlay, Skill, Narrow Gateway-Template & Model Catalog (curator-catalog/2, PROFILE-network-gateway-v1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "schema_version", "catalog_id"],
+  "properties": {
+    "type": { "const": "curator-catalog/2" },
+    "schema_version": { "const": 2 },
+    "catalog_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+    "gateway_templates": {
+      "type": "object",
+      "maxProperties": 32,
+      "propertyNames": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+      "additionalProperties": { "$ref": "#/$defs/GatewayTemplate" }
+    },
+    "profiles": {
+      "type": "object",
+      "maxProperties": 128,
+      "propertyNames": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+      "additionalProperties": { "$ref": "#/$defs/CatalogProfileEntry" }
+    },
+    "overlays": {
+      "type": "object",
+      "maxProperties": 128,
+      "propertyNames": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+      "additionalProperties": { "$ref": "#/$defs/CatalogOverlayEntry" }
+    },
+    "skills": {
+      "type": "object",
+      "maxProperties": 256,
+      "propertyNames": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+      "additionalProperties": { "$ref": "#/$defs/CatalogSkillEntry" }
+    },
+    "models": {
+      "type": "object",
+      "maxProperties": 128,
+      "propertyNames": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+      "additionalProperties": { "$ref": "#/$defs/CatalogModelEntry" }
+    },
+    "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+  },
+  "$defs": {
+    "GatewayTemplate": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "CR-MNFT-001 narrow catalog gateway template strictly forbidding ca_bundle_path, upstream_proxy, aliases, keychain_namespace, and DLP/redaction toggles.",
+      "required": ["display_name", "upstream_base_url", "provider_prefixes"],
+      "properties": {
+        "display_name": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "upstream_base_url": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 512,
+          "pattern": "^https://([a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*|\\[[0-9a-f:]+\\])(:[1-9][0-9]{0,4})?(/[A-Za-z0-9._~-]+)*$"
+        },
+        "issuer": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 512,
+          "pattern": "^https://([a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*|\\[[0-9a-f:]+\\])(:[1-9][0-9]{0,4})?(/[A-Za-z0-9._~-]+)*$"
+        },
+        "client_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "auth_header": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9-]{0,63}$" },
+        "extra_headers": {
+          "type": "object",
+          "maxProperties": 16,
+          "propertyNames": { "pattern": "^[A-Za-z][A-Za-z0-9-]{0,63}$" },
+          "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 512 }
+        },
+        "provider_prefixes": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 32,
+          "propertyNames": { "pattern": "^[a-z][a-z0-9_-]{0,63}$" },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^(/[A-Za-z0-9._~-]+)+$",
+            "maxLength": 256
+          }
+        },
+        "connect_broker_url": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 512,
+          "pattern": "^https://([a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*|\\[[0-9a-f:]+\\])(:[1-9][0-9]{0,4})?(/[A-Za-z0-9._~-]+)*$"
+        },
+        "connect_login_allowed_hosts": { "$ref": "curator-gateway-profile.schema.json#/$defs/HostRuleList" },
+        "connect_run_allowed_hosts": { "$ref": "curator-gateway-profile.schema.json#/$defs/HostRuleList" },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "CatalogProfileEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["display_name", "source"],
+      "properties": {
+        "display_name": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "source": { "type": "string", "minLength": 1, "maxLength": 2048 },
+        "dir": {
+          "type": "string",
+          "maxLength": 512,
+          "pattern": "^(|[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]+(/[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]+)*)$"
+        },
+        "recommended_overlays": {
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}/[a-z0-9][a-z0-9._-]{0,63}$" }
+        },
+        "gateway_slot": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "gateway_mode": { "type": "string", "enum": ["none", "optional", "required"] },
+        "recommended_launch_params": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Non-privilege launch hints admitted only on explicit operator confirmation (never permissions, allow_destructive_bypass, or args).",
+          "properties": {
+            "model": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "effort": { "type": "string", "enum": ["low", "medium", "high", "max"] },
+            "safe_launch_env": {
+              "type": "object",
+              "maxProperties": 16,
+              "propertyNames": { "pattern": "^[A-Z][A-Z0-9_]{0,63}$" },
+              "additionalProperties": { "type": "string", "maxLength": 1024 }
+            }
+          }
+        },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "CatalogOverlayEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source"],
+      "properties": {
+        "display_name": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "source": { "type": "string", "minLength": 1, "maxLength": 2048 },
+        "dir": {
+          "type": "string",
+          "maxLength": 512,
+          "pattern": "^(|[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]+(/[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]+)*)$"
+        },
+        "default_weight": { "type": "integer", "minimum": 0, "maximum": 1000 },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "CatalogSkillEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source"],
+      "properties": {
+        "display_name": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "source": { "type": "string", "minLength": 1, "maxLength": 2048 },
+        "dir": {
+          "type": "string",
+          "maxLength": 512,
+          "pattern": "^(|[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]+(/[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]+)*)$"
+        },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    },
+    "CatalogLaunchPreset": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Closed non-executable launch preset strictly forbidding executable paths, extra_args, and shell strings (CATALOG_EXECUTABLE_FORBIDDEN).",
+      "properties": {
+        "min_memory_gb": { "type": "integer", "minimum": 1, "maximum": 4096 },
+        "ctx_size": { "type": "integer", "minimum": 256, "maximum": 1048576 },
+        "gpu_layers": { "type": "integer", "minimum": 0, "maximum": 999 },
+        "flash_attn": { "type": "string", "enum": ["on", "off", "auto"] },
+        "cache_type_k": { "type": "string", "enum": ["f16", "q8_0", "q4_0", "q4_1", "iq4_nl", "q5_0", "q5_1"] },
+        "cache_type_v": { "type": "string", "enum": ["f16", "q8_0", "q4_0", "q4_1", "iq4_nl", "q5_0", "q5_1"] },
+        "parallel": { "type": "integer", "minimum": 1, "maximum": 64 },
+        "temperature_milli": { "type": "integer", "minimum": 0, "maximum": 2000 },
+        "jinja": { "type": "boolean" },
+        "reasoning_format": { "type": "string", "enum": ["none", "deepseek", "deepseek-legacy", "auto"] }
+      }
+    },
+    "CatalogModelSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fetcher"],
+      "properties": {
+        "fetcher": { "type": "string", "enum": ["https", "huggingface", "local_file", "bittorrent"] },
+        "url": { "type": "string", "minLength": 10, "maxLength": 2048 },
+        "repo": { "type": "string", "pattern": "^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$", "maxLength": 256 },
+        "revision": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
+        "file": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
+        "path": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "magnet": { "type": "string", "pattern": "^magnet:\\?xt=urn:btih:[0-9a-fA-F]{40}(&[A-Za-z0-9._~%+=:/-]+)*$", "maxLength": 2048 },
+        "torrent_url": { "type": "string", "minLength": 10, "maxLength": 2048 }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["fetcher"], "properties": { "fetcher": { "const": "https" } } },
+          "then": { "required": ["url"] }
+        },
+        {
+          "if": { "required": ["fetcher"], "properties": { "fetcher": { "const": "huggingface" } } },
+          "then": { "required": ["repo", "revision", "file"] }
+        },
+        {
+          "if": { "required": ["fetcher"], "properties": { "fetcher": { "const": "local_file" } } },
+          "then": { "required": ["path"] }
+        },
+        {
+          "if": { "required": ["fetcher"], "properties": { "fetcher": { "const": "bittorrent" } } },
+          "then": {
+            "oneOf": [
+              { "required": ["magnet"] },
+              { "required": ["torrent_url"] }
+            ]
+          }
+        }
+      ]
+    },
+    "CatalogModelArtifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "files", "sources"],
+      "properties": {
+        "format": { "type": "string", "enum": ["gguf", "safetensors", "mlx"] },
+        "min_hardware": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["memory_gb"],
+          "properties": {
+            "accelerator": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 8,
+              "uniqueItems": true,
+              "items": { "type": "string", "enum": ["metal", "cuda", "rocm", "cpu"] }
+            },
+            "memory_gb": { "type": "integer", "minimum": 1, "maximum": 4096 }
+          }
+        },
+        "recommended_hardware": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["memory_gb"],
+          "properties": {
+            "memory_gb": { "type": "integer", "minimum": 1, "maximum": 4096 }
+          }
+        },
+        "files": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 128,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["rel_path", "bytes", "sha256"],
+            "properties": {
+              "rel_path": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
+              "bytes": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+              "sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" }
+            }
+          }
+        },
+        "sources": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/CatalogModelSource" }
+        },
+        "launch_presets": {
+          "type": "object",
+          "maxProperties": 16,
+          "propertyNames": { "pattern": "^[a-z][a-z0-9_-]{0,63}$" },
+          "additionalProperties": { "$ref": "#/$defs/CatalogLaunchPreset" }
+        }
+      }
+    },
+    "CatalogModelEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["display_name", "family", "dialects", "supported_engines", "artifacts"],
+      "properties": {
+        "display_name": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "family": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "dialects": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": { "type": "string", "enum": ["openai_chat", "openai_responses", "anthropic"] }
+        },
+        "supported_engines": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": { "type": "string", "enum": ["llama.cpp", "strata", "mlx-lm", "vllm", "ollama"] }
+        },
+        "artifacts": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 16,
+          "propertyNames": { "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$" },
+          "additionalProperties": { "$ref": "#/$defs/CatalogModelArtifact" }
+        },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      }
+    }
+  }
+}

@@ -512,6 +512,33 @@
       "runner": "cli_contract_gate"
     },
     {
+      "case_id": "cli-admit-register-project-alias",
+      "conformance_class": "core-launch",
+      "description": "Registering non-reserved project alias admits cleanly",
+      "expected": {
+        "outputs": {
+          "alias_admitted": "acme-repo"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "action": "register_alias",
+        "alias": "acme-repo",
+        "op": "project_and_resume_parse"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-CLI-001"
+      ],
+      "runner": "cli_contract_gate"
+    },
+    {
       "case_id": "cli-refuse-reserved-project-alias",
       "conformance_class": "core-launch",
       "description": "Registering project alias colliding with reserved verb/runtime/UUID refuses CLI_USAGE_ERROR",
@@ -530,7 +557,7 @@
         "darwin",
         "windows"
       ],
-      "positive_control_id": "cli-admit-registered-project-alias",
+      "positive_control_id": "cli-admit-register-project-alias",
       "rule_ids": [
         "CR-CLI-001"
       ],
@@ -714,5 +741,5 @@
   ],
   "protocol": "Curator",
   "suite": "cli-and-exit-contracts",
-  "version": "2.0.0-draft.9"
+  "version": "2.0.0-draft.10"
 }

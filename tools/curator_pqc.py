@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Curator v2 / SealLink v1.0.0-draft.26 Pure-Python PQC Verification Engine.
+"""Curator v2 Pure-Python PQC Verification Engine (SPEC-01, DEC-28 self-contained PQC v4 parity).
 
 Implements deterministic, zero-dependency stdlib verification for all 7 Core MTI
-post-quantum / hybrid signature algorithms aligned 100% bit-for-bit with SealLink
-v1.0.0-draft.26 §2–§3:
-  - NIST FIPS 204: ml-dsa-44, ml-dsa-65, ml-dsa-87 (ML-DSA.Verify with ctx)
-  - NIST FIPS 205: slh-dsa-sha2-128s, slh-dsa-sha2-192s (SLH-DSA.Verify with ctx)
-  - Hybrid hardware+PQ: p256+ml-dsa-65 (low-S P-256 over SHA256(ctx||digest) AND ML-DSA-65)
-  - Hybrid OpenSSH 10.6: ssh-mldsa44-ed25519 (SSHSIG + COMPSIG-MLDSA44-Ed25519-SHA512)
-Plus transitional classical read-only verification (legacy-ecc-v1):
+post-quantum / hybrid signature algorithms over 64-byte signing_digest_512 =
+H_tag512(record_type, JCS(body)) (or SHA512(M_git) for Core-native Git SSHSIG):
+  - NIST FIPS 204: ml-dsa-44, ml-dsa-65, ml-dsa-87 (ML-DSA.Verify with ctx over 64B signing_digest_512)
+  - NIST FIPS 205: slh-dsa-sha2-128s, slh-dsa-sha2-192s (SLH-DSA.Verify with ctx over 64B signing_digest_512)
+  - Hybrid hardware+PQ: p256+ml-dsa-65 (low-S P-256 over SHA256(ctx||signing_digest_512) AND ML-DSA-65 over signing_digest_512)
+  - Hybrid OpenSSH 10.6: ssh-mldsa44-ed25519 (SSHSIG + COMPSIG-MLDSA44-Ed25519-SHA512 over SHA512(signing_digest_512) or SHA512(M_git))
+Plus transitional classical read-only verification (legacy-ecc-v1) over 32-byte digest_32B:
   - p256 (SEC 1 compressed 33B, strict low-S raw r||s 64B over digest_32B)
   - p384 (SEC 1 compressed 49B, strict low-S raw r||s 96B over SHA-384(digest_32B))
   - rsa-pss-3072 (384B BE modulus, e=65537, RSASSA-PSS SHA-384 + MGF1-SHA-384 + 48B salt over digest_32B)
@@ -25,13 +25,25 @@ import struct
 from typing import Any
 
 # ---------------------------------------------------------------------------
-# Strict unpadded RFC 4648 §5 base64url (SealLink draft.26 SL-WIRE-012)
+# Strict unpadded RFC 4648 §5 base64url (SPEC-01 §3.5.1, SL-WIRE-012)
 # ---------------------------------------------------------------------------
 
 B64URL_RE = re.compile(r"^[A-Za-z0-9_-]+\Z")
 HEX_LOWER_RE = re.compile(r"^[0-9a-f]+\Z")
 VALID_DOMAIN_PREFIXES = frozenset({"seallink-v1", "curator-v2"})
 VALID_GIT_SSHSIG_ALGS = frozenset({"ssh-mldsa44-ed25519", "ssh-ed25519"})
+PQ_SIGNATURE_ALGS = frozenset(
+    {
+        "ml-dsa-44",
+        "ml-dsa-65",
+        "ml-dsa-87",
+        "slh-dsa-sha2-128s",
+        "slh-dsa-sha2-192s",
+        "p256+ml-dsa-65",
+        "ssh-mldsa44-ed25519",
+    }
+)
+CLASSICAL_SIGNATURE_ALGS = frozenset({"p256", "ed25519", "ssh-ed25519", "p384", "rsa-pss-3072"})
 VALID_ENCODINGS = frozenset({"base64url", "hex"})
 SSHSIG_ARMOR_BEGIN = "-----BEGIN SSH SIGNATURE-----"
 SSHSIG_ARMOR_END = "-----END SSH SIGNATURE-----"
@@ -69,9 +81,15 @@ def hex_decode_strict(s: str, expected_raw_len: int | None = None) -> bytes | No
 
 
 def h_tag(tag: str, payload: bytes) -> bytes:
-    """BIP-340 / SealLink tagged hash: SHA256(SHA256(tag) || SHA256(tag) || payload)."""
+    """Tagged SHA-256 hash (32 bytes): SHA256(SHA256(tag) || SHA256(tag) || payload)."""
     th = hashlib.sha256(tag.encode("utf-8")).digest()
     return hashlib.sha256(th + th + payload).digest()
+
+
+def h_tag512(tag: str, payload: bytes) -> bytes:
+    """Tagged SHA-512 hash (64 bytes, DEC-28 signing_digest_512): SHA512(SHA512(tag) || SHA512(tag) || payload)."""
+    th = hashlib.sha512(tag.encode("utf-8")).digest()
+    return hashlib.sha512(th + th + payload).digest()
 
 
 # ---------------------------------------------------------------------------
@@ -1048,7 +1066,7 @@ def slhdsa_verify(alg: str, pk: bytes, msg: bytes, sig: bytes, ctx: bytes = b"")
 
 
 # ---------------------------------------------------------------------------
-# Unified SealLink v1.0.0-draft.26 / Curator v2 Signature Verification API
+# Unified Curator v2 / PQC Signature Verification API (SPEC-01, DEC-28)
 # ---------------------------------------------------------------------------
 
 def _ssh_str(b: bytes) -> bytes:
@@ -1087,14 +1105,14 @@ def sshsig_composite_preimage_from_sha512(namespace: str, payload_sha512_64b: by
     )
 
 
-def sshsig_ed25519_preimage(namespace: str, digest_32b: bytes) -> bytes:
-    """Exact OpenSSH PROTOCOL.sshsig M_sshsig blob for ssh-ed25519 and ssh-mldsa44-ed25519."""
-    return sshsig_ed25519_preimage_from_sha512(namespace, hashlib.sha512(digest_32b).digest())
+def sshsig_ed25519_preimage(namespace: str, signing_digest: bytes) -> bytes:
+    """Exact OpenSSH PROTOCOL.sshsig M_sshsig blob for ssh-ed25519 (32B digest_32B) or ssh-mldsa44-ed25519 (64B signing_digest_512)."""
+    return sshsig_ed25519_preimage_from_sha512(namespace, hashlib.sha512(signing_digest).digest())
 
 
-def sshsig_composite_preimage(namespace: str, digest_32b: bytes) -> bytes:
+def sshsig_composite_preimage(namespace: str, signing_digest: bytes) -> bytes:
     """Exact OpenSSH 10.6 PROTOCOL.sshsig + draft-miller-sshm-mldsa44-ed25519-composite-sigs-00 M' preimage."""
-    return sshsig_composite_preimage_from_sha512(namespace, hashlib.sha512(digest_32b).digest())
+    return sshsig_composite_preimage_from_sha512(namespace, hashlib.sha512(signing_digest).digest())
 
 
 def build_git_sshsig_armor(
@@ -1126,7 +1144,7 @@ def build_git_sshsig_armor(
 
 def parse_sshsig_armor(armor_text: str) -> dict[str, Any] | None:
     """Strictly parse -----BEGIN SSH SIGNATURE-----...-----END SSH SIGNATURE----- into binary SSHSIG fields."""
-    if not isinstance(armor_text, str) or not armor_text or "\r" in armor_text:
+    if not isinstance(armor_text, str) or not armor_text or "\r" in armor_text or "\x00" in armor_text:
         return None
     body_str = armor_text[:-1] if armor_text.endswith("\n") else armor_text
     lines = body_str.split("\n")
@@ -1218,14 +1236,15 @@ def parse_sshsig_armor(armor_text: str) -> dict[str, Any] | None:
 
 
 _GIT_COMMIT_TREE_RE = re.compile(rb"^tree (?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
-_GIT_COMMIT_PARENT_RE = re.compile(rb"^parent (?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
+_GIT_COMMIT_PARENT_SHA1_RE = re.compile(rb"^parent [0-9a-f]{40}\Z")
+_GIT_COMMIT_PARENT_SHA256_RE = re.compile(rb"^parent [0-9a-f]{64}\Z")
 _GIT_TAG_OBJECT_RE = re.compile(rb"^object (?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
 _GIT_TAG_TYPE_RE = re.compile(rb"^type (?:commit|tree|blob|tag)\Z")
 _GIT_COMMIT_FORBIDDEN_HDRS = frozenset({b"object", b"type", b"tag", b"tagger", b"gpgsig", b"gpgsig-sha256"})
 
 
 def extract_git_armored_sshsig(raw_object: bytes, kind: str) -> tuple[bytes, str] | None:
-    """Extract unsigned M_git bytes and armored signature block from a raw Git commit or tag object (DEC-16)."""
+    """Extract unsigned M_git bytes and armored signature block from a raw Git commit or tag object (DEC-16, DEC-30)."""
     if not isinstance(raw_object, (bytes, bytearray)) or kind not in ("commit", "tag"):
         return None
     raw = bytes(raw_object)
@@ -1233,26 +1252,40 @@ def extract_git_armored_sshsig(raw_object: bytes, kind: str) -> tuple[bytes, str
     if sep == -1:
         return None
     headers = raw[:sep]
-    if b"\r" in headers:
+    if b"\r" in headers or b"\x00" in headers:
         return None
     body = raw[sep + 2 :]
     if kind == "commit":
         hlines = headers.split(b"\n")
+        # NEW-C1A-M3 / DEC-30: enforce canonical header order (hlines[0] == tree) BEFORE stripping gpgsig/gpgsig-sha256
+        if not hlines or not _GIT_COMMIT_TREE_RE.match(hlines[0]):
+            return None
+        tree_hex_len = len(hlines[0]) - 5  # 40 (SHA-1) or 64 (SHA-256)
+        if tree_hex_len == 40:
+            expected_sig_hdr = b"gpgsig "
+            forbidden_sig_hdr = b"gpgsig-sha256 "
+            parent_re = _GIT_COMMIT_PARENT_SHA1_RE
+        elif tree_hex_len == 64:
+            expected_sig_hdr = b"gpgsig-sha256 "
+            forbidden_sig_hdr = b"gpgsig "
+            parent_re = _GIT_COMMIT_PARENT_SHA256_RE
+        else:
+            return None
         kept: list[bytes] = []
         armor_lines: list[bytes] | None = None
         i = 0
         while i < len(hlines):
             ln = hlines[i]
-            if ln.startswith(b"gpgsig "):
+            if ln.startswith(expected_sig_hdr):
                 if armor_lines is not None:
                     return None
-                armor_lines = [ln[len(b"gpgsig ") :]]
+                armor_lines = [ln[len(expected_sig_hdr) :]]
                 i += 1
                 while i < len(hlines) and hlines[i].startswith(b" "):
                     armor_lines.append(hlines[i][1:])
                     i += 1
                 continue
-            if ln.startswith(b"gpgsig-sha256 ") or ln in (b"gpgsig", b"gpgsig-sha256"):
+            if ln.startswith(forbidden_sig_hdr) or ln in (b"gpgsig", b"gpgsig-sha256"):
                 return None
             kept.append(ln)
             i += 1
@@ -1278,7 +1311,7 @@ def extract_git_armored_sshsig(raw_object: bytes, kind: str) -> tuple[bytes, str
                     return None
                 tree_count += 1
             elif hdr == b"parent":
-                if not _GIT_COMMIT_PARENT_RE.match(ln):
+                if not parent_re.match(ln):
                     return None
             elif hdr == b"author":
                 if not ln.startswith(b"author ") or len(ln) <= 7:
@@ -1317,9 +1350,15 @@ def extract_git_armored_sshsig(raw_object: bytes, kind: str) -> tuple[bytes, str
         armor_start = 0
     else:
         return None
+    armor_bytes = body[armor_start:]
+    if b"\r" in armor_bytes or b"\x00" in armor_bytes:
+        return None
     try:
-        armor_text = body[armor_start:].decode("utf-8")
+        armor_text = armor_bytes.decode("utf-8")
     except UnicodeDecodeError:
+        return None
+    # NEW-C1A-M3: require trailing '\n' at end of tag armor
+    if not armor_text.endswith("\n"):
         return None
     unsigned_bytes = headers + b"\n\n" + body[:armor_start]
     return (unsigned_bytes, armor_text)
@@ -1399,7 +1438,14 @@ def verify_git_object_sshsig(
     expected_alg: str | None = None,
     expected_pk_raw: bytes | None = None,
 ) -> tuple[bool, str | None, dict[str, Any]]:
-    """End-to-end Core-native armored Git commit/tag SSHSIG parser & verifier (DEC-16)."""
+    """End-to-end Core-native armored Git commit/tag SSHSIG parser & verifier (DEC-16, DEC-30, HIGH-1).
+
+    HIGH-1 (C1A-H1): expected_pk_raw MUST be a non-empty bytes/bytearray pinned public key;
+    never defaults to the self-embedded SSHSIG key.
+    """
+    if not isinstance(expected_pk_raw, (bytes, bytearray)) or len(expected_pk_raw) == 0:
+        return (False, "CRYPTO_KEY_INVALID", {"reason": "anchor_pubkey_missing"})
+    expected_pk_bytes = bytes(expected_pk_raw)
     extracted = extract_git_armored_sshsig(raw_object, kind)
     if extracted is None:
         return (False, "CRYPTO_SIGNATURE_INVALID", {"reason": "git_sshsig_armor_invalid"})
@@ -1418,7 +1464,7 @@ def verify_git_object_sshsig(
         return (False, "CRYPTO_KEY_INVALID", {"alg": alg, "reason": "anchor_alg_mismatch"})
     pk_raw = parsed["pubkey_raw"]
     sig_raw = parsed["sig_raw"]
-    if expected_pk_raw is not None and not hmac.compare_digest(pk_raw, expected_pk_raw):
+    if not hmac.compare_digest(pk_raw, expected_pk_bytes):
         return (False, "CRYPTO_KEY_INVALID", {"alg": alg, "reason": "anchor_pubkey_mismatch"})
     payload_sha512 = hashlib.sha512(m_git).digest()
     ok, err = verify_git_sshsig_sha512_bytes(alg, pk_raw, sig_raw, payload_sha512, namespace="git")
@@ -1436,16 +1482,25 @@ def verify_signature_bytes(
     alg: str,
     pk_raw: bytes,
     sig_raw: bytes,
-    digest_32b: bytes,
+    digest: bytes,
     domain_prefix: str = "seallink-v1",
 ) -> tuple[bool, str | None]:
-    """Verify a raw public key and signature over 32-byte digest_32b = H_tag(type, JCS(body)).
+    """Verify a raw public key and signature over signing digest (DEC-28).
 
+    - All 7 Core pq_category >= 1 algorithms require exact 64-byte signing_digest_512 = H_tag512(type, JCS(body)).
+    - All 5 transitional pq_category == 0 (legacy-ecc-v1) algorithms require exact 32-byte digest_32B = H_tag(type, JCS(body)).
+    Wrong digest length refuses 'CRYPTO_DIGEST_MISMATCH'.
     Returns (ok, error_code) where error_code is None on success or
-    'CRYPTO_KEY_INVALID' / 'CRYPTO_SIGNATURE_INVALID' / 'CRYPTO_ALG_UNSUPPORTED'.
+    'CRYPTO_KEY_INVALID' / 'CRYPTO_SIGNATURE_INVALID' / 'CRYPTO_DIGEST_MISMATCH' / 'CRYPTO_ALG_UNSUPPORTED'.
     """
-    if not isinstance(digest_32b, (bytes, bytearray)) or len(digest_32b) != 32:
-        return (False, "CRYPTO_SIGNATURE_INVALID")
+    if alg in PQ_SIGNATURE_ALGS:
+        expected_digest_len = 64
+    elif alg in CLASSICAL_SIGNATURE_ALGS:
+        expected_digest_len = 32
+    else:
+        return (False, "CRYPTO_ALG_UNSUPPORTED")
+    if not isinstance(digest, (bytes, bytearray)) or len(digest) != expected_digest_len:
+        return (False, "CRYPTO_DIGEST_MISMATCH")
     if not isinstance(domain_prefix, str) or domain_prefix not in VALID_DOMAIN_PREFIXES:
         return (False, "CRYPTO_SIGNATURE_INVALID")
     if not isinstance(pk_raw, (bytes, bytearray)):
@@ -1454,7 +1509,7 @@ def verify_signature_bytes(
         return (False, "CRYPTO_SIGNATURE_INVALID")
     pk_raw = bytes(pk_raw)
     sig_raw = bytes(sig_raw)
-    digest_32b = bytes(digest_32b)
+    digest_bytes = bytes(digest)
 
     if alg in ("ml-dsa-44", "ml-dsa-65", "ml-dsa-87"):
         if len(pk_raw) != MLDSA_PARAMS[alg]["pk_len"]:
@@ -1462,7 +1517,7 @@ def verify_signature_bytes(
         if len(sig_raw) != MLDSA_PARAMS[alg]["sig_len"]:
             return (False, "CRYPTO_SIGNATURE_INVALID")
         ctx = f"{domain_prefix}:{alg}".encode("ascii")
-        return (True, None) if mldsa_verify(alg, pk_raw, digest_32b, sig_raw, ctx) else (False, "CRYPTO_SIGNATURE_INVALID")
+        return (True, None) if mldsa_verify(alg, pk_raw, digest_bytes, sig_raw, ctx) else (False, "CRYPTO_SIGNATURE_INVALID")
 
     if alg in ("slh-dsa-sha2-128s", "slh-dsa-sha2-192s"):
         if len(pk_raw) != SLHDSA_PARAMS[alg]["pk_len"]:
@@ -1470,7 +1525,7 @@ def verify_signature_bytes(
         if len(sig_raw) != SLHDSA_PARAMS[alg]["sig_len"]:
             return (False, "CRYPTO_SIGNATURE_INVALID")
         ctx = f"{domain_prefix}:{alg}".encode("ascii")
-        return (True, None) if slhdsa_verify(alg, pk_raw, digest_32b, sig_raw, ctx) else (False, "CRYPTO_SIGNATURE_INVALID")
+        return (True, None) if slhdsa_verify(alg, pk_raw, digest_bytes, sig_raw, ctx) else (False, "CRYPTO_SIGNATURE_INVALID")
 
     if alg == "p256+ml-dsa-65":
         if len(pk_raw) != 1985:
@@ -1482,10 +1537,11 @@ def verify_signature_bytes(
             return (False, "CRYPTO_SIGNATURE_INVALID")
         p256_sig, mldsa_sig = sig_raw[:64], sig_raw[64:]
         ctx = f"{domain_prefix}:p256+ml-dsa-65".encode("ascii")
-        # SealLink draft.26 §3: P-256 half signs SHA256(ctx || digest_32B), ML-DSA-65 signs digest_32B with ctx
-        p256_digest = hashlib.sha256(ctx + digest_32b).digest()
+        # DEC-28: P-256 low-S verifies SHA256(ctx || signing_digest_512) (90B for seallink-v1, 89B for curator-v2),
+        # and ML-DSA-65 verifies 64B signing_digest_512 with ctx.
+        p256_digest = hashlib.sha256(ctx + digest_bytes).digest()
         ok_p256 = p256_verify_prehash(p256_pk, p256_digest, p256_sig)
-        ok_pq = mldsa_verify("ml-dsa-65", mldsa_pk, digest_32b, mldsa_sig, ctx)
+        ok_pq = mldsa_verify("ml-dsa-65", mldsa_pk, digest_bytes, mldsa_sig, ctx)
         return (True, None) if (ok_p256 and ok_pq) else (False, "CRYPTO_SIGNATURE_INVALID")
 
     if alg == "ssh-mldsa44-ed25519":
@@ -1497,7 +1553,8 @@ def verify_signature_bytes(
         if len(sig_raw) != 2484:
             return (False, "CRYPTO_SIGNATURE_INVALID")
         mldsa_sig, ed_sig = sig_raw[:2420], sig_raw[2420:]
-        m_prime = sshsig_composite_preimage(domain_prefix, digest_32b)
+        # DEC-28: non-Git SSHSIG composite embeds payload_sha512_64B = SHA512(signing_digest_512) inside M_sshsig.
+        m_prime = sshsig_composite_preimage(domain_prefix, digest_bytes)
         ok_pq = mldsa_verify("ml-dsa-44", mldsa_pk, m_prime, mldsa_sig, b"COMPSIG-MLDSA44-Ed25519-SHA512")
         ok_ed = ed25519_verify_strict(ed_pk, m_prime, ed_sig)
         return (True, None) if (ok_pq and ok_ed) else (False, "CRYPTO_SIGNATURE_INVALID")
@@ -1507,21 +1564,21 @@ def verify_signature_bytes(
             return (False, "CRYPTO_KEY_INVALID")
         if len(sig_raw) != 64:
             return (False, "CRYPTO_SIGNATURE_INVALID")
-        return (True, None) if p256_verify_prehash(pk_raw, digest_32b, sig_raw) else (False, "CRYPTO_SIGNATURE_INVALID")
+        return (True, None) if p256_verify_prehash(pk_raw, digest_bytes, sig_raw) else (False, "CRYPTO_SIGNATURE_INVALID")
 
     if alg == "ed25519":
         if not ed25519_pubkey_valid(pk_raw):
             return (False, "CRYPTO_KEY_INVALID")
         if len(sig_raw) != 64:
             return (False, "CRYPTO_SIGNATURE_INVALID")
-        return (True, None) if ed25519_verify_strict(pk_raw, digest_32b, sig_raw) else (False, "CRYPTO_SIGNATURE_INVALID")
+        return (True, None) if ed25519_verify_strict(pk_raw, digest_bytes, sig_raw) else (False, "CRYPTO_SIGNATURE_INVALID")
 
     if alg == "ssh-ed25519":
         if not ed25519_pubkey_valid(pk_raw):
             return (False, "CRYPTO_KEY_INVALID")
         if len(sig_raw) != 64:
             return (False, "CRYPTO_SIGNATURE_INVALID")
-        m_sshsig = sshsig_ed25519_preimage(domain_prefix, digest_32b)
+        m_sshsig = sshsig_ed25519_preimage(domain_prefix, digest_bytes)
         return (True, None) if ed25519_verify_strict(pk_raw, m_sshsig, sig_raw) else (False, "CRYPTO_SIGNATURE_INVALID")
 
     if alg == "p384":
@@ -1529,7 +1586,7 @@ def verify_signature_bytes(
             return (False, "CRYPTO_KEY_INVALID")
         if len(sig_raw) != 96:
             return (False, "CRYPTO_SIGNATURE_INVALID")
-        digest_48b = hashlib.sha384(digest_32b).digest()
+        digest_48b = hashlib.sha384(digest_bytes).digest()
         return (True, None) if p384_verify_prehash(pk_raw, digest_48b, sig_raw) else (False, "CRYPTO_SIGNATURE_INVALID")
 
     if alg == "rsa-pss-3072":
@@ -1537,7 +1594,7 @@ def verify_signature_bytes(
             return (False, "CRYPTO_KEY_INVALID")
         if len(sig_raw) != RSA_PSS_3072_MOD_BYTES:
             return (False, "CRYPTO_SIGNATURE_INVALID")
-        return (True, None) if rsa_pss_3072_verify(pk_raw, digest_32b, sig_raw) else (False, "CRYPTO_SIGNATURE_INVALID")
+        return (True, None) if rsa_pss_3072_verify(pk_raw, digest_bytes, sig_raw) else (False, "CRYPTO_SIGNATURE_INVALID")
 
     return (False, "CRYPTO_ALG_UNSUPPORTED")
 
@@ -1546,7 +1603,7 @@ def verify_encoded_signature(
     alg: str,
     pk_str: str,
     sig_str: str,
-    digest_32b: bytes,
+    digest: bytes,
     encoding: str = "base64url",
     domain_prefix: str = "seallink-v1",
 ) -> tuple[bool, str | None]:
@@ -1562,4 +1619,4 @@ def verify_encoded_signature(
     sig_raw = dec(sig_str)
     if sig_raw is None:
         return (False, "CRYPTO_SIGNATURE_INVALID")
-    return verify_signature_bytes(alg, pk_raw, sig_raw, digest_32b, domain_prefix=domain_prefix)
+    return verify_signature_bytes(alg, pk_raw, sig_raw, digest, domain_prefix=domain_prefix)

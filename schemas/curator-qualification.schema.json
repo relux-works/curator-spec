@@ -31,7 +31,8 @@
       "properties": {
         "prompt": { "type": "array", "maxItems": 16, "items": { "type": "string", "maxLength": 128 } },
         "bypass": { "type": "array", "maxItems": 16, "items": { "type": "string", "maxLength": 128 } },
-        "bypass_verified": { "type": "boolean" }
+        "bypass_verified": { "type": "boolean" },
+        "destructive_bypass_verified": { "type": "boolean" }
       },
       "allOf": [
         {
@@ -99,12 +100,21 @@
         "additionalProperties": false,
         "required": ["route", "required_env_pairs", "forbidden_env_vars", "forbidden_args", "witness_digest"],
         "properties": {
-          "route": { "type": "string", "enum": ["proxy", "gateway"] },
-          "required_env_pairs": { "type": "array", "minItems": 1, "maxItems": 16, "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}(=[^\\x00-\\x1f]{0,512})?$" } },
+          "route": { "type": "string", "enum": ["proxy", "gateway", "local_model"] },
+          "required_env_pairs": { "type": "array", "minItems": 0, "maxItems": 16, "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}(=[^\\x00-\\x1f]{0,512})?$" } },
+          "required_argv_templates": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 256 } },
+          "settings_file_bindings": { "type": "array", "maxItems": 16, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 256 } },
+          "connect_proxy": { "type": "boolean" },
           "forbidden_env_vars": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$" } },
           "forbidden_args": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 128 } },
           "witness_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" }
-        }
+        },
+        "anyOf": [
+          { "properties": { "required_env_pairs": { "minItems": 1 } } },
+          { "required": ["required_argv_templates"], "properties": { "required_argv_templates": { "minItems": 1 } } },
+          { "required": ["settings_file_bindings"], "properties": { "settings_file_bindings": { "minItems": 1 } } },
+          { "required": ["connect_proxy"], "properties": { "connect_proxy": { "const": true } } }
+        ]
       }
     },
     "root_context_canary_passed": { "type": "boolean" },
@@ -150,7 +160,8 @@
         "cdhash_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
         "asar_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
         "cap_order": { "type": "array", "maxItems": 16, "items": { "type": "string", "minLength": 1, "maxLength": 64 } },
-        "bundle_path": { "type": "string", "minLength": 1, "maxLength": 1024 }
+        "bundle_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "gui_connect_allowed_hosts": { "$ref": "curator-gateway-profile.schema.json#/$defs/HostRuleList" }
       }
     },
     "qualified_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
@@ -184,5 +195,70 @@
         "not": { "required": ["gui_bundle"] }
       }
     }
-  ]
+  ],
+  "$defs": {
+    "RouteWitness": {
+      "description": "Signed behavioral route-qualification witness (curator-route-witness/2, signed: true -> zero null members; H_tag512 under ctx_prefix='curator-v2'; witness_digest preimage curator-route-witness-digest/2).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "subject_id",
+        "subject_semver",
+        "binary_sha256",
+        "platform",
+        "route",
+        "witness_digest",
+        "issued_at_unix",
+        "expires_at_unix",
+        "signatures"
+      ],
+      "properties": {
+        "type": { "const": "curator-route-witness/2" },
+        "subject_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "subject_semver": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "binary_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "platform": { "type": "string", "enum": ["linux", "darwin", "windows"] },
+        "route": { "type": "string", "enum": ["proxy", "gateway", "local_model"] },
+        "required_env_pairs": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}(=[^\\x00-\\x1f]{0,512})?$" }
+        },
+        "required_argv_templates": {
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 256 }
+        },
+        "settings_file_bindings": {
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 256 }
+        },
+        "connect_proxy": { "type": "boolean" },
+        "gui_connect_allowed_hosts": { "$ref": "curator-gateway-profile.schema.json#/$defs/HostRuleList" },
+        "witness_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "issued_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "expires_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "signatures": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": { "$ref": "curator-common.schema.json#/$defs/SignatureEntry" }
+        },
+        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+      },
+      "anyOf": [
+        { "required": ["required_env_pairs"], "properties": { "required_env_pairs": { "minItems": 1 } } },
+        { "required": ["required_argv_templates"], "properties": { "required_argv_templates": { "minItems": 1 } } },
+        { "required": ["settings_file_bindings"], "properties": { "settings_file_bindings": { "minItems": 1 } } },
+        { "required": ["connect_proxy"], "properties": { "connect_proxy": { "const": true } } },
+        { "required": ["gui_connect_allowed_hosts"], "properties": { "gui_connect_allowed_hosts": { "minItems": 1 } } }
+      ]
+    }
+  }
 }

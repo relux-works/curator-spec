@@ -1,6 +1,6 @@
 # PROFILE-harness-qualification-v1: Harness Qualification Registry, Capability Drift & `D-RESUME`
 
-- **Version:** `2.0.0-draft.9`
+- **Version:** `2.0.0-draft.10`
 - **Status:** `decided`
 - **Module ID:** `harness-qualification-v1` (registered in [`registry/modules.json`](../registry/modules.json))
 - **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md), [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md), [`SPEC-06`](../spec/SPEC-06-homes-generations-and-run.md)

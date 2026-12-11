@@ -942,5 +942,5 @@
   ],
   "protocol": "Curator",
   "suite": "locks-markers-and-leases",
-  "version": "2.0.0-draft.9"
+  "version": "2.0.0-draft.10"
 }

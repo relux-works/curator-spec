@@ -32,6 +32,13 @@ from _draft6_vectors import build_draft6_security_cases  # noqa: E402
 from _draft7_vectors import build_draft7_security_cases  # noqa: E402
 from _draft8_vectors import build_draft8_security_cases  # noqa: E402
 from _draft9_vectors import build_draft9_security_cases  # noqa: E402
+from _draft10_w1_vectors import build_draft10_w1_security_cases  # noqa: E402
+from _draft10_w2_vectors import build_draft10_w2_security_cases  # noqa: E402
+from _draft10_w3_vectors import build_draft10_w3_security_cases  # noqa: E402
+from _draft10_w4a_vectors import build_draft10_w4a_security_cases  # noqa: E402
+from _draft10_w4b_vectors import build_draft10_w4b_security_cases  # noqa: E402
+from _draft10_w5b_vectors import build_draft10_w5b_security_cases  # noqa: E402
+from _draft10_w5_mutation_vectors import build_draft10_w5_mutation_cases  # noqa: E402
 from _go_vendor_fixtures import XCRYPTO_SHA3_V0380_FILES, XSYS_CPU_V0430_FILES, XSYS_UNIX_V0430_FILES  # noqa: E402
 from _pqc_kats import DRAFT5_KATS, DRAFT6_KATS, PQC_KATS  # noqa: E402
 
@@ -67,6 +74,7 @@ LAUNCH_ONLY_TYPES = frozenset({
     "curator-home-active-generation/2",
     "curator-consumer-registry/2",
     "curator-generation-manifest/2",
+    "curator-launch-defaults/2",
 })
 
 LAUNCH_ONLY_RUNNERS = frozenset({
@@ -776,7 +784,14 @@ def build_manifests_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {
                 "doc": {
                     **base_skillfile,
-                    "mcp": [{"name": "docs", "server": {"kind": "endpoint", "endpoint": "https://mcp.example/v1"}, "auth": {"kind": "none"}}],
+                    "mcp": [
+                        {
+                            "name": "docs",
+                            "exposure_class": "read_only",
+                            "server": {"kind": "endpoint", "endpoint": "https://mcp.example/v1"},
+                            "auth": {"mode": "none"},
+                        }
+                    ],
                 },
                 "enabled_modules": ["core"],
             },
@@ -3032,13 +3047,21 @@ def build_cli_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             positive_control_id="cli-admit-registered-project-alias",
         ),
         case(
+            "cli-admit-register-project-alias",
+            "cli_contract_gate",
+            "Registering non-reserved project alias admits cleanly",
+            {"op": "project_and_resume_parse", "action": "register_alias", "alias": "acme-repo"},
+            {"verdict": "admit", "refusal_code": None, "outputs": {"alias_admitted": "acme-repo"}},
+            rule_ids=["CR-CLI-001"],
+        ),
+        case(
             "cli-refuse-reserved-project-alias",
             "cli_contract_gate",
             "Registering project alias colliding with reserved verb/runtime/UUID refuses CLI_USAGE_ERROR",
             {"op": "project_and_resume_parse", "action": "register_alias", "alias": "claude-code"},
             {"verdict": "refuse", "refusal_code": "CLI_USAGE_ERROR"},
             rule_ids=["CR-CLI-001"],
-            positive_control_id="cli-admit-registered-project-alias",
+            positive_control_id="cli-admit-register-project-alias",
         ),
         case(
             "cli-refuse-unregistered-bare-project-alias",
@@ -3129,7 +3152,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
     # RFC 9162 §2.1.4.2 consistency proof 3 -> 5: [h2, h3, h01, h4]
     merkle_cons_3_to_5 = [h2.hex(), h3.hex(), h01.hex(), h4.hex()]
 
-    # Real SealLink v1.0.0-draft.26 Fixed-Depth-256 SMT proof (N-B4, CRIT-01):
+    # Real Fixed-Depth-256 SMT proof (N-B4, CRIT-01):
     # denial_key = target:<hex64>|*, k = SHA256(UTF8(denial_key)), L(k,v) = H_tag("seallink-smt-leaf/1", k || content_addr_32B)
     smt_denial_key = f"target:{h_a}|*"
     smt_derived_key = hashlib.sha256(smt_denial_key.encode("utf-8")).digest()
@@ -3286,7 +3309,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
 
     valid_seallink_ticket = {
         "type": "seallink-ticket/1",
-        "seallink_spec_version": "1.0.0-draft.26",
+        "seallink_spec_version": "1.0.0",
         "verification_tier": "tier2_spv",
         "target_sha256": h_a,
         "log_id": h_b,
@@ -3347,7 +3370,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "script-worker-admit-isolated-flags",
             "profile_gate",
-            "python3-v1 with -E -s -B -P -X utf8 -X pycache_prefix=<dir> -- and containment admitted (CSK-1 Layer 2 / B10)",
+            "python3-v1 with -E -s -B -P -X utf8 -X pycache_prefix=<dir> -- and containment admitted (B10)",
             {"op": "script_worker", "python_flags": ["-E", "-s", "-B", "-P", "-X", "utf8", "-X", "pycache_prefix=/srv/curator/leases/sw1/pycache", "--"], "site_packages_user_writable": False, "script_in_sealed_store": True, "containment_required": True, "containment_available": True},
             {"verdict": "admit", "refusal_code": None, "outputs": {"script_admitted": True, "isolated_flags": True}},
             module="script-worker-v1",
@@ -3521,12 +3544,18 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             "mcp-refuse-inline-project-server-g07-c13",
             "profile_gate",
             "Inline arbitrary command MCP server in project Skillfile refuses OWNERSHIP_CONFLICT (closes G07-C13)",
-            {"op": "mcp_gate", "action": "verify_owned_entry", "inline_project_server": True},
+            {
+                "op": "mcp_gate",
+                "action": "verify_owned_entry",
+                "inline_project_server": True,
+                "recorded_entry_digest": d_a,
+                "observed_entry_digest": d_a,
+            },
             {"verdict": "refuse", "refusal_code": "OWNERSHIP_CONFLICT"},
             module="mcp-v1",
             rule_ids=["PR-MCPV-003"],
             legacy_p1="G07-C13",
-            positive_control_id="mcp-owned-entry-clean-removal-admits-g07-c05",
+            positive_control_id="sec-d10-w5b-mcp-verify-owned-entry-admit",
         ),
         case(
             "mcp-owned-entry-drift-refuses-g07-c05",
@@ -3537,7 +3566,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             module="mcp-v1",
             rule_ids=["PR-MCPV-005"],
             legacy_p1="G07-C05",
-            positive_control_id="mcp-owned-entry-clean-removal-admits-g07-c05",
+            positive_control_id="sec-d10-w5b-mcp-verify-owned-entry-admit",
         ),
         case(
             "mcp-owned-entry-clean-removal-admits-g07-c05",
@@ -3601,7 +3630,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"verdict": "refuse", "refusal_code": "OSC_FRAME_INVALID"},
             module="session-host-v1",
             rule_ids=["PR-SESS-005"],
-            positive_control_id="osc-7577-admit-valid-mac",
+            positive_control_id="osc-7501-admit-exact-4096-byte-boundary",
         ),
         case(
             "osc-7501-refuse-invalid-base64",
@@ -3611,7 +3640,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"verdict": "refuse", "refusal_code": "OSC_FRAME_INVALID"},
             module="session-host-v1",
             rule_ids=["PR-SESS-005"],
-            positive_control_id="osc-7577-admit-valid-mac",
+            positive_control_id="osc-7501-admit-exact-4096-byte-boundary",
         ),
         case(
             "osc-7577-refuse-bad-mac",
@@ -3816,7 +3845,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "registry-smt256-proof-invalid-refuses",
             "trust_proof_gate",
-            "Tampered SealLink v1.0.0-draft.26 256-depth SMT256 denial proof failing root match refuses TICKET_PROOF_INVALID (N-B4, CRIT-01)",
+            "Tampered 256-depth SMT256 denial proof failing root match refuses TICKET_PROOF_INVALID (N-B4, CRIT-01)",
             {
                 "op": "smt256_verify",
                 "denial_key": smt_denial_key,
@@ -3833,7 +3862,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "registry-smt256-absent-admits",
             "trust_proof_gate",
-            "Valid SealLink v1.0.0-draft.26 Fixed-Depth-256 SMT non-inclusion proof confirms denial key is absent (N-B4, CRIT-01)",
+            "Valid Fixed-Depth-256 SMT non-inclusion proof confirms denial key is absent (N-B4, CRIT-01)",
             {
                 "op": "smt256_verify",
                 "denial_key": smt_denial_key,
@@ -3849,7 +3878,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "registry-smt256-revoked-key-closes",
             "trust_proof_gate",
-            "Verified SealLink v1.0.0-draft.26 SMT256 inclusion proof for revoked state record emits closing TRUST_REVOKED_PERMANENT (N-B4, CRIT-01)",
+            "Verified SMT256 inclusion proof for revoked state record emits closing TRUST_REVOKED_PERMANENT (N-B4, CRIT-01)",
             {
                 "op": "smt256_verify",
                 "denial_key": smt_denial_key,
@@ -4114,7 +4143,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             "wire-refuse-skill-disabled-scripts-slot",
             "wire_validate",
             "curator-skill/2 dependencies.scripts with script-worker-v1 disabled refuses MODULE_UNSUPPORTED",
-            {"doc": {"type": "curator-skill/2", "name": "s", "version": "1.0.0", "dependencies": {"scripts": [{"path": "scripts/a.py", "runtime": "python3-v1"}]}}, "enabled_modules": ["core"]},
+            {"doc": {"type": "curator-skill/2", "name": "s", "version": "1.0.0", "dependencies": {"scripts": [{"command": "a", "entry": "scripts/a.py", "runtime": "python3-v1"}]}}, "enabled_modules": ["core"]},
             {"verdict": "refuse", "refusal_code": "MODULE_UNSUPPORTED"},
             module="script-worker-v1",
             rule_ids=["CR-MNFT-003"],
@@ -4124,7 +4153,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             "wire-refuse-skill-disabled-mcp-slot",
             "wire_validate",
             "curator-skill/2 dependencies.mcp with mcp-v1 disabled refuses MODULE_UNSUPPORTED",
-            {"doc": {"type": "curator-skill/2", "name": "s", "version": "1.0.0", "dependencies": {"mcp": [{"name": "m", "server": {"kind": "endpoint", "endpoint": "https://m.example/v1"}, "auth": {"kind": "none"}}]}}, "enabled_modules": ["core"]},
+            {"doc": {"type": "curator-skill/2", "name": "s", "version": "1.0.0", "dependencies": {"mcp": [{"name": "m", "required": True}]}}, "enabled_modules": ["core"]},
             {"verdict": "refuse", "refusal_code": "MODULE_UNSUPPORTED"},
             module="mcp-v1",
             rule_ids=["CR-MNFT-003"],
@@ -4134,7 +4163,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             "wire-refuse-skill-disabled-build-go-slot",
             "wire_validate",
             "curator-skill/2 dependencies.builds(go-v1) with build-go-v1 disabled refuses MODULE_UNSUPPORTED",
-            {"doc": {"type": "curator-skill/2", "name": "s", "version": "1.0.0", "dependencies": {"builds": [{"name": "t", "driver": "go-v1", "source_dir": "src"}]}}, "enabled_modules": ["core"]},
+            {"doc": {"type": "curator-skill/2", "name": "s", "version": "1.0.0", "dependencies": {"builds": [{"command": "t", "driver": "go-v1", "source_dir": "src"}]}}, "enabled_modules": ["core"]},
             {"verdict": "refuse", "refusal_code": "MODULE_UNSUPPORTED"},
             module="build-go-v1",
             rule_ids=["CR-MNFT-003"],
@@ -4556,11 +4585,17 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             "module-disabled-mcp-refuses",
             "profile_gate",
             "Disabled mcp-v1 fails closed with MODULE_UNSUPPORTED",
-            {"op": "mcp_gate", "action": "verify_owned_entry", "enabled_modules": ["core"]},
+            {
+                "op": "mcp_gate",
+                "action": "verify_owned_entry",
+                "recorded_entry_digest": d_a,
+                "observed_entry_digest": d_a,
+                "enabled_modules": ["core"],
+            },
             {"verdict": "refuse", "refusal_code": "MODULE_UNSUPPORTED"},
             module="mcp-v1",
             rule_ids=["PR-MCPV-001"],
-            positive_control_id="mcp-owned-entry-clean-removal-admits-g07-c05",
+            positive_control_id="sec-d10-w5b-mcp-verify-owned-entry-admit",
         ),
         case(
             "module-disabled-project-context-refuses",
@@ -4576,7 +4611,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             "module-disabled-session-host-osc-refuses",
             "profile_gate",
             "Disabled session-host-v1 fails closed on OSC frames with MODULE_UNSUPPORTED",
-            {"op": "osc_frame", "frame": osc_7577_valid_frame, "enabled_modules": ["core"]},
+            {"op": "osc_frame", "osc_kind": "7577", "frame": osc_7577_valid_frame, "enabled_modules": ["core"]},
             {"verdict": "refuse", "refusal_code": "MODULE_UNSUPPORTED"},
             module="session-host-v1",
             rule_ids=["PR-SESS-001"],
@@ -6021,7 +6056,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"verdict": "refuse", "refusal_code": "OSC_FRAME_INVALID"},
             module="session-host-v1",
             rule_ids=["PR-SESS-004"],
-            positive_control_id="osc-7577-admit-valid-mac",
+            positive_control_id="osc-7501-admit-exact-4096-byte-boundary",
         ),
         case(
             "sec-osc-invalid-utf8-b64-refused",
@@ -6031,7 +6066,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"verdict": "refuse", "refusal_code": "OSC_FRAME_INVALID"},
             module="session-host-v1",
             rule_ids=["PR-SESS-004"],
-            positive_control_id="osc-7577-admit-valid-mac",
+            positive_control_id="osc-7501-admit-exact-4096-byte-boundary",
         ),
         # --- Trust Proof Gate (Merkle Consistency, SMT256, Gatekeeper Boundary) Vectors ---
         case(
@@ -6379,7 +6414,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             rule_ids=["PR-QUAL-004"],
         ),
         # =====================================================================
-        # Wave 3.8 Python csk Implementer Parity & Probe Regression Vectors (B2, B9, B12, B13)
+        # Wave 3.8 Python Curator Implementer Parity & Probe Regression Vectors (B2, B9, B12, B13)
         # =====================================================================
         case(
             "sec-b02-legacy-v1-pretty-marker-with-canonical-required",
@@ -6522,7 +6557,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                     "type": "curator-config-machine/2",
                     "knobs": {
                         "env": {
-                            "passthrough_allowlist": ["JAVA_HOME", "GOPRIVATE"],
+                            "passthrough_allowlist": ["JAVA_HOME", "OTEL_SERVICE_NAME"],
                         }
                     },
                     "transport_credentials": [
@@ -7373,7 +7408,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "sec-d3-smt256-nonempty-admit-2-siblings",
             "trust_proof_gate",
-            "N-B4/Draft.3: Real SealLink v1.0.0-draft.26 non-empty 2-sibling bottom-up SMT256 reinstatement proof (d=255 and d=7, seq=3) admits cleanly",
+            "N-B4/Draft.3: Real non-empty 2-sibling bottom-up SMT256 reinstatement proof (d=255 and d=7, seq=3) admits cleanly",
             {
                 "op": "smt256_verify",
                 "denial_key": smt_denial_key,
@@ -7956,11 +7991,11 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             rule_ids=["CR-MNFT-007"],
             positive_control_id="sec-d3p2-v1-translate-skillfile-golden",
         ),
-        # --- SealLink v1.0.0-draft.26: p256+ml-dsa-65 Day-1 hardware+PQC hybrid in Core MTI ---
+        # --- Curator PQC v4: p256+ml-dsa-65 Day-1 hardware+PQC hybrid in Core MTI ---
         case(
             "sec-d4-p256-mldsa65-admitted-in-core-without-registry-module",
             "crypto_policy",
-            "SealLink draft.26: p256+ml-dsa-65 (hardware P-256 + ML-DSA-65 hybrid, Cat 3) admits in Core with real digest_hex without enabling registry-service-v1",
+            "Curator PQC v4: p256+ml-dsa-65 (hardware P-256 + ML-DSA-65 hybrid, Cat 3) admits in Core with real digest_hex without enabling registry-service-v1",
             {
                 "alg": "p256+ml-dsa-65",
                 "min_suite": "pqc-or-hybrid",
@@ -8013,7 +8048,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             rule_ids=["CR-WIRE-007"],
             positive_control_id="sec-d3p2-slh-dsa-sha2-128s-admitted-in-core-pqc-only",
         ),
-        # --- N-B4: SealLink v1.0.0-draft.26 SMT256 edge cases ---
+        # --- N-B4: Fixed-Depth-256 SMT256 edge cases ---
         case(
             "sec-d3p2-smt256-absent-with-content-addr-refused",
             "trust_proof_gate",
@@ -8348,7 +8383,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             {"op": "project_and_resume_parse", "action": "register_alias", "alias": "proj-myapp"},
             {"verdict": "refuse", "refusal_code": "CLI_USAGE_ERROR"},
             rule_ids=["CR-CLI-001"],
-            positive_control_id="cli-resume-explicit-session-id-admits",
+            positive_control_id="sec-d10-w5b-cli-register-alias-admit",
         ),
     ]
     cases.extend(
@@ -8453,6 +8488,82 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             h_bin=h_bin,
             proj_id=proj_id,
             valid_core_lock=valid_core_lock,
+        )
+    )
+    cases.extend(
+        build_draft10_w1_security_cases(
+            ctx,
+            case,
+            d_a=d_a,
+            d_b=d_b,
+            h_a=h_a,
+            h_b=h_b,
+            h_bin=h_bin,
+            proj_id=proj_id,
+            valid_core_lock=valid_core_lock,
+        )
+    )
+    cases.extend(
+        build_draft10_w2_security_cases(
+            ctx,
+            case,
+            d_a=d_a,
+            d_b=d_b,
+            h_a=h_a,
+            h_b=h_b,
+            h_bin=h_bin,
+            proj_id=proj_id,
+            valid_core_lock=valid_core_lock,
+        )
+    )
+    cases.extend(
+        build_draft10_w3_security_cases(
+            ctx,
+            case,
+            d_a=d_a,
+            d_b=d_b,
+            h_a=h_a,
+            h_b=h_b,
+            h_bin=h_bin,
+            proj_id=proj_id,
+            valid_core_lock=valid_core_lock,
+        )
+    )
+    cases.extend(
+        build_draft10_w4a_security_cases(
+            ctx,
+            case,
+            d_a=d_a,
+            d_b=d_b,
+            h_a=h_a,
+            h_b=h_b,
+        )
+    )
+    cases.extend(
+        build_draft10_w4b_security_cases(
+            ctx,
+            case,
+            d_a=d_a,
+            d_b=d_b,
+            h_a=h_a,
+            h_b=h_b,
+        )
+    )
+    cases.extend(
+        build_draft10_w5b_security_cases(
+            ctx,
+            case,
+            d_a=d_a,
+        )
+    )
+    cases.extend(
+        build_draft10_w5_mutation_cases(
+            ctx,
+            case,
+            d_a=d_a,
+            d_b=d_b,
+            h_a=h_a,
+            h_b=h_b,
         )
     )
     return {
@@ -8716,7 +8827,7 @@ def _build_draft4_cases(
         case(
             "sec-d4-pqc-bip340-removed-from-l2-refused",
             "crypto_policy",
-            "Draft.4 SealLink draft.26: bip340 is 100% removed from L2 and refuses CRYPTO_ALG_UNSUPPORTED even under transitional + all optional modules",
+            "Draft.4 PQC: bip340 is 100% removed from L2 and refuses CRYPTO_ALG_UNSUPPORTED even under transitional + all optional modules",
             {
                 "alg": "bip340",
                 "min_suite": "transitional",
@@ -8744,12 +8855,12 @@ def _build_draft4_cases(
         ),
 
         # =====================================================================
-        # 2. SealLink v1.0.0-draft.26 Wrapped {payload, signatures} & PQ-ONLY Schema
+        # 2. Wrapped {payload, signatures} & PQ-ONLY Schema (DEC-28)
         # =====================================================================
         case(
             "sec-d4-seallink-notary-wrapped-valid",
             "wire_validate",
-            "Draft.4: SealLink v1.0.0-draft.26 wrapped seallink-notary/1 envelope with real ML-DSA-65 base64url policy validates cleanly",
+            "Draft.4: Wrapped seallink-notary/1 envelope with real ML-DSA-65 base64url policy validates cleanly",
             {
                 "doc": {
                     "payload": {
@@ -8775,7 +8886,7 @@ def _build_draft4_cases(
         case(
             "sec-d4-seallink-log-revocation-and-reinstatement-wrapped-valid",
             "wire_validate",
-            "Draft.4: SealLink v1.0.0-draft.26 wrapped seallink-log-reinstatement/1 (state_seq=2 with prev_record_id) validates cleanly",
+            "Draft.4: Wrapped seallink-log-reinstatement/1 (state_seq=2 with prev_record_id) validates cleanly",
             {
                 "doc": {
                     "payload": {
@@ -8800,7 +8911,7 @@ def _build_draft4_cases(
         case(
             "sec-d4-seallink-release-refuse-classical-p256-in-threshold-policy",
             "wire_validate",
-            "Draft.4: SealLink v1.0.0-draft.26 PQ-ONLY ThresholdPolicy rejects classical p256 at JSON Schema level with WIRE_MEMBER",
+            "Draft.4: PQ-ONLY ThresholdPolicy rejects classical p256 at JSON Schema level with WIRE_MEMBER",
             {
                 "doc": {
                     "payload": valid_seallink_release["payload"],
@@ -8880,6 +8991,23 @@ def _build_draft4_cases(
                     "operation": "verify-signature",
                     "operation_id": "a" * 32,
                     "deadline_ms": 10000,
+                    "binding": {
+                        "request_digest": "sha256:" + hashlib.sha256(
+                            cv.jcs_encode({
+                                "operation": "verify-signature",
+                                "payload": {
+                                    "domain_tag": "seallink-release/1",
+                                    "domain_prefix": "seallink-v1",
+                                    "required_role": "release_issuer",
+                                    "message_bytes_b64": base64.urlsafe_b64encode(bytes.fromhex(kat_mldsa65["digest_hex"])).decode("ascii").rstrip("="),
+                                    "signature": {"alg": "ml-dsa-65", "key_id": "pub-1", "sig": kat_mldsa65["sig"]},
+                                    "anchor": {"key_id": "pub-1", "alg": "ml-dsa-65", "pubkey": kat_mldsa65["pubkey"], "roles": ["release_issuer"]},
+                                    "crypto_policy": {"min_suite": "pqc-only", "min_pq_category": 3},
+                                    "now_utc": 1765000000,
+                                },
+                            }).encode("utf-8")
+                        ).hexdigest(),
+                    },
                     "payload": {
                         "domain_tag": "seallink-release/1",
                         "domain_prefix": "seallink-v1",
@@ -8930,6 +9058,7 @@ def _build_draft4_cases(
                     "verdict": "refuse",
                     "refusal_code": "CRYPTO_SIGNATURE_INVALID",
                     "reason": "signature_verify_failed",
+                    "binding": {"request_digest": "sha256:" + "a" * 64},
                     "payload": {},
                 }
             },
@@ -9848,7 +9977,7 @@ def _build_draft4_cases(
                 "kind": "protected_commands",
                 "inventory_version": "2.0.0",
                 "commands": ["git", "sh"],
-                "reserved_prefixes": ["curator-", "csk-", "git-"],
+                "reserved_prefixes": ["curator-", "docker-", "git-"],
                 "windows_executable_suffixes": [".exe", ".msi", ".scr"],
             },
             "Draft.4 SPEC-01 §3.4.3: curator-protected-commands/2 canonical digest golden",
@@ -10191,16 +10320,17 @@ def _build_draft4_cases(
             "wire_validate",
             "Draft.4: curator-lock/2 carrying tool_receipt when tool-provisioning-v1 is disabled refuses MODULE_UNSUPPORTED",
             {
-                "doc": {
+                "doc": _with_real_lock_digest({
                     **valid_mcp_lock,
                     "entries": [
                         {
                             "resource_id": {"scope": "project", "kind": "tool", "source_id": "builtin", "dir": "", "name": "rg"},
                             "manifest_mode": "manifest",
-                            "tool_receipt": {"tool_id": "rg", "version": "14.1.0", "artifact_digest": d_a, "platform": "darwin"},
+                            "tree_digest": d_a,
+                            "tool_receipt": {"provider_id": "pypi-wheel", "archive_digest": d_a},
                         }
                     ],
-                },
+                }),
                 "enabled_modules": ["core"],
             },
             {"verdict": "refuse", "refusal_code": "MODULE_UNSUPPORTED"},
@@ -10212,16 +10342,24 @@ def _build_draft4_cases(
             "wire_validate",
             "Draft.4: curator-lock/2 carrying build_receipt when build-go-v1 is disabled refuses MODULE_UNSUPPORTED",
             {
-                "doc": {
+                "doc": _with_real_lock_digest({
                     **valid_mcp_lock,
                     "entries": [
                         {
                             "resource_id": {"scope": "project", "kind": "build", "source_id": "local", "dir": "src", "name": "mytool"},
                             "manifest_mode": "manifest",
-                            "build_receipt": {"driver": "go-v1", "artifact_digest": d_a, "scan_surface_digest": d_b},
+                            "tree_digest": d_a,
+                            "build_receipt": {
+                                "driver": "go-v1",
+                                "toolchain_version": "1.26.8",
+                                "toolchain_digest": d_a,
+                                "source_tree_digest": d_a,
+                                "scan_surface_digest": d_b,
+                                "output_digest": d_a,
+                            },
                         }
                     ],
-                },
+                }),
                 "enabled_modules": ["core"],
             },
             {"verdict": "refuse", "refusal_code": "MODULE_UNSUPPORTED"},
@@ -10407,14 +10545,14 @@ def _build_draft4_cases(
         case(
             "sec-d4-gateway-env-secret-vars-forbidden-conflict-refused",
             "home_launch_gate",
-            "Draft.4: env_secret_bindings[] injecting gateway-forbidden NO_PROXY refuses NETWORK_ROUTE_CONFLICT",
+            "Draft.4 (A-B12): env_secret_bindings[] injecting gateway-forbidden NO_PROXY refuses NETWORK_ROUTE_CONFLICT",
             {
                 "op": "gateway_and_passthrough",
                 "network_route": "gateway",
                 "route_qualified": True,
                 "witness_present": True,
                 "forbidden_env_vars": ["NO_PROXY"],
-                "env_secret_vars": ["no_proxy"],
+                "env_secret_vars": ["NO_PROXY"],
             },
             {"verdict": "refuse", "refusal_code": "NETWORK_ROUTE_CONFLICT"},
             rule_ids=["CR-HOME-006"],
@@ -10477,7 +10615,7 @@ def _build_draft4_cases(
             {"verdict": "refuse", "refusal_code": "OSC_FRAME_INVALID"},
             module="session-host-v1",
             rule_ids=["PR-SESS-005"],
-            positive_control_id="osc-7577-admit-valid-mac",
+            positive_control_id="osc-7501-admit-exact-4096-byte-boundary",
         ),
         case(
             "sec-d4-osc-7501-non-json-payload-refused",
@@ -10487,7 +10625,7 @@ def _build_draft4_cases(
             {"verdict": "refuse", "refusal_code": "OSC_FRAME_INVALID"},
             module="session-host-v1",
             rule_ids=["PR-SESS-005"],
-            positive_control_id="osc-7577-admit-valid-mac",
+            positive_control_id="osc-7501-admit-exact-4096-byte-boundary",
         ),
         case(
             "sec-d4-osc-7501-json-array-not-object-refused",
@@ -10497,7 +10635,7 @@ def _build_draft4_cases(
             {"verdict": "refuse", "refusal_code": "OSC_FRAME_INVALID"},
             module="session-host-v1",
             rule_ids=["PR-SESS-005"],
-            positive_control_id="osc-7577-admit-valid-mac",
+            positive_control_id="osc-7501-admit-exact-4096-byte-boundary",
         ),
         case(
             "sec-d4-osc-7577-seq-overflow-uint64-refused",

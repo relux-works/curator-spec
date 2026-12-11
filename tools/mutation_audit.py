@@ -1,19 +1,24 @@
 #!/usr/bin/env python3
-"""Curator v2 Honest Five-Mode AST Mutation Audit (CONFORMANCE.md §4).
+"""Curator v2 Honest Five-Mode AST Mutation Audit (CONFORMANCE.md §4, HIGH-3, B-T01, D9-N1, XC-02).
 
-Mutates pure-function runners (`run_*`) and security helpers in
+Mutates pure-function runners (`run_*`) and ALL security helpers in
 `tools/curator_verifier.py` across 5 deterministic AST mutation classes:
-  1. refusal-return: replace `return _refuse(...)` with `return _ok()` (and helper refusal/2-tuple returns)
-  2. wrong-code:     swap literal refusal code in `return _refuse("CODE", ...)` (and helper refusal/2-tuple returns)
-  3. boundary:       flip `<`/`<=` and `>`/`>=` on ALL boundary comparisons inside `if`-tests (incl. nested BoolOp/UnaryOp & chained `a <= b <= c`)
+  1. refusal-return: replace `return _refuse(...)`, literal registered refusal-code string returns,
+                     and `>=2`-tuple refusal returns (including inside nested `def`s) with admit/`None`
+  2. wrong-code:     swap literal registered refusal code across `_refuse(...)`, string returns,
+                     and `>=2`-tuple refusal returns (including inside nested `def`s)
+  3. boundary:       flip `<`/`<=` and `>`/`>=` on ALL boundary comparisons inside `if`-tests
+                     (incl. nested BoolOp/UnaryOp & chained `a <= b <= c`)
   4. logic:          flip `==`/`!=` and `in`/`not in` on ALL non-dispatcher comparisons inside `if`-tests
-  5. boolop:         flip `and` <-> `or` on boolean guard expressions (`ast.BoolOp`, T-2; excluding ONLY strict 2-operand plain-Name `(err, val)` pairs)
+                     (narrowed `_DISP_NAMES`, never skipping compound security guards)
+  5. boolop:         flip `and` <-> `or` on ALL `ast.BoolOp` nodes inside `if`-tests (incl. nested and
+                     multi-line `if` bodies; excluding ONLY strict 2-operand plain-Name `(err, val)` pairs)
 
-Compiles each mutated `FunctionDef` into a shallow copy of the loaded verifier
-module namespace and runs all cases targeting that runner across `vectors/*.json`
-(including `vectors/refusal-coverage-matrix.json`, plus a targeted custody &
-delegation harness for `--trust-verifier-bin` helpers), enforcing
-`min_mutation_kill_pct` from `conformance/floor.json`.
+All pure-spec runners and pure-spec helpers are audited STRICTLY against public conformance
+vectors (`vectors/*.json`, including `vectors/refusal-coverage-matrix.json`). The `__delegation__`
+harness is strictly restricted to the 3 OS/subprocess custody helpers (`_open_and_verify_trust_verifier_bin`,
+`_run_bounded_subprocess`, `_delegate_verify_signature`). Alarm/timeout hits are NEVER counted as
+vector kills and are reported separately (`D9-N1`). Enforces `vector_only_kill_pct >= max(floor, 95.0%)`.
 """
 
 from __future__ import annotations
@@ -25,7 +30,6 @@ import json
 import multiprocessing as mp
 import os
 import signal
-import stat
 import sys
 import tempfile
 import time
@@ -39,122 +43,199 @@ import curator_pqc as pqc  # noqa: E402
 import curator_verifier as cv  # noqa: E402
 
 
+def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for k, v in pairs:
+        if k in out:
+            raise ValueError(f"duplicate JSON object key (XC-02): {k!r}")
+        out[k] = v
+    return out
+
+
+def _reject_non_finite_constant(token: str) -> Any:
+    raise ValueError(f"non-finite JSON constant forbidden (XC-02): {token!r}")
+
+
+def _loads_strict_json(raw: str | bytes) -> Any:
+    """Parse strict UTF-8 JSON rejecting duplicate keys and NaN/Infinity constants (XC-02)."""
+    text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else raw
+    return json.loads(
+        text,
+        object_pairs_hook=_reject_duplicate_keys,
+        parse_constant=_reject_non_finite_constant,
+    )
+
+
+def _load_registered_refusal_codes() -> frozenset[str]:
+    doc = _loads_strict_json((ROOT / "registry" / "refusal-codes.json").read_text(encoding="utf-8"))
+    return frozenset(c["code"] for c in doc["codes"])
+
+
+# All pure-spec helpers map STRICTLY to public conformance vector runners (zero __delegation__!).
+# ONLY the 3 OS/subprocess custody helpers map to __delegation__.
 HELPER_TO_RUNNERS: dict[str, tuple[str, ...]] = {
-    "h_tag": ("artifact_target_id", "trust_proof_gate"),
-    "jcs_encode": ("jcs_canonical", "wire_validate", "artifact_target_id"),
-    "_es6_format_float": ("digest_compute", "__delegation__"),
-    "_jcs_encode_rfc8785": ("digest_compute", "__delegation__"),
+    "h_tag": ("artifact_target_id", "digest_compute", "trust_proof_gate"),
+    "jcs_encode": ("jcs_canonical", "jcs_pretty", "digest_compute", "artifact_target_id", "v1_translate", "wire_validate"),
+    "jcs_pretty_encode": ("jcs_pretty", "v1_translate", "wire_validate"),
+    "_es6_format_float": ("digest_compute",),
+    "_jcs_encode_rfc8785": ("digest_compute",),
     "_check_toml_frac": ("digest_compute",),
-    "_validate_toml_ast": ("digest_compute", "__delegation__"),
-    "_parse_raw_toml_to_ast": ("digest_compute", "__delegation__"),
-    "_check_string_hygiene": ("wire_validate", "profile_gate", "__delegation__"),
-    "_decode_hex_exact": ("crypto_policy", "trust_proof_gate"),
-    "_lexical_prepass": ("wire_validate",),
-    "_has_lone_surrogate_escape": ("wire_validate", "__delegation__"),
-    "_check_depth_and_values": ("wire_validate", "v1_translate", "__delegation__"),
-    "_has_bad_number_tokens": ("wire_validate",),
-    "_module_closure_satisfied": ("wire_validate", "profile_gate"),
-    "_check_typed_lf_tab_and_signed": ("wire_validate",),
-    "_is_valid_artifact_identity": ("wire_validate", "artifact_target_id"),
-    "_validate_semantic_schema_nodes": ("wire_validate",),
-    "_validate_endpoint": ("repo_cache_key", "git_resolve_and_delta", "digest_compute"),
+    "_valid_ymd": ("digest_compute",),
+    "_valid_hms": ("digest_compute",),
+    "_py_toml_to_ast": ("digest_compute",),
+    "_validate_toml_ast": ("digest_compute",),
+    "_parse_raw_toml_to_ast": ("digest_compute",),
+    "_prescan_toml_1_0": ("digest_compute",),
+    "_iter_toml_bare_value_tokens": ("digest_compute",),
+    "_check_string_hygiene": ("jcs_canonical", "digest_compute", "v1_translate", "profile_gate", "wire_validate"),
+    "_decode_hex_exact": ("digest_compute", "provider_gate", "profile_gate", "crypto_policy", "trust_proof_gate", "wire_validate"),
+    "_lexical_prepass": ("v1_translate", "profile_gate", "wire_validate"),
+    "_has_lone_surrogate_escape": ("v1_translate", "profile_gate", "wire_validate"),
+    "_check_depth_and_values": ("v1_translate", "profile_gate", "wire_validate"),
+    "_has_bad_number_tokens": ("v1_translate", "profile_gate", "wire_validate"),
+    "_parse_strict_json": ("profile_gate",),
+    "_extract_object_type": ("v1_translate", "wire_validate"),
+    "_module_closure_satisfied": ("provider_gate", "profile_gate", "v1_translate", "wire_validate"),
+    "_allowed_lf_tab_signed_specs": ("digest_compute", "v1_translate", "wire_validate"),
+    "_check_typed_lf_tab_and_signed": ("digest_compute", "v1_translate", "wire_validate"),
+    "_is_valid_artifact_identity": ("artifact_target_id", "digest_compute", "v1_translate", "wire_validate"),
+    "_validate_semantic_schema_nodes": ("digest_compute", "v1_translate", "wire_validate"),
+    "_validate_endpoint": ("repo_cache_key", "git_resolve_and_delta", "digest_compute", "v1_translate", "wire_validate"),
     "_canonical_endpoint": ("repo_cache_key", "digest_compute"),
-    "_has_bad_url_path_segments": ("repo_cache_key", "git_resolve_and_delta", "http_redirects"),
+    "_has_bad_url_path_segments": ("repo_cache_key", "git_resolve_and_delta", "http_redirects", "digest_compute", "profile_gate", "v1_translate", "wire_validate"),
     "_is_v1_forbidden_mcp": ("v1_translate",),
-    "_validate_rel_path_segments": ("dir_tree_digest", "dependency_resolve", "profile_gate", "__delegation__"),
-    "_is_ignorable_os_file": ("dir_tree_digest",),
-    "_path_fold_keys": ("dir_tree_digest", "ownership_and_commands"),
-    "_validate_tree_paths_cr_lock_005": ("dir_tree_digest", "profile_gate", "__delegation__"),
-    "_validate_ascii_a_label_host": ("repo_cache_key", "git_resolve_and_delta", "http_redirects", "__delegation__"),
-    "_validate_ascii_host_and_port": ("repo_cache_key", "git_resolve_and_delta", "http_redirects"),
-    "_resolve_anchor_lineages": ("trust_proof_gate", "wire_validate", "crypto_policy"),
-    "_validate_trust_anchors_wire": ("wire_validate",),
+    "_validate_rel_path_segments": ("dir_tree_digest", "dependency_resolve", "ownership_and_commands", "git_resolve_and_delta", "v1_translate", "profile_gate", "wire_validate"),
+    "_is_ignorable_os_file": ("dir_tree_digest", "ownership_and_commands", "digest_compute", "profile_gate"),
+    "_path_fold_keys": ("dir_tree_digest", "ownership_and_commands", "digest_compute", "profile_gate", "v1_translate", "wire_validate"),
+    "_validate_tree_paths_cr_lock_005": ("dir_tree_digest", "digest_compute", "profile_gate"),
+    "_validate_ascii_a_label_host": ("repo_cache_key", "git_resolve_and_delta", "http_redirects", "no_proxy_match", "v1_translate", "profile_gate", "wire_validate"),
+    "_validate_ascii_host_and_port": ("repo_cache_key", "git_resolve_and_delta", "http_redirects", "no_proxy_match", "v1_translate", "profile_gate", "wire_validate"),
+    "_resolve_anchor_lineages": ("trust_proof_gate", "crypto_policy", "v1_translate", "wire_validate"),
+    "_validate_trust_anchors_wire": ("v1_translate", "wire_validate"),
     "_check_anchor_constraints": ("crypto_policy", "trust_proof_gate"),
-    "_origin": ("http_redirects", "wire_validate"),
-    "_is_ssrf_blocked_ip": ("http_redirects", "wire_validate"),
-    "_ssrf_blocked_for_target": ("http_redirects",),
-    "_endpoint_in_allowlist": ("http_redirects",),
-    "_parse_strict_semver": ("git_resolve_and_delta", "dependency_resolve", "policy_eval"),
+    "_origin": ("http_redirects", "no_proxy_match", "v1_translate", "profile_gate", "wire_validate"),
+    "_is_ssrf_blocked_ip": ("http_redirects", "git_resolve_and_delta", "profile_gate", "v1_translate", "wire_validate"),
+    "_ssrf_blocked_for_target": ("http_redirects", "git_resolve_and_delta", "profile_gate", "v1_translate", "wire_validate"),
+    "_endpoint_in_allowlist": ("http_redirects", "v1_translate", "wire_validate"),
+    "_parse_strict_semver": ("git_resolve_and_delta", "dependency_resolve", "policy_eval", "v1_translate", "wire_validate"),
     "_compare_prerelease": ("git_resolve_and_delta", "dependency_resolve"),
     "_matches_comparator": ("git_resolve_and_delta", "dependency_resolve"),
     "_matches_range": ("git_resolve_and_delta", "dependency_resolve"),
     "_norm_cmd": ("ownership_and_commands",),
     "_parse_strict_bool": ("policy_eval",),
-    "_check_launch_spec_w3": ("wire_validate",),
-    "_check_url_ssrf_w3": ("wire_validate", "profile_gate", "__delegation__"),
-    "_validate_w3_wire_semantics": ("wire_validate", "__delegation__"),
-    "_matches_denied_selector": ("home_launch_gate", "__delegation__"),
-    "_check_sig_alg_policy": ("crypto_policy",),
+    "_check_launch_spec_w3": ("v1_translate", "wire_validate"),
+    "_check_url_ssrf_w3": ("profile_gate", "v1_translate", "wire_validate"),
+    "_validate_w3_wire_semantics": ("v1_translate", "wire_validate"),
+    "_matches_denied_selector": ("home_launch_gate",),
+    "_check_sig_alg_policy": ("crypto_policy", "trust_proof_gate"),
     "_compare_semver": ("policy_eval", "wire_validate"),
     "_parse_semver_for_compare": ("policy_eval", "wire_validate"),
-    "_compare_semver_tuple": ("policy_eval", "wire_validate", "git_resolve_and_delta", "dependency_resolve"),
-    "_iter_toml_bare_value_tokens": ("digest_compute", "__delegation__"),
+    "_compare_semver_tuple": ("policy_eval", "git_resolve_and_delta", "dependency_resolve", "wire_validate"),
     "_extract_seallink_verified_materials": ("crypto_policy", "trust_proof_gate"),
     "_extract_sub_verified_materials": ("crypto_policy", "trust_proof_gate"),
     "_strip_transport_proxy_env": ("http_redirects", "git_resolve_and_delta"),
     "_has_leaked_transport_proxy_env": ("http_redirects", "git_resolve_and_delta"),
     "_expected_ssh_host_key_alias": ("git_resolve_and_delta",),
-    "_ascii_star_glob_match": ("provider_gate", "home_launch_gate"),
-    "_decode_canonical_padded_b64": ("wire_validate", "profile_gate"),
+    "_ascii_star_glob_match": ("provider_gate", "home_launch_gate", "policy_eval", "v1_translate", "wire_validate"),
+    "_decode_canonical_padded_b64": ("crypto_policy", "profile_gate", "v1_translate", "wire_validate"),
     "_is_shared_tmp_path": ("profile_gate",),
     "_v1_extract_ref_pin": ("v1_translate",),
-    "_get_refusal_codes": ("verdict_compose",),
+    "_get_refusal_codes": ("verdict_compose", "v1_translate", "wire_validate"),
+    "_get_warning_codes": ("v1_translate", "wire_validate"),
     # Wave 1-3 hardening helpers (draft.8)
-    "_u151_is_idna2008_valid": ("repo_cache_key", "git_resolve_and_delta", "http_redirects"),
-    "_parse_semver_200": ("policy_eval", "wire_validate", "git_resolve_and_delta", "dependency_resolve"),
-    "_compare_prerelease_safe": ("policy_eval", "wire_validate", "git_resolve_and_delta", "dependency_resolve"),
-    "_compare_semver_safe": ("policy_eval", "wire_validate"),
-    "_parse_v1_strict": ("v1_translate",),
-    "_has_proto_pollution_keys": ("v1_translate",),
-    "_is_valid_git_tag_name": ("v1_translate", "wire_validate", "git_resolve_and_delta", "__delegation__"),
-    "_is_valid_mcp_package_ref": ("v1_translate", "wire_validate"),
-    "_is_shell_script_path": ("v1_translate",),
-    "_validate_git_endpoint_and_ssrf": ("v1_translate", "wire_validate"),
-    "_v1_validate_mcp_decl": ("v1_translate",),
-    "_v1_validate_tool_dep": ("v1_translate",),
-    "_v1_parse_source_def": ("v1_translate", "__delegation__"),
-    "_v1_validate_cap_obj": ("v1_translate",),
-    "_canonical_pk_materials": ("crypto_policy", "trust_proof_gate", "wire_validate"),
-    "_extract_seallink_policy_all_materials": ("crypto_policy", "trust_proof_gate"),
-    "_parse_ver_tuple": ("crypto_policy",),
-    "_parse_comparator": ("git_resolve_and_delta", "dependency_resolve"),
-    "_is_valid_range_syntax": ("v1_translate", "git_resolve_and_delta", "dependency_resolve"),
-    "_validate_passthrough_env_name": ("provider_gate", "home_launch_gate", "policy_eval"),
-    "_is_structurally_unsafe_tmp_path": ("profile_gate",),
-    "_is_blocked_scratch_dir": ("profile_gate",),
-    "_go_embed_seg_matches_dotgit": ("profile_gate",),
-    # Wave 4 honest 5-mode additions (NEW-MUT-1, D8-T07)
-    "_prescan_toml_1_0": ("digest_compute", "__delegation__"),
-    "_parse_strict_json": ("wire_validate", "profile_gate", "__delegation__"),
-    "_allowed_lf_tab_signed_specs": ("wire_validate",),
+    "_u151_is_idna2008_valid": ("repo_cache_key", "git_resolve_and_delta", "http_redirects", "no_proxy_match", "v1_translate", "profile_gate", "wire_validate"),
     "_u151_nfc": (
-        "wire_validate",
         "dir_tree_digest",
         "ownership_and_commands",
-        "v1_translate",
         "git_resolve_and_delta",
         "dependency_resolve",
+        "repo_cache_key",
+        "http_redirects",
+        "no_proxy_match",
+        "v1_translate",
         "profile_gate",
-        "__delegation__",
+        "wire_validate",
     ),
+    "_u151_decomp_cp": ("dir_tree_digest", "ownership_and_commands", "v1_translate", "profile_gate", "wire_validate"),
+    "_u151_bidi_class": ("repo_cache_key", "git_resolve_and_delta", "http_redirects", "no_proxy_match", "wire_validate"),
+    "_u151_is_forbidden_format": ("dir_tree_digest", "profile_gate", "wire_validate"),
+    "_parse_semver_200": ("policy_eval", "git_resolve_and_delta", "dependency_resolve", "v1_translate", "wire_validate"),
+    "_compare_prerelease_safe": ("policy_eval", "git_resolve_and_delta", "dependency_resolve", "v1_translate", "wire_validate"),
+    "_compare_semver_safe": ("policy_eval", "v1_translate", "wire_validate"),
+    "_cmp_dec_str": ("dependency_resolve", "git_resolve_and_delta", "policy_eval", "v1_translate", "wire_validate"),
+    "_parse_v1_strict": ("v1_translate",),
+    "_has_proto_pollution_keys": ("v1_translate", "digest_compute", "wire_validate"),
+    "_is_valid_git_tag_name": ("git_resolve_and_delta", "dependency_resolve", "v1_translate", "wire_validate"),
+    "_is_valid_mcp_package_ref": ("v1_translate", "profile_gate", "wire_validate"),
+    "_is_shell_script_path": ("v1_translate",),
+    "_validate_git_endpoint_and_ssrf": ("v1_translate", "digest_compute", "wire_validate"),
+    "_v1_validate_mcp_decl": ("v1_translate",),
+    "_v1_validate_tool_dep": ("v1_translate",),
+    "_v1_parse_source_def": ("v1_translate",),
+    "_v1_validate_cap_obj": ("v1_translate",),
+    "_v1_derive_module_id": ("v1_translate",),
+    "_v1_req": ("v1_translate",),
+    "_v1_check_str_keys": ("v1_translate",),
+    "_canonical_pk_materials": ("crypto_policy", "trust_proof_gate", "v1_translate", "wire_validate"),
+    "_extract_seallink_policy_all_materials": ("crypto_policy", "trust_proof_gate"),
+    "_parse_ver_tuple": ("crypto_policy", "trust_proof_gate"),
+    "_parse_comparator": ("git_resolve_and_delta", "dependency_resolve", "v1_translate", "wire_validate"),
+    "_is_valid_range_syntax": ("v1_translate", "git_resolve_and_delta", "dependency_resolve", "wire_validate"),
+    "_validate_passthrough_env_name": ("provider_gate", "home_launch_gate", "policy_eval", "wire_validate"),
+    "_is_structurally_unsafe_tmp_path": ("profile_gate", "policy_eval", "wire_validate"),
+    "_is_blocked_scratch_dir": ("profile_gate",),
+    "_go_embed_seg_matches_dotgit": ("profile_gate",),
+    # Draft.9 security helpers newly covered in Wave 5A (HIGH-3 / B-T01)
+    "_path_matches_pattern": ("v1_translate", "digest_compute", "wire_validate"),
+    "_path_has_prefix": ("v1_translate", "digest_compute", "wire_validate"),
+    "_is_valid_tagged_digest": ("digest_compute", "profile_gate", "v1_translate", "wire_validate", "crypto_policy", "trust_proof_gate"),
+    "_dreq": ("digest_compute",),
+    "_build_source_dir_overlaps_runtime_roots": ("v1_translate", "digest_compute", "wire_validate"),
+    "_check_strict_bools": ("cli_contract_gate", "home_launch_gate", "provider_gate", "policy_eval", "profile_gate", "git_resolve_and_delta", "http_redirects", "ownership_and_commands", "crypto_policy", "trust_proof_gate"),
+    "_semver_to_str": ("dependency_resolve",),
+    "_cmp_candidate": ("dependency_resolve",),
+    "_classify_hidden_unicode": ("profile_gate", "v1_translate", "digest_compute", "wire_validate"),
+    "_scan_xml_escaped_span": ("v1_translate", "digest_compute", "wire_validate"),
+    "_validate_projection_xml_escaping": ("v1_translate", "digest_compute", "wire_validate"),
+    "_check_projection_plan_xml_w2": ("v1_translate", "digest_compute", "wire_validate"),
+    "_ascii_star_globs_overlap": ("policy_eval",),
+    "_validate_integration_env_pattern": ("policy_eval",),
+    "_split_flag_key": ("home_launch_gate",),
+    "_go_path_match_segment": ("profile_gate",),
+    # Draft.10 Waves 1-4A security helpers (Phase 3 unified mutation audit)
+    "h_tag512": ("digest_compute", "crypto_policy", "trust_proof_gate"),
+    "_is_valid_semver_u64_dec": ("policy_eval", "git_resolve_and_delta", "dependency_resolve", "v1_translate", "wire_validate"),
+    "_is_valid_safe_name": ("v1_translate", "digest_compute", "wire_validate", "profile_gate", "ownership_and_commands"),
+    "_is_valid_git_tag_prefix": ("git_resolve_and_delta", "dependency_resolve", "v1_translate", "wire_validate"),
+    "_has_build_env_control_chars": ("v1_translate", "wire_validate", "profile_gate"),
+    "_v1_extract_locked_commit": ("v1_translate",),
+    "_v1_norm_dir": ("v1_translate",),
+    "_validate_threshold_policy_pks": ("crypto_policy", "trust_proof_gate", "wire_validate"),
+    "_tokenize_semver_range": ("git_resolve_and_delta", "dependency_resolve", "v1_translate", "wire_validate"),
+    "_check_entry_value_xml": ("v1_translate", "digest_compute", "wire_validate"),
+    # Draft.10 Wave 4B security helpers (network-gateway/1 & model-fetcher/1)
+    "_is_valid_psl_host_rule": ("policy_eval", "home_launch_gate", "profile_gate", "wire_validate"),
+    "_psl_host_subsumed": ("policy_eval", "home_launch_gate", "profile_gate", "wire_validate"),
+    "_psl_host_rules_overlap": ("home_launch_gate", "wire_validate"),
+    "_has_dot_path_segment": ("wire_validate",),
+    "_is_valid_https_origin": ("policy_eval",),
+    "_validate_local_model_endpoint": ("profile_gate", "wire_validate"),
+    "_check_gateway_headers": ("wire_validate",),
+    "_compute_model_bundle_digest": ("digest_compute", "profile_gate"),
+    # OS/subprocess trust-verifier delegation custody helpers ONLY (genuine OS boundary)
     "_open_and_verify_trust_verifier_bin": ("__delegation__",),
     "_run_bounded_subprocess": ("__delegation__",),
     "_delegate_verify_signature": ("__delegation__",),
 }
 
+# Narrowed strictly to top-level pure sub-runner dispatch selectors (never skipping security guards
+# like `host_op == "reconcile" and host_admin_verified`, `phase`, `direction`, `role`, `operation`,
+# `obj_type`, `sp`, etc.).
 _DISP_NAMES = frozenset({
     "op",
     "action",
-    "phase",
-    "sp",
-    "obj_type",
     "kind",
-    "role",
-    "operation",
-    "direction",
-    "host_op",
     "legacy_kind",
-    "scope_kind",
 })
 
 
@@ -198,7 +279,12 @@ def _is_err_pair(test: ast.BoolOp) -> bool:
     )
 
 
-def _iter_mutants(tree: ast.Module, filename: str):
+def _iter_mutants(
+    tree: ast.Module,
+    filename: str,
+    valid_refusal_codes: frozenset[str],
+    filter_func: str | None = None,
+):
     """Yield (mode, runner_keys, desc, func_name, code_obj, is_helper) for all run_* and security helpers.
 
     Applies each single-node AST mutation in-place, compiles the mutated FunctionDef,
@@ -225,6 +311,8 @@ def _iter_mutants(tree: ast.Module, filename: str):
         if not isinstance(node, ast.FunctionDef):
             continue
         func_name = node.name
+        if filter_func is not None and func_name != filter_func:
+            continue
         is_helper = False
         if func_name.startswith("run_"):
             rk = func_name[len("run_"):]
@@ -238,61 +326,68 @@ def _iter_mutants(tree: ast.Module, filename: str):
             continue
 
         for sub in list(ast.walk(node)):
-            # Mode 1 & 2: return _refuse("CODE", ...) in runners
-            if (
-                not is_helper
-                and isinstance(sub, ast.Return)
-                and isinstance(sub.value, ast.Call)
-                and isinstance(sub.value.func, ast.Name)
-                and sub.value.func.id == "_refuse"
-                and sub.value.args
-                and isinstance(sub.value.args[0], ast.Constant)
-                and isinstance(sub.value.args[0].value, str)
-            ):
-                orig_code = sub.value.args[0].value
-                if orig_code == "WIRE_MEMBER" and sub is node.body[-1]:
-                    continue
+            # Mode 1 & 2 across BOTH runners and helpers AND nested `def`s:
+            # (a) return _refuse("CODE", ...)
+            # (b) return "REGISTERED_REFUSAL_CODE"
+            # (c) return (..., "REGISTERED_REFUSAL_CODE", ...) for any >=2-tuple
+            if isinstance(sub, ast.Return) and sub.value is not None:
+                if (
+                    isinstance(sub.value, ast.Call)
+                    and isinstance(sub.value.func, ast.Name)
+                    and sub.value.func.id == "_refuse"
+                    and sub.value.args
+                    and isinstance(sub.value.args[0], ast.Constant)
+                    and isinstance(sub.value.args[0].value, str)
+                ):
+                    orig_code = sub.value.args[0].value
+                    if orig_code == "WIRE_MEMBER" and sub is node.body[-1]:
+                        continue
 
-                orig_val = sub.value
-                sub.value = ast.Call(func=ast.Name(id="_ok", ctx=ast.Load()), args=[], keywords=[])
-                co1 = _compile_func(node)
-                sub.value = orig_val
-                yield ("refusal-return", runner_keys, f"{func_name}:L{sub.lineno} _refuse({orig_code!r})->_ok()", func_name, co1, False)
+                    orig_val = sub.value
+                    sub.value = ast.Call(func=ast.Name(id="_ok", ctx=ast.Load()), args=[], keywords=[])
+                    co1 = _compile_func(node)
+                    sub.value = orig_val
+                    yield ("refusal-return", runner_keys, f"{func_name}:L{sub.lineno} _refuse({orig_code!r})->_ok()", func_name, co1, is_helper)
 
-                alt = "WIRE_TYPE" if orig_code == "WIRE_JSON" else "WIRE_JSON"
-                orig_arg0 = orig_val.args[0]
-                orig_val.args[0] = ast.Constant(value=alt)
-                co2 = _compile_func(node)
-                orig_val.args[0] = orig_arg0
-                yield ("wrong-code", runner_keys, f"{func_name}:L{sub.lineno} {orig_code}->{alt}", func_name, co2, False)
+                    alt = "WIRE_TYPE" if orig_code == "WIRE_JSON" else "WIRE_JSON"
+                    orig_arg0 = orig_val.args[0]
+                    orig_val.args[0] = ast.Constant(value=alt)
+                    co2 = _compile_func(node)
+                    orig_val.args[0] = orig_arg0
+                    yield ("wrong-code", runner_keys, f"{func_name}:L{sub.lineno} {orig_code}->{alt}", func_name, co2, is_helper)
 
-            # Mode 1 & 2 for helper functions returning refusal code strings or 2-tuples ("CODE", None) / (None, "CODE") / (False, "CODE")
-            if is_helper and isinstance(sub, ast.Return):
-                if isinstance(sub.value, ast.Constant) and isinstance(sub.value.value, str) and sub.value.value.isupper():
+                elif (
+                    isinstance(sub.value, ast.Constant)
+                    and isinstance(sub.value.value, str)
+                    and sub.value.value in valid_refusal_codes
+                ):
                     orig_code = sub.value.value
                     orig_val = sub.value
                     sub.value = ast.Constant(value=None)
                     co1 = _compile_func(node)
                     sub.value = orig_val
-                    yield ("refusal-return", runner_keys, f"{func_name}:L{sub.lineno} {orig_code!r}->None", func_name, co1, True)
+                    yield ("refusal-return", runner_keys, f"{func_name}:L{sub.lineno} {orig_code!r}->None", func_name, co1, is_helper)
 
                     alt = "WIRE_TYPE" if orig_code == "WIRE_JSON" else "WIRE_JSON"
                     sub.value = ast.Constant(value=alt)
                     co2 = _compile_func(node)
                     sub.value = orig_val
-                    yield ("wrong-code", runner_keys, f"{func_name}:L{sub.lineno} {orig_code}->{alt}", func_name, co2, True)
-                elif isinstance(sub.value, ast.Tuple) and len(sub.value.elts) == 2:
-                    for elt_idx in (0, 1):
+                    yield ("wrong-code", runner_keys, f"{func_name}:L{sub.lineno} {orig_code}->{alt}", func_name, co2, is_helper)
+
+                elif isinstance(sub.value, ast.Tuple) and len(sub.value.elts) >= 2:
+                    n_elts = len(sub.value.elts)
+                    for elt_idx in range(n_elts):
                         elt = sub.value.elts[elt_idx]
                         if (
                             isinstance(elt, ast.Constant)
                             and isinstance(elt.value, str)
-                            and elt.value.isupper()
+                            and elt.value in valid_refusal_codes
                         ):
                             orig_code = elt.value
                             orig_e0 = sub.value.elts[0]
                             is_false_err_tuple = (
-                                elt_idx == 1
+                                n_elts == 2
+                                and elt_idx == 1
                                 and isinstance(orig_e0, ast.Constant)
                                 and orig_e0.value is False
                             )
@@ -304,21 +399,25 @@ def _iter_mutants(tree: ast.Module, filename: str):
                                 sub.value.elts[1] = elt
                                 desc_r = f"{func_name}:L{sub.lineno} (False,{orig_code!r})->(True,None)"
                             else:
-                                sub.value.elts[elt_idx] = ast.Constant(value=None)
+                                orig_elts = list(sub.value.elts)
+                                for k_idx in range(n_elts):
+                                    if k_idx == elt_idx:
+                                        sub.value.elts[k_idx] = ast.Constant(value=None)
+                                    elif isinstance(orig_elts[k_idx], ast.Constant) and orig_elts[k_idx].value is None:
+                                        sub.value.elts[k_idx] = ast.Dict(
+                                            keys=[ast.Constant(value="__mut__")],
+                                            values=[ast.Constant(value=1)],
+                                        )
                                 co1 = _compile_func(node)
-                                sub.value.elts[elt_idx] = elt
-                                desc_r = (
-                                    f"{func_name}:L{sub.lineno} ({orig_code!r},...)->(None,...)"
-                                    if elt_idx == 0
-                                    else f"{func_name}:L{sub.lineno} (...,{orig_code!r})->(...,None)"
-                                )
-                            yield ("refusal-return", runner_keys, desc_r, func_name, co1, True)
+                                sub.value.elts[:] = orig_elts
+                                desc_r = f"{func_name}:L{sub.lineno} tuple[{elt_idx}/{n_elts}]({orig_code!r})->admit"
+                            yield ("refusal-return", runner_keys, desc_r, func_name, co1, is_helper)
 
                             alt = "WIRE_TYPE" if orig_code == "WIRE_JSON" else "WIRE_JSON"
                             sub.value.elts[elt_idx] = ast.Constant(value=alt)
                             co2 = _compile_func(node)
                             sub.value.elts[elt_idx] = elt
-                            yield ("wrong-code", runner_keys, f"{func_name}:L{sub.lineno} {orig_code}->{alt}", func_name, co2, True)
+                            yield ("wrong-code", runner_keys, f"{func_name}:L{sub.lineno} tuple[{elt_idx}/{n_elts}] {orig_code}->{alt}", func_name, co2, is_helper)
 
             # Modes 3 & 4: walk ALL ast.Compare nodes inside ast.If.test (including nested BoolOp, UnaryOp, and chained a <= b <= c)
             if isinstance(sub, ast.If):
@@ -343,8 +442,17 @@ def _iter_mutants(tree: ast.Module, filename: str):
                                 )
                                 break
 
-                        is_op_dispatch = isinstance(lhs, ast.Name) and lhs.id in _DISP_NAMES
-                        if not is_op_dispatch:
+                        # Skip ONLY standalone pure equality sub-runner dispatch statements (`if op == "foo": <multi-stmt>`)
+                        is_pure_dispatch = (
+                            sub.test is cmp_node
+                            and len(cmp_node.ops) == 1
+                            and isinstance(op, ast.Eq)
+                            and isinstance(lhs, ast.Name)
+                            and lhs.id in _DISP_NAMES
+                            and isinstance(cmp_node.comparators[0], ast.Constant)
+                            and not (len(sub.body) == 1 and isinstance(sub.body[0], (ast.Return, ast.Raise)))
+                        )
+                        if not is_pure_dispatch:
                             for src_cls, dst_cls in logic_map.items():
                                 if isinstance(op, src_cls):
                                     cmp_node.ops[op_idx] = dst_cls()
@@ -360,33 +468,72 @@ def _iter_mutants(tree: ast.Module, filename: str):
                                     )
                                     break
 
-            # Mode 5 (T-2): BoolOp (and <-> or) on security-guard If boolean expressions
-            if isinstance(sub, ast.If) and isinstance(sub.test, ast.BoolOp):
-                is_disp_boolop = any(
-                    isinstance(v, ast.Compare)
-                    and isinstance(v.left, ast.Name)
-                    and v.left.id in _DISP_NAMES
-                    for v in sub.test.values
-                )
-                # Restrict BoolOp mutation to direct refusal/boolean/error decision guards
-                is_decision_guard = len(sub.body) == 1 and isinstance(
-                    sub.body[0], (ast.Return, ast.Raise)
-                )
-                if is_decision_guard and not is_disp_boolop and not _is_err_pair(sub.test):
-                    orig_bop = sub.test.op
+            # Mode 5 (T-2, HIGH-3, B-T01): walk ALL ast.BoolOp nodes (top-level AND nested) inside EVERY ast.If.test
+            # including multi-line `if` bodies (e.g. `if host_op == "reconcile" and host_admin_verified:`),
+            # skipping ONLY strict 2-operand plain-Name `(err, val)` error-tuple pairs.
+            if isinstance(sub, ast.If):
+                bops = [b for b in ast.walk(sub.test) if isinstance(b, ast.BoolOp) and not _is_err_pair(b)]
+                for b_idx, bop in enumerate(bops):
+                    orig_bop = bop.op
                     new_bop = ast.Or() if isinstance(orig_bop, ast.And) else ast.And()
                     bname = "And->Or" if isinstance(orig_bop, ast.And) else "Or->And"
-                    sub.test.op = new_bop
+                    bsuffix = f"[b{b_idx}]" if len(bops) > 1 else ""
+                    bop.op = new_bop
                     co5 = _compile_func(node)
-                    sub.test.op = orig_bop
-                    yield ("boolop", runner_keys, f"{func_name}:L{sub.lineno} {bname}", func_name, co5, is_helper)
+                    bop.op = orig_bop
+                    yield ("boolop", runner_keys, f"{func_name}:L{bop.lineno}{bsuffix} {bname}", func_name, co5, is_helper)
 
 
-def _is_killed(fn: Any, ctx: cv.SpecContext, cases: list[dict[str, Any]]) -> bool:
-    for case in cases:
+class _MutantTimeout(BaseException):
+    """Alarm timeout exception (BaseException so verifier `except Exception:` cannot swallow it, D9-N1)."""
+
+
+def _alarm_handler(_signum: int, _frame: Any) -> None:
+    raise _MutantTimeout()
+
+
+def _is_killed(
+    fn: Any,
+    ctx: cv.SpecContext,
+    cases: list[dict[str, Any]],
+    hot: list[int] | None = None,
+) -> bool:
+    """Return True iff any case in `cases` detects a verdict/refusal/output mismatch or non-timeout exception.
+
+    When `hot` is provided, tests recently-killing case indices first before scanning all remaining
+    indices (100% semantically identical: a survivor still executes every single case).
+    """
+    seen: set[int] = set()
+    if hot:
+        for i in hot:
+            if i in seen:
+                continue
+            seen.add(i)
+            case = cases[i]
+            try:
+                got = fn(ctx, case["inputs"])
+            except _MutantTimeout:
+                raise
+            except Exception:
+                return True
+            exp = case["expected"]
+            if (
+                got.get("verdict") != exp["verdict"]
+                or got.get("refusal_code") != exp["refusal_code"]
+                or (got.get("outputs") or {}) != (exp.get("outputs") or {})
+            ):
+                return True
+    for i, case in enumerate(cases):
+        if i in seen:
+            continue
         try:
             got = fn(ctx, case["inputs"])
+        except _MutantTimeout:
+            raise
         except Exception:
+            if hot is not None:
+                hot.insert(0, i)
+                del hot[16:]
             return True
         exp = case["expected"]
         if (
@@ -394,6 +541,9 @@ def _is_killed(fn: Any, ctx: cv.SpecContext, cases: list[dict[str, Any]]) -> boo
             or got.get("refusal_code") != exp["refusal_code"]
             or (got.get("outputs") or {}) != (exp.get("outputs") or {})
         ):
+            if hot is not None:
+                hot.insert(0, i)
+                del hot[16:]
             return True
     return False
 
@@ -405,7 +555,10 @@ def _write_exec_shim(path: Path, body: str, mode: int = 0o700) -> str:
 
 
 def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
-    """Build fast, self-contained custody & delegation checks compatible across baseline and W1.3."""
+    """Build OS/subprocess custody & delegation checks STRICTLY for the 3 delegation helpers.
+
+    Pure-spec helpers are NEVER tested here; their negative tests live strictly in public vectors/*.json.
+    """
     from _pqc_kats import GIT_SSHSIG_KATS, PQC_KATS  # noqa: E402
 
     os.chmod(td, 0o700)
@@ -452,6 +605,8 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
         "assert p[\"domain_prefix\"]!=\"git\" or p[\"domain_tag\"]==\"curator-git-sshsig/2\";"
         "assert kid!=\"zero-bounds\" or (p[\"anchor\"].get(\"not_before_unix\")==0 and p[\"anchor\"].get(\"not_after_unix\")==0 and p[\"anchor\"].get(\"revoked_at_unix\")==0 and p.get(\"now_utc\")==0 and p[\"crypto_policy\"].get(\"clock_skew_seconds\")==0);"
         "assert kid!=\"skew-max\" or p[\"crypto_policy\"].get(\"clock_skew_seconds\")==3600;"
+        "assert kid!=\"with-pin\" or p.get(\"pinned_policy_sha256\")==p[\"anchor\"].get(\"policy_sha256\");"
+        "assert kid!=\"no-pin\" or \"pinned_policy_sha256\" not in p;"
         "out={\"binding\":{\"request_digest\":req[\"binding\"][\"request_digest\"]},"
         "\"direction\":\"response\",\"operation\":\"verify-signature\","
         "\"operation_id\":req[\"operation_id\"],"
@@ -512,11 +667,35 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
 
     sub_dir = td / "sub"
     sub_dir.mkdir(mode=0o700)
+    sub_tv = sub_dir / "sub-tv"
+    sub_sha = _write_exec_shim(sub_tv, "#!/bin/sh\nexit 0\n", mode=0o700)
+    sym_dir = td / "sym-dir"
+    sym_dir.symlink_to(sub_dir)
+
+    sticky_dir = td / "sticky-dir"
+    sticky_dir.mkdir(mode=0o755)
+    os.chmod(sticky_dir, 0o1777)
+    sticky_tv = sticky_dir / "tv"
+    sticky_sha = _write_exec_shim(sticky_tv, "#!/bin/sh\nexit 0\n", mode=0o700)
 
     # Rogue shims for _delegate_verify_signature & _run_bounded_subprocess
     rogue_specs: list[tuple[str, str, str]] = [
         ("nonzero", "#!/bin/sh\nexit 2\n", "PROVIDER_PROTOCOL_ERROR"),
         ("nonzero_with_out", "#!/bin/sh\nprintf '{\"a\":1}\\n'\nexit 2\n", "PROVIDER_PROTOCOL_ERROR"),
+        (
+            "nonzero_with_valid_resp",
+            f"#!/bin/sh\nexec {py} -B -S -c '"
+            "import json,sys; req=json.loads(sys.stdin.read()); p=req[\"payload\"];"
+            "out={\"binding\":{\"request_digest\":req[\"binding\"][\"request_digest\"]},"
+            "\"direction\":\"response\",\"operation\":\"verify-signature\","
+            "\"operation_id\":req[\"operation_id\"],"
+            "\"payload\":{\"alg\":p[\"signature\"][\"alg\"],\"key_id\":p[\"anchor\"][\"key_id\"],\"valid\":True},"
+            "\"provider_id\":\"mut-tv\",\"role\":\"trust-verifier/1\","
+            "\"type\":\"curator-provider-envelope/2\",\"verdict\":\"admit\"};"
+            "sys.stdout.write(json.dumps(out,separators=(\",\",\":\"),sort_keys=True)+\"\\n\"); sys.exit(2)'\n",
+            "PROVIDER_PROTOCOL_ERROR",
+        ),
+        ("resp_escaped_lf", "#!/bin/sh\nprintf '{\"a\":\"x\\\\ny\"}\\n'\n", "WIRE_NOT_CANONICAL"),
         ("non_dict_json", "#!/bin/sh\nprintf '[1,2]\\n'\n", "PROVIDER_PROTOCOL_ERROR"),
         ("empty_out", "#!/bin/sh\nexit 0\n", "PROVIDER_PROTOCOL_ERROR"),
         ("bare_lf", "#!/bin/sh\nprintf '\\n'\n", "PROVIDER_PROTOCOL_ERROR"),
@@ -685,8 +864,43 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
             "WIRE_MEMBER",
         ),
         (
+            "unregistered_warning_code",
+            f"#!/bin/sh\nexec {py} -B -S -c '"
+            "import json,sys; req=json.loads(sys.stdin.read());"
+            "out={\"binding\":{\"request_digest\":req[\"binding\"][\"request_digest\"]},"
+            "\"direction\":\"response\",\"operation\":\"verify-signature\","
+            "\"operation_id\":req[\"operation_id\"],"
+            "\"payload\":{\"alg\":\"ml-dsa-65\",\"key_id\":\"kat-ephemeral-key\",\"valid\":True,\"warning_code\":\"NOT_A_REGISTERED_WARNING\"},"
+            "\"provider_id\":\"b\",\"role\":\"trust-verifier/1\","
+            "\"type\":\"curator-provider-envelope/2\",\"verdict\":\"admit\"};"
+            "sys.stdout.write(json.dumps(out,separators=(\",\",\":\"),sort_keys=True)+\"\\n\")'\n",
+            "PROVIDER_PROTOCOL_ERROR",
+        ),
+        (
+            "non_dict_json_array",
+            f"#!/bin/sh\nexec {py} -B -S -c 'import sys; sys.stdout.write(\"[]\\n\")'\n",
+            "PROVIDER_PROTOCOL_ERROR",
+        ),
+        (
+            "closing_verdict",
+            f"#!/bin/sh\nexec {py} -B -S -c '"
+            "import json,sys; req=json.loads(sys.stdin.read());"
+            "out={\"binding\":{\"request_digest\":req[\"binding\"][\"request_digest\"]},"
+            "\"direction\":\"response\",\"operation\":\"verify-signature\","
+            "\"operation_id\":req[\"operation_id\"],"
+            "\"payload\":{},\"provider_id\":\"b\",\"refusal_code\":\"TRUST_REVOKED_PERMANENT\","
+            "\"role\":\"trust-verifier/1\",\"type\":\"curator-provider-envelope/2\",\"verdict\":\"close\"};"
+            "sys.stdout.write(json.dumps(out,separators=(\",\",\":\"),sort_keys=True)+\"\\n\")'\n",
+            "PROVIDER_PROTOCOL_ERROR",
+        ),
+        (
             "overflow",
             f"#!/bin/sh\nexec {py} -B -S -c 'import sys; sys.stdout.buffer.write(b\"x\"*(4*1024*1024+512))'\n",
+            "PROVIDER_PROTOCOL_ERROR",
+        ),
+        (
+            "bad_exec",
+            "#!/nonexistent/curator-missing-interp-for-custody-test\n",
             "PROVIDER_PROTOCOL_ERROR",
         ),
     ]
@@ -697,192 +911,14 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
     sample_sig_b = base64.urlsafe_b64decode(kat["sig"] + "=" * ((-len(kat["sig"])) % 4))
 
     cases: list[dict[str, Any]] = [
-        # Direct _parse_strict_json unit-level verification (kills exact error-code & refusal-return mutants)
-        {"kind": "parse_json", "raw": b'{"a":1}', "kw": {"max_bytes": 7}, "exp_err": None, "exp_obj": {"a": 1}},
-        {"kind": "parse_json", "raw": b'{"a":1}', "kw": {"max_bytes": 6}, "exp_err": "WIRE_SIZE"},
-        {"kind": "parse_json", "raw": 123, "kw": {}, "exp_err": "WIRE_SIZE"},
-        {"kind": "parse_json", "raw": b'\xef\xbb\xbf{"a":1}', "kw": {}, "exp_err": "WIRE_JSON"},
-        {"kind": "parse_json", "raw": b'\xff{"a":1}', "kw": {}, "exp_err": "WIRE_JSON"},
-        {"kind": "parse_json", "raw": b'{bad}', "kw": {}, "exp_err": "WIRE_JSON"},
-        {"kind": "parse_json", "raw": b'[1,2]', "kw": {}, "exp_err": "WIRE_JSON"},
-        {"kind": "parse_json", "raw": b'{"a":"\\uD800"}', "kw": {}, "exp_err": "WIRE_STRING"},
-        {"kind": "parse_json", "raw": b'{"a":1,"a":2}', "kw": {}, "exp_err": "WIRE_DUPLICATE"},
-        {"kind": "parse_json", "raw": b'{"a":1.5}', "kw": {}, "exp_err": "WIRE_NUMBER"},
-        {"kind": "parse_json", "raw": b'{"a":123456789012345678901}', "kw": {}, "exp_err": "WIRE_NUMBER"},
-        {"kind": "parse_json", "raw": b'{"a":null}', "kw": {"forbid_null": True}, "exp_err": "WIRE_MEMBER"},
-        {"kind": "parse_json", "raw": b'{"a":null}', "kw": {"forbid_null": False}, "exp_err": None, "exp_obj": {"a": None}},
-        {"kind": "parse_json", "raw": b'{"a":"x\\ny"}', "kw": {"forbid_lf_tab": True}, "exp_err": "WIRE_STRING"},
-        # Direct DEC-18 _prescan_toml_1_0 / _iter_toml_bare_value_tokens / _parse_raw_toml_to_ast checks
-        # (verified directly so Python 3.14 tomllib cannot mask bugs in the Python 3.15+ TOML 1.0 pre-scanner)
-        {"kind": "prescan_toml", "raw": 'a = "\ud800"', "exp_err": "WIRE_STRING"},
-        {"kind": "prescan_toml", "raw": 'a = "\udfff"', "exp_err": "WIRE_STRING"},
-        {"kind": "prescan_toml", "raw": 'a = "\\', "exp_err": "WIRE_MEMBER"},
-        {"kind": "prescan_toml", "raw": 'a = "\\e" "', "exp_err": "WIRE_MEMBER"},
-        {"kind": "prescan_toml", "raw": 'a = "\\x41"', "exp_err": "WIRE_MEMBER"},
-        {"kind": "prescan_toml", "raw": 'a = "\\q" "', "exp_err": "WIRE_MEMBER"},
-        {"kind": "prescan_toml", "raw": 'a = "\\u123" "', "exp_err": "WIRE_MEMBER"},
-        {"kind": "prescan_toml", "raw": 'a = "\\u123g"', "exp_err": "WIRE_MEMBER"},
-        {"kind": "prescan_toml", "raw": 'a = "\\uD800"', "exp_err": "WIRE_STRING"},
-        {"kind": "prescan_toml", "raw": 'a = "\\uDFFF"', "exp_err": "WIRE_STRING"},
-        {"kind": "prescan_toml", "raw": 'a = "\\uD7FF\\uE000\\U0010FFFF"', "exp_err": None},
-        {"kind": "prescan_toml", "raw": 'a = "\\U00110000" "', "exp_err": "WIRE_MEMBER"},
-        {"kind": "prescan_toml", "raw": 'a = """x\\ \ny"""', "exp_err": None},
-        {"kind": "prescan_toml", "raw": 'a = """x\\ ', "exp_err": "WIRE_MEMBER"},
-        {"kind": "prescan_toml", "raw": 'a = """x\\ y"""', "exp_err": "WIRE_MEMBER"},
-        {"kind": "prescan_toml", "raw": 'a = """hi"""""', "exp_err": None},
-        {"kind": "prescan_toml", "raw": 'a = """hi', "exp_err": "WIRE_MEMBER"},
-        {"kind": "prescan_toml", "raw": 'a = "hi\n""', "exp_err": "WIRE_MEMBER"},
-        {"kind": "prescan_toml", "raw": 'a = "hi', "exp_err": "WIRE_MEMBER"},
-        {"kind": "prescan_toml", "raw": "a = '''hi'''''", "exp_err": None},
-        {"kind": "prescan_toml", "raw": "a = '''hi", "exp_err": "WIRE_MEMBER"},
-        {"kind": "prescan_toml", "raw": "a = 'hi\n''", "exp_err": "WIRE_MEMBER"},
-        {"kind": "prescan_toml", "raw": "a = 'hi", "exp_err": "WIRE_MEMBER"},
-        {"kind": "prescan_toml", "raw": 'a = { b = 1 # c\n}', "exp_err": "WIRE_MEMBER"},
-        {"kind": "prescan_toml", "raw": 'a = [ 1 # c\n]', "exp_err": None},
-        {"kind": "prescan_toml", "raw": 'a = { b = 1\n}', "exp_err": "WIRE_MEMBER"},
-        {"kind": "prescan_toml", "raw": 'a = { b = 1, }', "exp_err": "WIRE_MEMBER"},
-        {"kind": "prescan_toml", "raw": 'a = { b = 1,', "exp_err": None},
-        {"kind": "prescan_toml", "raw": 'a = { , }', "exp_err": "WIRE_MEMBER"},
-        {"kind": "prescan_toml", "raw": 'a = {', "exp_err": None},
-        {"kind": "prescan_toml", "raw": 'a = [ { b = 1, c = [2, 3] }, {} ]', "exp_err": None, "exp_bare": 'a = [ { b = 1, c = [2, 3] }, {} ]'},
-        {"kind": "prescan_toml", "raw": 'a = [ { b = 1 }, { c = 2\n} ]', "exp_err": "WIRE_MEMBER"},
-        {"kind": "prescan_toml", "raw": 'a = [ [ 1 ], { c = 2, } ]', "exp_err": "WIRE_MEMBER"},
-        {"kind": "prescan_toml", "raw": 'a = { b = 1 } # ok\n', "exp_err": None},
-        {"kind": "prescan_toml", "raw": 'a = {} # ok\n', "exp_err": None},
-        {"kind": "prescan_toml", "raw": 'a = { b = [1\n, 2] }', "exp_err": None},
-        {"kind": "prescan_toml", "raw": 'a = { b = [1] # c\n}', "exp_err": "WIRE_MEMBER"},
-        {"kind": "prescan_toml", "raw": 'a = ' + '{k=' * 63 + '1' + '}' * 63, "exp_err": None},
-        {"kind": "prescan_toml", "raw": 'a = ' + '{k=' * 64 + '1' + '}' * 64, "exp_err": "WIRE_SIZE"},
-        {"kind": "prescan_toml", "raw": 'a = ' + '[' * 63 + '1' + ']' * 63, "exp_err": None},
-        {"kind": "prescan_toml", "raw": 'a = ' + '[' * 64 + '1' + ']' * 64, "exp_err": "WIRE_SIZE"},
-        {"kind": "toml_bare_tokens", "bare": 'a = [ { b = 1, c = [2, 3] }, {}, 4 ]\n[hdr]\nd = 5\n', "exp_tokens": ["1", "2", "3", "4", "5"]},
-        {"kind": "toml_bare_tokens", "bare": 'a = [ { b = 1 }, 4 ]', "exp_tokens": ["1", "4"]},
-        {"kind": "parse_toml", "raw": 123, "exp_err": "WIRE_MEMBER"},
-        {"kind": "parse_toml", "raw": 't = 12:30', "exp_err": "WIRE_MEMBER"},
-        {"kind": "parse_toml", "raw": 't = 12:30:60', "exp_err": "WIRE_MEMBER"},
-        {"kind": "parse_toml", "raw": 't = 12:30:00.1234567', "exp_err": "WIRE_MEMBER"},
-        {"kind": "parse_toml", "raw": 'n = 123456789012345678901', "exp_err": "WIRE_NUMBER"},
-        {"kind": "parse_toml", "raw": 'f = 1e400', "exp_err": "WIRE_NUMBER"},
-        {"kind": "parse_toml", "raw": 'a = [', "exp_err": "WIRE_MEMBER"},
-        # Direct pure-Python helper contract checks (raw lone surrogates & fallback-masked return tuples)
-        {"kind": "validate_toml_ast", "fns": ("_validate_toml_ast",), "node": {"toml_type": "string", "value": "a\ud800"}, "exp_err": "WIRE_STRING"},
-        {"kind": "validate_toml_ast", "fns": ("_validate_toml_ast",), "node": {"toml_type": "string", "value": "a\udfff"}, "exp_err": "WIRE_STRING"},
-        {"kind": "validate_toml_ast", "fns": ("_validate_toml_ast",), "node": {"toml_type": "string", "value": "a\ud7ff\ue000"}, "exp_err": None},
-        {"kind": "validate_toml_ast", "fns": ("_validate_toml_ast",), "node": {"toml_type": "table", "value": {1: {"toml_type": "string", "value": "x"}}}, "exp_err": "WIRE_MEMBER"},
-        {"kind": "validate_toml_ast", "fns": ("_validate_toml_ast",), "node": {"toml_type": "table", "value": {"k\ud800": {"toml_type": "string", "value": "x"}}}, "exp_err": "WIRE_STRING"},
-        {"kind": "validate_toml_ast", "fns": ("_validate_toml_ast",), "node": {"toml_type": "table", "value": {"k\udfff": {"toml_type": "string", "value": "x"}}}, "exp_err": "WIRE_STRING"},
-        {"kind": "validate_toml_ast", "fns": ("_validate_toml_ast",), "node": {"toml_type": "float", "value": "+1"}, "exp_err": "WIRE_NUMBER"},
-        {"kind": "validate_toml_ast", "fns": ("_validate_toml_ast",), "node": {"toml_type": "float", "value": "-0"}, "exp_err": "WIRE_NUMBER"},
-        {"kind": "validate_toml_ast", "fns": ("_validate_toml_ast",), "node": {"toml_type": "float", "value": " 1"}, "exp_err": "WIRE_NUMBER"},
-        {"kind": "jcs_rfc8785", "fns": ("_jcs_encode_rfc8785",), "val": "a\ud800", "exp_err": "WIRE_STRING"},
-        {"kind": "jcs_rfc8785", "fns": ("_jcs_encode_rfc8785",), "val": "a\udfff", "exp_err": "WIRE_STRING"},
-        {"kind": "jcs_rfc8785", "fns": ("_jcs_encode_rfc8785",), "val": "a\ud7ff\ue000", "exp_err": None},
-        {"kind": "jcs_rfc8785", "fns": ("_jcs_encode_rfc8785",), "val": {"k\ud800": 1}, "exp_err": "WIRE_STRING"},
-        {"kind": "jcs_rfc8785", "fns": ("_jcs_encode_rfc8785",), "val": {"k\udfff": 1}, "exp_err": "WIRE_STRING"},
-        {"kind": "jcs_rfc8785", "fns": ("_jcs_encode_rfc8785",), "val": {1: "v"}, "exp_err": "WIRE_STRING"},
-        {"kind": "es6_float", "fns": ("_es6_format_float",), "val": float("nan"), "exp_err": "WIRE_NUMBER"},
-        {"kind": "es6_float", "fns": ("_es6_format_float",), "val": float("inf"), "exp_err": "WIRE_NUMBER"},
-        {"kind": "es6_float", "fns": ("_es6_format_float",), "val": -0.0, "exp_str": "0"},
-        {"kind": "es6_float", "fns": ("_es6_format_float",), "val": 0.0, "exp_str": "0"},
-        {"kind": "es6_float", "fns": ("_es6_format_float",), "val": -1.5, "exp_str": "-1.5"},
-        {"kind": "es6_float", "fns": ("_es6_format_float",), "val": 1.23e20, "exp_str": "123000000000000000000"},
-        {"kind": "es6_float", "fns": ("_es6_format_float",), "val": 1.23e21, "exp_str": "1.23e+21"},
-        {"kind": "lone_surr", "fns": ("_has_lone_surrogate_escape",), "text": '"\\uD800"', "exp": True},
-        {"kind": "lone_surr", "fns": ("_has_lone_surrogate_escape",), "text": '"\\uDBFF"', "exp": True},
-        {"kind": "lone_surr", "fns": ("_has_lone_surrogate_escape",), "text": '"\\uDC00"', "exp": True},
-        {"kind": "lone_surr", "fns": ("_has_lone_surrogate_escape",), "text": '"\\uDFFF"', "exp": True},
-        {"kind": "lone_surr", "fns": ("_has_lone_surrogate_escape",), "text": '"\\uD800\\uDC00"', "exp": False},
-        {"kind": "lone_surr", "fns": ("_has_lone_surrogate_escape",), "text": '"\\uDBFF\\uDFFF"', "exp": False},
-        {"kind": "lone_surr", "fns": ("_has_lone_surrogate_escape",), "text": '"\\u123g"', "exp": False},
-        {"kind": "lone_surr", "fns": ("_has_lone_surrogate_escape",), "text": '"\\u12"', "exp": False},
-        {"kind": "lone_surr", "fns": ("_has_lone_surrogate_escape",), "text": '"\\uD800\\u12"', "exp": True},
-        {"kind": "lone_surr", "fns": ("_has_lone_surrogate_escape",), "text": '"x\\"\\uD800"', "exp": True},
-        {"kind": "lone_surr", "fns": ("_has_lone_surrogate_escape",), "text": '"a\\\\" "\\uD800"', "exp": True},
-        {"kind": "u151_nfc", "fns": ("_u151_nfc",), "s": "\ud7a4\u11a8", "exp": "\ud7a4\u11a8"},
-        {"kind": "u151_nfc", "fns": ("_u151_nfc",), "s": "a\u0301\u0300", "exp": "\u00e1\u0300"},
-        {"kind": "u151_nfc", "fns": ("_u151_nfc",), "s": "a\u0300\u0300", "exp": "\u00e0\u0300"},
-        {"kind": "u151_nfc", "fns": ("_u151_nfc",), "s": "a\u0302\u0301", "exp": "\u1ea5"},
-        {"kind": "u151_nfc", "fns": ("_u151_nfc",), "s": "a\u0301\u0301", "exp": "\u00e1\u0301"},
-        {"kind": "depth_vals", "fns": ("_check_depth_and_values",), "node": [True, None, 0, cv.MAX_UINT53], "kw": {"allow_negative": False}, "exp_err": None},
-        {"kind": "depth_vals", "fns": ("_check_depth_and_values",), "node": [-1], "kw": {"allow_negative": False}, "exp_err": "WIRE_NUMBER"},
-        {"kind": "depth_vals", "fns": ("_check_depth_and_values",), "node": [1.5], "kw": {"allow_negative": False}, "exp_err": "WIRE_NUMBER"},
-        {"kind": "depth_vals", "fns": ("_check_depth_and_values",), "node": [cv.MAX_UINT53 + 1], "kw": {"allow_negative": False}, "exp_err": "WIRE_NUMBER"},
-        {"kind": "depth_vals", "fns": ("_check_depth_and_values",), "node": eval("[" * cv.MAX_JSON_DEPTH + "1" + "]" * cv.MAX_JSON_DEPTH), "kw": {}, "exp_err": None},
-        {"kind": "depth_vals", "fns": ("_check_depth_and_values",), "node": eval("[" * (cv.MAX_JSON_DEPTH + 1) + "1" + "]" * (cv.MAX_JSON_DEPTH + 1)), "kw": {}, "exp_err": "WIRE_SIZE"},
-        {"kind": "depth_vals", "fns": ("_check_depth_and_values",), "node": eval("{'a':" * cv.MAX_JSON_DEPTH + "1" + "}" * cv.MAX_JSON_DEPTH), "kw": {}, "exp_err": None},
-        {"kind": "depth_vals", "fns": ("_check_depth_and_values",), "node": eval("{'a':" * (cv.MAX_JSON_DEPTH + 1) + "1" + "}" * (cv.MAX_JSON_DEPTH + 1)), "kw": {}, "exp_err": "WIRE_SIZE"},
-        {"kind": "v1_src", "fns": ("_v1_parse_source_def",), "sdef": {}, "allow_local": True, "exp_err": "SCOPE_SOURCE_INVALID"},
-        {"kind": "v1_src", "fns": ("_v1_parse_source_def",), "sdef": {"kind": "local", "url": "https://example.com/a.git"}, "allow_local": True, "exp_err": "SCOPE_SOURCE_INVALID"},
-        {"kind": "v1_src", "fns": ("_v1_parse_source_def",), "sdef": {"url": ""}, "allow_local": True, "exp_err": "SCOPE_SOURCE_INVALID"},
-        {"kind": "v1_src", "fns": ("_v1_parse_source_def",), "sdef": {"url": 123}, "allow_local": True, "exp_err": "SCOPE_SOURCE_INVALID"},
-        {"kind": "v1_src", "fns": ("_v1_parse_source_def",), "sdef": {"kind": "git", "path": "sub"}, "allow_local": True, "exp_err": "SCOPE_SOURCE_INVALID"},
-        {"kind": "v1_src", "fns": ("_v1_parse_source_def",), "sdef": {"path": "../x"}, "allow_local": True, "exp_err": "SCOPE_SOURCE_INVALID"},
-        {"kind": "v1_src", "fns": ("_v1_parse_source_def",), "sdef": {"kind": "git"}, "allow_local": True, "exp_err": "SCOPE_SOURCE_INVALID"},
-        {"kind": "v1_src", "fns": ("_v1_parse_source_def",), "sdef": {"url": "https://example.com/a.git"}, "allow_local": True, "exp_err": None},
-        # Direct defense-in-depth unit checks for pure helpers whose callers/schemas also pre-validate
-        {"kind": "str_hygiene", "fns": ("_check_string_hygiene",), "s": "a\ud800", "exp": False},
-        {"kind": "str_hygiene", "fns": ("_check_string_hygiene",), "s": "a\udfff", "exp": False},
-        {"kind": "str_hygiene", "fns": ("_check_string_hygiene",), "s": "a\ud7ff\ue000", "exp": True},
-        {"kind": "tree_paths", "fns": ("_validate_tree_paths_cr_lock_005",), "items": [("a", "dir"), ("a", "file")], "exp_err": "TREE_UNSAFE"},
-        {"kind": "tree_paths", "fns": ("_validate_tree_paths_cr_lock_005",), "items": [("a/b.txt", "file"), ("a", "file")], "exp_err": "TREE_UNSAFE"},
-        {"kind": "tree_paths", "fns": ("_validate_tree_paths_cr_lock_005",), "items": [("a", "file"), ("a", "dir")], "exp_err": "TREE_UNSAFE"},
-        {"kind": "tree_paths", "fns": ("_validate_tree_paths_cr_lock_005",), "items": [("A/b.txt", "file"), ("a", "dir")], "exp_err": "TREE_UNSAFE"},
-        {"kind": "tree_paths", "fns": ("_validate_tree_paths_cr_lock_005",), "items": [("a/b.txt", "file"), ("a", "dir")], "exp_err": None},
-        {"kind": "tree_paths", "fns": ("_validate_tree_paths_cr_lock_005",), "items": [("a/b.txt", "file"), ("a/c.txt", "file")], "exp_err": None},
-        {"kind": "url_ssrf_w3", "fns": ("_check_url_ssrf_w3",), "url": "https://example.com/a b", "exp_err": "WIRE_MEMBER"},
-        {"kind": "url_ssrf_w3", "fns": ("_check_url_ssrf_w3",), "url": "https://example.com/a\u0080", "exp_err": "WIRE_MEMBER"},
-        {"kind": "url_ssrf_w3", "fns": ("_check_url_ssrf_w3",), "url": "https://example.com/a\u009f", "exp_err": "WIRE_MEMBER"},
-        {"kind": "url_ssrf_w3", "fns": ("_check_url_ssrf_w3",), "url": "https:///a", "exp_err": "WIRE_MEMBER"},
-        {"kind": "url_ssrf_w3", "fns": ("_check_url_ssrf_w3",), "url": "https://u@example.com/a", "exp_err": "WIRE_MEMBER"},
-        {"kind": "url_ssrf_w3", "fns": ("_check_url_ssrf_w3",), "url": "https://a_b.example.com/a", "exp_err": "WIRE_MEMBER"},
-        {"kind": "url_ssrf_w3", "fns": ("_check_url_ssrf_w3",), "url": "https://example.com/a!", "exp_err": None},
-        {"kind": "denied_sel", "fns": ("_matches_denied_selector",), "arg": "--danger=1", "denied": {"--danger"}, "exp": True},
-        {"kind": "denied_sel", "fns": ("_matches_denied_selector",), "arg": "-/", "denied": {"-z"}, "exp": True},
-        {"kind": "denied_sel", "fns": ("_matches_denied_selector",), "arg": "-a", "denied": {"--a"}, "exp": False},
-        {"kind": "denied_sel", "fns": ("_matches_denied_selector",), "arg": "-ab", "denied": {"--abcd"}, "exp": True},
-        {"kind": "denied_sel", "fns": ("_matches_denied_selector",), "arg": "--a_b_c", "denied": {"--abcdef"}, "exp": True},
-        {"kind": "denied_sel", "fns": ("_matches_denied_selector",), "arg": "--ok", "denied": {"--danger"}, "exp": False},
-        {"kind": "git_tag", "fns": ("_is_valid_git_tag_name",), "tag": 123, "exp": False},
-        {"kind": "git_tag", "fns": ("_is_valid_git_tag_name",), "tag": "", "exp": False},
-        {"kind": "git_tag", "fns": ("_is_valid_git_tag_name",), "tag": "v" * 129, "exp": False},
-        {"kind": "git_tag", "fns": ("_is_valid_git_tag_name",), "tag": "v" * 128, "exp": True},
-        {"kind": "git_tag", "fns": ("_is_valid_git_tag_name",), "tag": "v", "exp": True},
-        {"kind": "git_tag", "fns": ("_is_valid_git_tag_name",), "tag": "a..b", "exp": False},
-        {"kind": "git_tag", "fns": ("_is_valid_git_tag_name",), "tag": "a@{b", "exp": False},
-        {"kind": "git_tag", "fns": ("_is_valid_git_tag_name",), "tag": "a//b", "exp": False},
-        {"kind": "git_tag", "fns": ("_is_valid_git_tag_name",), "tag": "a/.b", "exp": False},
-        {"kind": "git_tag", "fns": ("_is_valid_git_tag_name",), "tag": "a./b", "exp": False},
-        {"kind": "git_tag", "fns": ("_is_valid_git_tag_name",), "tag": "v\u0080", "exp": False},
-        {"kind": "git_tag", "fns": ("_is_valid_git_tag_name",), "tag": "v\u009f", "exp": False},
-        {"kind": "rel_path", "fns": ("_validate_rel_path_segments",), "path": "", "exp_err": "TREE_UNSAFE"},
-        {"kind": "rel_path", "fns": ("_validate_rel_path_segments",), "path": "/a", "exp_err": "TREE_UNSAFE"},
-        {"kind": "rel_path", "fns": ("_validate_rel_path_segments",), "path": "a/", "exp_err": "TREE_UNSAFE"},
-        {"kind": "rel_path", "fns": ("_validate_rel_path_segments",), "path": "a b", "exp_err": None},
-        {"kind": "rel_path", "fns": ("_validate_rel_path_segments",), "path": "a\x7fb", "exp_err": "TREE_UNSAFE"},
-        {"kind": "rel_path", "fns": ("_validate_rel_path_segments",), "path": "a\u009fb", "exp_err": "TREE_UNSAFE"},
-        {"kind": "rel_path", "fns": ("_validate_rel_path_segments",), "path": "a\u00a1b", "exp_err": None},
-        {"kind": "alabel_host", "fns": ("_validate_ascii_a_label_host",), "host": "", "exp": None},
-        {"kind": "alabel_host", "fns": ("_validate_ascii_a_label_host",), "host": "caf\u00e9.com", "exp": None},
-        {"kind": "alabel_host", "fns": ("_validate_ascii_a_label_host",), "host": "xn--abc-.com", "exp": None},
-        {"kind": "alabel_host", "fns": ("_validate_ascii_a_label_host",), "host": "xn--11b5f.com", "exp": None},
-        {"kind": "alabel_host", "fns": ("_validate_ascii_a_label_host",), "host": "example.com", "exp": "example.com"},
-        {"kind": "w3_sem", "fns": ("_validate_w3_wire_semantics",), "obj_type": "curator-skillfile/2",
-         "doc": {"sources": {"__proto__": {"kind": "git", "url": "https://github.com/org/repo.git"}}}, "exp_err": "WIRE_MEMBER"},
-        {"kind": "w3_sem", "fns": ("_validate_w3_wire_semantics",), "obj_type": "curator-skillfile/2",
-         "doc": {"mcp": [{"name": "m1", "server": {"kind": "package", "package_ref": "bad/../pkg"}}]}, "exp_err": "WIRE_MEMBER"},
-        {"kind": "w3_sem", "fns": ("_validate_w3_wire_semantics",), "obj_type": "curator-lock/2",
-         "doc": {"scope": "project", "entries": [{"resource_id": {"scope": "project", "kind": "mcp", "source_id": "git:s", "dir": "", "name": "m1"}, "mcp_pin": {"server_kind": "package", "package_ref": "bad/../pkg"}}]}, "exp_err": "WIRE_MEMBER"},
-        {"kind": "w3_sem", "fns": ("_validate_w3_wire_semantics",), "obj_type": "curator-journal/2",
-         "doc": {"lock_keys": ["con.lock"], "steps": [{"op": "create"}]}, "exp_err": "WIRE_MEMBER"},
-        {"kind": "w3_sem", "fns": ("_validate_w3_wire_semantics",), "obj_type": "curator-journal/2",
-         "doc": {"lock_keys": ["scope-profile-con.lock"], "steps": [{"op": "create"}]}, "exp_err": "WIRE_MEMBER"},
-        {"kind": "w3_sem", "fns": ("_validate_w3_wire_semantics",), "obj_type": "curator-journal/2",
-         "doc": {"lock_keys": ["claims.lock", "claims.lock"], "steps": [{"op": "create"}]}, "exp_err": "WIRE_MEMBER"},
-        # Direct _open_and_verify_trust_verifier_bin custody checks (verifies exact (fd, err) return tuple)
+        # Direct _open_and_verify_trust_verifier_bin OS custody checks (verifies exact (fd, err) return tuple)
+        {"kind": "open_bin", "bin": 123, "sha": ok_sha, "exp_ok": False, "exp_err": "PROVIDER_BINARY_UNTRUSTED"},
         {"kind": "open_bin", "bin": "", "sha": ok_sha, "exp_ok": False, "exp_err": "PROVIDER_BINARY_UNTRUSTED"},
         {"kind": "open_bin", "bin": "/tmp/a\x00b", "sha": ok_sha, "exp_ok": False, "exp_err": "PROVIDER_BINARY_UNTRUSTED"},
         {"kind": "open_bin", "bin": "relative-tv", "sha": ok_sha, "exp_ok": False, "exp_err": "PROVIDER_BINARY_UNTRUSTED"},
         {"kind": "open_bin", "bin": f"{sub_dir}/../ok-tv", "sha": ok_sha, "exp_ok": False, "exp_err": "PROVIDER_BINARY_UNTRUSTED"},
+        {"kind": "open_bin", "bin": str(sym_dir / "sub-tv"), "sha": sub_sha, "exp_ok": False, "exp_err": "PROVIDER_BINARY_UNTRUSTED"},
+        {"kind": "open_bin", "bin": str(sticky_tv), "sha": sticky_sha, "exp_ok": False, "exp_err": "PROVIDER_BINARY_UNTRUSTED"},
         {"kind": "open_bin", "bin": str(ok_shim), "sha": None, "exp_ok": False, "exp_err": "PROVIDER_BINARY_UNTRUSTED"},
         {"kind": "open_bin", "bin": str(ok_shim), "sha": "0" * 64, "exp_ok": False, "exp_err": "PROVIDER_BINARY_UNTRUSTED"},
         {"kind": "open_bin", "bin": str(sym_bin), "sha": ok_sha, "exp_ok": False, "exp_err": "PROVIDER_BINARY_UNTRUSTED"},
@@ -892,6 +928,8 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
         {"kind": "open_bin", "bin": str(noexec_bin), "sha": noexec_sha, "exp_ok": False, "exp_err": "PROVIDER_BINARY_UNTRUSTED"},
         {"kind": "open_bin", "bin": str(wdir_bin), "sha": wdir_sha, "exp_ok": False, "exp_err": "PROVIDER_BINARY_UNTRUSTED"},
         {"kind": "open_bin", "bin": str(td / "nonexistent-tv"), "sha": ok_sha, "exp_ok": False, "exp_err": "PROVIDER_BINARY_UNTRUSTED"},
+        {"kind": "open_bin", "bin": str(ok_shim) + "/sub", "sha": ok_sha, "exp_ok": False, "exp_err": "PROVIDER_BINARY_UNTRUSTED"},
+        {"kind": "open_bin_toctou", "dir": str(td), "exp_err": "PROVIDER_BINARY_UNTRUSTED"},
         {"kind": "open_bin", "bin": str(ok_shim), "sha": ok_sha, "exp_ok": True, "exp_err": None},
         # Direct _delegate_verify_signature precondition & boundary checks (kills pre-spawn & boundary mutants)
         {"kind": "deleg_direct", "bin": None, "sha": ok_sha, "inp": sample_kat_inp,
@@ -923,7 +961,55 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
          "inp": {**sample_kat_inp, "key_id": "skew-max", "clock_skew_seconds": 3600},
          "kw": {"alg": "ml-dsa-65", "digest_b": sample_dig_b, "domain_prefix": "seallink-v1", "pk_raw": sample_pk_b, "sig_raw": sample_sig_b},
          "exp_ok": True, "exp_err": None},
-        # Fast in-process custody checks first (kills custody mutants in <1ms)
+        {"kind": "deleg_direct", "bin": str(ok_shim), "sha": ok_sha,
+         "inp": {**sample_kat_inp, "anchor_roles": []},
+         "kw": {"alg": "ml-dsa-65", "digest_b": sample_dig_b, "domain_prefix": "seallink-v1", "pk_raw": sample_pk_b, "sig_raw": sample_sig_b},
+         "exp_ok": True, "exp_err": None},
+        {"kind": "deleg_direct", "bin": str(ok_shim), "sha": ok_sha,
+         "inp": {**sample_kat_inp, "min_suite": "bogus-suite"},
+         "kw": {"alg": "ml-dsa-65", "digest_b": sample_dig_b, "domain_prefix": "seallink-v1", "pk_raw": sample_pk_b, "sig_raw": sample_sig_b},
+         "exp_ok": False, "exp_err": "CONFIG_KNOB_UNKNOWN"},
+        {"kind": "deleg_direct", "bin": str(ok_shim), "sha": ok_sha,
+         "inp": {**sample_kat_inp, "enabled_modules": [123]},
+         "kw": {"alg": "ml-dsa-65", "digest_b": sample_dig_b, "domain_prefix": "seallink-v1", "pk_raw": sample_pk_b, "sig_raw": sample_sig_b},
+         "exp_ok": False, "exp_err": "CONFIG_KNOB_UNKNOWN"},
+        {"kind": "deleg_direct", "bin": str(ok_shim), "sha": ok_sha,
+         "inp": {**sample_kat_inp, "min_pq_category": 0, "min_suite": "pqc-only"},
+         "kw": {"alg": "ml-dsa-65", "digest_b": sample_dig_b, "domain_prefix": "seallink-v1", "pk_raw": sample_pk_b, "sig_raw": sample_sig_b},
+         "exp_ok": False, "exp_err": "CONFIG_KNOB_UNKNOWN"},
+        {"kind": "deleg_direct", "bin": str(ok_shim), "sha": ok_sha,
+         "inp": {**sample_kat_inp, "denied_algorithms": [123]},
+         "kw": {"alg": "ml-dsa-65", "digest_b": sample_dig_b, "domain_prefix": "seallink-v1", "pk_raw": sample_pk_b, "sig_raw": sample_sig_b},
+         "exp_ok": False, "exp_err": "CONFIG_KNOB_UNKNOWN"},
+        {"kind": "deleg_direct", "bin": str(ok_shim), "sha": ok_sha,
+         "inp": {**sample_kat_inp, "allowed_crypto_families": ["bogus"]},
+         "kw": {"alg": "ml-dsa-65", "digest_b": sample_dig_b, "domain_prefix": "seallink-v1", "pk_raw": sample_pk_b, "sig_raw": sample_sig_b},
+         "exp_ok": False, "exp_err": "CONFIG_KNOB_UNKNOWN"},
+        {"kind": "deleg_direct", "bin": str(ok_shim), "sha": ok_sha,
+         "inp": {**sample_kat_inp, "allowed_crypto_families": ["lattice"]},
+         "kw": {"alg": "ml-dsa-65", "digest_b": sample_dig_b, "domain_prefix": "seallink-v1", "pk_raw": sample_pk_b, "sig_raw": sample_sig_b},
+         "exp_ok": True, "exp_err": None},
+        {"kind": "deleg_direct", "bin": str(ok_shim), "sha": ok_sha,
+         "inp": {**sample_kat_inp, "anchor_pubkey": "A" * 2603},
+         "kw": {"alg": "ml-dsa-65", "digest_b": sample_dig_b, "domain_prefix": "seallink-v1", "pk_raw": sample_pk_b, "sig_raw": sample_sig_b},
+         "exp_ok": False, "exp_err": "CRYPTO_KEY_INVALID"},
+        {"kind": "deleg_direct", "bin": str(ok_shim), "sha": ok_sha,
+         "inp": {**sample_kat_inp, "key_id": "with-pin", "pinned_policy_sha256": "a" * 64},
+         "kw": {"alg": "ml-dsa-65", "digest_b": sample_dig_b, "domain_prefix": "seallink-v1", "signature_set": {"policy": {"alg": "ml-dsa-65", "m": 1, "pks": [kat["pubkey"]]}, "sigs": [{"i": 0, "sig": kat["sig"]}]}, "policy_sha256": "a" * 64},
+         "exp_ok": True, "exp_err": None},
+        {"kind": "deleg_direct", "bin": str(ok_shim), "sha": ok_sha,
+         "inp": {**sample_kat_inp, "key_id": "no-pin"},
+         "kw": {"alg": "ml-dsa-65", "digest_b": sample_dig_b, "domain_prefix": "seallink-v1", "signature_set": {"policy": {"alg": "ml-dsa-65", "m": 1, "pks": [kat["pubkey"]]}, "sigs": [{"i": 0, "sig": kat["sig"]}]}, "policy_sha256": "a" * 64},
+         "exp_ok": True, "exp_err": None},
+        {"kind": "deleg_direct", "bin": str(ok_shim), "sha": ok_sha,
+         "inp": {**sample_kat_inp, "required_role": "notary\x01"},
+         "kw": {"alg": "ml-dsa-65", "digest_b": sample_dig_b, "domain_prefix": "seallink-v1", "pk_raw": sample_pk_b, "sig_raw": sample_sig_b},
+         "exp_ok": False, "exp_err": "PROVIDER_PROTOCOL_ERROR"},
+        {"kind": "deleg_direct", "bin": str(ok_shim), "sha": ok_sha,
+         "inp": {**sample_kat_inp, "required_role": "not_a_valid_role"},
+         "kw": {"alg": "ml-dsa-65", "digest_b": sample_dig_b, "domain_prefix": "seallink-v1", "pk_raw": sample_pk_b, "sig_raw": sample_sig_b},
+         "exp_ok": False, "exp_err": "PROVIDER_PROTOCOL_ERROR"},
+        # Fast in-process custody checks via run_crypto_policy (kills custody mutants in <1ms)
         {"kind": "crypto", "bin": "relative-tv", "sha": ok_sha, "inp": sample_kat_inp, "verdict": "refuse", "code": "PROVIDER_BINARY_UNTRUSTED"},
         {"kind": "crypto", "bin": f"{sub_dir}/../ok-tv", "sha": ok_sha, "inp": sample_kat_inp, "verdict": "refuse", "code": "PROVIDER_BINARY_UNTRUSTED"},
         {"kind": "crypto", "bin": str(ok_shim), "sha": None, "inp": sample_kat_inp, "verdict": "refuse", "code": "PROVIDER_BINARY_UNTRUSTED"},
@@ -969,64 +1055,6 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
 def _eval_delegation_case(base_ctx: cv.SpecContext, case: dict[str, Any]) -> bool:
     """Return True if case PASSES (i.e. mutant NOT killed on this case), False if mismatch (killed)."""
     kind = case["kind"]
-    if kind == "parse_json":
-        obj, err = cv._parse_strict_json(case["raw"], **case["kw"])
-        if err != case["exp_err"]:
-            return False
-        if "exp_obj" in case and obj != case["exp_obj"]:
-            return False
-        return True
-    if kind == "prescan_toml":
-        bare, err = cv._prescan_toml_1_0(case["raw"])
-        if err != case["exp_err"]:
-            return False
-        if "exp_bare" in case and bare != case["exp_bare"]:
-            return False
-        return True
-    if kind == "toml_bare_tokens":
-        return cv._iter_toml_bare_value_tokens(case["bare"]) == case["exp_tokens"]
-    if kind == "parse_toml":
-        ast_obj, err = cv._parse_raw_toml_to_ast(case["raw"])
-        return err == case["exp_err"] and (ast_obj is None if case["exp_err"] is not None else ast_obj is not None)
-    if kind == "validate_toml_ast":
-        return cv._validate_toml_ast(case["node"]) == case["exp_err"]
-    if kind == "jcs_rfc8785":
-        try:
-            cv._jcs_encode_rfc8785(case["val"])
-            return case["exp_err"] is None
-        except ValueError as exc:
-            return str(exc) == case["exp_err"]
-    if kind == "es6_float":
-        try:
-            got_s = cv._es6_format_float(case["val"])
-            return "exp_err" not in case and got_s == case["exp_str"]
-        except ValueError as exc:
-            return case.get("exp_err") == str(exc)
-    if kind == "lone_surr":
-        return cv._has_lone_surrogate_escape(case["text"]) is case["exp"]
-    if kind == "u151_nfc":
-        return cv._u151_nfc(case["s"]) == case["exp"]
-    if kind == "depth_vals":
-        return cv._check_depth_and_values(case["node"], **case["kw"]) == case["exp_err"]
-    if kind == "v1_src":
-        res, err = cv._v1_parse_source_def(case["sdef"], allow_local=case["allow_local"])
-        return err == case["exp_err"] and (res is None if case["exp_err"] is not None else res is not None)
-    if kind == "str_hygiene":
-        return cv._check_string_hygiene(case["s"]) is case["exp"]
-    if kind == "tree_paths":
-        return cv._validate_tree_paths_cr_lock_005(base_ctx, case["items"]) == case["exp_err"]
-    if kind == "url_ssrf_w3":
-        return cv._check_url_ssrf_w3(case["url"]) == case["exp_err"]
-    if kind == "denied_sel":
-        return cv._matches_denied_selector(case["arg"], case["denied"]) is case["exp"]
-    if kind == "git_tag":
-        return cv._is_valid_git_tag_name(case["tag"]) is case["exp"]
-    if kind == "rel_path":
-        return cv._validate_rel_path_segments(case["path"]) == case["exp_err"]
-    if kind == "alabel_host":
-        return cv._validate_ascii_a_label_host(case["host"]) == case["exp"]
-    if kind == "w3_sem":
-        return cv._validate_w3_wire_semantics(base_ctx, case["doc"], case["obj_type"]) == case["exp_err"]
     if kind == "open_bin":
         fd, err = cv._open_and_verify_trust_verifier_bin(case["bin"], case["sha"])
         try:
@@ -1039,6 +1067,42 @@ def _eval_delegation_case(base_ctx: cv.SpecContext, case: dict[str, Any]) -> boo
                     os.close(fd)
                 except OSError:
                     pass
+    if kind == "open_bin_toctou":
+        # Real filesystem TOCTOU swap: replace regular target with a distinct inode between open()/fstat() and post-hash lstat()
+        td_p = Path(case["dir"])
+        t_bin = td_p / "toctou-target-tv"
+        alt_bin = td_p / "toctou-alt-tv"
+        t_sha = _write_exec_shim(t_bin, "#!/bin/sh\nexit 0\n", mode=0o700)
+        _write_exec_shim(alt_bin, "#!/bin/sh\nexit 1\n", mode=0o700)
+        orig_read = os.read
+        swapped = False
+
+        def _swap_on_read(fd_arg: int, n_arg: int) -> bytes:
+            nonlocal swapped
+            data = orig_read(fd_arg, n_arg)
+            if not swapped:
+                swapped = True
+                os.replace(alt_bin, t_bin)
+            return data
+
+        os.read = _swap_on_read  # type: ignore[assignment]
+        fd = None
+        err = None
+        try:
+            fd, err = cv._open_and_verify_trust_verifier_bin(str(t_bin), t_sha)
+        finally:
+            os.read = orig_read  # type: ignore[assignment]
+            if isinstance(fd, int):
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+            for p_rm in (t_bin, alt_bin):
+                try:
+                    p_rm.unlink()
+                except OSError:
+                    pass
+        return fd is None and err == case["exp_err"]
     if kind == "deleg_direct":
         ctx_d = object.__new__(cv.SpecContext)
         ctx_d.__dict__.update(base_ctx.__dict__)
@@ -1096,13 +1160,10 @@ def _eval_delegation_case(base_ctx: cv.SpecContext, case: dict[str, Any]) -> boo
 
 def _is_killed_delegation(ctx: cv.SpecContext, deleg_cases: list[dict[str, Any]], func_name: str | None = None) -> bool:
     _KIND_FNS: dict[str, tuple[str, ...]] = {
-        "parse_json": ("_parse_strict_json", "_delegate_verify_signature"),
-        "prescan_toml": ("_prescan_toml_1_0", "_parse_raw_toml_to_ast"),
-        "toml_bare_tokens": ("_iter_toml_bare_value_tokens",),
-        "parse_toml": ("_parse_raw_toml_to_ast", "_prescan_toml_1_0", "_iter_toml_bare_value_tokens"),
         "open_bin": ("_open_and_verify_trust_verifier_bin",),
-        "deleg_direct": ("_delegate_verify_signature", "_open_and_verify_trust_verifier_bin", "_run_bounded_subprocess", "_parse_strict_json"),
-        "crypto": ("_delegate_verify_signature", "_open_and_verify_trust_verifier_bin", "_run_bounded_subprocess", "_parse_strict_json"),
+        "open_bin_toctou": ("_open_and_verify_trust_verifier_bin",),
+        "deleg_direct": ("_delegate_verify_signature", "_open_and_verify_trust_verifier_bin", "_run_bounded_subprocess"),
+        "crypto": ("_delegate_verify_signature", "_open_and_verify_trust_verifier_bin", "_run_bounded_subprocess"),
         "subproc_ok": ("_run_bounded_subprocess",),
         "subproc_ov": ("_run_bounded_subprocess",),
         "subproc_to": ("_run_bounded_subprocess",),
@@ -1115,17 +1176,11 @@ def _is_killed_delegation(ctx: cv.SpecContext, deleg_cases: list[dict[str, Any]]
         try:
             if not _eval_delegation_case(ctx, case):
                 return True
+        except _MutantTimeout:
+            raise
         except Exception:
             return True
     return False
-
-
-class _MutantTimeout(Exception):
-    pass
-
-
-def _alarm_handler(_signum: int, _frame: Any) -> None:
-    raise _MutantTimeout()
 
 
 # Shared read-only fork state populated right before spawning POSIX worker pool
@@ -1136,17 +1191,22 @@ _FORK_CASES: dict[str, list[dict[str, Any]]] = {}
 _FORK_DELEG_CASES: list[dict[str, Any]] = []
 
 
-def _eval_mutant_chunk(indices: list[int]) -> list[tuple[int, str, str, bool]]:
+_WORKER_HOT_CASES: dict[tuple[str, str], list[int]] = {}
+
+
+def _eval_mutant_chunk(indices: list[int]) -> list[tuple[int, str, str, bool, str]]:
+    """Evaluate a chunk of mutants and return (idx, mode, desc, is_deleg, outcome) with outcome in {killed, timeout, survived}."""
     use_alarm = hasattr(signal, "SIGALRM") and hasattr(signal, "setitimer")
     if use_alarm:
         signal.signal(signal.SIGALRM, _alarm_handler)
-    results: list[tuple[int, str, str, bool]] = []
+    results: list[tuple[int, str, str, bool, str]] = []
     for idx in indices:
         mode, runner_keys, desc, func_name, code_obj, is_helper = _FORK_MUTANTS[idx]
         ns = dict(_FORK_BASE_NS)
         is_deleg = "__delegation__" in runner_keys
         if use_alarm:
-            signal.setitimer(signal.ITIMER_REAL, 5.0 if is_deleg else 2.5)
+            signal.setitimer(signal.ITIMER_REAL, 10.0)
+        outcome = "survived"
         try:
             exec(code_obj, ns)
             mfn = ns[func_name]
@@ -1154,31 +1214,38 @@ def _eval_mutant_chunk(indices: list[int]) -> list[tuple[int, str, str, bool]]:
                 orig_helper = getattr(cv, func_name)
                 setattr(cv, func_name, mfn)
                 try:
-                    killed = False
                     for rk in runner_keys:
                         if rk == "__delegation__":
                             if _is_killed_delegation(_FORK_CTX, _FORK_DELEG_CASES, func_name):
-                                killed = True
+                                outcome = "killed"
                                 break
-                        elif _is_killed(cv.RUNNERS[rk], _FORK_CTX, _FORK_CASES[rk]):
-                            killed = True
-                            break
+                        else:
+                            hot = _WORKER_HOT_CASES.setdefault((func_name, rk), [])
+                            if _is_killed(cv.RUNNERS[rk], _FORK_CTX, _FORK_CASES[rk], hot):
+                                outcome = "killed"
+                                break
                 finally:
                     setattr(cv, func_name, orig_helper)
             else:
-                killed = _is_killed(mfn, _FORK_CTX, _FORK_CASES[runner_keys[0]])
+                rk0 = runner_keys[0]
+                hot = _WORKER_HOT_CASES.setdefault((func_name, rk0), [])
+                if _is_killed(mfn, _FORK_CTX, _FORK_CASES[rk0], hot):
+                    outcome = "killed"
+        except _MutantTimeout:
+            outcome = "timeout"
         except Exception:
-            killed = True
+            outcome = "killed"
         finally:
             if use_alarm:
                 signal.setitimer(signal.ITIMER_REAL, 0)
-        results.append((idx, mode, desc, killed))
+        results.append((idx, mode, desc, is_deleg, outcome))
     return results
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Curator v2 Honest 5-mode AST mutation audit (incl. BoolOp & RCM)")
-    parser.add_argument("--show-survivors", action="store_true", help="Print surviving mutants for test tightening")
+    parser = argparse.ArgumentParser(description="Curator v2 Honest 5-mode AST mutation audit (HIGH-3, B-T01, D9-N1)")
+    parser.add_argument("--show-survivors", action="store_true", help="Print surviving and timed-out mutants for test tightening")
+    parser.add_argument("--filter-func", default=None, help="Optional single function name to audit (debugging)")
     parser.add_argument(
         "--jobs",
         type=int,
@@ -1190,12 +1257,14 @@ def main() -> int:
     verifier_path = ROOT / "tools" / "curator_verifier.py"
     source = verifier_path.read_text(encoding="utf-8")
     tree = ast.parse(source, filename=str(verifier_path))
+    valid_refusal_codes = _load_registered_refusal_codes()
 
     ctx = cv.SpecContext(ROOT)
     cases_by_runner: dict[str, list[dict[str, Any]]] = {k: [] for k in cv.RUNNERS}
-    # Include ALL vector suites under vectors/, including refusal-coverage-matrix.json (D8-T07)
+    # Include ALL vector suites under vectors/, including refusal-coverage-matrix.json (D8-T07), parsed strictly (XC-02)
     for p in sorted((ROOT / "vectors").glob("*.json")):
-        for c in cv.load_json(p)["cases"]:
+        suite_doc = _loads_strict_json(p.read_text(encoding="utf-8"))
+        for c in suite_doc["cases"]:
             cases_by_runner[c["runner"]].append(c)
 
     # Memoize pure mathematical PQC signature verification across unchanged curator_pqc module
@@ -1268,16 +1337,24 @@ def main() -> int:
                 timed_cases.sort(key=lambda pair: pair[0])
                 cases_by_runner[rk] = [c for _, c in timed_cases]
 
+            # Per-mode [killed, timeouts, total]
             stats: dict[str, list[int]] = {
-                "refusal-return": [0, 0],
-                "wrong-code": [0, 0],
-                "boundary": [0, 0],
-                "logic": [0, 0],
-                "boolop": [0, 0],
+                "refusal-return": [0, 0, 0],
+                "wrong-code": [0, 0, 0],
+                "boundary": [0, 0, 0],
+                "logic": [0, 0, 0],
+                "boolop": [0, 0, 0],
             }
+            vec_killed = 0
+            vec_timeouts = 0
+            vec_total = 0
+            deleg_killed = 0
+            deleg_timeouts = 0
+            deleg_total = 0
             survivors: list[tuple[str, str]] = []
+            timed_out: list[tuple[str, str]] = []
 
-            mutants = list(_iter_mutants(tree, str(verifier_path)))
+            mutants = list(_iter_mutants(tree, str(verifier_path), valid_refusal_codes, filter_func=args.filter_func))
             global _FORK_MUTANTS, _FORK_BASE_NS, _FORK_CTX, _FORK_CASES, _FORK_DELEG_CASES
             _FORK_MUTANTS = mutants
             _FORK_BASE_NS = base_ns
@@ -1288,17 +1365,34 @@ def main() -> int:
             njobs = max(1, int(args.jobs))
             can_fork = njobs > 1 and hasattr(os, "fork") and "fork" in mp.get_all_start_methods()
             if can_fork and len(mutants) >= njobs * 4:
-                chunks = [list(range(w, len(mutants), njobs)) for w in range(njobs)]
+                # Contiguous small chunks keep per-function killer-case caches warm while load-balancing dynamically
+                chunk_size = 24
+                chunks = [list(range(start, min(start + chunk_size, len(mutants)))) for start in range(0, len(mutants), chunk_size)]
                 with mp.get_context("fork").Pool(processes=njobs) as pool:
-                    flat = [item for chunk_res in pool.map(_eval_mutant_chunk, chunks) for item in chunk_res]
+                    flat = [item for chunk_res in pool.imap_unordered(_eval_mutant_chunk, chunks) for item in chunk_res]
                 flat.sort(key=lambda item: item[0])
             else:
                 flat = _eval_mutant_chunk(list(range(len(mutants))))
 
-            for _, mode, desc, killed in flat:
-                stats[mode][1] += 1
-                if killed:
+            for _, mode, desc, is_deleg, outcome in flat:
+                stats[mode][2] += 1
+                if is_deleg:
+                    deleg_total += 1
+                else:
+                    vec_total += 1
+                if outcome == "killed":
                     stats[mode][0] += 1
+                    if is_deleg:
+                        deleg_killed += 1
+                    else:
+                        vec_killed += 1
+                elif outcome == "timeout":
+                    stats[mode][1] += 1
+                    if is_deleg:
+                        deleg_timeouts += 1
+                    else:
+                        vec_timeouts += 1
+                    timed_out.append((mode, desc))
                 else:
                     survivors.append((mode, desc))
     finally:
@@ -1306,32 +1400,46 @@ def main() -> int:
         pqc.verify_git_sshsig_sha512_bytes = orig_verify_git
 
     total_killed = sum(v[0] for v in stats.values())
-    total_mutants = sum(v[1] for v in stats.values())
+    total_timeouts = sum(v[1] for v in stats.values())
+    total_mutants = sum(v[2] for v in stats.values())
     kill_pct = round((100.0 * total_killed / total_mutants) if total_mutants else 0.0, 2)
+    vector_only_kill_pct = round((100.0 * vec_killed / vec_total) if vec_total else 0.0, 2)
 
-    floor_doc = json.loads((ROOT / "conformance" / "floor.json").read_text(encoding="utf-8"))
-    min_kill = float(floor_doc.get("floors", {}).get("min_mutation_kill_pct", 0.0))
+    floor_doc = _loads_strict_json((ROOT / "conformance" / "floor.json").read_text(encoding="utf-8"))
+    min_kill = max(float(floor_doc.get("floors", {}).get("min_mutation_kill_pct", 0.0)), 95.0)
 
     mode_summary = ", ".join(
-        f"{m}={k}/{t} ({(100.0 * k / t if t else 100.0):.1f}%)"
-        for m, (k, t) in stats.items()
+        f"{m}={k}/{t} ({(100.0 * k / t if t else 100.0):.1f}%, to={to})"
+        for m, (k, to, t) in stats.items()
     )
-    if args.show_survivors and survivors:
-        print(f"Surviving mutants ({len(survivors)}):", file=sys.stderr)
-        for m, d in survivors:
-            print(f"  [{m}] {d}", file=sys.stderr)
+    if args.show_survivors:
+        if survivors:
+            print(f"Surviving mutants ({len(survivors)}):", file=sys.stderr)
+            for m, d in survivors:
+                print(f"  [{m}] {d}", file=sys.stderr)
+        if timed_out:
+            print(f"Timed-out mutants (NOT counted as kills, {len(timed_out)}):", file=sys.stderr)
+            for m, d in timed_out:
+                print(f"  [{m}] {d}", file=sys.stderr)
 
-    if kill_pct < min_kill:
+    failed = False
+    if vec_total > 0 and vector_only_kill_pct < min_kill:
+        failed = True
+    if total_mutants > 0 and kill_pct < min_kill:
+        failed = True
+    if failed:
         print(
-            f"mutation_audit FAILED: kill_pct={kill_pct}% < floor {min_kill}% "
-            f"(killed={total_killed}/{total_mutants}; {mode_summary})",
+            f"mutation_audit FAILED: vector_only_kill_pct={vector_only_kill_pct}% ({vec_killed}/{vec_total}, to={vec_timeouts}), "
+            f"overall_kill_pct={kill_pct}% ({total_killed}/{total_mutants}, to={total_timeouts}), "
+            f"delegation={deleg_killed}/{deleg_total} (to={deleg_timeouts}) < floor {min_kill}% [{mode_summary}]",
             file=sys.stderr,
         )
         return 1
 
     print(
-        f"mutation_audit OK: kill_pct={kill_pct}% (floor={min_kill}%), "
-        f"killed={total_killed}/{total_mutants} [{mode_summary}]"
+        f"mutation_audit OK: vector_only_kill_pct={vector_only_kill_pct}% ({vec_killed}/{vec_total}, to={vec_timeouts}), "
+        f"overall_kill_pct={kill_pct}% ({total_killed}/{total_mutants}, to={total_timeouts}), "
+        f"delegation={deleg_killed}/{deleg_total} (to={deleg_timeouts}), floor={min_kill}% [{mode_summary}]"
     )
     return 0
 

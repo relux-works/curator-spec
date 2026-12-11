@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://curator.example/spec/v2/schemas/curator-trust-records.schema.json",
-  "title": "Curator v2 PQC Registry & SealLink v1.0.0-draft.26 Byte-Compatible Trust Records (Wrapped {payload, signatures} Envelopes, PQ-ONLY ThresholdPolicy, Typed Batch/Checkpoints Proofs, Zero Null in Signed Records)",
+  "title": "Curator v2 PQC Registry & PQC-Ledger Byte-Compatible Trust Records (Curator PQC v4 H_tag512 Wrapped {payload, signatures} Envelopes, PQ-ONLY ThresholdPolicy, Typed Batch/Checkpoints Proofs, Zero Null in Signed Records; DEC-28)",
   "oneOf": [
     { "$ref": "#/$defs/RegistryCheckpoint" },
     { "$ref": "#/$defs/RegistryConsistencyResponse" },
@@ -16,7 +16,7 @@
   ],
   "$defs": {
     "BatchMerkleProof": {
-      "description": "SealLink v1.0.0-draft.26 batch_root RFC 9162 inclusion proof over d_i = H_tag('seallink-log-entry/1', kind_byte || content_addr_32B), L_i = H_tag('seallink-merkle-leaf/1', d_i), M(L, R) = H_tag('seallink-merkle-node/1', L || R).",
+      "description": "Canonical batch_root RFC 9162 inclusion proof over d_i = H_tag('seallink-log-entry/1', kind_byte || content_addr_32B), L_i = H_tag('seallink-merkle-leaf/1', d_i), M(L, R) = H_tag('seallink-merkle-node/1', L || R).",
       "type": "object",
       "additionalProperties": false,
       "required": ["tree_domain", "tree_size", "leaf_index", "audit_path"],
@@ -28,7 +28,7 @@
       }
     },
     "CheckpointsInclusionProof": {
-      "description": "SealLink v1.0.0-draft.26 checkpoints_root RFC 9162 inclusion proof over C_i = H_tag('seallink-log-ckpt-leaf/1', uint64_be(i+1) || checkpoint_state_id_32B), M(L, R) = H_tag('seallink-log-ckpt-node/1', L || R).",
+      "description": "Canonical checkpoints_root RFC 9162 inclusion proof over C_i = H_tag('seallink-log-ckpt-leaf/1', uint64_be(i+1) || checkpoint_state_id_32B), M(L, R) = H_tag('seallink-log-ckpt-node/1', L || R).",
       "type": "object",
       "additionalProperties": false,
       "required": ["tree_domain", "tree_size", "leaf_index", "audit_path"],
@@ -40,7 +40,7 @@
       }
     },
     "ConsistencyProof": {
-      "description": "RFC 9162 §2.1.4 checkpoints_root consistency proof (unsigned presenter failure ALWAYS refuses non-closing TICKET_PROOF_INVALID with ZERO durable_close, matching SealLink v1.0.0-draft.26 SPEC-05 §6).",
+      "description": "RFC 9162 §2.1.4 checkpoints_root consistency proof (unsigned presenter failure ALWAYS refuses non-closing TICKET_PROOF_INVALID with ZERO durable_close per PROFILE-registry-service-v1).",
       "type": "object",
       "additionalProperties": false,
       "required": ["first_size", "second_size", "proof_hashes"],
@@ -53,10 +53,10 @@
     "DenialKey": {
       "type": "string",
       "pattern": "^(act|rel|cred|target):[0-9a-f]{64}\\|\\*$",
-      "description": "SealLink v1.0.0-draft.26 canonical 4-key denial universe: target:<target_sha256>|* (seallink-artifact-id/1), rel:<release_id>|* (release.payload.release_id), act:<act_id>|* (notary.payload.act_id), or cred:<cred_id>|* (SHA256(JCS(signatures.policy)).hex())."
+      "description": "Canonical 4-key denial universe: target:<target_sha256>|* (seallink-artifact-id/1), rel:<release_id>|* (release.payload.release_id), act:<act_id>|* (notary.payload.act_id), or cred:<cred_id>|* (SHA256(JCS(signatures.policy)).hex())."
     },
     "Smt256Proof": {
-      "description": "SealLink v1.0.0-draft.26 Fixed-Depth-256 Sparse Merkle Tree proof: k = SHA256(UTF8(denial_key)); empty D[0]=H_tag('seallink-smt-empty/1',''); included leaf L(k,v)=H_tag('seallink-smt-leaf/1', k || state_record_content_addr_32B); bitmap_hex (32 B, MSB-first bit d=0..255) paired 1-to-1 with bottom-up siblings[] (non-canonical empty sibling forbidden).",
+      "description": "Fixed-Depth-256 Sparse Merkle Tree proof: k = SHA256(UTF8(denial_key)); empty D[0]=H_tag('seallink-smt-empty/1',''); included leaf L(k,v)=H_tag('seallink-smt-leaf/1', k || state_record_content_addr_32B); bitmap_hex (32 B, MSB-first bit d=0..255) paired 1-to-1 with bottom-up siblings[] (non-canonical empty sibling forbidden).",
       "type": "object",
       "additionalProperties": false,
       "required": ["denial_key", "state", "bitmap_hex", "siblings"],
@@ -148,7 +148,7 @@
       }
     },
     "ReleaseRecord": {
-      "description": "SealLink v1.0.0-draft.26 wrapped envelope {payload, signatures} for seallink-release/1 (zero re-sign parity between https-witness and seallink-trust-v1).",
+      "description": "Curator PQC v4 (H_tag512, DEC-28) wrapped envelope {payload, signatures} for seallink-release/1 (zero re-sign parity between https-witness and seallink-trust-v1).",
       "type": "object",
       "additionalProperties": false,
       "required": ["payload", "signatures"],
@@ -171,7 +171,7 @@
       }
     },
     "ArtifactNotarization": {
-      "description": "SealLink v1.0.0-draft.26 wrapped envelope {payload, signatures} for seallink-notary/1.",
+      "description": "Curator PQC v4 (H_tag512, DEC-28) wrapped envelope {payload, signatures} for seallink-notary/1.",
       "type": "object",
       "additionalProperties": false,
       "required": ["payload", "signatures"],
@@ -208,7 +208,7 @@
       }
     },
     "LogRevocation": {
-      "description": "SealLink v1.0.0-draft.26 wrapped envelope {payload, signatures} for seallink-log-revocation/1 (state_seq >= 1; prev_record_id required iff state_seq >= 2).",
+      "description": "Curator PQC v4 (H_tag512, DEC-28) wrapped envelope {payload, signatures} for seallink-log-revocation/1 (state_seq >= 1; prev_record_id required iff state_seq >= 2).",
       "type": "object",
       "additionalProperties": false,
       "required": ["payload", "signatures"],
@@ -238,7 +238,7 @@
       }
     },
     "LogReinstatement": {
-      "description": "SealLink v1.0.0-draft.26 wrapped envelope {payload, signatures} for seallink-log-reinstatement/1 (state_seq >= 2 and prev_record_id mandatory; authorized strictly by revocation_authority role).",
+      "description": "Curator PQC v4 (H_tag512, DEC-28) wrapped envelope {payload, signatures} for seallink-log-reinstatement/1 (state_seq >= 2 and prev_record_id mandatory; authorized strictly by revocation_authority role).",
       "type": "object",
       "additionalProperties": false,
       "required": ["payload", "signatures"],

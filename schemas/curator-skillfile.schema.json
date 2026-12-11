@@ -87,20 +87,7 @@
         "name": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
         "source": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
         "dir": { "type": "string", "maxLength": 512, "pattern": "^(|[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]+(/[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]+)*)$" },
-        "tag_prefix": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 64,
-          "pattern": "^[a-z0-9_][a-z0-9._/-]*$",
-          "not": {
-            "anyOf": [
-              { "pattern": "\\.\\." },
-              { "pattern": "//" },
-              { "pattern": "/\\." },
-              { "pattern": "\\.[Ll][Oo][Cc][Kk]($|/)" }
-            ]
-          }
-        },
+        "tag_prefix": { "$ref": "curator-common.schema.json#/$defs/GitTagPrefix" },
         "range": { "type": "string", "minLength": 1, "maxLength": 64 },
         "tag": { "$ref": "curator-common.schema.json#/$defs/GitTagName" },
         "revision": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" }

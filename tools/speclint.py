@@ -35,16 +35,11 @@ HEX40_RE = re.compile(r"^[0-9a-f]{40}\Z")
 DRAFT_VERSION_RE = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-draft\.(0|[1-9][0-9]*)\Z")
 RC_VERSION_RE = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-rc\.[1-9][0-9]*\Z")
 FINAL_VERSION_RE = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\Z")
-SEALLINK_PIN_VERSION_RE = re.compile(
-    r"^([1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-(?:(draft)\.([1-9][0-9]*)|(rc)\.([1-9][0-9]*)))?\Z"
-)
 SEMVER_STRICT_RE = re.compile(
     r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
     r"(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?"
     r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?\Z"
 )
-MIN_SEALLINK_VERSION = "1.0.0-draft.26"
-MIN_SEALLINK_TUPLE = (1, 0, 0, 0, 26)
 RESERVED_NON_DRAFT_TLDS = (
     "example",
     "test",
@@ -127,8 +122,16 @@ def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return out
 
 
+def _reject_json_constant(token: str) -> Any:
+    raise ValueError(f"forbidden non-RFC8259 JSON constant: {token!r}")
+
+
 def load_json(path: Path) -> Any:
-    return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_reject_duplicate_json_keys)
+    return json.loads(
+        path.read_text(encoding="utf-8"),
+        object_pairs_hook=_reject_duplicate_json_keys,
+        parse_constant=_reject_json_constant,
+    )
 
 
 def sha256_bytes(data: bytes) -> str:
@@ -136,9 +139,15 @@ def sha256_bytes(data: bytes) -> str:
 
 
 def _h_tag_lint(tag: str, data: bytes) -> bytes:
-    """Zero-dependency SealLink/Curator BIP-340-style tagged SHA-256 helper for Gate 4 (T-1)."""
+    """Zero-dependency tagged SHA-256 helper for Gate 4 (T-1)."""
     th = hashlib.sha256(tag.encode("utf-8")).digest()
     return hashlib.sha256(th + th + data).digest()
+
+
+def _h_tag512_lint(tag: str, data: bytes) -> bytes:
+    """Zero-dependency tagged SHA-512 helper (DEC-28 signing_digest_512) for Gate 4 (T-1)."""
+    th = hashlib.sha512(tag.encode("utf-8")).digest()
+    return hashlib.sha512(th + th + data).digest()
 
 
 def _jcs_encode_lint(
@@ -213,13 +222,14 @@ DIRECT_NON_WIRE_INPUT_KEYS: dict[str, frozenset[str]] = {
     "v1_translate": frozenset({"default_name", "enabled_modules", "legacy_kind", "raw_doc", "raw_text"}),
     "dir_tree_digest": frozenset({"alg", "entries", "max_tree_file_bytes", "max_tree_files", "max_tree_total_bytes", "source_mode"}),
     "crypto_policy": frozenset({
-        "alg", "anchor_alg", "anchor_log_id", "anchor_policy_sha256", "anchor_pubkey", "anchor_roles",
-        "caller_pinned_policy_sha256", "client_version", "clock_skew_seconds", "denied_algorithms",
-        "digest_hex", "digest_mismatch", "domain_prefix", "enabled_modules", "git_object_b64",
-        "git_object_kind", "git_object_utf8", "key_invalid", "min_pq_category", "min_suite",
-        "multi_signatures", "not_after", "not_after_unix", "not_before", "not_before_unix", "now_utc",
-        "object_log_id", "pinned_policy_sha256", "pubkey", "pubkey_hex", "raw_payload_sha512_hex",
-        "read_only", "required_role", "revoked_at_unix", "sig", "sig_hex", "signature_set", "sigs",
+        "alg", "allowed_crypto_families", "anchor_alg", "anchor_log_id", "anchor_policy_sha256",
+        "anchor_pubkey", "anchor_roles", "caller_pinned_policy_sha256", "classical_digest_hex",
+        "client_version", "clock_skew_seconds", "denied_algorithms", "digest_hex", "digest_mismatch",
+        "domain_prefix", "enabled_modules", "git_object_b64", "git_object_kind", "git_object_utf8",
+        "key_invalid", "min_pq_category", "min_suite", "multi_signatures", "not_after",
+        "not_after_unix", "not_before", "not_before_unix", "now_utc", "object_log_id",
+        "pinned_policy_sha256", "pubkey", "pubkey_hex", "raw_payload_sha512_hex", "read_only",
+        "required_role", "revoked_at_unix", "sig", "sig_hex", "signature_set", "sigs",
         "simulated_log_compromised", "threshold", "threshold_policy", "trust_anchors",
     }),
     "http_redirects": frozenset({
@@ -267,6 +277,7 @@ DIGEST_COMPUTE_INPUT_KEYS: dict[str, frozenset[str]] = {
     "scope_lock": frozenset({"canonical_project_root"}),
     "go_scan_surface": frozenset({"entries"}),
     "checkpoint_state_id": frozenset({"checkpoint"}),
+    "signing_digest_512": frozenset({"record_type", "tag", "body"}),
     "cred_id": frozenset({"policy"}),
     "projection_digest": frozenset({"projection_plan"}),
     "toolchain_digest": frozenset({"compiler", "platform", "version", "binary_sha256"}),
@@ -281,6 +292,9 @@ DIGEST_COMPUTE_INPUT_KEYS: dict[str, frozenset[str]] = {
     "project_context_copy": frozenset({"modules"}),
     "test_id": frozenset({"seed_hex", "k", "prefix"}),
     "test_cap": frozenset({"seed_hex", "label", "seq"}),
+    "model_bundle_sha256": frozenset({"entries"}),
+    "gateway_template_digest": frozenset({"template"}),
+    "route_witness_digest": frozenset({"witness"}),
 }
 
 DISPATCHED_INPUT_KEYS: dict[tuple[str, str], frozenset[str]] = {
@@ -298,6 +312,10 @@ DISPATCHED_INPUT_KEYS: dict[tuple[str, str], frozenset[str]] = {
         "permissions_locked", "permissions_mapping", "system_owner_untrusted",
         "system_permissions_level", "system_posture", "test_system_config_with_real_policy_present",
         "windows_programdata_env_mismatch",
+        "network_gateway", "gateway_locked", "cli_network_gateway",
+        "allow_local_models", "system_allow_local_models",
+        "allow_destructive_bypass", "system_allow_destructive_bypass_locked", "destructive_bypass_qualified",
+        "owner", "no_defaults", "cli_harness", "project_default_harness", "machine_default_harness",
     }),
     ("policy_eval", "implicit_bind"): frozenset({"repo_edge_case", "implicit_bind_policy"}),
     ("policy_eval", "consent_check"): frozenset({
@@ -334,7 +352,7 @@ DISPATCHED_INPUT_KEYS: dict[tuple[str, str], frozenset[str]] = {
         "session_exists", "expected_fencing_token", "observed_fencing_token", "posture", "owner",
         "required_capability", "frozen_capabilities", "operation_tombstoned_or_expired",
         "previous_digest", "request_digest", "env_secret_channel", "ephemeral_pipe_handshake_hex",
-        "expected_pipe_nonce", "env_secret_pipe_nonce", "ephemeral_pipe_payload_jcs",
+        "expected_pipe_nonce", "env_secret_pipe_nonce",
         "peek_unread_bytes", "client_pid_matches", "client_creation_time_matches",
         "server_pid_matches", "frame_has_trailing_lf", "platform", "scm_num_fds", "msg_ctrunc",
         "peer_cred_verified_accept", "peer_cred_verified_connect", "fd_is_readonly", "fd_is_fifo",
@@ -370,6 +388,8 @@ DISPATCHED_INPUT_KEYS: dict[tuple[str, str], frozenset[str]] = {
         "native_trust_projection_target_path", "workspace_path", "denied_permission_selectors",
         "denied_passthrough_selectors", "forbidden_args", "binary_path", "provider_argv",
         "qualified_provider_flags", "allowlisted_native_tail", "passthrough_args",
+        "core_synthesized_no_proxy", "internal_no_proxy_suffixes", "blocked_hosts",
+        "gateway_proxy_auth_vars", "permission_escalation_env_present",
     }),
     ("home_launch_gate", "lease_and_exec"): frozenset({
         "existing_lease_phase", "existing_start_receipt", "launch_id_already_used",
@@ -420,6 +440,7 @@ DISPATCHED_INPUT_KEYS: dict[tuple[str, str], frozenset[str]] = {
         "enabled_modules", "kind", "platform", "posture", "alg", "hex", "rel_posix_path", "tool",
         "module_name", "attr_name", "entry_rel_posix", "manager_home", "observed_text", "observed_hex",
         "tracked_bin_files", "project_id", "root_hash32", "qualified_python3",
+        "launcher_format", "trampoline_sha256", "observed_trampoline_sha256", "pythonpycacheprefix",
     }),
     ("profile_gate", "script_worker"): frozenset({
         "enabled_modules", "python_flags", "script_path", "script_in_sealed_store",
@@ -461,6 +482,31 @@ DISPATCHED_INPUT_KEYS: dict[tuple[str, str], frozenset[str]] = {
     ("profile_gate", "gui_host"): frozenset({
         "enabled_modules", "codesign_valid", "asar_valid", "isolated_instance_ok",
         "check_project_ok", "lease_mode",
+        "gateway_mode", "posture", "tier2_containment", "peer_uid_lookup_supported",
+        "gui_connect_allowed_hosts", "broker_dlp_verified",
+        "login_shell_leak_detected", "post_update_relaunch_unverified",
+    }),
+    ("profile_gate", "network_gateway"): frozenset({
+        "enabled_modules", "action", "posture", "sensitive_egress",
+        "system_locked_gateway", "system_gateway_aliases", "allowed_gateway_origins",
+        "allow_gateway_templates", "prior_slot_binding", "gateway_slot", "gateway_mode",
+        "template_digest", "confirm_digest_matches", "headless", "upstream_base_url",
+        "connect_broker_url",
+        "provider_prefixes", "requested_provider_key", "harness", "dialect",
+        "harness_build_qualified", "content_encoding", "transfer_encoding",
+        "upstream_content_encoding", "upstream_status", "require_zone_echo",
+        "expected_zone", "echoed_zone", "bound_account_id", "observed_account_id",
+        "browser_pid_check_supported", "uds_path", "lifecycle_mode",
+        "attached_endpoint", "operator_extra_args", "allow_local_models",
+        "system_enabled_local_models", "system_allow_attached_local_model",
+        "active_holders", "force", "has_executable_field",
+    }),
+    ("profile_gate", "model_fetcher"): frozenset({
+        "enabled_modules", "fetcher", "allowed_model_fetchers", "sensitive_egress",
+        "allowed_model_hosts", "local_file_allowed_roots", "target_url", "resolved_ip",
+        "tracker_urls", "local_file_path", "max_bytes_quota", "expected_files",
+        "staged_files", "external_plugin", "binary_trusted", "posture",
+        "containment_available", "gc_roots_readable",
     }),
     ("profile_gate", "harness_qual"): frozenset({
         "enabled_modules", "qualification_record_present", "live_probe_mismatch",
@@ -502,7 +548,7 @@ DISPATCHED_INPUT_KEYS: dict[tuple[str, str], frozenset[str]] = {
         "enabled_modules", "ticket", "trust_anchors", "now_utc", "persisted_hwm",
         "expected_target_sha256", "local_tombstones", "clock_skew_seconds",
         "checkpoint_max_age_seconds", "witness_threshold", "notary_quorum", "quorum", "min_suite",
-        "min_pq_category", "denied_algorithms", "read_only",
+        "min_pq_category", "denied_algorithms", "allowed_crypto_families", "read_only",
     }),
 }
 
@@ -688,8 +734,8 @@ def check_schema_rules(node: Any, path_str: str, errors: list[str]) -> None:
 
 
 def _parse_semver_strict(ver: Any) -> tuple[tuple[int, int, int], tuple[str, ...]] | None:
-    """Parse strict SemVer 2.0.0 version into ((major, minor, patch), prerelease_identifiers)."""
-    if not isinstance(ver, str):
+    """Parse strict SemVer 2.0.0 version into ((major, minor, patch), prerelease_identifiers) (NEW-C1A-M2 <=256B)."""
+    if not isinstance(ver, str) or len(ver) > 256:
         return None
     m = SEMVER_STRICT_RE.match(ver)
     if not m:
@@ -735,25 +781,6 @@ def _compare_semver_strict(a: Any, b: Any) -> int | None:
     if len(pre_a) != len(pre_b):
         return -1 if len(pre_a) < len(pre_b) else 1
     return 0
-
-
-def _parse_seallink_pin_version(ver: Any) -> tuple[int, int, int, int, int] | None:
-    """Strictly parse seallink_pin.version into numeric (major, minor, patch, stage_rank, stage_num) (W1.5).
-
-    Stage rank: draft=0, rc=1, final=2. Rejects suffixes/malformed variants like
-    '1.0.0-draft.25a', '1.0.0-draft25', '1.0.0-draft.25-rc1', '1.0.0-draft.01a'.
-    """
-    if not isinstance(ver, str) or len(ver) > 64:
-        return None
-    m = SEALLINK_PIN_VERSION_RE.match(ver)
-    if not m:
-        return None
-    maj, mn, pat = int(m.group(1)), int(m.group(2)), int(m.group(3))
-    if m.group(4) == "draft":
-        return (maj, mn, pat, 0, int(m.group(5)))
-    if m.group(6) == "rc":
-        return (maj, mn, pat, 1, int(m.group(7)))
-    return (maj, mn, pat, 2, 0)
 
 
 def _is_forbidden_non_draft_base_url(base_url: Any) -> str | None:
@@ -877,16 +904,9 @@ def validate_release_config(
         errs.append(
             f"spec-config.json: excluded_non_normative must equal {list(CANONICAL_EXCLUDED_NON_NORMATIVE)!r}"
         )
-    seallink_pin = cfg.get("seallink_pin", {})
-    if not isinstance(seallink_pin, dict) or not seallink_pin.get("version"):
-        errs.append("spec-config.json: missing seallink_pin.version")
-        seallink_pin = {}
-
-    sl_ver = seallink_pin.get("version")
-    sl_parsed = _parse_seallink_pin_version(sl_ver)
-    if sl_ver is not None and (sl_parsed is None or sl_parsed < MIN_SEALLINK_TUPLE):
+    if "seallink_pin" in cfg:
         errs.append(
-            f"spec-config.json: seallink_pin.version={sl_ver!r} MUST match strict SealLink version >= {MIN_SEALLINK_VERSION!r} (DEC-12, W1.5)"
+            "spec-config.json: forbidden obsolete 'seallink_pin' block (removed by DEC-28)"
         )
 
     is_draft_ver = isinstance(version, str) and bool(DRAFT_VERSION_RE.match(version))
@@ -901,31 +921,8 @@ def validate_release_config(
             f"spec-config.json: non-draft version {version!r} MUST NOT have status='draft' (DEC-01)"
         )
 
-    sl_status = seallink_pin.get("status")
-    sl_commit = seallink_pin.get("commit")
-    is_valid_commit = (
-        isinstance(sl_commit, str)
-        and bool(HEX40_RE.match(sl_commit))
-        and sl_commit != "0" * 40
-    )
-
-    if is_draft_ver and spec_status == "draft":
-        if sl_status == "pending-upstream-draft26":
-            if sl_commit is not None:
-                errs.append(
-                    "spec-config.json: seallink_pin.commit must be null when status is 'pending-upstream-draft26'"
-                )
-        elif sl_status == "pinned":
-            if not is_valid_commit:
-                errs.append(
-                    "spec-config.json: seallink_pin.commit must be a non-zero 40-hex SHA when status is 'pinned' (DEC-01)"
-                )
-        else:
-            errs.append(
-                f"spec-config.json: seallink_pin.status must be 'pending-upstream-draft26' or 'pinned' during draft (got {sl_status!r})"
-            )
-    else:
-        # Non-draft version or status (rc* / final): hard-fail all draft placeholders, bad URLs, old SealLink pins & open Core rules!
+    if not (is_draft_ver and spec_status == "draft"):
+        # Non-draft version or status (rc* / final): hard-fail all draft placeholders, bad URLs & open Core rules!
         if spec_status not in ("rc", "final"):
             errs.append(
                 f"spec-config.json: non-draft release MUST have status in ('rc', 'final') (got {spec_status!r}) (DEC-01)"
@@ -937,10 +934,6 @@ def validate_release_config(
         elif spec_status == "final" and not is_final_ver:
             errs.append(
                 f"spec-config.json: status='final' requires bare X.Y.Z version (got {version!r}) (DEC-01)"
-            )
-        if sl_status != "pinned" or not is_valid_commit:
-            errs.append(
-                f"spec-config.json: non-draft release (version={version!r}, status={spec_status!r}) requires seallink_pin.status='pinned' with non-zero 40-hex commit (DEC-01)"
             )
         if domain_status != "finalized":
             errs.append(
@@ -974,8 +967,11 @@ def lint(
     errors: list[str] = []
     warnings: list[str] = []
 
-    if allow_no_jsonschema and check_graph:
-        print("ERROR: --allow-no-jsonschema is forbidden alongside --check-graph (DEC-24)", file=sys.stderr)
+    if allow_no_jsonschema and (check_graph or emit_graph):
+        print(
+            "ERROR: --allow-no-jsonschema is forbidden alongside --check-graph or --emit-graph (DEC-24)",
+            file=sys.stderr,
+        )
         return 1
 
     cfg_path = ROOT / "spec-config.json"
@@ -993,7 +989,6 @@ def lint(
     version = cfg["version"]
     base_url = cfg["spec_base_url"].rstrip("/")
     schema_draft = cfg["schema_draft"]
-    seallink_pin = cfg.get("seallink_pin", {})
 
     # 1. Load & validate all 16 registries
     reg_dir = ROOT / "registry"
@@ -1116,6 +1111,10 @@ def lint(
                 errors.append(
                     f"registry/crypto-algorithms.json: alg {aid!r} invalid suite_tier {a.get('suite_tier')!r}"
                 )
+            if "seallink_status" in a or not isinstance(a.get("curator_pqc_status"), str):
+                errors.append(
+                    f"registry/crypto-algorithms.json: alg {aid!r} must use curator_pqc_status (not seallink_status; DEC-28)"
+                )
             if (
                 a.get("family") == "signature"
                 and a.get("status") == "mti_v2"
@@ -1228,7 +1227,7 @@ def lint(
                     errors.append(
                         f"registry/knobs.json: duration knob {k['address']} MUST have min > 0 (zero never infinite)"
                     )
-            if k.get("type") == "string_set":
+            if k.get("type") in ("string_set", "nullable_string_set"):
                 if k.get("empty_list_meaning") not in ("admits_nothing", "denies_nothing", "no_restriction"):
                     errors.append(
                         f"registry/knobs.json: list knob {k['address']} MUST declare empty_list_meaning (M20)"
@@ -1410,7 +1409,7 @@ def lint(
         has_jsonschema = True
     except ImportError:
         has_jsonschema = False
-        if allow_no_jsonschema and not check_graph:
+        if allow_no_jsonschema and not check_graph and not emit_graph:
             warnings.append(
                 "jsonschema not installed; --allow-no-jsonschema enabled: skipping Draft 2020-12 meta-schema and Gate 3 vector schema parity checks"
             )
@@ -1538,17 +1537,16 @@ def lint(
                     f"SSOT drift (D8-S01): {sfile} {'.'.join(path_keys)} must $ref {expected_gtn_ref!r} (got {node.get('$ref')!r})"
                 )
 
-    # Gate 1 (D8-B07): DEC-20 curator-rc1-evidence language-neutrality & unique platform_skips check
+    # Gate 1 (D8-B07, B-T07e): Strict DEC-20 curator-rc1-evidence language-neutrality check (no hardcoded implementation keys)
     if "schemas/curator-rc1-evidence.schema.json" in schema_docs:
         rc1_sc = schema_docs["schemas/curator-rc1-evidence.schema.json"]
         rc1_impls = rc1_sc.get("properties", {}).get("implementations", {})
-        forbidden_lang_keys = {"rust_impl", "go_impl", "python_impl", "swift_impl", "ts_impl", "java_impl", "cpp_impl", "node_impl"}
         impl_props = set(rc1_impls.get("properties", {}).keys()) if isinstance(rc1_impls.get("properties"), dict) else set()
         impl_reqs = set(rc1_impls.get("required", [])) if isinstance(rc1_impls.get("required"), list) else set()
-        bad_lang = sorted((impl_props | impl_reqs) & forbidden_lang_keys)
-        if bad_lang:
+        if impl_props or impl_reqs:
             errors.append(
-                f"SSOT drift (D8-B07, DEC-20): schemas/curator-rc1-evidence.schema.json hardcodes language-specific implementation keys {bad_lang!r}"
+                f"SSOT drift (D8-B07, B-T07e, DEC-20): schemas/curator-rc1-evidence.schema.json#properties.implementations "
+                f"MUST NOT hardcode properties or required keys (found properties={sorted(impl_props)!r}, required={sorted(impl_reqs)!r})"
             )
         if rc1_impls.get("minProperties", 0) < 2:
             errors.append(
@@ -2073,6 +2071,77 @@ def lint(
                                 f"{vrel}: {cid} {runner} unknown/misspelled input key(s) {unknown_ks!r} (D8-T08)"
                             )
 
+                # B-T07(b): Closed nested dict & list-of-dict key allowlist validation across non-wire_validate vectors
+                _sub = cinp.get("op") if runner in DISPATCHED_RUNNERS else (cinp.get("kind") if runner == "digest_compute" else "")
+                if isinstance(_sub, str):
+                    _nested_specs: dict[tuple[str, str, str], tuple[frozenset[str], frozenset[str]]] = {
+                        ("artifact_target_id", "", "artifact_identity"): (frozenset({"scheme", "digest", "params"}), frozenset()),
+                        ("cli_contract_gate", "claims_check", "existing_claims[]"): (frozenset({"key_kind", "key", "mode", "owner", "lease_id", "fencing_token", "workspace_file_id", "parent_dir_file_id", "leaf_hex", "opaque_claim", "created_root_file_id", "created_root_key"}), frozenset()),
+                        ("cli_contract_gate", "claims_check", "incoming"): (frozenset({"key_kind", "key", "mode", "owner", "lease_id", "fencing_token", "workspace_file_id", "parent_dir_file_id", "leaf_hex", "opaque_claim", "created_root_file_id", "created_root_key"}), frozenset()),
+                        ("cli_contract_gate", "claims_check", "parent_dir_file_id"): (frozenset({"platform", "volume_id", "file_id", "boot_id", "volume_uuid"}), frozenset()),
+                        ("cli_contract_gate", "claims_check", "workspace_file_id"): (frozenset({"platform", "volume_id", "file_id", "boot_id", "volume_uuid"}), frozenset()),
+                        ("crash_recover", "", "steps[]"): (frozenset({"op", "committed", "target_present", "file_id_matches", "preimage_matches", "staging_intact", "staging_file_id_matches", "target_equals_staging", "parent_dir_file_id_matches", "no_follow_ok", "nlink", "sealed_before_verify", "generation_manifest_matches", "all_files_and_binaries_match"}), frozenset()),
+                        ("crypto_policy", "", "multi_signatures[]"): (frozenset({"key_id", "alg", "pubkey", "pubkey_hex", "sig", "sig_hex", "signature_set", "threshold_policy", "sigs", "client_version"}), frozenset({"anchor_roles", "required_role", "digest_hex"})),
+                        ("crypto_policy", "", "signature_set"): (frozenset({"policy", "sigs"}), frozenset()),
+                        ("crypto_policy", "", "threshold_policy"): (frozenset({"alg", "m", "pks", "policy", "sigs"}), frozenset({"extra"})),
+                        ("crypto_policy", "", "trust_anchors[]"): (frozenset({"key_id", "alg", "pubkey", "policy_sha256", "roles", "log_id", "not_before_unix", "not_after_unix", "revoked_at_unix", "supersedes_key_id"}), frozenset()),
+                        ("dependency_resolve", "", "roots[]"): (frozenset({"name", "source_id", "dir", "mode", "range", "tag", "revision", "tag_prefix"}), frozenset()),
+                        ("digest_compute", "anchor_set_digest", "trust_anchors[]"): (frozenset({"key_id", "alg", "pubkey", "policy_sha256", "roles", "log_id", "not_before_unix", "not_after_unix", "revoked_at_unix", "supersedes_key_id"}), frozenset()),
+                        ("digest_compute", "capability_digest", "files[]"): (frozenset({"path", "mode", "digest", "resume_class"}), frozenset()),
+                        ("digest_compute", "checkpoint_state_id", "checkpoint"): (frozenset({"type", "log_id", "checkpoint_seq", "tree_size", "checkpoints_root", "batch_size", "batch_root", "revocation_state_seq", "denials_root", "issued_at_unix", "witness_signatures"}), frozenset()),
+                        ("digest_compute", "go_scan_surface", "entries[]"): (frozenset({"path", "kind", "mode", "sha256"}), frozenset()),
+                        ("digest_compute", "l2_inventory", "entries[]"): (frozenset({"path", "kind", "mode", "size"}), frozenset()),
+                        ("digest_compute", "mcp_approval", "mcp_entries[]"): (frozenset({"name", "endpoint", "url", "server", "auth", "exposure_class"}), frozenset()),
+                        ("digest_compute", "model_bundle_sha256", "entries[]"): (frozenset({"rel_path", "bytes", "sha256"}), frozenset()),
+                        ("digest_compute", "run_request_digest", "workspace_file_id"): (frozenset({"platform", "volume_id", "file_id", "boot_id", "volume_uuid"}), frozenset()),
+                        ("digest_compute", "system_digest", "files[]"): (frozenset({"path", "mode", "digest", "resume_class"}), frozenset()),
+                        ("dir_tree_digest", "", "entries[]"): (frozenset({"path", "kind", "content", "content_hex", "executable", "nlink"}), frozenset({"content_utf8", "mode"})),
+                        ("git_resolve_and_delta", "", "constraint"): (frozenset({"range", "tag", "revision", "tag_prefix"}), frozenset()),
+                        ("git_resolve_and_delta", "", "old_lock_member"): (frozenset({"commit", "dir", "version"}), frozenset()),
+                        ("home_launch_gate", "gateway_and_passthrough", "allowlisted_native_tail[]"): (frozenset({"flag", "arity", "value_pattern"}), frozenset()),
+                        ("home_launch_gate", "gateway_and_passthrough", "qualified_provider_flags[]"): (frozenset({"flag", "arity", "value_pattern"}), frozenset()),
+                        ("home_launch_gate", "home_origin_check", "provisioning_origin"): (frozenset({"credential_domain", "initial_lock_digest", "profile_name"}), frozenset()),
+                        ("home_launch_gate", "lease_and_exec", "consumed_entries[]"): (frozenset({"launch_id", "issued_at_unix", "consumed_at_unix"}), frozenset()),
+                        ("http_redirects", "", "hops[]"): (frozenset({"status", "location", "resolved_ip", "resolved_ips"}), frozenset()),
+                        ("ownership_and_commands", "command_check", "exports[]"): (frozenset({"command", "owner"}), frozenset()),
+                        ("ownership_and_commands", "marker_check", "actual_entries[]"): (frozenset({"path", "kind", "nlink"}), frozenset()),
+                        ("profile_gate", "build_go", "scan_files[]"): (frozenset({"path", "sha256", "size", "mode", "content", "content_hex", "module_path", "module_version"}), frozenset()),
+                        ("profile_gate", "build_go", "vendored_packages[]"): (frozenset({"module_path", "module_version", "package_rel_dir", "package_tree_sha256"}), frozenset()),
+                        ("profile_gate", "mcp_gate", "mcp_entries[]"): (frozenset({"name", "endpoint_url", "server", "command"}), frozenset()),
+                        ("profile_gate", "model_fetcher", "expected_files[]"): (frozenset({"rel_path", "bytes", "sha256"}), frozenset()),
+                        ("profile_gate", "model_fetcher", "staged_files[]"): (frozenset({"rel_path", "bytes", "sha256", "kind", "nlink"}), frozenset()),
+                        ("profile_gate", "project_context_gate", "approved_copy"): (frozenset({"copy_digest", "modules"}), frozenset()),
+                        ("profile_gate", "skill_content_audit", "files[]"): (frozenset({"path", "content"}), frozenset()),
+                        ("profile_gate", "tool_provision", "wheel_entries[]"): (frozenset({"path", "kind"}), frozenset()),
+                        ("trust_proof_gate", "gatekeeper_eval", "notary_verdicts[]"): (frozenset({"key_id", "verdict", "act_id", "cred_id", "signature_set", "threshold_policy", "sigs", "supersedes_key_id", "revoked", "alg", "pubkey", "policy_sha256"}), frozenset({"lineage_root_id"})),
+                        ("trust_proof_gate", "gatekeeper_eval", "trust_anchors[]"): (frozenset({"key_id", "alg", "pubkey", "policy_sha256", "roles", "log_id", "not_before_unix", "not_after_unix", "revoked_at_unix", "supersedes_key_id"}), frozenset()),
+                        ("trust_proof_gate", "smt256_verify", "release_policy"): (frozenset({"alg", "m", "pks"}), frozenset()),
+                        ("trust_proof_gate", "verify_trust_ticket", "persisted_hwm"): (frozenset({"log_id", "checkpoint_seq", "tree_size", "checkpoints_root", "batch_root", "revocation_state_seq", "denials_root"}), frozenset()),
+                        ("trust_proof_gate", "verify_trust_ticket", "trust_anchors[]"): (frozenset({"key_id", "alg", "pubkey", "policy_sha256", "roles", "log_id", "not_before_unix", "not_after_unix", "revoked_at_unix", "supersedes_key_id"}), frozenset()),
+                        ("trust_proof_gate", "witness_quorum", "trust_anchors[]"): (frozenset({"key_id", "alg", "pubkey", "policy_sha256", "roles", "log_id", "not_before_unix", "not_after_unix", "revoked_at_unix", "supersedes_key_id"}), frozenset()),
+                        ("trust_proof_gate", "witness_quorum", "witness_signatures[]"): (frozenset({"key_id", "alg", "signature_set", "valid"}), frozenset()),
+                        ("verdict_compose", "", "checks[]"): (frozenset({"observation", "verdict", "refusal_code", "commit_failed", "scope"}), frozenset()),
+                    }
+                    for nk, nv in cinp.items():
+                        if isinstance(nv, dict) and (runner, _sub, nk) in _nested_specs:
+                            _allow_n, _neg_n = _nested_specs[(runner, _sub, nk)]
+                            _eff_allow = _allow_n if verdict == "admit" else (_allow_n | _neg_n)
+                            _bad_n = sorted(set(nv.keys()) - _eff_allow)
+                            if _bad_n:
+                                errors.append(
+                                    f"{vrel}: {cid} {runner}({_sub or '-'}).{nk} unknown/dead nested key(s) {_bad_n!r} (B-T07b)"
+                                )
+                        elif isinstance(nv, list) and (runner, _sub, nk + "[]") in _nested_specs:
+                            _allow_n, _neg_n = _nested_specs[(runner, _sub, nk + "[]")]
+                            _eff_allow = _allow_n if verdict == "admit" else (_allow_n | _neg_n)
+                            for _ni, _nitem in enumerate(nv):
+                                if isinstance(_nitem, dict):
+                                    _bad_n = sorted(set(_nitem.keys()) - _eff_allow)
+                                    if _bad_n:
+                                        errors.append(
+                                            f"{vrel}: {cid} {runner}({_sub or '-'}).{nk}[{_ni}] unknown/dead nested key(s) {_bad_n!r} (B-T07b)"
+                                        )
+
         for case in suite_cases:
             cid = case.get("case_id", "<unknown>")
             verdict = case.get("expected", {}).get("verdict")
@@ -2100,6 +2169,59 @@ def lint(
                             errors.append(
                                 f"{vrel}: refusal case {cid!r} ({c_runner}/{c_op!r}) positive_control_id {pcid!r} has mismatched op={pc_op!r} (D8-T08)"
                             )
+                    # B-T07(c): Same sub-op kind/action/osc_kind parity on positive_control_id
+                    if pc_runner == c_runner:
+                        _cinp_pc = case.get("inputs") or {}
+                        _pinp_pc = pc_case.get("inputs") or {}
+                        _cop_pc = _cinp_pc.get("op") if c_runner in DISPATCHED_RUNNERS else None
+                        _subop_rules: dict[tuple[str, str | None], tuple[str, frozenset[str], str | None]] = {
+                            ("digest_compute", None): ("kind", frozenset(DIGEST_COMPUTE_INPUT_KEYS.keys()), None),
+                            ("profile_gate", "launcher_render"): (
+                                "kind",
+                                frozenset({
+                                    "generation_binary", "generation_script_worker", "generation_wheel",
+                                    "project_bin", "project_bin_script_worker", "project_bin_wheel",
+                                    "project_gitattributes", "project_gitignore", "wheel_entrypoint",
+                                }),
+                                None,
+                            ),
+                            ("profile_gate", "mcp_gate"): (
+                                "action",
+                                frozenset({
+                                    "validate_endpoint", "validate_entries", "compute_project_id",
+                                    "verify_owned_entry", "remove_owned_entry", "restore_owned_entry",
+                                }),
+                                None,
+                            ),
+                            ("cli_contract_gate", "claims_check"): (
+                                "action",
+                                frozenset({"derive_key", "check_conflict", "rekey_parent_leaf"}),
+                                None,
+                            ),
+                            ("cli_contract_gate", "project_and_resume_parse"): (
+                                "action",
+                                frozenset({"resolve_resume", "resolve_run_target", "register_alias"}),
+                                None,
+                            ),
+                            ("profile_gate", "osc_frame"): ("osc_kind", frozenset({"7501", "7577"}), "7501"),
+                            ("profile_gate", "network_gateway"): ("action", frozenset({"slot_resolve", "data_plane", "local_model", "harness_route"}), None),
+                        }
+                        _sub_rule = _subop_rules.get((c_runner, _cop_pc))
+                        if _sub_rule is not None:
+                            _skey, _svalid, _sdef = _sub_rule
+                            _cval = _cinp_pc.get(_skey, _sdef)
+                            _pval = _pinp_pc.get(_skey, _sdef)
+                            if c_runner == "cli_contract_gate" and _cop_pc == "claims_check" and _cval is None:
+                                if _pval is not None:
+                                    errors.append(
+                                        f"{vrel}: refusal case {cid!r} (claims_check claim-mode, action=None) "
+                                        f"positive_control_id {pcid!r} has mismatched action={_pval!r} (B-T07c)"
+                                    )
+                            elif isinstance(_cval, str) and _cval in _svalid and _cval != _pval:
+                                errors.append(
+                                    f"{vrel}: refusal case {cid!r} ({c_runner}/{_cop_pc or '-'} {_skey}={_cval!r}) "
+                                    f"positive_control_id {pcid!r} has mismatched {_skey}={_pval!r} (B-T07c)"
+                                )
                     c_mod = case.get("module")
                     pc_mod = pc_case.get("module")
                     if c_mod == "core" and pc_mod != "core":
@@ -2154,8 +2276,12 @@ def lint(
         in_code_fence = False
         table_seen_header: dict[str, bool] = {}
         direct_runner_outputs: dict[str, str] = {}
+        direct_runner_inputs: dict[str, str] = {}
         digest_kind_outputs: dict[str, str] = {}
+        digest_kind_inputs: dict[str, str] = {}
         dispatched_runner_outputs: dict[tuple[str, str], str] = {}
+        dispatched_runner_inputs: dict[tuple[str, str], str] = {}
+        s45_override_rows: list[tuple[int, str, str, str]] = []
         ndjson_table_rows: dict[str, tuple[int, str]] = {}
         expected_table_cols = {
             "s2_ndjson": 3,
@@ -2235,12 +2361,14 @@ def lint(
                 if not m_r:
                     errors.append(f"vectors/RUNNERS.md:{lineno}: invalid runner name cell {cols[0]!r} in §4.1")
                 else:
+                    direct_runner_inputs[m_r.group(1)] = cols[2]
                     direct_runner_outputs[m_r.group(1)] = cols[3]
             elif section_id == "s4_2_digest":
                 m_k = re.fullmatch(r"`([a-z0-9_]+)`", cols[0])
                 if not m_k:
                     errors.append(f"vectors/RUNNERS.md:{lineno}: invalid digest kind cell {cols[0]!r} in §4.2")
                 else:
+                    digest_kind_inputs[m_k.group(1)] = cols[1]
                     digest_kind_outputs[m_k.group(1)] = cols[2]
             elif section_id == "s4_3_dispatched":
                 m_r = re.fullmatch(r"`([a-z0-9_]+)`", cols[0])
@@ -2248,7 +2376,10 @@ def lint(
                 if not m_r or not m_o:
                     errors.append(f"vectors/RUNNERS.md:{lineno}: invalid runner/op cells ({cols[0]!r}, {cols[1]!r}) in §4.3")
                 else:
+                    dispatched_runner_inputs[(m_r.group(1), m_o.group(1))] = cols[2]
                     dispatched_runner_outputs[(m_r.group(1), m_o.group(1))] = cols[3]
+            elif section_id == "s4_5_overrides":
+                s45_override_rows.append((lineno, cols[0], cols[1], cols[2]))
 
         # Enforce per-runner (and per-(runner, op) / per-kind) Exact Output Keys documentation (D8-B01/D8-B03/D8-T08)
         missing_out_key_reports: set[str] = set()
@@ -2303,25 +2434,105 @@ def lint(
                             missing_out_key_reports.add(msg)
                             errors.append(msg)
 
-        # Cross-check the 3 RUNNERS.md §2 canonical_ndjson_sha256 digests under --check-graph (R3 D8-T08, T-1 zero-dep)
-        if check_graph:
-            if set(ndjson_table_rows.keys()) != {"all", "core-store", "core-launch"}:
-                errors.append(
-                    f"vectors/RUNNERS.md §2: missing required canonical_ndjson_sha256 rows (found {sorted(ndjson_table_rows.keys())!r})"
-                )
+        # B-T07(a): Validate RUNNERS.md §4.1/§4.2/§4.3 Input Keys & §4.5 refusal-order override table
+        def _cell_mentions_key(cell_text: str, key_name: str) -> bool:
+            return re.search(rf"(?<![A-Za-z0-9_]){re.escape(key_name)}(?![A-Za-z0-9_])", cell_text) is not None
+
+        for rname_in, allowed_in in sorted(DIRECT_NON_WIRE_INPUT_KEYS.items()):
+            in_cell = direct_runner_inputs.get(rname_in)
+            if in_cell is None:
+                errors.append(f"vectors/RUNNERS.md §4.1: missing direct runner row for `{rname_in}` (B-T07a)")
             else:
-                try:
-                    computed_ndjson = _compute_expected_ndjson_digests(all_suite_cases)
+                for ik in sorted(allowed_in):
+                    if not _cell_mentions_key(in_cell, ik):
+                        errors.append(f"vectors/RUNNERS.md §4.1: `{rname_in}` Input Keys column missing `{ik}` (B-T07a)")
+        for dkind_in, allowed_dk_in in sorted(DIGEST_COMPUTE_INPUT_KEYS.items()):
+            in_cell = digest_kind_inputs.get(dkind_in)
+            if in_cell is None:
+                errors.append(f"vectors/RUNNERS.md §4.2: missing digest_compute row for kind `{dkind_in}` (B-T07a)")
+            else:
+                for ik in sorted(allowed_dk_in):
+                    if not _cell_mentions_key(in_cell, ik):
+                        errors.append(f"vectors/RUNNERS.md §4.2: digest_compute(`{dkind_in}`) Input Keys column missing `{ik}` (B-T07a)")
+        for (rname_in, dop_in), allowed_disp_in in sorted(DISPATCHED_INPUT_KEYS.items()):
+            in_cell = dispatched_runner_inputs.get((rname_in, dop_in))
+            if in_cell is None:
+                errors.append(f"vectors/RUNNERS.md §4.3: missing dispatched runner row for `{rname_in}` / `{dop_in}` (B-T07a)")
+            else:
+                for ik in sorted(allowed_disp_in):
+                    if not _cell_mentions_key(in_cell, ik):
+                        errors.append(f"vectors/RUNNERS.md §4.3: `{rname_in}`/`{dop_in}` Input Keys column missing `{ik}` (B-T07a)")
+
+        _known_runners = set(DIRECT_NON_WIRE_INPUT_KEYS.keys()) | set(DISPATCHED_RUNNERS) | {"digest_compute", "wire_validate"}
+        _s45_seen_targets: set[str] = set()
+        for ln_45, c0_45, c1_45, c2_45 in s45_override_rows:
+            if not c1_45.strip() or not c2_45.strip():
+                errors.append(f"vectors/RUNNERS.md:{ln_45}: §4.5 override row has empty condition or refusal-code cell (B-T07a)")
+            m_first_r = re.match(r"`([a-z0-9_]+)`", c0_45.strip())
+            if not m_first_r or m_first_r.group(1) not in _known_runners:
+                errors.append(f"vectors/RUNNERS.md:{ln_45}: §4.5 override row references unknown runner {c0_45!r} (B-T07a)")
+            else:
+                r45 = m_first_r.group(1)
+                m_op45 = re.search(r'op\s*==\s*"([a-z0-9_]+)"', c0_45)
+                m_kind45 = re.search(r'kind\s*==\s*"([a-z0-9_]+)"', c0_45)
+                if m_op45:
+                    if (r45, m_op45.group(1)) not in DISPATCHED_INPUT_KEYS:
+                        errors.append(f"vectors/RUNNERS.md:{ln_45}: §4.5 override row references unknown op `{r45}`/`{m_op45.group(1)}` (B-T07a)")
+                    else:
+                        _s45_seen_targets.add(f"{r45}/{m_op45.group(1)}")
+                elif m_kind45:
+                    if m_kind45.group(1) not in DIGEST_COMPUTE_INPUT_KEYS:
+                        errors.append(f"vectors/RUNNERS.md:{ln_45}: §4.5 override row references unknown digest kind `{m_kind45.group(1)}` (B-T07a)")
+                    else:
+                        _s45_seen_targets.add(f"digest_compute/{m_kind45.group(1)}")
+                else:
+                    _s45_seen_targets.add(r45)
+            for rc_m in re.finditer(r"`([A-Z][A-Z0-9_]{3,})`", c2_45):
+                if rc_m.group(1) not in refusal_codes:
+                    errors.append(f"vectors/RUNNERS.md:{ln_45}: §4.5 override row cites unregistered refusal code `{rc_m.group(1)}` (B-T07a)")
+        _required_s45 = {
+            "repo_cache_key", "http_redirects", "no_proxy_match", "git_resolve_and_delta",
+            "dependency_resolve", "v1_translate", "dir_tree_digest", "crypto_policy",
+            "verdict_compose", "crash_recover",
+            "profile_gate/script_worker", "profile_gate/tool_provision", "profile_gate/launcher_render",
+            "profile_gate/mcp_gate", "profile_gate/build_go", "profile_gate/build_rust", "profile_gate/build_swiftpm",
+            "profile_gate/osc_frame", "profile_gate/skill_content_audit",
+            "profile_gate/network_gateway", "profile_gate/model_fetcher",
+            "provider_gate/session_host_op", "home_launch_gate/lease_and_exec", "cli_contract_gate/claims_check",
+            "policy_eval/session_import_policy", "trust_proof_gate/verify_trust_ticket",
+        }
+        for req_45 in sorted(_required_s45 - _s45_seen_targets):
+            errors.append(f"vectors/RUNNERS.md §4.5: missing refusal-order override row for `{req_45}` (B-T07a)")
+
+        # B-T07(d): Always validate all 3 RUNNERS.md §2 rows and compute all 3 canonical_ndjson_sha256 digests;
+        # strictly compare all 3 (count, sha256) pairs whenever --check-graph OR spec-graph.json is in sync with vectors/*.json
+        if set(ndjson_table_rows.keys()) != {"all", "core-store", "core-launch"}:
+            errors.append(
+                f"vectors/RUNNERS.md §2: missing required canonical_ndjson_sha256 rows (found {sorted(ndjson_table_rows.keys())!r})"
+            )
+        else:
+            try:
+                computed_ndjson = _compute_expected_ndjson_digests(all_suite_cases)
+                _graph_synced = False
+                _gp_check = ROOT / "conformance" / "spec-graph.json"
+                if _gp_check.is_file() and not emit_graph:
+                    try:
+                        _g_disk = load_json(_gp_check)
+                        if isinstance(_g_disk, dict) and (_g_disk.get("counts") or {}).get("vector_cases") == len(all_vector_ids):
+                            _graph_synced = True
+                    except Exception:
+                        pass
+                if check_graph or _graph_synced:
                     for fkey in ("all", "core-store", "core-launch"):
                         doc_cnt, doc_sha = ndjson_table_rows[fkey]
                         exp_cnt, exp_sha = computed_ndjson[fkey]
                         if doc_cnt != exp_cnt or doc_sha != exp_sha:
                             errors.append(
                                 f"vectors/RUNNERS.md §2: canonical_ndjson_sha256 drift for {fkey!r}: "
-                                f"RUNNERS.md=({doc_cnt}, {doc_sha}) != vectors/*.json=({exp_cnt}, {exp_sha}) (D8-T08)"
+                                f"RUNNERS.md=({doc_cnt}, {doc_sha}) != vectors/*.json=({exp_cnt}, {exp_sha}) (D8-T08, B-T07d)"
                             )
-                except Exception as exc:
-                    errors.append(f"vectors/RUNNERS.md §2: failed computing expected canonical_ndjson_sha256: {exc}")
+            except Exception as exc:
+                errors.append(f"vectors/RUNNERS.md §2: failed computing expected canonical_ndjson_sha256: {exc}")
 
         # Guard C: Every enabled_modules default array in RUNNERS.md MUST satisfy transitive registry/modules.json#requires[] closure
         def _transitive_requires(mod_id: str) -> set[str]:
@@ -2340,7 +2551,7 @@ def lint(
         for m in re.finditer(r'(?:enabled_modules\?=|\|\s*`)(\["core"(?:,\s*"[a-z0-9-]+")*\])', runners_md_text):
             arr_raw = m.group(1)
             try:
-                mod_list = json.loads(arr_raw)
+                mod_list = json.loads(arr_raw, parse_constant=_reject_json_constant)
             except Exception:
                 errors.append(f"vectors/RUNNERS.md: malformed enabled_modules list {arr_raw!r}")
                 continue
@@ -2377,12 +2588,13 @@ def lint(
         for uk in sorted(used_rkinds - reg_kinds):
             errors.append(f"registry/resource-kinds.json: missing ResourceID.kind {uk!r} used in vectors/*.json")
 
-    # W4.2 Gate 2: Permanent stale literal ban across normative files AND vectors/*.json (S-05)
+    # W4.2 Gate 2 (B-T07f / DEC-29): Permanent stale literal, prose/vector hygiene & brand-leak ban across normative files, guides AND vectors/*.json
     stale_normative_files: list[Path] = []
     excluded_norm = {p.rstrip("/") for p in CANONICAL_EXCLUDED_NON_NORMATIVE}
     for norm_root in (
         "spec",
         "profiles",
+        "guides",
         "registry",
         "schemas",
         "data",
@@ -2403,39 +2615,62 @@ def lint(
                 if not child.is_file():
                     continue
                 rel_c = child.relative_to(ROOT).as_posix()
-                if any(rel_c == ex or rel_c.startswith(ex + "/") for ex in excluded_norm):
+                if norm_root != "guides" and any(rel_c == ex or rel_c.startswith(ex + "/") for ex in excluded_norm):
                     continue
-                if emit_graph and rel_c == "conformance/spec-graph.json":
+                if rel_c.startswith("profiles/drafts/"):
                     continue
+                if rel_c == "conformance/spec-graph.json":
+                    if emit_graph:
+                        continue
+                    if not check_graph:
+                        try:
+                            _sg_disk = load_json(child)
+                            if (_sg_disk.get("counts") or {}).get("vector_cases") != len(all_vector_ids):
+                                continue
+                        except Exception:
+                            pass
                 stale_normative_files.append(child)
     stale_literal_checks = (
         (re.compile(r"draft\.?25", re.I), "stale 'draft.25'/'draft25' reference"),
+        (re.compile(r"draft\.?26", re.I), "stale 'draft.26'/'draft26' reference (removed by DEC-28)"),
+        (re.compile(r"\bseallink_pin\b"), "stale 'seallink_pin' reference (removed by DEC-28)"),
         (re.compile(r"CURATOR_PYCACHE_PREFIX"), "stale 'CURATOR_PYCACHE_PREFIX' reference"),
         (re.compile(r"\b2\.0\.0-rc1\b"), "stale '2.0.0-rc1' (use dotted '2.0.0-rc.1', DEC-19)"),
         (re.compile(r"\bexact\s+25\b", re.I), "stale 'exact 25' .gitattributes byte count (canonical is 24 bytes)"),
         (re.compile(r"SPEC-02\s+§3\.6"), "dead citation 'SPEC-02 §3.6' (use SPEC-02 §4.1)"),
         (re.compile(r"\b4-mode\s+AST", re.I), "stale '4-mode AST' mutation audit wording (use 5-mode)"),
     )
-    normative_prose_hygiene_checks = (
-        (re.compile(r"\b_v1_extract_ref_pin\b"), "private Python helper leak '_v1_extract_ref_pin' (S-07)"),
-        (re.compile(r"\b_path_fold_keys\b"), "private Python helper leak '_path_fold_keys' (S-07)"),
+    dec29_brand_re = re.compile(
+        r"\b(?:csk-skill|csk|cocoaskills|python-cocoaskills|go-curator)\b|\bCSK-[A-Z0-9-]+\b",
+        re.I,
+    )
+    b64_blob_re = re.compile(r"[A-Za-z0-9+/=_-]{64,}")
+    shared_language_hygiene_checks = (
+        (re.compile(r"tools/[A-Za-z0-9_]+\.py#[A-Za-z0-9_]+"), "reference-tool function citation 'tools/*.py#<func>' (A-S06, B-T07f)"),
+        (re.compile(r"(?<![A-Za-z0-9_*\)])_[a-z][a-z0-9_]*_[a-z0-9_]+\b"), "private Python helper identifier leak (A-S06, B-T07f)"),
         (re.compile(r"type\([^)]+\)\s+is\s+(?:int|bool|str)\b"), "private Python type-check idiom 'type(...) is ...' (S-07)"),
         (re.compile(r"NEVER\s+setdefault|\bsetdefault\("), "private Python dict helper leak 'setdefault' (S-07)"),
-        (re.compile(r"\bgpg\.ssh\.program\b"), "stale pre-DEC-16 'gpg.ssh.program' reference"),
         (re.compile(r"\benv_clear\(\)"), "language-specific 'env_clear()' leak (S-07)"),
         (re.compile(r"Presence<T>"), "language-specific 'Presence<T>' leak (S-07)"),
         (re.compile(r"\bCPython\b"), "implementation-specific 'CPython' leak (S-07)"),
-        (re.compile(r"\bPYTHONHASHSEED\b"), "Python runtime 'PYTHONHASHSEED' leak in normative prose (S-07)"),
+        (re.compile(r"\bPYTHONHASHSEED\b"), "Python runtime 'PYTHONHASHSEED' leak (S-07)"),
         (re.compile(r"\blist\[str\]|\bstr\[\]"), "language-specific 'list[str]'/'str[]' shorthand leak (S-07)"),
+        (re.compile(r"\bisinstance\("), "Python 'isinstance(' leak (S-07)"),
+        (re.compile(r'\bb"[^"]*"'), "Python byte-literal syntax 'b\"...\"' (S-07)"),
+        (re.compile(r"\blist\([^)]*\)"), "Python 'list(...)' call (S-07)"),
+        (re.compile(r"\.hex\(\)"), "Python '.hex()' call (S-07)"),
+        (re.compile(r"\berrors\s*="), "Python codec 'errors=' idiom leak (A-S06, B-T07f)"),
+        (re.compile(r"\bdict\b"), "Python 'dict' type name leak (A-S06, B-T07f)"),
+    )
+    prose_only_stale_checks = (
+        (re.compile(r"\bgpg\.ssh\.program\b"), "stale pre-DEC-16 'gpg.ssh.program' reference"),
         (re.compile(r"\bLOCAL_PEERCRED\b"), "stale macOS 'LOCAL_PEERCRED' reference (use LOCAL_PEERTOKEN)"),
         (re.compile(r"exec -- "), "broken POSIX/dash 'exec -- ' shell template (use 'exec ')"),
-        (re.compile(r"\bisinstance\("), "Python 'isinstance(' leak in normative prose (S-07)"),
-        (re.compile(r'\bb"[^"]*"'), "Python byte-literal syntax 'b\"...\"' in normative prose (S-07)"),
-        (re.compile(r"\blist\([^)]*\)"), "Python 'list(...)' call in normative prose (S-07)"),
-        (re.compile(r"\.hex\(\)"), "Python '.hex()' call in normative prose (S-07)"),
     )
     normative_md_set = {
         *(p for p in normative_mds),
+        ROOT / "profiles" / "README.md",
+        *(p for p in sorted((ROOT / "guides").glob("*.md")) if p.is_file()),
         ROOT / "vectors" / "RUNNERS.md",
         ROOT / "CONFORMANCE.md",
         ROOT / "GOVERNANCE.md",
@@ -2451,10 +2686,22 @@ def lint(
         for s_re, s_desc in stale_literal_checks:
             if s_re.search(ntext):
                 errors.append(f"{nrel}: forbidden stale literal ({s_desc})")
+        # DEC-29 brand-leak check (strip >=64-char base64/hex crypto blobs to avoid false positives)
+        _cleaned_dec29 = b64_blob_re.sub("", ntext)
+        m_brand = dec29_brand_re.search(_cleaned_dec29)
+        if m_brand:
+            errors.append(f"{nrel}: forbidden pre-DEC-29 brand/legacy identifier {m_brand.group(0)!r} (DEC-29, B-T07f)")
         if nfp in normative_md_set:
-            for p_re, p_desc in normative_prose_hygiene_checks:
+            for p_re, p_desc in shared_language_hygiene_checks + prose_only_stale_checks:
                 if p_re.search(ntext):
                     errors.append(f"{nrel}: forbidden prose hygiene / stale leak ({p_desc})")
+    # B-T07(f): Also scan all vectors/*.json case descriptions for language/private-helper leaks
+    for cid_g2, case_g2 in sorted(all_vector_ids.items()):
+        desc_g2 = case_g2.get("description", "")
+        if isinstance(desc_g2, str):
+            for p_re, p_desc in shared_language_hygiene_checks:
+                if p_re.search(desc_g2):
+                    errors.append(f"vectors/*.json ({cid_g2}): forbidden description hygiene leak ({p_desc})")
 
     # W4.2 Gate 3: Wire & CLI schema parity on wire_validate vectors (admits, ProviderRefusalPayload on refuse, & non-structural refusal non-vacuity W-02)
     if has_jsonschema:
@@ -2482,7 +2729,6 @@ def lint(
                 "WIRE_NOT_CANONICAL",
                 "WIRE_MEMBER",
                 "LEGACY_STATE_MIGRATION_REQUIRED",
-                "MODULE_UNSUPPORTED",
                 "PROVIDER_UNREGISTERED",
             }
             for cid, case in sorted(all_vector_ids.items()):
@@ -2530,13 +2776,16 @@ def lint(
                     obj_val = cinp["doc"]
                 elif "raw_text" in cinp and isinstance(cinp["raw_text"], str):
                     try:
-                        obj_val = json.loads(cinp["raw_text"])
+                        obj_val = json.loads(cinp["raw_text"], parse_constant=_reject_json_constant)
                     except Exception as exc:
                         errors.append(f"wire_validate admit {cid}: failed to parse raw_text JSON: {exc}")
                         continue
                 elif "raw_hex" in cinp and isinstance(cinp["raw_hex"], str):
                     try:
-                        obj_val = json.loads(bytes.fromhex(cinp["raw_hex"]).decode("utf-8"))
+                        obj_val = json.loads(
+                            bytes.fromhex(cinp["raw_hex"]).decode("utf-8"),
+                            parse_constant=_reject_json_constant,
+                        )
                     except Exception as exc:
                         errors.append(f"wire_validate admit {cid}: failed to parse raw_hex JSON: {exc}")
                         continue
@@ -2624,7 +2873,7 @@ def lint(
                 canon = _jcs_encode_lint(rec["payload"], allow_lf=allow_lf).encode("utf-8")
             except Exception as exc:
                 return f"jcs_encode failed: {exc}"
-            dig = _h_tag_lint(rtype, canon)
+            dig = _h_tag512_lint(rtype, canon)
             for se in sigs:
                 if not isinstance(se, dict) or type(se.get("i")) is not int or not (0 <= se["i"] < len(pks)):
                     return "invalid sig index"
@@ -2643,7 +2892,8 @@ def lint(
                 canon = _jcs_encode_lint(body).encode("utf-8")
             except Exception as exc:
                 return f"{label}: jcs_encode failed: {exc}"
-            dig = _h_tag_lint("curator-registry-checkpoint/2", canon)
+            dig_512 = _h_tag512_lint("curator-registry-checkpoint/2", canon)
+            dig_256 = _h_tag_lint("curator-registry-checkpoint/2", canon)
             for ws in ckpt["witness_signatures"]:
                 if not isinstance(ws, dict):
                     return f"{label}: non-object witness signature"
@@ -2652,6 +2902,10 @@ def lint(
                 anc = anchors_by_id.get(kid) if isinstance(kid, str) else None
                 if not isinstance(anc, dict) or not isinstance(alg, str):
                     return f"{label}: witness key_id={kid!r} not in trust_anchors"
+                ameta = crypto_algs.get(alg, {})
+                is_pq = ("signature_set" in ws) or int(ameta.get("pq_category", 0)) >= 1
+                dig = dig_512 if is_pq else dig_256
+                enc = ameta.get("encoding", "base64url")
                 if "signature_set" in ws and isinstance(ws["signature_set"], dict):
                     pol = ws["signature_set"].get("policy", {})
                     pks = pol.get("pks", [])
@@ -2661,7 +2915,7 @@ def lint(
                             return f"{label}: witness threshold sig failed ({reason})"
                 else:
                     pk_str = anc.get("pubkey", "")
-                    ok, reason = _pqc.verify_encoded_signature(alg, pk_str, ws.get("sig", ""), dig, encoding="base64url", domain_prefix="curator-v2")
+                    ok, reason = _pqc.verify_encoded_signature(alg, pk_str, ws.get("sig", ""), dig, encoding=enc, domain_prefix="curator-v2")
                     if not ok:
                         return f"{label}: witness sig for {kid!r} failed ({reason})"
             return None
@@ -2846,7 +3100,6 @@ def lint(
         "version": version,
         "maturity": cfg["maturity"],
         "spec_base_url": base_url,
-        "seallink_pin": seallink_pin.get("version"),
         "normative_tree_sha256": normative_tree_sha,
         "counts": {
             "registries": len(registries),
@@ -2869,16 +3122,13 @@ def lint(
     graph_bytes = (json.dumps(graph, indent=2, sort_keys=True) + "\n").encode("utf-8")
     graph_path = ROOT / "conformance" / "spec-graph.json"
 
-    if emit_graph:
-        graph_path.parent.mkdir(parents=True, exist_ok=True)
-        graph_path.write_bytes(graph_bytes)
-    elif check_graph:
+    if check_graph:
         if not graph_path.is_file() or graph_path.read_bytes() != graph_bytes:
             errors.append(
                 "conformance/spec-graph.json is out of date; run `make graph` to regenerate"
             )
     # W4.2 Gate 7 (S-06): Forward rule check, reverse rule coverage check (incl. PR-TOOL-004), & rule-module vs case-module parity
-    if graph_path.is_file():
+    if graph_path.is_file() or emit_graph:
         try:
             graph_on_disk = graph if emit_graph else load_json(graph_path)
             graph_rules = graph_on_disk.get("rules", {})
@@ -2934,6 +3184,10 @@ def lint(
         print(f"speclint FAILED ({len(errors)} error(s))", file=sys.stderr)
         return 1
 
+    if emit_graph:
+        graph_path.parent.mkdir(parents=True, exist_ok=True)
+        graph_path.write_bytes(graph_bytes)
+
     print(
         f"speclint OK: version={version}, registries={len(registries)}, "
         f"modules={len(modules)}, mti_pqc_sigs={pqc_sig_count}, "
@@ -2958,7 +3212,7 @@ def main() -> int:
     parser.add_argument(
         "--allow-no-jsonschema",
         action="store_true",
-        help="Allow non-release local lint without jsonschema installed (DEC-24; prints notice to stderr; forbidden with --check-graph)",
+        help="Allow non-release local lint without jsonschema installed (DEC-24; prints notice to stderr; forbidden with --check-graph or --emit-graph)",
     )
     args = parser.parse_args()
 

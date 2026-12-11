@@ -66,16 +66,16 @@ When migrating legacy v1 managed homes that previously wrote shell hooks (`env.s
 
 ---
 
-## 3.1 CocoaSkills (`csk`) v1 Artifact Migration (`H1`)
+## 3.1 Legacy Curator v1 On-Disk Artifact Migration (`H1`, `DEC-29`)
 
-When migrating an existing Python `cocoaskills` (`csk`) v1 installation to Curator v2, `curator migrate v1-to-v2` (or `csk migrate v1-to-v2`) recognizes and maps every v1 `csk` artifact deterministically inside a `curator-journal/2` transaction:
+When migrating an existing Curator v1 installation to Curator v2, `curator migrate v1-to-v2` recognizes and maps every legacy Curator v1 artifact deterministically inside a `curator-journal/2` transaction:
 
-| Legacy `csk` v1 Artifact | Location | Handling During `migrate v1-to-v2` |
+| Legacy Curator v1 Artifact | Location | Handling During `migrate v1-to-v2` |
 | --- | --- | --- |
-| `.csk-install.json` (`schema_version` 1–5, pretty-printed JSON + trailing LF) | `<project>/.agents/` or `~/.cocoaskills/global/` | Detected before Step 5 JCS validation (`LEGACY_STATE_MIGRATION_REQUIRED` exit `5` on ordinary v2 verbs); translated into canonical JCS `curator-ownership/2` (`whole_file` + `entry_owned`) and archived to `backups/v1-*/` |
-| `.csk-managed.json` & `~/.cocoaskills/` home | Machine home | Migrated into v2's distinct default `<manager-home>` (`~/.curator-v2` / `FOLDERID_LocalAppData\Curator\v2`) mapping legacy global installs into the reserved `"default"` profile (`scopes/profiles/default/`) |
-| `global/bin/*` command shims | `~/.cocoaskills/global/bin/` | Audited against `data/protected-commands.json` and replaced by immutable generation `protected_tool_dir` entries (`generations/<alg>/<hex>/bin/`) |
-| `csk shell-init` fragments | Shell RC files (`~/.zshrc`, `~/.bashrc`, PowerShell profile) | Recognized by released template LF/CRLF digest; replaced cleanly with v2 no-source activation (or preserved with warning if customized by operator) |
+| `Skillfile.lock.json` & v1 install markers (`schema_version` 1–6, pretty-printed JSON + trailing LF) | `<project>/.agents/` or `<v1-home>/global/` | Detected before Step 5 JCS validation (`LEGACY_STATE_MIGRATION_REQUIRED` exit `5` on ordinary v2 verbs); translated into canonical JCS `curator-lock/2` and `curator-ownership/2` (`whole_file` + `entry_owned`) and archived to `backups/v1-*/` |
+| `.curator-managed.json`, `.curator-shim.json` & `~/.curator/` v1 home | Machine home | Migrated into v2's distinct default `<manager-home>` (`~/.curator-v2` / `FOLDERID_LocalAppData\Curator\v2`) mapping legacy global installs into the reserved `"default"` profile (`scopes/profiles/default/`) |
+| `global/bin/*` & `environments/<profile>/commands/*` command shims | `<v1-home>/global/bin/` | Audited against `data/protected-commands.json` and replaced by immutable generation `protected_tool_dir` entries (`generations/<alg>/<hex>/bin/`) |
+| `curator shell-init` fragments | Shell RC files (`~/.zshrc`, `~/.bashrc`, PowerShell profile) | Recognized by released template LF/CRLF digest; replaced cleanly with v2 no-source activation (or preserved with warning if customized by operator) |
 | `.gitignore` / `.git/info/exclude` & MCP entry markers | Project / runtime configs | Carried over as typed `curator-ownership/2` `entry_owned` records (`entry_path[]` + `syntax: "line_block" \| "json"`) preserving foreign user lines/entries byte-for-byte |
 
 ---

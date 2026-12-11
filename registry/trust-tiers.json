@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Authoritative 4-Tier Trust Registry (SPEC-04, PROFILE-tool-provisioning-v1, PROFILE-registry-service-v1, PROFILE-seallink-trust-v1; reconciled per B-05).",
   "protocol": "Curator",
-  "version": "2.0.0-draft.9",
+  "version": "2.0.0-draft.10",
   "tiers": [
     {"id": "builtin-catalog", "rank": 1, "module": "tool-provisioning-v1", "allowed_in_hardened_default": false, "pqc_native": false, "description": "Manager-bundled curated tool catalog (Aqua / curated PyPI) with mandatory digest verification; disabled by default in hardened via tools.builtin_catalog=false."},
     {"id": "signed-git-registry", "rank": 2, "module": "core", "allowed_in_hardened_default": true, "pqc_native": true, "description": "Operator-signed Git index/revocation repository verified by reading raw commit/tag objects via git --no-replace-objects cat-file and executing Core-native strict cofactorless Ed25519 + ML-DSA-44 armored SSHSIG verification (namespace 'git', pinned git_commit_signer TrustAnchors, optionally delegated to trust-verifier/1 with domain_prefix='git'; Core MUST NEVER invoke git verify-commit or git verify-tag for cryptographic trust verdicts per DEC-16 & SPEC-01 §3.5.3)."},

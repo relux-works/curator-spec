@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Authoritative Numeric Bounds & Resource Limit Registry (SPEC-01, SPEC-02, SPEC-03, SPEC-05, SPEC-06). Every limit carries an explicit unit and scope in metadata; tree byte limits are charged PER MATERIALIZED PATH (never deduplicated by blob OID) and oversized inputs refuse without truncation.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.9",
+  "version": "2.0.0-draft.10",
   "limits": {
     "max_ingress_bytes": 16777216,
     "max_json_nesting_depth": 64,

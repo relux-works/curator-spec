@@ -94,7 +94,29 @@
         "__complete",
         "schema",
         "schema list",
-        "schema show"
+        "schema show",
+        "catalog add",
+        "catalog list",
+        "catalog update",
+        "catalog install",
+        "catalog status",
+        "catalog remove",
+        "gateway add",
+        "gateway list",
+        "gateway status",
+        "gateway login",
+        "gateway logout",
+        "gateway sync",
+        "gateway alias",
+        "gateway remove",
+        "local-model list",
+        "local-model status",
+        "local-model pull",
+        "local-model install",
+        "local-model start",
+        "local-model stop",
+        "local-model remove",
+        "local-model recommend"
       ]
     },
     "verdict": { "$ref": "curator-common.schema.json#/$defs/Verdict" },
@@ -260,13 +282,41 @@
     {
       "if": { "required": ["verdict"], "properties": { "verdict": { "const": "refuse" } } },
       "then": {
-        "properties": {
-          "obligations": { "maxItems": 0 }
+        "if": { "required": ["refusal_code"], "properties": { "refusal_code": { "const": "OUTCOME_UNKNOWN" } } },
+        "then": {
+          "properties": {
+            "obligations": {
+              "items": {
+                "properties": {
+                  "status": { "const": "commit_failed" }
+                }
+              }
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "obligations": { "maxItems": 0 }
+          }
         }
       }
     },
     {
       "if": { "required": ["verdict"], "properties": { "verdict": { "const": "close" } } },
+      "then": {
+        "properties": {
+          "obligations": {
+            "items": {
+              "properties": {
+                "status": { "const": "committed" }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "required": ["verdict"], "properties": { "verdict": { "const": "pending_close" } } },
       "then": {
         "properties": {
           "obligations": {
@@ -280,7 +330,7 @@
       }
     },
     {
-      "if": { "required": ["refusal_code"], "properties": { "refusal_code": { "const": "OUTCOME_UNKNOWN" } } },
+      "if": { "required": ["refusal_code"], "properties": { "refusal_code": { "enum": ["OUTCOME_UNKNOWN", "SESSION_LIVENESS_UNKNOWN"] } } },
       "then": {
         "properties": {
           "exit_code": { "const": 6 }
@@ -345,7 +395,7 @@
         "required": ["verdict", "verb"],
         "properties": {
           "verdict": { "const": "admit" },
-          "verb": { "enum": ["exec", "run", "resume"] }
+          "verb": { "enum": ["exec", "run", "resume", "profile exec"] }
         }
       },
       "then": { "properties": { "data": { "$ref": "#/$defs/CliDataExecOrRun" } } }
@@ -500,7 +550,7 @@
           "enum": ["prepared", "start_requested", "bound_pending_native_id", "bound", "releasing", "released"]
         },
         "child_exit_code": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
-        "classified_as": { "type": "string", "enum": ["child_exit", "curator_refusal"] }
+        "classified_as": { "const": "child_exit" }
       }
     },
     "CliDataGc": {

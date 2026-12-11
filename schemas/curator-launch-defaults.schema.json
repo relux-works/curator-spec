@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://curator.example/spec/v2/schemas/curator-launch-defaults.schema.json",
+  "title": "Curator v2 Operator Interactive Launch Defaults Store (curator-launch-defaults/2, SPEC-04)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "schema_version"],
+  "properties": {
+    "type": { "const": "curator-launch-defaults/2" },
+    "schema_version": { "const": 2 },
+    "defaults": { "$ref": "#/$defs/AdapterDefaultsMap" },
+    "profiles": {
+      "type": "object",
+      "maxProperties": 64,
+      "propertyNames": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+      "additionalProperties": { "$ref": "#/$defs/AdapterDefaultsMap" }
+    },
+    "projects": {
+      "type": "object",
+      "maxProperties": 256,
+      "propertyNames": {
+        "pattern": "^(proj-[0-9a-f]{32,64}|[a-z0-9]([a-z0-9._-]{0,126}[a-z0-9_-])?)$"
+      },
+      "additionalProperties": { "$ref": "#/$defs/AdapterDefaultsMap" }
+    },
+    "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+  },
+  "$defs": {
+    "AdapterDefaultsMap": {
+      "type": "object",
+      "maxProperties": 16,
+      "propertyNames": {
+        "enum": ["claude_code", "codex_cli", "opencode", "pi", "muse", "antigravity"]
+      },
+      "additionalProperties": { "$ref": "#/$defs/HarnessLaunchDefaults" }
+    },
+    "HarnessLaunchDefaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Interactive-operator-only launch preferences (owner=='operator' AND launch_class=='interactive' AND --no-defaults absent); env permits only safe_launch_env and non-reserved vars.",
+      "properties": {
+        "permissions": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "level": { "type": "string", "enum": ["prompt", "bypass"] },
+            "allow_destructive_bypass": { "type": "boolean" }
+          }
+        },
+        "model": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "string", "minLength": 1, "maxLength": 128 }
+          ]
+        },
+        "effort": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "string", "enum": ["low", "medium", "high", "max"] }
+          ]
+        },
+        "env": {
+          "type": "object",
+          "maxProperties": 32,
+          "propertyNames": { "pattern": "^[A-Z][A-Z0-9_]{0,63}$" },
+          "additionalProperties": { "type": "string", "maxLength": 1024 }
+        },
+        "args": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "type": "string", "minLength": 1, "maxLength": 256 }
+        }
+      }
+    }
+  }
+}

@@ -334,8 +334,9 @@
           "mcp": [
             {
               "auth": {
-                "kind": "none"
+                "mode": "none"
               },
+              "exposure_class": "read_only",
               "name": "docs",
               "server": {
                 "endpoint": "https://mcp.example/v1",
@@ -1291,5 +1292,5 @@
   ],
   "protocol": "Curator",
   "suite": "manifests-scopes-and-transport",
-  "version": "2.0.0-draft.9"
+  "version": "2.0.0-draft.10"
 }

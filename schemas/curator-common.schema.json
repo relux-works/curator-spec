@@ -87,10 +87,27 @@
           { "pattern": "\\.[Ll][Oo][Cc][Kk]($|/)" },
           { "pattern": "[./]$" },
           { "pattern": "^[Rr][Ee][Ff][Ss]/" },
-          { "pattern": "[\\s\\x80-\\x9f\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]" }
+          { "pattern": "[\\x09-\\x0d\\x20\\x80-\\x9f\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]" }
         ]
       },
-      "description": "RE2-safe closed Git tag name forbidding '@', leading '-' / '.' / '/', trailing '.' / '/', ASCII and Unicode whitespace and controls, '..', '@{', '//', '/.', './', '~^:?*[\\', case-insensitive '.lock' suffix/segment, and case-insensitive 'refs/' prefix (EB-H4); semantic validation additionally enforces Unicode 15.1.0 NFC and forbids Cf/Default_Ignorable/unassigned code points."
+      "description": "RE2-safe closed Git tag name forbidding '@', leading '-' / '.' / '/', trailing '.' / '/', ASCII and Unicode whitespace and controls (using explicit code points for zero Go RE2 vs ECMA-262 drift), '..', '@{', '//', '/.', './', '~^:?*[\\', case-insensitive '.lock' suffix/segment, and case-insensitive 'refs/' prefix (EB-H4); semantic validation additionally enforces Unicode 15.1.0 NFC and forbids Cf/Default_Ignorable/unassigned code points."
+    },
+    "GitTagPrefix": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9_][a-z0-9._/-]*$",
+      "not": {
+        "anyOf": [
+          { "pattern": "\\.\\." },
+          { "pattern": "//" },
+          { "pattern": "/\\." },
+          { "pattern": "\\./" },
+          { "pattern": "\\.[Ll][Oo][Cc][Kk]($|/)" },
+          { "pattern": "^[Rr][Ee][Ff][Ss]/" }
+        ]
+      },
+      "description": "RE2-safe closed Git tag prefix (e.g. 'pkg-a/', 'my-pkg-') forbidding '..', '//', '/.', './', case-insensitive '.lock' segments, and case-insensitive 'refs/' prefixes."
     },
     "GitBranchName": {
       "type": "string",
@@ -99,11 +116,14 @@
       "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*(/[A-Za-z0-9][A-Za-z0-9_-]*)*$",
       "not": {
         "anyOf": [
-          { "const": "HEAD" },
-          { "pattern": "^refs/" }
+          { "pattern": "^[Hh][Ee][Aa][Dd]$" },
+          { "pattern": "^[Ff][Ee][Tt][Cc][Hh]_[Hh][Ee][Aa][Dd]$" },
+          { "pattern": "^[Oo][Rr][Ii][Gg]_[Hh][Ee][Aa][Dd]$" },
+          { "pattern": "^[Mm][Ee][Rr][Gg][Ee]_[Hh][Ee][Aa][Dd]$" },
+          { "pattern": "^[Rr][Ee][Ff][Ss]/" }
         ]
       },
-      "description": "Portable safe Git branch name forbidding 'HEAD', 'refs/*' prefixes, leading '-', '.', '..', '.lock', '@{', whitespace, and empty segments (semantic git check-ref-format --branch also enforced; SPEC-03 §3.4, SPEC-06 §3.4)."
+      "description": "Portable safe Git branch name forbidding case-insensitive 'HEAD', 'FETCH_HEAD', 'ORIG_HEAD', 'MERGE_HEAD', 'refs/*' prefixes, leading '-', '.', '..', '.lock', '@{', whitespace, and empty segments (semantic git check-ref-format --branch also enforced; SPEC-03 §3.4, SPEC-06 §3.4)."
     },
     "Scope": {
       "type": "string",
@@ -182,19 +202,19 @@
     "SignatureAlgorithm": {
       "type": "string",
       "pattern": "^[a-z0-9][a-z0-9._+-]{1,63}$",
-      "description": "Registry-backed signature algorithm ID validated against registry/crypto-algorithms.json (aligned with SealLink v1.0.0-draft.26)."
+      "description": "Registry-backed signature algorithm ID validated against registry/crypto-algorithms.json (Curator PQC v4, DEC-28)."
     },
     "PQRoleAlgorithm": {
       "type": "string",
       "enum": ["ml-dsa-44", "ml-dsa-65", "ml-dsa-87", "slh-dsa-sha2-128s", "slh-dsa-sha2-192s", "p256+ml-dsa-65"],
-      "description": "SealLink v1.0.0-draft.26 PQ-ONLY ThresholdPolicy algorithm set (min_role_pq_category >= 1 by JSON Schema; bip340 and classical algorithms strictly forbidden)."
+      "description": "Curator PQC v4 PQ-ONLY ThresholdPolicy algorithm set (min_role_pq_category >= 1 by JSON Schema; bip340 and classical algorithms strictly forbidden; DEC-28)."
     },
     "Base64Url": {
       "type": "string",
       "pattern": "^[A-Za-z0-9_-]+$",
       "minLength": 1,
       "maxLength": 65536,
-      "description": "Strict unpadded RFC 4648 §5 base64url string (canonical zero trailing bits enforced at verification, SealLink draft.26 SL-WIRE-012)."
+      "description": "Strict unpadded RFC 4648 §5 base64url string (canonical zero trailing bits enforced at verification per SPEC-01 §3.5.1)."
     },
     "EncodedKeyOrSig": {
       "type": "string",
@@ -204,7 +224,7 @@
       "description": "Canonical unpadded base64url (for all mti_pq algorithms) or lowercase hex (strictly for opt-in legacy-ecc-v1)."
     },
     "SealLinkThresholdPolicy": {
-      "description": "SealLink v1.0.0-draft.26 PQ-ONLY ThresholdPolicy (mandatory alg, m-of-n pks[] in strict unpadded base64url, per-algorithm max_n bounds enforced by schema and verifier: ml-dsa-44/65 & p256+ml-dsa-65 <= 16, ml-dsa-87 <= 12, slh-dsa-sha2-128s <= 8, slh-dsa-sha2-192s <= 4; published on Namecoin L1 strictly as {'p': SHA256(JCS(ThresholdPolicy))}).",
+      "description": "Curator PQC v4 PQ-ONLY ThresholdPolicy (mandatory alg, m-of-n pks[] in strict unpadded base64url, per-algorithm max_n bounds enforced by schema and verifier: ml-dsa-44/65 & p256+ml-dsa-65 <= 16, ml-dsa-87 <= 12, slh-dsa-sha2-128s <= 8, slh-dsa-sha2-192s <= 4; published on Namecoin L1 strictly as {'p': SHA256(JCS(ThresholdPolicy))}; DEC-28).",
       "type": "object",
       "additionalProperties": false,
       "required": ["alg", "m", "pks"],
@@ -235,7 +255,7 @@
       ]
     },
     "SealLinkIndexedSig": {
-      "description": "SealLink v1.0.0-draft.26 indexed signature entry referencing policy.pks[i] in strictly ascending index order.",
+      "description": "Curator PQC v4 indexed signature entry referencing policy.pks[i] in strictly ascending index order.",
       "type": "object",
       "additionalProperties": false,
       "required": ["i", "sig"],
@@ -245,7 +265,7 @@
       }
     },
     "SealLinkSignatureSet": {
-      "description": "SealLink v1.0.0-draft.26 wrapped-envelope signatures object pairing PQ-ONLY ThresholdPolicy with strictly ascending indexed sigs[].",
+      "description": "Curator PQC v4 wrapped-envelope signatures object pairing PQ-ONLY ThresholdPolicy with strictly ascending indexed sigs[].",
       "type": "object",
       "additionalProperties": false,
       "required": ["policy", "sigs"],

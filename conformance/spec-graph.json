@@ -1,16 +1,16 @@
 {
   "counts": {
-    "crypto_algorithms": 25,
-    "modules": 17,
+    "crypto_algorithms": 27,
+    "modules": 19,
     "mti_pqc_signatures": 7,
-    "object_types": 47,
-    "provider_roles": 7,
-    "refusal_codes": 75,
+    "object_types": 52,
+    "provider_roles": 9,
+    "refusal_codes": 77,
     "refusal_coverage_pct": 100.0,
     "registries": 16,
-    "rules": 154,
-    "schemas": 27,
-    "vector_cases": 3370,
+    "rules": 165,
+    "schemas": 31,
+    "vector_cases": 4761,
     "vector_suites": 9
   },
   "legacy_p1_obligations": {
@@ -29,6 +29,8 @@
     "harness-qualification-v1",
     "legacy-ecc-v1",
     "mcp-v1",
+    "model-fetcher-v1",
+    "network-gateway-v1",
     "project-context-v1",
     "registry-service-v1",
     "script-worker-v1",
@@ -38,7 +40,7 @@
     "tool-provisioning-v1",
     "v1-compat-v1"
   ],
-  "normative_tree_sha256": "b3dfdebee44169db7347e346b67fcc64dbe9b12e258d0edc3e6b26224e6ec9f3",
+  "normative_tree_sha256": "bd084270acf8d4be045bb7ffba8b842657df5bd47dd9b04903e644d6f13a0f05",
   "protocol": "Curator",
   "rules": {
     "CR-ARCH-001": {
@@ -469,6 +471,10 @@
       "doc": "profiles/PROFILE-gui-host-v1.md",
       "state": "decided"
     },
+    "PR-GUIH-005": {
+      "doc": "profiles/PROFILE-gui-host-v1.md",
+      "state": "decided"
+    },
     "PR-LECC-001": {
       "doc": "profiles/PROFILE-legacy-ecc-v1.md",
       "state": "decided"
@@ -499,6 +505,46 @@
     },
     "PR-MCPV-005": {
       "doc": "profiles/PROFILE-mcp-v1.md",
+      "state": "decided"
+    },
+    "PR-MFET-001": {
+      "doc": "profiles/PROFILE-model-fetcher-v1.md",
+      "state": "decided"
+    },
+    "PR-MFET-002": {
+      "doc": "profiles/PROFILE-model-fetcher-v1.md",
+      "state": "decided"
+    },
+    "PR-MFET-003": {
+      "doc": "profiles/PROFILE-model-fetcher-v1.md",
+      "state": "decided"
+    },
+    "PR-MFET-004": {
+      "doc": "profiles/PROFILE-model-fetcher-v1.md",
+      "state": "decided"
+    },
+    "PR-NGTW-001": {
+      "doc": "profiles/PROFILE-network-gateway-v1.md",
+      "state": "decided"
+    },
+    "PR-NGTW-002": {
+      "doc": "profiles/PROFILE-network-gateway-v1.md",
+      "state": "decided"
+    },
+    "PR-NGTW-003": {
+      "doc": "profiles/PROFILE-network-gateway-v1.md",
+      "state": "decided"
+    },
+    "PR-NGTW-004": {
+      "doc": "profiles/PROFILE-network-gateway-v1.md",
+      "state": "decided"
+    },
+    "PR-NGTW-005": {
+      "doc": "profiles/PROFILE-network-gateway-v1.md",
+      "state": "decided"
+    },
+    "PR-NGTW-006": {
+      "doc": "profiles/PROFILE-network-gateway-v1.md",
       "state": "decided"
     },
     "PR-PCTX-001": {
@@ -658,7 +704,6 @@
       "state": "decided"
     }
   },
-  "seallink_pin": "1.0.0-draft.26",
   "spec_base_url": "https://curator.example/spec/v2",
-  "version": "2.0.0-draft.9"
+  "version": "2.0.0-draft.10"
 }

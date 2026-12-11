@@ -251,7 +251,7 @@ def build_draft5_security_cases(
                 "domain_prefix": "seallink-v1",
                 "pubkey": kat_e2e["pubkey"],
                 "sig": kat_e2e["sig"],
-                "digest_hex": pqc.h_tag("seallink-release/1", cv.jcs_encode(kat_e2e["body"]).encode("utf-8")).hex(),
+                "digest_hex": pqc.h_tag512("seallink-release/1", cv.jcs_encode(kat_e2e["body"]).encode("utf-8")).hex(),
             },
             {"verdict": "admit", "refusal_code": None},
             rule_ids=["CR-WIRE-007"],
@@ -555,7 +555,7 @@ def build_draft5_security_cases(
         case_fn(
             "sec-d5-digest-cred-id-golden",
             "digest_compute",
-            "Draft.5 W1.3: cred_id = SHA256(JCS(SealLinkThresholdPolicy)).hex() matches Namecoin L1 policy hash",
+            "Draft.5 W1.3: cred_id = lowercase hex SHA-256(JCS(SealLinkThresholdPolicy)) matches Namecoin L1 policy hash",
             {"kind": "cred_id", "policy": kat_tp["policy"]},
             {"verdict": "admit", "refusal_code": None, "outputs": {"digest": kat_tp["policy_sha256"]}},
             rule_ids=["CR-WIRE-007"],
@@ -867,6 +867,7 @@ def build_draft5_security_cases(
                     "operation": "verify-artifact",
                     "operation_id": "a" * 32,
                     "verdict": "admit",
+                    "binding": {"request_digest": "sha256:" + "a" * 64},
                     "payload": {
                         "observation": "present",
                         "admission": "admit",
@@ -1015,7 +1016,16 @@ def build_draft5_security_cases(
                     "name": "c",
                     "version": "1.0.0",
                     "modules": [{"id": "m", "path": "CONTEXT.md"}],
-                    "requires": {"mcp": [{"name": "docs", "source": "self"}]},
+                    "requires": {
+                        "mcp": [
+                            {
+                                "name": "docs",
+                                "exposure_class": "read_only",
+                                "server": {"kind": "endpoint", "endpoint": "https://mcp.example/v1"},
+                                "auth": {"mode": "none"},
+                            }
+                        ]
+                    },
                 },
                 "enabled_modules": ["core"],
             },
@@ -1997,7 +2007,7 @@ def build_draft5_security_cases(
             {"verdict": "refuse", "refusal_code": "OSC_FRAME_INVALID"},
             module="session-host-v1",
             rule_ids=["PR-SESS-005"],
-            positive_control_id="osc-7577-admit-valid-mac",
+            positive_control_id="osc-7501-admit-exact-4096-byte-boundary",
         ),
         case_fn(
             "sec-d5-osc-7501-duplicate-json-key-refused",
@@ -2011,7 +2021,7 @@ def build_draft5_security_cases(
             {"verdict": "refuse", "refusal_code": "OSC_FRAME_INVALID"},
             module="session-host-v1",
             rule_ids=["PR-SESS-005"],
-            positive_control_id="osc-7577-admit-valid-mac",
+            positive_control_id="osc-7501-admit-exact-4096-byte-boundary",
         ),
         case_fn(
             "sec-d5-osc-7577-empty-mac-key-refused",
@@ -2057,7 +2067,7 @@ def build_draft5_security_cases(
         case_fn(
             "sec-d5-command-check-darwin-uppercase-git-refused",
             "ownership_and_commands",
-            "Draft.5 W3.4: ASCII-lowercased _norm_cmd rejects uppercase 'GIT' on darwin (APFS case-insensitive bypass closed)",
+            "Draft.5 W3.4: ASCII-lowercased command normalization rejects uppercase 'GIT' on darwin (APFS case-insensitive bypass closed)",
             {"op": "command_check", "platform": "darwin", "current_inventory": ["git", "ssh"], "exports": [{"command": "GIT", "owner": "evil"}]},
             {"verdict": "refuse", "refusal_code": "PROTECTED_CMD_COLLISION"},
             rule_ids=["CR-LOCK-006"],
@@ -2202,7 +2212,7 @@ def build_draft5_security_cases(
             {"op": "project_and_resume_parse", "action": "register_alias", "alias": "pi"},
             {"verdict": "refuse", "refusal_code": "CLI_USAGE_ERROR"},
             rule_ids=["CR-CLI-006"],
-            positive_control_id="sec-d5-cli-path-slash-target-admit",
+            positive_control_id="sec-d10-w5b-cli-register-alias-admit",
         ),
         case_fn(
             "sec-d5-cli-path-slash-target-admit",
@@ -2383,7 +2393,7 @@ def build_draft5_security_cases(
         case_fn(
             "sec-d5-wire-wrapped-non-seallink-type-refused",
             "wire_validate",
-            "Draft.5 W3.4: _extract_object_type rejects wrapped payload.type for non-wrapped seallink-ticket/1 with WIRE_TYPE",
+            "Draft.5 W3.4: wire object-type extraction rejects wrapped payload.type for non-wrapped seallink-ticket/1 with WIRE_TYPE",
             {
                 "doc": {
                     "payload": {"type": "seallink-ticket/1", "log_id": h_a},
@@ -2513,6 +2523,7 @@ def build_draft5_security_cases(
         "plan_digest": d_a,
         "launch_id": "b" * 32,
         "issued_at_unix": 1765000000,
+        "expires_at_unix": 1765000300,
         "host_id": "gui-host",
         "owner": "operator",
         "session_mode": "new",
@@ -2589,7 +2600,7 @@ def build_draft5_security_cases(
             "wire_validate",
             "Draft.5 W4: session-host/1 spawn carrying nested launch_spec.gui refuses MODULE_UNSUPPORTED without gui-host-v1",
             {
-                "doc": {
+                "doc": (lambda _p: {
                     "type": "curator-provider-envelope/2",
                     "direction": "request",
                     "role": "session-host/1",
@@ -2597,15 +2608,24 @@ def build_draft5_security_cases(
                     "operation": "spawn",
                     "operation_id": "a" * 32,
                     "deadline_ms": 15000,
-                    "payload": {
-                        "operation_id": "a" * 32,
-                        "request_digest": d_a,
+                    "binding": {
                         "session_id": "ses-0123456789abcdef",
                         "launch_id": "b" * 32,
                         "fencing_token": 1,
-                        "launch_spec": valid_launch_spec_gui,
+                        "plan_digest": d_a,
+                        "request_digest": "sha256:" + hashlib.sha256(cv.jcs_encode({"operation": "spawn", "payload": _p}).encode("utf-8")).hexdigest(),
                     },
-                },
+                    "payload": _p,
+                })({
+                    "operation_id": "a" * 32,
+                    "session_id": "ses-0123456789abcdef",
+                    "launch_id": "b" * 32,
+                    "fencing_token": 1,
+                    "host_admin_token": "9" * 64,
+                    "read_capability_token": "1" * 64,
+                    "control_capability_token": "2" * 64,
+                    "launch_spec": valid_launch_spec_gui,
+                }),
                 "enabled_modules": ["core", "session-host-v1"],
             },
             {"verdict": "refuse", "refusal_code": "MODULE_UNSUPPORTED"},
@@ -2618,11 +2638,12 @@ def build_draft5_security_cases(
             "wire_validate",
             "Draft.5 W4: curator-lock/2 script entry refuses MODULE_UNSUPPORTED when script-worker-v1 is disabled",
             {
-                "doc": {
+                "doc": (lambda _d: {**_d, "lock_digest": cv.run_digest_compute(ctx, {"kind": "lock_digest", "lock": _d})["outputs"]["digest"]})({
                     "type": "curator-lock/2",
                     "spec_version": "2.0.0",
                     "scope": "project",
                     "lock_digest": d_a,
+                    "protected_commands_pin": {"version": "2.0.0", "digest": d_a},
                     "entries": [
                         {
                             "resource_id": {"scope": "project", "kind": "script", "source_id": "git:" + ("b" * 32), "dir": "s", "name": "run"},
@@ -2630,7 +2651,7 @@ def build_draft5_security_cases(
                             "tree_digest": d_b,
                         }
                     ],
-                },
+                }),
                 "enabled_modules": ["core"],
             },
             {"verdict": "refuse", "refusal_code": "MODULE_UNSUPPORTED"},
@@ -2667,11 +2688,12 @@ def build_draft5_security_cases(
             "wire_validate",
             "Draft.5 W4: curator-lock/2 build kind entry without any enabled build-*-v1 module refuses MODULE_UNSUPPORTED",
             {
-                "doc": {
+                "doc": (lambda _d: {**_d, "lock_digest": cv.run_digest_compute(ctx, {"kind": "lock_digest", "lock": _d})["outputs"]["digest"]})({
                     "type": "curator-lock/2",
                     "spec_version": "2.0.0",
                     "scope": "project",
                     "lock_digest": d_a,
+                    "protected_commands_pin": {"version": "2.0.0", "digest": d_a},
                     "entries": [
                         {
                             "resource_id": {"scope": "project", "kind": "build", "source_id": "git:" + ("b" * 32), "dir": "b", "name": "cli"},
@@ -2679,7 +2701,7 @@ def build_draft5_security_cases(
                             "tree_digest": d_b,
                         }
                     ],
-                },
+                }),
                 "enabled_modules": ["core"],
             },
             {"verdict": "refuse", "refusal_code": "MODULE_UNSUPPORTED"},
@@ -2842,7 +2864,7 @@ def build_draft5_security_cases(
         case_fn(
             "sec-d5-v1-translate-skillfile-contexts-and-dict-skills-admit",
             "v1_translate",
-            "Draft.5 W4: v1 skillfile with dict skills and contexts (range + tag_prefix) translates cleanly",
+            "Draft.5 W4: v1 skillfile with name-keyed object skills and contexts (range + tag_prefix) translates cleanly",
             {
                 "legacy_kind": "skillfile",
                 "raw_doc": {
@@ -3776,7 +3798,7 @@ def build_draft5_security_cases(
         case_fn(
             "sec-d5-build-go-non-dict-build-env-refused",
             "profile_gate",
-            "Draft.5 W4: build_go non-dict build_env refuses ARTIFACT_POLICY_DENIED",
+            "Draft.5 W4: build_go non-object build_env refuses ARTIFACT_POLICY_DENIED",
             {"op": "build_go", "scan_files": ["go.mod", "main.go"], "build_env": ["CGO_ENABLED=0"]},
             {"verdict": "refuse", "refusal_code": "ARTIFACT_POLICY_DENIED"},
             module="build-go-v1",
@@ -3811,7 +3833,7 @@ def build_draft5_security_cases(
             {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
             module="mcp-v1",
             rule_ids=["PR-MCPV-001"],
-            positive_control_id="mcp-owned-entry-clean-removal-admits-g07-c05",
+            positive_control_id="sec-d10-w5b-mcp-compute-project-id-admit",
         ),
         case_fn(
             "sec-d5-osc-7501-negative-zero-json-refused",

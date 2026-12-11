@@ -1,6 +1,6 @@
 # PROFILE-gui-host-v1: Managed GUI Application Sessions & Surface Projection
 
-- **Version:** `2.0.0-draft.9`
+- **Version:** `2.0.0-draft.10`
 - **Status:** `decided`
 - **Module ID:** `gui-host-v1` (registered in [`registry/modules.json`](../registry/modules.json))
 - **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md), [`SPEC-06`](../spec/SPEC-06-homes-generations-and-run.md), [`SPEC-07`](../spec/SPEC-07-cli-contract.md)
@@ -40,13 +40,17 @@ This profile specifies managed execution of desktop/GUI agent harnesses (Electro
 - `PR-GUIH-004` (`decided`) **`check_project` Guard & `CAP_ORDER` Delivery:**
   1. GUI hosts projecting workspace sessions MUST enforce the `check_project` guard confirming the target workspace matches the bound `workspace_file_id` before projecting session surfaces (`QUALIFICATION_REQUIRED`, `reason: "gui_codesign_or_guard_failed"` on mismatch).
   2. Surface projection and turn delivery follow deterministic `CAP_ORDER` capability precedence registered in [`registry/capabilities.json`](../registry/capabilities.json): **`deliver_mcp_push -> deliver_turn_boundary -> deliver_notify_human`**, refusing `SESSION_CAPABILITY_MISSING` if no declared delivery capability is present.
+- `PR-GUIH-005` (`decided`) **Managed Desktop GUI Gateway Mode (Wave C):** When launching a managed desktop GUI harness under `network.route == "gateway"` (`network-gateway-v1` active), Core and the `gui_host` sidecar MUST enforce ALL of:
+  1. **OS Kernel TCP Peer-UID Lookup (Honest Tier 1 Label):** Authenticate incoming loopback CONNECT relay sockets using platform kernel peer-UID tables — `net.inet.tcp.pcblist_n` on macOS, `NETLINK_SOCK_DIAG` on Linux, or `GetExtendedTcpTable` on Windows (`gui_gateway_peer_uid` capability). Implementations MUST label this honestly as **Tier 1 cooperative same-user containment** (NEVER claiming RFC 6750 §5.3 TLS-equivalent transport!) and MUST refuse fail-closed **`QUALIFICATION_REQUIRED`** (`reason = "gateway_gui_unsupported"`) whenever OS peer-UID lookup is unavailable OR in `hardened` posture lacking Tier 2 OS/VM netns/UDS containment!
+  2. **Dedicated Qualified `gui_connect_allowed_hosts[]`:** Because desktop GUI bundles cannot use CLI reverse-proxy `:p1` for all workspace/API traffic, GUI CONNECT routing MUST use an explicit dedicated `gui_connect_allowed_hosts[]` list (strictly separate from CLI `blocked_hosts[]`), gated on BOTH per-OS/per-build `curator-qualification-record/2` + `curator-route-witness/2` AND verified broker DLP inspection of every destination; absent qualification or empty list refuses **`QUALIFICATION_REQUIRED`** (`reason = "gateway_gui_unsupported"`).
+  3. **Loopback-Callback-Safe Proxy Bypass & Isolated User Data:** Configure proxy bypass strictly so local OAuth/app loopback callbacks remain reachable without weakening external host filtering; pass isolated Electron data roots (including `CODEX_ELECTRON_USER_DATA_PATH` for Codex Desktop alongside `--user-data-dir`); detect and refuse macOS login-shell environment leakage or unverified post-update bundle relaunch (`QUALIFICATION_REQUIRED`, `reason = "gui_codesign_or_guard_failed"`) while maintaining directional coexistence with legacy unmanaged desktop launchers.
 
 ---
 
 ## 5. Exact Refusal Precedence Order
 
 1. `MODULE_UNSUPPORTED` — `gui-host-v1` disabled.
-2. `QUALIFICATION_REQUIRED` — unsigned/tampered bundle or ASAR, failed isolated instance precondition, failed `check_project` guard, or unqualified GUI build digest.
+2. `QUALIFICATION_REQUIRED` — unsigned/tampered bundle or ASAR, failed isolated instance precondition, failed `check_project` guard, unqualified GUI build digest, or unqualified/unsupported GUI gateway mode (`gateway_gui_unsupported`).
 3. `LEASE_CONFLICT` — exclusive GUI home or workspace lease already held.
 4. `SESSION_CAPABILITY_MISSING` — required GUI delivery capability (`gui_host` / `CAP_ORDER`) absent.
 

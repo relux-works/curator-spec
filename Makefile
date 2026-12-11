@@ -38,13 +38,25 @@ check:
 	$(PYTHON) tools/differential_gate.py --self-test
 
 determinism-check:
+	rm -rf .temp-det-1 .temp-det-42
+	mkdir -p .temp-det-1/vectors .temp-det-42/vectors
 	PYTHONHASHSEED=1 $(PYTHON) tools/generate_vectors.py
 	PYTHONHASHSEED=1 $(PYTHON) tools/speclint.py --emit-graph
-	PYTHONHASHSEED=1 $(PYTHON) tools/curator_verifier.py --emit-ndjson > .temp-ndjson-1.txt
-	cp conformance/spec-graph.json .temp-graph-1.json
+	cp vectors/*.json .temp-det-1/vectors/
+	cp conformance/spec-graph.json .temp-det-1/spec-graph.json
+	PYTHONHASHSEED=1 $(PYTHON) tools/curator_verifier.py --emit-ndjson > .temp-det-1/ndjson-all.txt
+	PYTHONHASHSEED=1 $(PYTHON) tools/curator_verifier.py --class core-store --emit-ndjson > .temp-det-1/ndjson-core-store.txt
+	PYTHONHASHSEED=1 $(PYTHON) tools/curator_verifier.py --class core-launch --emit-ndjson > .temp-det-1/ndjson-core-launch.txt
 	PYTHONHASHSEED=42 $(PYTHON) tools/generate_vectors.py
 	PYTHONHASHSEED=42 $(PYTHON) tools/speclint.py --emit-graph
-	PYTHONHASHSEED=42 $(PYTHON) tools/curator_verifier.py --emit-ndjson > .temp-ndjson-42.txt
-	diff -u .temp-graph-1.json conformance/spec-graph.json
-	diff -u .temp-ndjson-1.txt .temp-ndjson-42.txt
-	rm -f .temp-graph-1.json .temp-ndjson-1.txt .temp-ndjson-42.txt
+	cp vectors/*.json .temp-det-42/vectors/
+	cp conformance/spec-graph.json .temp-det-42/spec-graph.json
+	PYTHONHASHSEED=42 $(PYTHON) tools/curator_verifier.py --emit-ndjson > .temp-det-42/ndjson-all.txt
+	PYTHONHASHSEED=42 $(PYTHON) tools/curator_verifier.py --class core-store --emit-ndjson > .temp-det-42/ndjson-core-store.txt
+	PYTHONHASHSEED=42 $(PYTHON) tools/curator_verifier.py --class core-launch --emit-ndjson > .temp-det-42/ndjson-core-launch.txt
+	diff -ru .temp-det-1/vectors .temp-det-42/vectors
+	diff -u .temp-det-1/spec-graph.json .temp-det-42/spec-graph.json
+	diff -u .temp-det-1/ndjson-all.txt .temp-det-42/ndjson-all.txt
+	diff -u .temp-det-1/ndjson-core-store.txt .temp-det-42/ndjson-core-store.txt
+	diff -u .temp-det-1/ndjson-core-launch.txt .temp-det-42/ndjson-core-launch.txt
+	rm -rf .temp-det-1 .temp-det-42

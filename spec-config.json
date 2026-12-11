@@ -1,20 +1,12 @@
 {
-  "$comment": "Single source of truth for Curator Specification v2 release metadata, SealLink interop pin, and canonical schema $id base URL. Run `python3 tools/speclint.py --set-base-url <url>` to atomically update all schemas when finalizing the domain (OQ-001).",
+  "$comment": "Single source of truth for Curator Specification v2 release metadata and canonical schema $id base URL (DEC-28: self-contained PQC v4 parity with zero external SealLink tag pin). Run `python3 tools/speclint.py --set-base-url <url>` to atomically update all schemas when finalizing the domain (OQ-001).",
   "protocol": "Curator",
-  "version": "2.0.0-draft.9",
+  "version": "2.0.0-draft.10",
   "status": "draft",
   "maturity": "vectors",
   "spec_base_url": "https://curator.example/spec/v2",
   "domain_status": "placeholder-pending-oq-001",
   "schema_draft": "https://json-schema.org/draft/2020-12/schema",
-  "seallink_pin": {
-    "repository": "relux-works/seallink-spec",
-    "version": "1.0.0-draft.26",
-    "status": "pending-upstream-draft26",
-    "commit": null,
-    "shared_jcs_rule": "SPEC-01 Restricted RFC 8785 JCS (ASCII member keys)",
-    "shared_target_id_domain": "seallink-artifact-id/1"
-  },
   "license": "MIT",
   "authors": ["Ivan Oparin", "Alexey Grigorev"],
   "normative_trees": [

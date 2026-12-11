@@ -183,8 +183,11 @@
         "permissions_level": { "type": "string", "enum": ["bypass", "prompt"] },
         "permissions_mapping": { "type": "string", "enum": ["native", "qualified"] },
         "network_route": { "type": "string", "enum": ["direct", "proxy", "gateway"] },
+        "network_gateway": { "oneOf": [{ "$ref": "curator-common.schema.json#/$defs/SafeName" }, { "type": "null" }] },
         "network_policy": { "type": "string", "enum": ["optimistic", "strict"] },
         "network_sensitive_egress": { "type": "boolean" },
+        "network_allow_local_models": { "type": "boolean" },
+        "permissions_allow_destructive_bypass": { "type": "boolean" },
         "sources": { "type": "object", "maxProperties": 32, "propertyNames": { "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$" }, "additionalProperties": { "type": "string", "enum": ["builtin", "system", "system-locked", "machine", "profile", "cli"] } }
       }
     },
@@ -229,6 +232,49 @@
         ]
       }
     },
+    "gateway_route_bindings": {
+      "description": "Symbolic plan-time network-gateway/1 route bindings emitted by read-only `plan()` with zero open sockets and zero secrets; substituted and re-verified strictly by Core during `realize()`/`exec` before verbatim handoff to session-host/1 (SPEC-06 §5).",
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["slot_id", "gateway_id", "driver", "data_plane_mode"],
+        "properties": {
+          "slot_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+          "gateway_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+          "driver": { "type": "string", "enum": ["oauth2-device-gateway", "local-loopback-backend", "external-uds-gateway"] },
+          "data_plane_mode": { "type": "string", "enum": ["loopback-http-header-cap", "loopback-https-ephemeral", "uds-http", "vsock-http"] },
+          "placeholder_url": { "type": "string", "enum": ["${GATEWAY_LOOPBACK_URL}"] },
+          "placeholder_settings_file": { "type": "string", "enum": ["${GATEWAY_SETTINGS_FILE}"] },
+          "local_model_profile_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" }
+        }
+      }
+    },
+    "gateway_proxy_auth_binding": {
+      "description": "Dedicated Core-realized cap2 CONNECT proxy authentication binding strictly distinct from env_secret_bindings[] (preserving SPEC-06 §4.3 ban on env_secret_bindings[] for proxy variables; zero raw secrets in LaunchSpec).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["channel", "proxy_env_vars"],
+      "properties": {
+        "channel": { "type": "string", "enum": ["gateway_runtime_cap2", "exec_env_from_broker", "exec_env_from_fd"] },
+        "proxy_env_vars": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": { "type": "string", "enum": ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"] }
+        },
+        "fd": { "type": "integer", "minimum": 5, "maximum": 64 }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["channel"], "properties": { "channel": { "const": "exec_env_from_fd" } } },
+          "then": { "required": ["fd"] },
+          "else": { "not": { "required": ["fd"] } }
+        }
+      ]
+    },
     "native_trust_projection": {
       "description": "Entry-owned native harness workspace-trust projection written by Core ONLY AFTER Curator workspace trust and ALL THREE content-suppression/consent gates (mcp_suppression_qualified, repo_hook_suppression_qualified, root_context_canary_passed) pass.",
       "type": "object",
@@ -257,7 +303,7 @@
         "additionalProperties": false,
         "required": ["kind", "id", "digest"],
         "properties": {
-          "kind": { "type": "string", "enum": ["approval", "qualification", "system_policy", "workspace_trust", "hook_inventory", "revocation_hwm", "mcp_consent", "project_context", "lock"] },
+          "kind": { "type": "string", "enum": ["approval", "qualification", "system_policy", "workspace_trust", "hook_inventory", "revocation_hwm", "mcp_consent", "project_context", "lock", "gateway_profile", "local_model_profile"] },
           "id": { "type": "string", "minLength": 1, "maxLength": 128 },
           "digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" }
         }

@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Normative Differential Field Mask, Verb Data Schema Pointers & 18-Scenario Relay Catalog (SPEC-07 §6, CONFORMANCE.md §3). Normative authority moved out of tools/differential_gate.py into conformance/ + schemas/curator-cli-envelope.schema.json#/$defs/.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.9",
+  "version": "2.0.0-draft.10",
   "pinned_ambient_env": {
     "CURATOR_FIXED_UNIX": "1765000000",
     "CURATOR_FIXED_UUID_SEED": "00000000000000000000000000000001",

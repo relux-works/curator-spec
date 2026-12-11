@@ -18,7 +18,9 @@ Provides:
      - `curator-cli-envelope/2` `test_mode` (strictly scoped to `curator-cli-envelope/2`, NEVER non-envelope objects!) and CLI envelope free-text strings (`warnings[].message`, `remedy`, `doctor` `data.checks[].detail` ONLY — preserving codes/statuses!), and
      - (when comparing across differing temporary roots) deterministic per-scenario indexed
        `scope-project-<ROOT_HASH32_<i>>.lock` / `roots/<ROOT_HASH32_<i>>/{ownership,project-context}.json`
-       hashes in first-appearance order (refusing any normalized snapshot key collision!) and
+       hashes seeded deterministically from canonical root role order in `ctx`
+       (`project_root` -> `<ROOT_HASH32_0>`, `worktree_root` -> `<ROOT_HASH32_1>`, plus optional `extra_roots`,
+       with first-appearance fallback for any unregistered hashes; refusing any normalized snapshot key collision!) and
        self-consistent `LaunchSpec.plan_digest` ONLY (never arbitrary recursive `plan_digest` keys!).
   3. Normative multi-scenario `differential_digest_sha256` aggregation (`W-01`, `D8-W01`, `GOVERNANCE.md §4.2`):
      parses suite JSON strictly (rejecting duplicate keys), enforces `len(suite) >= min_differential_scenarios`,
@@ -81,10 +83,18 @@ def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return out
 
 
+def _reject_non_finite_constant(token: str) -> Any:
+    raise ValueError(f"non-finite JSON constant forbidden (XC-02): {token!r}")
+
+
 def loads_strict_json(raw: str | bytes) -> Any:
-    """Parse strict UTF-8 JSON rejecting duplicate object keys."""
+    """Parse strict UTF-8 JSON rejecting duplicate object keys and NaN/Infinity constants (XC-02)."""
     text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else raw
-    return json.loads(text, object_pairs_hook=_reject_duplicate_keys)
+    return json.loads(
+        text,
+        object_pairs_hook=_reject_duplicate_keys,
+        parse_constant=_reject_non_finite_constant,
+    )
 
 
 def _load_normative_catalog() -> dict[str, Any]:
@@ -157,6 +167,14 @@ _KERNEL_PROC_ID_ALL = frozenset({"boot_id", "pid", "start_time", "uid", "pid_nam
 _SCHEMA_REGISTRY_CACHE: Any = None
 _CLI_ENVELOPE_VALIDATOR_CACHE: Any = None
 _VERB_DATA_VALIDATORS_CACHE: dict[str, Any] = {}
+_SPEC_CONTEXT_CACHE: Any = None
+
+
+def _get_spec_context() -> Any:
+    global _SPEC_CONTEXT_CACHE
+    if _SPEC_CONTEXT_CACHE is None:
+        _SPEC_CONTEXT_CACHE = cv.SpecContext(ROOT)
+    return _SPEC_CONTEXT_CACHE
 
 
 def _get_schema_registry() -> Any:
@@ -250,14 +268,20 @@ def _validate_kernel_process_identity(node: dict[str, Any]) -> None:
 
 
 def validate_cli_envelope(node: dict[str, Any]) -> list[str]:
-    """Validate a curator-cli-envelope/2 object (including closed CliData* / CliRefusalData) BEFORE masking."""
+    """Validate a curator-cli-envelope/2 object (Draft 2020-12 schema + Step-8 wire semantics, F-C1B-07) BEFORE masking."""
     if not isinstance(node, dict):
         return ["curator-cli-envelope/2 must be an object"]
     try:
         validator = _get_cli_envelope_validator()
     except ImportError:
         return ["jsonschema is required for Draft 2020-12 curator-cli-envelope/2 validation"]
-    return [e.message for e in validator.iter_errors(node)]
+    errs = [e.message for e in validator.iter_errors(node)]
+    if errs:
+        return errs
+    sem_err = cv._validate_w3_wire_semantics(_get_spec_context(), node, "curator-cli-envelope/2")
+    if sem_err is not None:
+        return [f"curator-cli-envelope/2 Step-8 wire semantics violation: {sem_err}"]
+    return []
 
 
 def _normalize_prefixes(
@@ -292,6 +316,48 @@ def _replace_prefix_strict(text: str, pref: str, placeholder: str) -> str:
         + r"(?=/|$|[:;,\s'\"])"
     )
     return pat.sub(placeholder, text)
+
+
+def _compute_scope_root_hash32(root_path: str) -> str:
+    """Compute canonical 32-hex curator-scope-lock/2 hash for a root path."""
+    clean = root_path.replace("\\", "/").rstrip("/")
+    if not clean:
+        clean = "/"
+    return hashlib.sha256(b"curator-scope-lock/2\x00" + clean.encode("utf-8")).hexdigest()[:32]
+
+
+def _seed_root_hash_map(
+    project_root: str | None,
+    worktree_root: str | None,
+    extra_roots: list[str] | tuple[str, ...] | None = None,
+) -> dict[str, str]:
+    """Deterministically bind canonical root roles in ctx to <ROOT_HASH32_i> (F-C1B-05).
+
+    Canonical role order: project_root -> <ROOT_HASH32_0>, worktree_root -> <ROOT_HASH32_1>,
+    followed by optional extra_roots in caller-declared role order, guaranteeing <ROOT_HASH32_i>
+    invariance even when differing temp roots hash in opposite lexical orders.
+    """
+    rhm: dict[str, str] = {}
+    ordered_roots: list[tuple[str, Any]] = []
+    if project_root is not None:
+        ordered_roots.append(("project_root", project_root))
+    if worktree_root is not None:
+        ordered_roots.append(("worktree_root", worktree_root))
+    if extra_roots is not None:
+        if not isinstance(extra_roots, (list, tuple)):
+            raise ValueError(f"extra_roots must be a list of strings, got {type(extra_roots).__name__}")
+        for idx, er in enumerate(extra_roots):
+            ordered_roots.append((f"extra_roots[{idx}]", er))
+    for name, raw in ordered_roots:
+        if type(raw) is not str:
+            raise ValueError(f"{name} must be a string, got {type(raw).__name__}")
+        clean = raw.replace("\\", "/").rstrip("/")
+        if not clean:
+            continue
+        h32 = hashlib.sha256(b"curator-scope-lock/2\x00" + clean.encode("utf-8")).hexdigest()[:32]
+        if h32 not in rhm:
+            rhm[h32] = f"<ROOT_HASH32_{len(rhm)}>"
+    return rhm
 
 
 def _sub_root_hash(m: re.Match[str], root_hash_map: dict[str, str]) -> str:
@@ -361,12 +427,17 @@ def mask_differential_object(
     manager_home: str | None = None,
     project_root: str | None = None,
     worktree_root: str | None = None,
+    extra_roots: list[str] | tuple[str, ...] | None = None,
     differing_temp_roots: bool = False,
     root_hash_map: dict[str, str] | None = None,
 ) -> Any:
     """Validate schemas/types BEFORE applying the closed SPEC-07 §6 differential field mask."""
     prefix_pairs = _normalize_prefixes(manager_home, project_root, worktree_root)
-    rhm: dict[str, str] = root_hash_map if root_hash_map is not None else {}
+    rhm: dict[str, str] = (
+        root_hash_map
+        if root_hash_map is not None
+        else (_seed_root_hash_map(project_root, worktree_root, extra_roots) if differing_temp_roots else {})
+    )
 
     def _walk(node: Any) -> Any:
         if isinstance(node, str):
@@ -585,13 +656,16 @@ def mask_state_snapshot(
     manager_home: str | None = None,
     project_root: str | None = None,
     worktree_root: str | None = None,
+    extra_roots: list[str] | tuple[str, ...] | None = None,
     differing_temp_roots: bool = False,
 ) -> dict[str, Any]:
     """Normalize a non-empty {rel_path: parsed_json_or_raw_bytes} snapshot map under SPEC-07 §6 masking."""
     if not isinstance(snapshot, dict) or not snapshot:
         raise ValueError("state snapshot must be a non-empty object")
     prefix_pairs = _normalize_prefixes(manager_home, project_root, worktree_root)
-    root_hash_map: dict[str, str] = {}
+    root_hash_map: dict[str, str] = (
+        _seed_root_hash_map(project_root, worktree_root, extra_roots) if differing_temp_roots else {}
+    )
     masked: dict[str, Any] = {}
     for rel_path, content in sorted(snapshot.items(), key=lambda kv: kv[0].encode("utf-8")):
         if not isinstance(rel_path, str) or not rel_path:
@@ -616,6 +690,7 @@ def mask_state_snapshot(
                 manager_home=manager_home,
                 project_root=project_root,
                 worktree_root=worktree_root,
+                extra_roots=extra_roots,
                 differing_temp_roots=differing_temp_roots,
                 root_hash_map=root_hash_map,
             )
@@ -673,6 +748,7 @@ def build_multi_scenario_stream(
             manager_home=c.get("manager_home"),
             project_root=c.get("project_root"),
             worktree_root=c.get("worktree_root"),
+            extra_roots=c.get("extra_roots"),
             differing_temp_roots=differing_temp_roots,
         )
         record = {"scenario_id": sid, "snapshot": masked_snap}
@@ -739,6 +815,7 @@ def compare_masked_snapshots(
         manager_home=ca.get("manager_home"),
         project_root=ca.get("project_root"),
         worktree_root=ca.get("worktree_root"),
+        extra_roots=ca.get("extra_roots"),
         differing_temp_roots=differing_temp_roots,
     )
     mb = mask_state_snapshot(
@@ -746,6 +823,7 @@ def compare_masked_snapshots(
         manager_home=cb.get("manager_home"),
         project_root=cb.get("project_root"),
         worktree_root=cb.get("worktree_root"),
+        extra_roots=cb.get("extra_roots"),
         differing_temp_roots=differing_temp_roots,
     )
     ba = _jcs_compact_bytes(ma) + b"\n"
@@ -813,7 +891,7 @@ def _make_cli_envelope(
 ) -> dict[str, Any]:
     env: dict[str, Any] = {
         "type": "curator-cli-envelope/2",
-        "spec_version": str(_CATALOG.get("version", "2.0.0-draft.9")),
+        "spec_version": str(_CATALOG.get("version", "2.0.0-draft.10")),
         "verb": verb,
         "verdict": verdict,
         "exit_code": exit_code,
@@ -850,10 +928,23 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
         return False, f"conformance/differential-scenarios.json invalid snapshot_key_conventions: {skc!r}"
 
     proj_id = "proj-" + ("a" * 32)
-    hash_a0 = "1" * 32
-    hash_a1 = "2" * 32
-    hash_b0 = "a" * 32
-    hash_b1 = "b" * 32
+    # F-C1B-05: real curator-scope-lock/2 hashes with INVERTED lexical order between run-a (wt < repo) and run-b (repo < wt)
+    ctx_a = {
+        "manager_home": "/tmp/run-a/home",
+        "project_root": "/tmp/run-a/repo",
+        "worktree_root": "/tmp/run-a/wt",
+    }
+    ctx_b = {
+        "manager_home": "/tmp/run-b/home",
+        "project_root": "/tmp/run-b/repo",
+        "worktree_root": "/tmp/run-b/wt-14",
+    }
+    hash_a0 = _compute_scope_root_hash32(ctx_a["project_root"])
+    hash_a1 = _compute_scope_root_hash32(ctx_a["worktree_root"])
+    hash_b0 = _compute_scope_root_hash32(ctx_b["project_root"])
+    hash_b1 = _compute_scope_root_hash32(ctx_b["worktree_root"])
+    if not (hash_a1 < hash_a0 and hash_b0 < hash_b1):
+        return False, f"F-C1B-05 test invariant broken: ({hash_a0}, {hash_a1}) vs ({hash_b0}, {hash_b1})"
     digest_lock = "sha256:" + ("a" * 64)
     digest_gen = "sha256:" + ("b" * 64)
 
@@ -1013,18 +1104,19 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
     ok_eq, info_eq = compare_masked_snapshots(
         snap_a,
         snap_b,
-        ctx_a={"manager_home": "/tmp/run-a/home", "project_root": "/tmp/run-a/repo"},
-        ctx_b={"manager_home": "/tmp/run-b/home", "project_root": "/tmp/run-b/repo"},
+        ctx_a=ctx_a,
+        ctx_b=ctx_b,
         differing_temp_roots=True,
     )
     if not ok_eq:
         return False, f"masked snapshots failed to match across differing temp roots:\n{info_eq}"
 
-    # NEW-DIFF-1: Verify deterministic per-scenario indexed <ROOT_HASH32_0> and <ROOT_HASH32_1> remain distinct!
+    # NEW-DIFF-1 & F-C1B-05: Verify canonical role-seeded <ROOT_HASH32_0> (project_root) & <ROOT_HASH32_1> (worktree_root) remain distinct and sort-order-invariant!
     masked_a = mask_state_snapshot(
         snap_a,
-        manager_home="/tmp/run-a/home",
-        project_root="/tmp/run-a/repo",
+        manager_home=ctx_a["manager_home"],
+        project_root=ctx_a["project_root"],
+        worktree_root=ctx_a["worktree_root"],
         differing_temp_roots=True,
     )
     if (
@@ -1034,6 +1126,8 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
         or "manager_home/locks/scope-project-<ROOT_HASH32_1>.lock" not in masked_a
     ):
         return False, f"NEW-DIFF-1 failed: expected distinct <ROOT_HASH32_0>/<ROOT_HASH32_1> keys, got {sorted(masked_a.keys())!r}"
+    if masked_a[f"manager_home/projects/{proj_id}/roots/<ROOT_HASH32_0>/ownership.json"]["lock_digest"] != digest_lock:
+        return False, "F-C1B-05 failed: project_root did not map to <ROOT_HASH32_0> when hash(worktree_root) < hash(project_root)"
     if masked_a["manager_home/locks/scope-project-<ROOT_HASH32_0>.lock"]["lock_keys"] != [
         "scope-project-<ROOT_HASH32_0>.lock",
         "scope-project-<ROOT_HASH32_1>.lock",
@@ -1066,21 +1160,21 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
         return False, f"prefix boundary violated: got {masked_a['plan-spec.json']['sibling_path']!r}"
 
     # Verify non-self-consistent LaunchSpec.plan_digest is NOT masked (catches digest corruption!)
-    snap_b_bad_pd = json.loads(json.dumps(snap_b))
+    snap_b_bad_pd = loads_strict_json(json.dumps(snap_b))
     snap_b_bad_pd["plan-spec.json"]["plan_digest"] = "sha256:" + ("0" * 64)
     ok_bad_pd, _ = compare_masked_snapshots(
         snap_a,
         snap_b_bad_pd,
-        ctx_a={"manager_home": "/tmp/run-a/home", "project_root": "/tmp/run-a/repo"},
-        ctx_b={"manager_home": "/tmp/run-b/home", "project_root": "/tmp/run-b/repo"},
+        ctx_a=ctx_a,
+        ctx_b=ctx_b,
         differing_temp_roots=True,
     )
     if ok_bad_pd:
         return False, "masked comparator erroneously masked non-self-consistent LaunchSpec.plan_digest!"
 
     # Verify arbitrary non-LaunchSpec plan_digest (including CliDataPlan.plan_digest!) is NEVER recursively masked!
-    snap_a_arb = json.loads(json.dumps(snap_a))
-    snap_b_arb = json.loads(json.dumps(snap_b))
+    snap_a_arb = loads_strict_json(json.dumps(snap_a))
+    snap_b_arb = loads_strict_json(json.dumps(snap_b))
     snap_a_arb["cli/01-plan.json"] = _make_cli_envelope(
         verb="plan",
         data={
@@ -1102,72 +1196,75 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
     ok_arb, _ = compare_masked_snapshots(
         snap_a_arb,
         snap_b_arb,
-        ctx_a={"manager_home": "/tmp/run-a/home", "project_root": "/tmp/run-a/repo"},
-        ctx_b={"manager_home": "/tmp/run-b/home", "project_root": "/tmp/run-b/repo"},
+        ctx_a=ctx_a,
+        ctx_b=ctx_b,
         differing_temp_roots=True,
     )
     if ok_arb:
         return False, "masked comparator erroneously masked non-LaunchSpec plan_digest!"
 
     # Verify non-masked semantic divergence (lock_digest changed) IS caught!
-    snap_b_bad = json.loads(json.dumps(snap_b))
+    snap_b_bad = loads_strict_json(json.dumps(snap_b))
     snap_b_bad[f"manager_home/projects/{proj_id}/roots/{hash_b0}/ownership.json"]["lock_digest"] = "sha256:" + ("f" * 64)
     ok_bad, _ = compare_masked_snapshots(
         snap_a,
         snap_b_bad,
-        ctx_a={"manager_home": "/tmp/run-a/home", "project_root": "/tmp/run-a/repo"},
-        ctx_b={"manager_home": "/tmp/run-b/home", "project_root": "/tmp/run-b/repo"},
+        ctx_a=ctx_a,
+        ctx_b=ctx_b,
         differing_temp_roots=True,
     )
     if ok_bad:
         return False, "masked comparator failed to detect unmasked lock_digest divergence!"
 
     # Verify unsorted state/claims.json IS caught (NEVER silently re-sorted!)
-    snap_b_unsorted = json.loads(json.dumps(snap_b))
+    snap_b_unsorted = loads_strict_json(json.dumps(snap_b))
     snap_b_unsorted["manager_home/state/claims.json"]["claims"].reverse()
     ok_unsorted, _ = compare_masked_snapshots(
         snap_a,
         snap_b_unsorted,
-        ctx_a={"manager_home": "/tmp/run-a/home", "project_root": "/tmp/run-a/repo"},
-        ctx_b={"manager_home": "/tmp/run-b/home", "project_root": "/tmp/run-b/repo"},
+        ctx_a=ctx_a,
+        ctx_b=ctx_b,
         differing_temp_roots=True,
     )
     if ok_unsorted:
         return False, "masked comparator erroneously re-sorted unsorted state/claims.json!"
 
     # Verify semantic warning code & doctor check status are NOT masked behind free-text masking!
-    snap_b_wcode = json.loads(json.dumps(snap_b))
+    snap_b_wcode = loads_strict_json(json.dumps(snap_b))
     snap_b_wcode["cli/00-doctor.json"]["warnings"][0]["code"] = "CONCURRENCY_IN_PLACE_SHARED"
     ok_wcode, _ = compare_masked_snapshots(
         snap_a,
         snap_b_wcode,
-        ctx_a={"manager_home": "/tmp/run-a/home", "project_root": "/tmp/run-a/repo"},
-        ctx_b={"manager_home": "/tmp/run-b/home", "project_root": "/tmp/run-b/repo"},
+        ctx_a=ctx_a,
+        ctx_b=ctx_b,
         differing_temp_roots=True,
     )
     if ok_wcode:
         return False, "masked comparator erroneously masked warnings[].code!"
 
-    snap_b_cstatus = json.loads(json.dumps(snap_b))
+    snap_b_cstatus = loads_strict_json(json.dumps(snap_b))
     snap_b_cstatus["cli/00-doctor.json"]["data"]["checks"][0]["status"] = "fail"
     ok_cstatus, _ = compare_masked_snapshots(
         snap_a,
         snap_b_cstatus,
-        ctx_a={"manager_home": "/tmp/run-a/home", "project_root": "/tmp/run-a/repo"},
-        ctx_b={"manager_home": "/tmp/run-b/home", "project_root": "/tmp/run-b/repo"},
+        ctx_a=ctx_a,
+        ctx_b=ctx_b,
         differing_temp_roots=True,
     )
     if ok_cstatus:
         return False, "masked comparator erroneously masked checks[].status!"
 
-    # NEW-DIFF-2: Duplicate JSON keys, empty {} snapshots, bad KernelProcessIdentity pid / KernelFileID, and invalid CliData* BEFORE masking MUST fail!
+    # NEW-DIFF-2 & XC-02: Duplicate JSON keys, NaN/Infinity constants, empty {} snapshots, bad KernelProcessIdentity pid / KernelFileID, and invalid CliData* BEFORE masking MUST fail!
     for dup_raw in (
         '{"a": 1, "a": 2}',
         '{"diff-01-readonly-home-purity": {"a": 1}, "diff-01-readonly-home-purity": {"a": 2}}',
+        '{"a": NaN}',
+        '{"a": Infinity}',
+        '{"a": -Infinity}',
     ):
         try:
             loads_strict_json(dup_raw)
-            return False, f"NEW-DIFF-2 failed: loads_strict_json did not reject duplicate keys in {dup_raw!r}"
+            return False, f"NEW-DIFF-2/XC-02 failed: loads_strict_json did not reject {dup_raw!r}"
         except ValueError:
             pass
 
@@ -1179,7 +1276,7 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
 
     # Bad KernelProcessIdentity pid ("not-an-int", True, 0) MUST fail BEFORE masking!
     for bad_pid in ("not-an-int", True, 0, -5):
-        snap_bad_pid = json.loads(json.dumps(snap_a))
+        snap_bad_pid = loads_strict_json(json.dumps(snap_a))
         snap_bad_pid[f"manager_home/locks/scope-project-{hash_a0}.lock"]["holder"]["pid"] = bad_pid
         try:
             mask_state_snapshot(snap_bad_pid, differing_temp_roots=True)
@@ -1188,7 +1285,7 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
             pass
 
     # Bad KernelFileID (non-string file_id, leading-zero volume_id) MUST fail BEFORE masking!
-    snap_bad_fid = json.loads(json.dumps(snap_a))
+    snap_bad_fid = loads_strict_json(json.dumps(snap_a))
     snap_bad_fid[f"manager_home/projects/{proj_id}/roots/{hash_a0}/ownership.json"]["entries"][0]["file_id"]["file_id"] = 1001
     try:
         mask_state_snapshot(snap_bad_fid, differing_temp_roots=True)
@@ -1228,7 +1325,7 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
         except ValueError:
             pass
 
-    snap_bad_boot = json.loads(json.dumps(snap_a))
+    snap_bad_boot = loads_strict_json(json.dumps(snap_a))
     snap_bad_boot[f"manager_home/locks/scope-project-{hash_a0}.lock"]["holder"]["boot_id"] = "boot\x00evil"
     try:
         mask_state_snapshot(snap_bad_boot, differing_temp_roots=True)
@@ -1256,6 +1353,32 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
         _make_cli_envelope(
             verb="exec",
             data={"session_id": "ses-" + ("0" * 16), "launch_id": "d" * 32, "lease_state": "bound", "fencing_token": "not-an-int"},
+        ),
+        # F-C1B-07: Draft 2020-12 schema-valid envelopes that violate Step-8 wire semantics MUST fail!
+        _make_cli_envelope(
+            verb="doctor",
+            verdict="refuse",
+            exit_code=2,
+            refusal_code="LEASE_CONFLICT",
+            data=None,
+        ),
+        _make_cli_envelope(
+            verb="exec",
+            verdict="admit",
+            exit_code=0,
+            data={
+                "session_id": "ses-" + ("0" * 16),
+                "launch_id": "d" * 32,
+                "lease_state": "bound",
+                "fencing_token": 1,
+                "classified_as": "child_exit",
+                "child_exit_code": 42,
+            },
+        ),
+        _make_cli_envelope(
+            verb="doctor",
+            warnings=[{"code": "UNREGISTERED_BOGUS_WARNING", "message": "should fail Step 8"}],
+            data={"checks": [{"name": "store_l3", "status": "ok"}], "pending_recovery": False},
         ),
     ]
     for bad_env in bad_envelopes:
@@ -1355,8 +1478,8 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
     ok_multi, multi_digest = compare_multi_scenario_snapshots(
         runs_a,
         runs_b,
-        ctx_a={"manager_home": "/tmp/run-a/home", "project_root": "/tmp/run-a/repo"},
-        ctx_b={"manager_home": "/tmp/run-b/home", "project_root": "/tmp/run-b/repo"},
+        ctx_a=ctx_a,
+        ctx_b=ctx_b,
         differing_temp_roots=True,
     )
     if not ok_multi or len(multi_digest) != 64 or multi_digest == "0" * 64:
@@ -1371,8 +1494,8 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
     ok_crlf, _ = compare_multi_scenario_snapshots(
         runs_a,
         runs_b_crlf,
-        ctx_a={"manager_home": "/tmp/run-a/home", "project_root": "/tmp/run-a/repo"},
-        ctx_b={"manager_home": "/tmp/run-b/home", "project_root": "/tmp/run-b/repo"},
+        ctx_a=ctx_a,
+        ctx_b=ctx_b,
         differing_temp_roots=True,
     )
     if ok_crlf:
