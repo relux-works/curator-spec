@@ -15,14 +15,14 @@ from pathlib import Path
 from typing import Any
 
 import curator_pqc as pqc
-import curator_verifier as cv
+import _vector_expectations as vx
 from _go_vendor_fixtures import XCRYPTO_SHA3_V0380_FILES, XSYS_UNIX_V0430_FILES
 from _pqc_kats import DRAFT5_KATS, PQC_KATS
 
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def build_draft5_wire_cases(ctx: cv.SpecContext, case_fn: Any) -> list[dict[str, Any]]:
+def build_draft5_wire_cases(ctx: vx.FixtureContext, case_fn: Any) -> list[dict[str, Any]]:
     """6 Canonical Pretty JCS (jcs_pretty) goldens + negative non-ASCII key check (core-store)."""
     pretty_docs = [
         ("wire-d5-jcs-pretty-empty-obj-golden", "Draft.5 jcs_pretty: empty object renders inline as {}\\n", {}),
@@ -45,7 +45,7 @@ def build_draft5_wire_cases(ctx: cv.SpecContext, case_fn: Any) -> list[dict[str,
         (
             "wire-d5-jcs-pretty-lockfile-nested-golden",
             "Draft.5/6 jcs_pretty: portable curator-lock/2 nested objects and arrays golden with real lock_digest",
-            (lambda _doc: {**_doc, "lock_digest": "sha256:" + hashlib.sha256(b"curator-lock-digest/2\x00" + cv.jcs_encode(_doc).encode("utf-8")).hexdigest()})({
+            (lambda _doc: {**_doc, "lock_digest": "sha256:" + hashlib.sha256(b"curator-lock-digest/2\x00" + vx.jcs_encode(_doc).encode("utf-8")).hexdigest()})({
                 "type": "curator-lock/2",
                 "spec_version": "2.0.0",
                 "scope": "project",
@@ -61,7 +61,7 @@ def build_draft5_wire_cases(ctx: cv.SpecContext, case_fn: Any) -> list[dict[str,
     ]
     out: list[dict[str, Any]] = []
     for cid, desc, doc in pretty_docs:
-        rendered = cv.jcs_pretty_encode(doc) + "\n"
+        rendered = vx.jcs_pretty_encode(doc) + "\n"
         out.append(
             case_fn(
                 cid,
@@ -96,7 +96,7 @@ def build_draft5_wire_cases(ctx: cv.SpecContext, case_fn: Any) -> list[dict[str,
 
 
 def build_draft5_security_cases(
-    ctx: cv.SpecContext,
+    ctx: vx.FixtureContext,
     case_fn: Any,
     *,
     d_a: str,
@@ -129,7 +129,7 @@ def build_draft5_security_cases(
     hyb_bad_pk: Any = DRAFT5_KATS["p256_mldsa65_bad_point_pk"]
     ssh_small_pk: Any = DRAFT5_KATS["ssh_small_order_ed25519_pk"]
 
-    go_asm_doc = json.loads((ROOT / "data" / "go-audited-vendor-asm.json").read_text(encoding="utf-8"))
+    go_asm_doc = vx.load_json(ROOT / "data" / "go-audited-vendor-asm.json")
     go_pkg_by_dir = {p["package_rel_dir"]: p for p in go_asm_doc["packages"]}
     go_hermetic_env = {
         "GOWORK": "off",
@@ -145,11 +145,11 @@ def build_draft5_security_cases(
     notary_act_key = f"act:{'55' * 32}|*"
     notary_smt_key = hashlib.sha256(notary_act_key.encode("utf-8")).digest()
     notary_rev_ca = "66" * 32
-    cur_n = cv.h_tag("seallink-smt-leaf/1", notary_smt_key + bytes.fromhex(notary_rev_ca))
+    cur_n = vx.h_tag("seallink-smt-leaf/1", notary_smt_key + bytes.fromhex(notary_rev_ca))
     for lvl in range(255, -1, -1):
         bit = (notary_smt_key[lvl >> 3] >> (7 - (lvl & 7))) & 1
-        sib = cv.SMT_EMPTY[lvl + 1]
-        cur_n = cv.h_tag("seallink-smt-node/1", (cur_n + sib) if bit == 0 else (sib + cur_n))
+        sib = vx.SMT_EMPTY[lvl + 1]
+        cur_n = vx.h_tag("seallink-smt-node/1", (cur_n + sib) if bit == 0 else (sib + cur_n))
     notary_revoked_root = cur_n.hex()
 
     # =========================================================================
@@ -184,8 +184,8 @@ def build_draft5_security_cases(
         case_fn(
             "sec-d5-crypto-uppercase-digest-hex-refused",
             "crypto_policy",
-            "Draft.5 W1.1: Uppercase hex digest_hex ('AA'*32) refuses CRYPTO_DIGEST_MISMATCH",
-            {"alg": "ml-dsa-65", "pubkey": kat_m65["pubkey"], "sig": kat_m65["sig"], "digest_hex": "AA" * 32},
+            "Draft.5 W1.1: Uppercase 128-hex digest_hex refuses CRYPTO_DIGEST_MISMATCH",
+            {"alg": "ml-dsa-65", "pubkey": kat_m65["pubkey"], "sig": kat_m65["sig"], "digest_hex": "AA" * 64},
             {"verdict": "refuse", "refusal_code": "CRYPTO_DIGEST_MISMATCH"},
             rule_ids=["CR-WIRE-007"],
             positive_control_id="sec-d4-pqc-kat-real-ml-dsa-65-admit",
@@ -251,7 +251,7 @@ def build_draft5_security_cases(
                 "domain_prefix": "seallink-v1",
                 "pubkey": kat_e2e["pubkey"],
                 "sig": kat_e2e["sig"],
-                "digest_hex": pqc.h_tag512("seallink-release/1", cv.jcs_encode(kat_e2e["body"]).encode("utf-8")).hex(),
+                "digest_hex": pqc.h_tag512("seallink-release/1", vx.jcs_encode(kat_e2e["body"]).encode("utf-8")).hex(),
             },
             {"verdict": "admit", "refusal_code": None},
             rule_ids=["CR-WIRE-007"],
@@ -485,7 +485,7 @@ def build_draft5_security_cases(
                     "sigs": [{"i": 0, "sig": PQC_KATS["slh-dsa-sha2-192s"]["sig"]}],
                 },
                 "pinned_policy_sha256": hashlib.sha256(
-                    cv.jcs_encode({
+                    vx.jcs_encode({
                         "alg": "slh-dsa-sha2-192s",
                         "m": 1,
                         "pks": [pqc.b64url_encode(bytes([i]) + b"\x00" * 47) for i in range(5)],
@@ -539,7 +539,7 @@ def build_draft5_security_cases(
             "crypto_policy",
             "Draft.5/6 W1.1: Multi-signature rollover failure emits highest-precedence refusal under top-level policy (CRYPTO_ALG_DENIED > CRYPTO_SIGNATURE_INVALID)",
             {
-                "digest_hex": "00" * 32,
+                "digest_hex": "00" * 64,
                 "denied_algorithms": ["ml-dsa-44"],
                 "multi_signatures": [
                     {"alg": "ml-dsa-65", "pubkey": kat_m65["pubkey"], "sig": kat_m65["sig"]},
@@ -614,7 +614,7 @@ def build_draft5_security_cases(
         case_fn(
             "sec-d5-smt256-revoked-notary-act-disqualifies-without-bricking-artifact",
             "trust_proof_gate",
-            "Draft.5 W1.3 MED-02: Revoked notary act: key emits notary_disqualified=True instead of artifact-bricking TRUST_REVOKED_PERMANENT",
+            "Draft.5 W1.3 MED-02: Revoked notary act: key emits notary_disqualified=true instead of artifact-bricking TRUST_REVOKED_PERMANENT",
             {
                 "op": "smt256_verify",
                 "denial_key": notary_act_key,
@@ -652,7 +652,7 @@ def build_draft5_security_cases(
         case_fn(
             "sec-d5-smt256-bool-ckpt-rev-seq-refused",
             "trust_proof_gate",
-            "Draft.5 W1.3: Boolean checkpoint_revocation_state_seq=True refuses TICKET_PROOF_INVALID",
+            "Draft.5 W1.3: Boolean checkpoint_revocation_state_seq=true refuses TICKET_PROOF_INVALID",
             {
                 "op": "smt256_verify",
                 "denial_key": smt_denial_key,
@@ -816,7 +816,7 @@ def build_draft5_security_cases(
                 ],
                 "quorum": 2,
             },
-            {"verdict": "refuse", "refusal_code": "ARTIFACT_POLICY_DENIED"},
+            {"verdict": "refuse", "refusal_code": "CRYPTO_SIGNATURE_INVALID"},
             module="registry-service-v1",
             rule_ids=["PR-REGS-003"],
             positive_control_id="sec-d5-gatekeeper-revoked-notary-disqualified-admit",
@@ -1161,7 +1161,7 @@ def build_draft5_security_cases(
             "sec-d5-digest-entry-value-json-float-golden",
             "digest_compute",
             "Draft.5 W2.1: curator-entry-value/2 json supports RFC 8785 ES6 float 0.75 without WIRE_NUMBER error",
-            {"kind": "entry_value", "syntax": "json", "value": {"temperature": 0.75, "zero": -0.0}},
+            {"kind": "entry_value", "syntax": "json", "json_text": '{"temperature":0.75,"zero":-0.0}'},
             {"verdict": "admit", "refusal_code": None},
             rule_ids=["CR-WIRE-002"],
         ),
@@ -1233,7 +1233,7 @@ def build_draft5_security_cases(
             {
                 "legacy_kind": "agent-skill",
                 "enabled_modules": ["core", "v1-compat-v1"],
-                "raw_doc": {"schema_version": 8, "name": "s", "version": "1.0.0", "mcp": [{"name": "docs", "url": "https://mcp.example/v1"}]},
+                "raw_doc": {"schema_version": 8, "name": "s", "version": "1.0.0", "mcp": [{"name": "docs", "required": True}]},
             },
             {"verdict": "refuse", "refusal_code": "MODULE_UNSUPPORTED"},
             module="v1-compat-v1",
@@ -1520,7 +1520,7 @@ def build_draft5_security_cases(
         case_fn(
             "sec-d5-recover-cp2-prepared-clean-staging-admit",
             "crash_recover",
-            "Draft.5 W2.4 CP-2: prepared phase with staging_present=True and intact staging/no_follow/nlink==1 cleans staging cleanly",
+            "Draft.5 W2.4 CP-2: prepared phase with staging_present=true and intact staging/no_follow/nlink==1 cleans staging cleanly",
             {"phase": "prepared", "create_new": True, "target_present": False, "staging_present": True, "parent_dir_file_id_matches": True, "staging_file_id_matches": True, "no_follow_ok": True, "nlink": 1},
             {"verdict": "admit", "refusal_code": None, "outputs": {"journal_retained": False, "action": "clean_staging"}},
             rule_ids=["CR-LOCK-013"],
@@ -1544,7 +1544,7 @@ def build_draft5_security_cases(
         case_fn(
             "sec-d5-recover-cp8-staged-sealed-nofollow-false-retains",
             "crash_recover",
-            "Draft.5 W2.4 CP-8: store_publish staged_sealed with no_follow_ok=False retains journal",
+            "Draft.5 W2.4 CP-8: store_publish staged_sealed with no_follow_ok=false retains journal",
             {"operation": "store_publish", "store_publish_phase": "staged_sealed", "no_follow_ok": False},
             {"verdict": "refuse", "refusal_code": "LOCK_INTEGRITY_FAILED", "outputs": {"journal_retained": True, "action": "retain_journal"}},
             rule_ids=["CR-LOCK-013"],
@@ -1571,7 +1571,7 @@ def build_draft5_security_cases(
         case_fn(
             "sec-d5-recover-multistep-delete-file-id-mismatch-retains",
             "crash_recover",
-            "Draft.5 W2.4: Multi-step uncommitted delete_file with file_id_matches=False retains journal",
+            "Draft.5 W2.4: Multi-step uncommitted delete_file with file_id_matches=false retains journal",
             {
                 "linearization_step_index": 0,
                 "steps": [
@@ -2240,7 +2240,7 @@ def build_draft5_security_cases(
                         "session_id": "ses-0123456789abcdef",
                         "launch_id": "b" * 32,
                         "fencing_token": 1,
-                        "request_digest": "sha256:" + hashlib.sha256(cv.jcs_encode({"operation": "spawn", "payload": _p}).encode("utf-8")).hexdigest(),
+                        "request_digest": "sha256:" + hashlib.sha256(vx.jcs_encode({"operation": "spawn", "payload": _p}).encode("utf-8")).hexdigest(),
                     },
                     "payload": _p,
                 })({
@@ -2318,7 +2318,7 @@ def build_draft5_security_cases(
                         "session_id": "ses-0123456789abcdef",
                         "launch_id": "b" * 32,
                         "fencing_token": 1,
-                        "request_digest": "sha256:" + hashlib.sha256(cv.jcs_encode({"operation": "spawn", "payload": _p}).encode("utf-8")).hexdigest(),
+                        "request_digest": "sha256:" + hashlib.sha256(vx.jcs_encode({"operation": "spawn", "payload": _p}).encode("utf-8")).hexdigest(),
                     },
                     "payload": _p,
                 })({
@@ -2501,15 +2501,14 @@ def build_draft5_security_cases(
         ),
     ]
     for cid, mod, d_inp, desc in d5_digest_goldens:
-        res = cv.run_digest_compute(ctx, d_inp)
-        assert res["verdict"] == "admit", f"digest_compute golden failed for {cid}: {res}"
+        known = vx.digest_output(d_inp)
         cases.append(
             case_fn(
                 cid,
                 "digest_compute",
                 desc,
                 d_inp,
-                {"verdict": "admit", "refusal_code": None, "outputs": res["outputs"]},
+                {"verdict": "admit", "refusal_code": None, "outputs": known},
                 module=mod,
                 rule_ids=["CR-WIRE-005"],
             )
@@ -2613,7 +2612,7 @@ def build_draft5_security_cases(
                         "launch_id": "b" * 32,
                         "fencing_token": 1,
                         "plan_digest": d_a,
-                        "request_digest": "sha256:" + hashlib.sha256(cv.jcs_encode({"operation": "spawn", "payload": _p}).encode("utf-8")).hexdigest(),
+                        "request_digest": "sha256:" + hashlib.sha256(vx.jcs_encode({"operation": "spawn", "payload": _p}).encode("utf-8")).hexdigest(),
                     },
                     "payload": _p,
                 })({
@@ -2638,7 +2637,7 @@ def build_draft5_security_cases(
             "wire_validate",
             "Draft.5 W4: curator-lock/2 script entry refuses MODULE_UNSUPPORTED when script-worker-v1 is disabled",
             {
-                "doc": (lambda _d: {**_d, "lock_digest": cv.run_digest_compute(ctx, {"kind": "lock_digest", "lock": _d})["outputs"]["digest"]})({
+                "doc": (lambda _d: {**_d, "lock_digest": vx.digest_output({"kind": "lock_digest", "lock": _d})["digest"]})({
                     "type": "curator-lock/2",
                     "spec_version": "2.0.0",
                     "scope": "project",
@@ -2688,7 +2687,7 @@ def build_draft5_security_cases(
             "wire_validate",
             "Draft.5 W4: curator-lock/2 build kind entry without any enabled build-*-v1 module refuses MODULE_UNSUPPORTED",
             {
-                "doc": (lambda _d: {**_d, "lock_digest": cv.run_digest_compute(ctx, {"kind": "lock_digest", "lock": _d})["outputs"]["digest"]})({
+                "doc": (lambda _d: {**_d, "lock_digest": vx.digest_output({"kind": "lock_digest", "lock": _d})["digest"]})({
                     "type": "curator-lock/2",
                     "spec_version": "2.0.0",
                     "scope": "project",
@@ -2720,10 +2719,10 @@ def build_draft5_security_cases(
             positive_control_id="sec-d3p2-v1-translate-skill-schema10-golden",
         ),
         case_fn(
-            "sec-d5-v1-translate-float-raw-doc-refused",
+            "sec-d5-v1-translate-float-raw-text-refused",
             "v1_translate",
-            "Draft.5 W4: v1_translate float value in raw_doc refuses WIRE_NUMBER",
-            {"legacy_kind": "agent-skill", "raw_doc": {"schema_version": 8, "name": "s", "version": "1.0.0", "extensions": {"x": 1.5}}},
+            "Draft.5 W4: v1_translate float value in raw_text refuses WIRE_NUMBER",
+            {"legacy_kind": "agent-skill", "raw_text": '{"schema_version":8,"name":"s","version":"1.0.0","extensions":{"x":1.5}}'},
             {"verdict": "refuse", "refusal_code": "WIRE_NUMBER"},
             module="v1-compat-v1",
             rule_ids=["CR-MNFT-007"],
@@ -2820,7 +2819,7 @@ def build_draft5_security_cases(
             {
                 "legacy_kind": "agent-skill",
                 "enabled_modules": ["core", "v1-compat-v1"],
-                "raw_doc": {"schema_version": 8, "name": "s", "version": "1.0.0", "tools": [{"id": "ripgrep"}]},
+                "raw_doc": {"schema_version": 8, "name": "s", "version": "1.0.0", "tools": [{"name": "ripgrep", "version": "1.0.0"}]},
             },
             {"verdict": "refuse", "refusal_code": "MODULE_UNSUPPORTED"},
             module="v1-compat-v1",
@@ -2885,7 +2884,7 @@ def build_draft5_security_cases(
             {
                 "legacy_kind": "skillfile",
                 "enabled_modules": ["core", "v1-compat-v1"],
-                "raw_doc": {"schema_version": 2, "sources": {}, "skills": [], "tools": [{"id": "rg"}]},
+                "raw_doc": {"schema_version": 2, "sources": {}, "skills": [], "tools": [{"name": "rg", "version": "1.0.0"}]},
             },
             {"verdict": "refuse", "refusal_code": "MODULE_UNSUPPORTED"},
             module="v1-compat-v1",
@@ -2913,7 +2912,7 @@ def build_draft5_security_cases(
             {
                 "legacy_kind": "skillfile",
                 "enabled_modules": ["core", "v1-compat-v1"],
-                "raw_doc": {"schema_version": 2, "sources": {}, "skills": [], "mcp": [{"name": "docs", "required": True}]},
+                "raw_doc": {"schema_version": 2, "sources": {}, "skills": [], "mcp": [{"name": "docs", "exposure_class": "read_only", "server": {"kind": "endpoint", "endpoint": "https://mcp.example/v1"}, "auth": {"mode": "none"}}]},
             },
             {"verdict": "refuse", "refusal_code": "MODULE_UNSUPPORTED"},
             module="v1-compat-v1",
@@ -2982,7 +2981,7 @@ def build_draft5_security_cases(
             {
                 "legacy_kind": "agent-context",
                 "enabled_modules": ["core", "v1-compat-v1"],
-                "raw_doc": {"schema_version": 2, "name": "ctx", "modules": [], "requires": {"mcp": [{"name": "docs", "required": True}]}},
+                "raw_doc": {"schema_version": 2, "name": "ctx", "modules": [], "requires": {"mcp": [{"name": "docs", "exposure_class": "read_only", "server": {"kind": "endpoint", "endpoint": "https://mcp.example/v1"}, "auth": {"mode": "none"}}]}},
             },
             {"verdict": "refuse", "refusal_code": "MODULE_UNSUPPORTED"},
             module="v1-compat-v1",
@@ -3110,7 +3109,7 @@ def build_draft5_security_cases(
         case_fn(
             "sec-d5-crypto-threshold-policy-bool-m-refused",
             "crypto_policy",
-            "Draft.5 W4: threshold_policy rejects boolean m=True with CRYPTO_KEY_INVALID",
+            "Draft.5 W4: threshold_policy rejects boolean m=true with CRYPTO_KEY_INVALID",
             {"threshold_policy": {"alg": "ml-dsa-65", "m": True, "pks": [kat_m65["pubkey"]]}, "sigs": [], "anchor_pubkey": kat_m65["pubkey"], "digest_hex": kat_m65["digest_hex"]},
             {"verdict": "refuse", "refusal_code": "CRYPTO_KEY_INVALID"},
             rule_ids=["CR-WIRE-007"],
@@ -3197,7 +3196,7 @@ def build_draft5_security_cases(
                 "threshold_policy": kat_tp["policy"],
                 "sigs": [{"i": 0, "sig": kat_tp["sigs"][0]}, {"i": 1, "sig": kat_tp["sigs"][1]}],
                 "pinned_policy_sha256": kat_tp["policy_sha256"],
-                "digest_hex": "AA" * 32,
+                "digest_hex": "AA" * 64,
             },
             {"verdict": "refuse", "refusal_code": "CRYPTO_DIGEST_MISMATCH"},
             rule_ids=["CR-WIRE-007"],
@@ -3206,7 +3205,7 @@ def build_draft5_security_cases(
         case_fn(
             "sec-d5-crypto-threshold-policy-digest-mismatch-flag-refused",
             "crypto_policy",
-            "Draft.5 W4: threshold_policy with digest_mismatch=True refuses CRYPTO_DIGEST_MISMATCH",
+            "Draft.5 W4: threshold_policy with digest_mismatch=true refuses CRYPTO_DIGEST_MISMATCH",
             {
                 "threshold_policy": kat_tp["policy"],
                 "sigs": [{"i": 0, "sig": kat_tp["sigs"][0]}, {"i": 1, "sig": kat_tp["sigs"][1]}],
@@ -3317,7 +3316,7 @@ def build_draft5_security_cases(
         case_fn(
             "sec-d5-recover-cp9-committed-target-still-present-retains",
             "crash_recover",
-            "Draft.5 W4 CP-9: store_gc committed with target_present=True retains journal",
+            "Draft.5 W4 CP-9: store_gc committed with target_present=true retains journal",
             {"operation": "store_gc", "phase": "committed", "target_present": True},
             {"verdict": "refuse", "refusal_code": "LOCK_INTEGRITY_FAILED", "outputs": {"journal_retained": True, "action": "retain_journal"}},
             rule_ids=["CR-LOCK-013"],
@@ -3326,7 +3325,7 @@ def build_draft5_security_cases(
         case_fn(
             "sec-d5-recover-cp10-committed-target-missing-retains",
             "crash_recover",
-            "Draft.5 W4 CP-10: generation_publish committed with target_present=False retains journal",
+            "Draft.5 W4 CP-10: generation_publish committed with target_present=false retains journal",
             {"operation": "generation_publish", "phase": "committed", "target_present": False},
             {"verdict": "refuse", "refusal_code": "LOCK_INTEGRITY_FAILED", "outputs": {"journal_retained": True, "action": "retain_journal"}},
             rule_ids=["CR-LOCK-013"],
@@ -3344,7 +3343,7 @@ def build_draft5_security_cases(
         case_fn(
             "sec-d5-recover-multistep-noncontiguous-committed-retains",
             "crash_recover",
-            "Draft.5 W4: Multi-step journal with non-contiguous committed steps [False, True] retains journal",
+            "Draft.5 W4: Multi-step journal with non-contiguous committed steps [false, true] retains journal",
             {"linearization_step_index": 0, "steps": [{"op": "replace", "committed": False}, {"op": "replace", "committed": True}]},
             {"verdict": "refuse", "refusal_code": "LOCK_INTEGRITY_FAILED", "outputs": {"journal_retained": True, "action": "retain_journal"}},
             rule_ids=["CR-LOCK-013"],
@@ -3353,7 +3352,7 @@ def build_draft5_security_cases(
         case_fn(
             "sec-d5-recover-multistep-rollforward-nofollow-false-retains",
             "crash_recover",
-            "Draft.5 W4: Multi-step roll-forward with no_follow_ok=False retains journal",
+            "Draft.5 W4: Multi-step roll-forward with no_follow_ok=false retains journal",
             {
                 "linearization_step_index": 0,
                 "steps": [
@@ -3368,7 +3367,7 @@ def build_draft5_security_cases(
         case_fn(
             "sec-d5-recover-multistep-committed-delete-still-present-retains",
             "crash_recover",
-            "Draft.5 W4: Multi-step committed delete_file with target_present=True retains journal",
+            "Draft.5 W4: Multi-step committed delete_file with target_present=true retains journal",
             {
                 "linearization_step_index": 0,
                 "steps": [
@@ -3383,7 +3382,7 @@ def build_draft5_security_cases(
         case_fn(
             "sec-d5-recover-single-step-nofollow-false-retains",
             "crash_recover",
-            "Draft.5 W4: Single-step journal with no_follow_ok=False retains journal",
+            "Draft.5 W4: Single-step journal with no_follow_ok=false retains journal",
             {"phase": "prepared", "target_present": True, "no_follow_ok": False},
             {"verdict": "refuse", "refusal_code": "LOCK_INTEGRITY_FAILED", "outputs": {"journal_retained": True, "action": "retain_journal"}},
             rule_ids=["CR-LOCK-013"],
@@ -3392,7 +3391,7 @@ def build_draft5_security_cases(
         case_fn(
             "sec-d5-recover-cp6-committed-staging-id-mismatch-retains",
             "crash_recover",
-            "Draft.5 W4 CP-6: Single-step committed with staging_file_id_matches=False retains journal",
+            "Draft.5 W4 CP-6: Single-step committed with staging_file_id_matches=false retains journal",
             {"phase": "committed", "target_present": True, "staging_file_id_matches": False},
             {"verdict": "refuse", "refusal_code": "LOCK_INTEGRITY_FAILED", "outputs": {"journal_retained": True, "action": "retain_journal"}},
             rule_ids=["CR-LOCK-013"],
@@ -3401,7 +3400,7 @@ def build_draft5_security_cases(
         case_fn(
             "sec-d5-recover-cp2-prepared-staging-id-mismatch-retains",
             "crash_recover",
-            "Draft.5/6 W4 CP-3: staging_written (create_new) with staging_file_id_matches=False retains journal",
+            "Draft.5/6 W4 CP-3: staging_written (create_new) with staging_file_id_matches=false retains journal",
             {"phase": "staging_written", "create_new": True, "target_present": False, "staging_present": True, "staging_file_id_matches": False},
             {"verdict": "refuse", "refusal_code": "LOCK_INTEGRITY_FAILED", "outputs": {"journal_retained": True, "action": "retain_journal"}},
             rule_ids=["CR-LOCK-013"],
@@ -3410,7 +3409,7 @@ def build_draft5_security_cases(
         case_fn(
             "sec-d5-recover-cp3-staging-written-staging-id-mismatch-retains",
             "crash_recover",
-            "Draft.5 W4 CP-3: staging_written with staging_file_id_matches=False retains journal",
+            "Draft.5 W4 CP-3: staging_written with staging_file_id_matches=false retains journal",
             {"phase": "staging_written", "target_present": True, "file_id_matches": True, "staging_file_id_matches": False},
             {"verdict": "refuse", "refusal_code": "LOCK_INTEGRITY_FAILED", "outputs": {"journal_retained": True, "action": "retain_journal"}},
             rule_ids=["CR-LOCK-013"],
@@ -3419,7 +3418,7 @@ def build_draft5_security_cases(
         case_fn(
             "sec-d5-recover-cp4-preimage-verified-staging-id-mismatch-retains",
             "crash_recover",
-            "Draft.5 W4 CP-4: preimage_verified pre-rename with staging_file_id_matches=False retains journal",
+            "Draft.5 W4 CP-4: preimage_verified pre-rename with staging_file_id_matches=false retains journal",
             {"phase": "preimage_verified", "target_present": True, "file_id_matches": True, "target_equals_staging": False, "staging_file_id_matches": False},
             {"verdict": "refuse", "refusal_code": "LOCK_INTEGRITY_FAILED", "outputs": {"journal_retained": True, "action": "retain_journal"}},
             rule_ids=["CR-LOCK-013"],
@@ -3433,16 +3432,16 @@ def build_draft5_security_cases(
             {"op": "session_host_op", "host_op": "read-tail", "expected_read_capability_token": "a" * 64, "observed_read_capability_token": "b" * 64},
             {"verdict": "refuse", "refusal_code": "SESSION_OPERATION_CONFLICT"},
             rule_ids=["CR-PROV-008"],
-            positive_control_id="sec-d7-session-host-fresh-spawn-session-not-exists-admit",
+            positive_control_id="d11-host-read-tail",
         ),
         case_fn(
             "sec-d5-session-host-nonexistent-session-refused",
             "provider_gate",
-            "Draft.5 W4: session-host/1 with valid token and session_exists=False refuses SESSION_UNAVAILABLE",
+            "Draft.5 W4: session-host/1 with valid token and session_exists=false refuses SESSION_UNAVAILABLE",
             {"op": "session_host_op", "host_op": "status", "expected_read_capability_token": "a" * 64, "observed_read_capability_token": "a" * 64, "session_exists": False},
             {"verdict": "refuse", "refusal_code": "SESSION_UNAVAILABLE"},
             rule_ids=["CR-PROV-008"],
-            positive_control_id="sec-d7-session-host-fresh-spawn-session-not-exists-admit",
+            positive_control_id="d11-host-status",
         ),
         case_fn(
             "sec-d5-session-host-payload-file-over-1mib-refused",
@@ -3458,7 +3457,7 @@ def build_draft5_security_cases(
             },
             {"verdict": "refuse", "refusal_code": "WIRE_SIZE"},
             rule_ids=["CR-PROV-008"],
-            positive_control_id="sec-d7-session-host-fresh-spawn-session-not-exists-admit",
+            positive_control_id="d11-host-deliver",
         ),
         case_fn(
             "sec-d5-env-runtime-provider-explicit-integration-refused",
@@ -3788,7 +3787,7 @@ def build_draft5_security_cases(
         case_fn(
             "sec-d5-build-go-uses-cgo-refused",
             "profile_gate",
-            "Draft.5 W4: build_go uses_cgo=True refuses MANIFEST_INVALID",
+            "Draft.5 W4: build_go uses_cgo=true refuses MANIFEST_INVALID",
             {"op": "build_go", "scan_files": ["go.mod", "main.go"], "uses_cgo": True, "build_env": go_hermetic_env},
             {"verdict": "refuse", "refusal_code": "MANIFEST_INVALID"},
             module="build-go-v1",
@@ -3858,7 +3857,7 @@ def build_draft5_security_cases(
         case_fn(
             "sec-d5-gui-host-isolated-instance-false-refused",
             "profile_gate",
-            "Draft.5 W4: gui_host isolated_instance_ok=False refuses QUALIFICATION_REQUIRED",
+            "Draft.5 W4: gui_host isolated_instance_ok=false refuses QUALIFICATION_REQUIRED",
             {"op": "gui_host", "codesign_valid": True, "asar_valid": True, "isolated_instance_ok": False, "check_project_ok": True, "lease_mode": "exclusive"},
             {"verdict": "refuse", "refusal_code": "QUALIFICATION_REQUIRED"},
             module="gui-host-v1",
@@ -3868,7 +3867,7 @@ def build_draft5_security_cases(
         case_fn(
             "sec-d5-gui-host-check-project-false-refused",
             "profile_gate",
-            "Draft.5 W4: gui_host check_project_ok=False refuses QUALIFICATION_REQUIRED",
+            "Draft.5 W4: gui_host check_project_ok=false refuses QUALIFICATION_REQUIRED",
             {"op": "gui_host", "codesign_valid": True, "asar_valid": True, "isolated_instance_ok": True, "check_project_ok": False, "lease_mode": "exclusive"},
             {"verdict": "refuse", "refusal_code": "QUALIFICATION_REQUIRED"},
             module="gui-host-v1",
@@ -3899,7 +3898,7 @@ def build_draft5_security_cases(
         case_fn(
             "sec-d5-merkle-bool-leaf-index-refused",
             "trust_proof_gate",
-            "Draft.5 W4: merkle_inclusion boolean leaf_index=True refuses TICKET_PROOF_INVALID",
+            "Draft.5 W4: merkle_inclusion boolean leaf_index=true refuses TICKET_PROOF_INVALID",
             {"op": "merkle_inclusion", "leaf_payload_hex": "", "leaf_index": True, "tree_size": 2, "audit_path": [], "expected_root": merkle_root},
             {"verdict": "refuse", "refusal_code": "TICKET_PROOF_INVALID"},
             module="registry-service-v1",
@@ -3975,9 +3974,9 @@ def build_draft5_security_cases(
             rule_ids=["PR-REGS-003"],
         ),
         case_fn(
-            "sec-d5-smt-release-policy-non-jcs-float-refused",
+            "sec-d5-smt-release-policy-non-jcs-integer-refused",
             "trust_proof_gate",
-            "Draft.5 W4: smt256_verify non-JCS float inside release_policy refuses TICKET_PROOF_INVALID",
+            "Draft.5 W4: smt256_verify out-of-range integer inside release_policy refuses TICKET_PROOF_INVALID",
             {
                 "op": "smt256_verify",
                 "denial_key": smt_denial_key,
@@ -3985,7 +3984,7 @@ def build_draft5_security_cases(
                 "bitmap_hex": smt_empty_bitmap,
                 "siblings": [],
                 "expected_denials_root": smt_absent_root,
-                "release_policy": {"m": 1.5},
+                "release_policy": {"m": 1 << 53},
             },
             {"verdict": "refuse", "refusal_code": "TICKET_PROOF_INVALID"},
             module="registry-service-v1",
@@ -3993,9 +3992,9 @@ def build_draft5_security_cases(
             positive_control_id="registry-smt256-absent-admits",
         ),
         case_fn(
-            "sec-d5-smt-notary-policy-non-jcs-float-refused",
+            "sec-d5-smt-notary-policy-non-jcs-integer-refused",
             "trust_proof_gate",
-            "Draft.5 W4: smt256_verify non-JCS float inside notary_policies refuses TICKET_PROOF_INVALID",
+            "Draft.5 W4: smt256_verify out-of-range integer inside notary_policies refuses TICKET_PROOF_INVALID",
             {
                 "op": "smt256_verify",
                 "denial_key": smt_denial_key,
@@ -4003,7 +4002,7 @@ def build_draft5_security_cases(
                 "bitmap_hex": smt_empty_bitmap,
                 "siblings": [],
                 "expected_denials_root": smt_absent_root,
-                "notary_policies": [{"m": 1.5}],
+                "notary_policies": [{"m": 1 << 53}],
             },
             {"verdict": "refuse", "refusal_code": "TICKET_PROOF_INVALID"},
             module="registry-service-v1",

@@ -8,7 +8,7 @@
   "properties": {
     "type": { "const": "curator-journal/2" },
     "tx_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
-    "operation": { "type": "string", "enum": ["scope_commit", "entry_commit", "store_publish", "store_gc", "generation_publish", "home_project", "worktree_create", "config_write", "session_import", "migrate_v1"] },
+    "operation": { "type": "string", "enum": ["scope_commit", "entry_commit", "store_publish", "store_gc", "generation_publish", "home_project", "worktree_create", "config_write", "session_import", "migrate_v1", "model_install", "model_remove", "model_gc"] },
     "phase": { "type": "string", "enum": ["prepared", "staging_written", "preimage_verified", "committing", "committed", "cleaned"] },
     "store_publish_phase": { "type": "string", "enum": ["staged_sealed", "thawed_for_rename", "renamed_unsealed", "sealed"] },
     "worktree_meta": { "$ref": "#/$defs/WorktreeJournalMeta" },
@@ -21,12 +21,12 @@
       "items": {
         "type": "string",
         "maxLength": 160,
-        "pattern": "^(trust|claims|store|generation|home-[0-9a-f]{32,64}|scope-project-[0-9a-f]{32}|scope-profile-[a-z0-9]([a-z0-9._-]{0,126}[a-z0-9_-])?)\\.lock$",
+        "pattern": "^(trust|claims|store|local-model|generation|(catalogs/|gateways/)[a-z0-9]([a-z0-9._-]{0,126}[a-z0-9_-])?|home-[0-9a-f]{32,64}|scope-project-[0-9a-f]{32}|scope-profile-[a-z0-9]([a-z0-9._-]{0,126}[a-z0-9_-])?)\\.lock$",
         "not": {
-          "pattern": "^scope-profile-(con|prn|aux|nul|com[0-9]|lpt[0-9])(\\.|$)"
+          "pattern": "^(scope-profile-|catalogs/|gateways/)(con|prn|aux|nul|com[0-9]|lpt[0-9])(\\.|$)"
         }
       },
-      "description": "Mandatory ordered set of canonical lock filenames under <manager-home>/locks/ restricted to the 7 canonical lock patterns (forbidding Windows reserved device stems in profile names) and sorted by global 6-level lock tier rank (trust.lock [0], home-<home_id>.lock [1], claims.lock [2], scope-profile-<name>.lock / scope-project-<32-hex>.lock [3], store.lock [4], generation.lock [5]). Auto-recovery may recover ONLY journals whose lock_keys[] are ALL currently held exclusively by the caller."
+      "description": "Mandatory ordered set of canonical lock filenames under <manager-home>/locks/ restricted to the 10 canonical lock patterns (forbidding Windows reserved device stems in profile names) and sorted by global 6-level lock tier rank (trust.lock [0], home-<home_id>.lock [1], claims.lock [2], scope-profile-<name>.lock / scope-project-<32-hex>.lock / catalogs/<id>.lock / gateways/<id>.lock [3], local-model.lock / store.lock [4], generation.lock [5]). Auto-recovery may recover ONLY journals whose lock_keys[] are ALL currently held exclusively by the caller."
     },
     "holder": { "$ref": "curator-common.schema.json#/$defs/KernelProcessIdentity" },
     "linearization_step_index": {
@@ -45,6 +45,10 @@
     "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
   },
   "allOf": [
+    {
+      "if": { "properties": { "operation": { "enum": ["model_install", "model_remove", "model_gc"] } } },
+      "then": { "properties": { "lock_keys": { "contains": { "const": "local-model.lock" } } } }
+    },
     {
       "if": { "required": ["steps"], "properties": { "steps": { "minItems": 2 } } },
       "then": { "required": ["linearization_step_index"] }

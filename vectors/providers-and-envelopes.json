@@ -326,7 +326,7 @@
     },
     {
       "case_id": "session-host-refuse-payload-over-64kib",
-      "conformance_class": "optional-module",
+      "conformance_class": "core-launch",
       "description": "session-host/1 message exceeding 64 KiB cap refuses WIRE_SIZE (HARVEST-CURATOR-RUN A2)",
       "expected": {
         "refusal_code": "WIRE_SIZE",
@@ -342,7 +342,7 @@
           "a"
         ]
       },
-      "module": "session-host-v1",
+      "module": "core",
       "platforms": [
         "linux",
         "darwin",
@@ -357,7 +357,7 @@
     },
     {
       "case_id": "session-host-refuse-missing-frozen-capability",
-      "conformance_class": "optional-module",
+      "conformance_class": "core-launch",
       "description": "Session operation requiring capability absent from frozen set refuses SESSION_CAPABILITY_MISSING",
       "expected": {
         "refusal_code": "SESSION_CAPABILITY_MISSING",
@@ -377,7 +377,7 @@
         ],
         "required_capability": "process-observation/1"
       },
-      "module": "session-host-v1",
+      "module": "core",
       "platforms": [
         "linux",
         "darwin",
@@ -391,7 +391,7 @@
     },
     {
       "case_id": "session-host-idempotent-replay-same-digest",
-      "conformance_class": "optional-module",
+      "conformance_class": "core-launch",
       "description": "Replaying same operation_id with identical JCS digest returns idempotent replay (R11)",
       "expected": {
         "outputs": {
@@ -412,7 +412,7 @@
         ],
         "request_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
       },
-      "module": "session-host-v1",
+      "module": "core",
       "platforms": [
         "linux",
         "darwin",
@@ -425,7 +425,7 @@
     },
     {
       "case_id": "session-host-refuse-operation-id-digest-conflict",
-      "conformance_class": "optional-module",
+      "conformance_class": "core-launch",
       "description": "Replaying same operation_id with different JCS digest refuses SESSION_OPERATION_CONFLICT (R11)",
       "expected": {
         "refusal_code": "SESSION_OPERATION_CONFLICT",
@@ -443,7 +443,7 @@
         ],
         "request_digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
       },
-      "module": "session-host-v1",
+      "module": "core",
       "platforms": [
         "linux",
         "darwin",
@@ -457,7 +457,7 @@
     },
     {
       "case_id": "session-host-refuse-reordered-argv",
-      "conformance_class": "optional-module",
+      "conformance_class": "core-launch",
       "description": "session-host/1 reordering LaunchSpec argv elements refuses PROVIDER_PROTOCOL_ERROR (D-50)",
       "expected": {
         "refusal_code": "PROVIDER_PROTOCOL_ERROR",
@@ -477,7 +477,7 @@
           "--b"
         ]
       },
-      "module": "session-host-v1",
+      "module": "core",
       "platforms": [
         "linux",
         "darwin",
@@ -491,7 +491,7 @@
     },
     {
       "case_id": "session-host-admit-exact-launch",
-      "conformance_class": "optional-module",
+      "conformance_class": "core-launch",
       "description": "Exact-argv session-host/1 launch within 64 KiB cap and frozen capabilities admitted",
       "expected": {
         "outputs": {
@@ -520,7 +520,7 @@
         ],
         "required_capability": "launch-exact"
       },
-      "module": "session-host-v1",
+      "module": "core",
       "platforms": [
         "linux",
         "darwin",
@@ -748,7 +748,7 @@
     },
     {
       "case_id": "session-host-refuse-stale-fencing-token",
-      "conformance_class": "optional-module",
+      "conformance_class": "core-launch",
       "description": "Mutating host deliver/1 with stale fencing_token refuses LEASE_CONFLICT",
       "expected": {
         "refusal_code": "LEASE_CONFLICT",
@@ -766,7 +766,7 @@
           "claude"
         ]
       },
-      "module": "session-host-v1",
+      "module": "core",
       "platforms": [
         "linux",
         "darwin",
@@ -1031,5 +1031,5 @@
   ],
   "protocol": "Curator",
   "suite": "providers-and-envelopes",
-  "version": "2.0.0-draft.10"
+  "version": "2.0.0-draft.11"
 }

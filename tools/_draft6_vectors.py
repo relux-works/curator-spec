@@ -16,7 +16,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-import curator_verifier as cv
+import _vector_expectations as vx
 from _go_vendor_fixtures import XSYS_CPU_V0430_FILES
 from _pqc_kats import DRAFT5_KATS, DRAFT6_KATS, DRAFT6_TRUST_TICKET_KAT, DRAFT7_TRUST_TICKET_KATS, PQC_KATS
 
@@ -27,19 +27,19 @@ def _with_lock_digest(doc: dict[str, Any]) -> dict[str, Any]:
     out = dict(doc)
     body = {k: v for k, v in out.items() if k != "lock_digest"}
     out["lock_digest"] = "sha256:" + hashlib.sha256(
-        b"curator-lock-digest/2\x00" + cv.jcs_encode(body).encode("utf-8")
+        b"curator-lock-digest/2\x00" + vx.jcs_encode(body).encode("utf-8")
     ).hexdigest()
     return out
 
 
 def _with_req_digest(op: str, payload: dict[str, Any]) -> str:
     return "sha256:" + hashlib.sha256(
-        cv.jcs_encode({"operation": op, "payload": payload}).encode("utf-8")
+        vx.jcs_encode({"operation": op, "payload": payload}).encode("utf-8")
     ).hexdigest()
 
 
 def build_draft6_security_cases(
-    ctx: cv.SpecContext,
+    ctx: vx.FixtureContext,
     case_fn: Any,
     *,
     d_a: str,
@@ -66,7 +66,7 @@ def build_draft6_security_cases(
     kat_sshed: Any = DRAFT6_KATS["legacy_ssh_ed25519"]
     tt_kat: Any = DRAFT6_TRUST_TICKET_KAT
 
-    go_asm_doc = json.loads((ROOT / "data" / "go-audited-vendor-asm.json").read_text(encoding="utf-8"))
+    go_asm_doc = vx.load_json(ROOT / "data" / "go-audited-vendor-asm.json")
     go_pkg_by_dir = {p["package_rel_dir"]: p for p in go_asm_doc["packages"]}
     go_hermetic_env = {
         "GOWORK": "off",
@@ -414,7 +414,7 @@ def build_draft6_security_cases(
         case_fn(
             "sec-d6-verdict-compose-pending-close-preserved-when-mutating",
             "verdict_compose",
-            "Draft.6 W1.2 (D6-CRIT-06): pending_close input check NEVER falls through to admit when read_only=False",
+            "Draft.6 W1.2 (D6-CRIT-06): pending_close input check NEVER falls through to admit when read_only=false",
             {
                 "read_only": False,
                 "checks": [
@@ -457,7 +457,7 @@ def build_draft6_security_cases(
                         "key_id": "w-pol",
                         "alg": "ml-dsa-65",
                         "policy_sha256": hashlib.sha256(
-                            cv.jcs_encode({"alg": "ml-dsa-65", "m": 1, "pks": [kat_m65["pubkey"]]}).encode("utf-8")
+                            vx.jcs_encode({"alg": "ml-dsa-65", "m": 1, "pks": [kat_m65["pubkey"]]}).encode("utf-8")
                         ).hexdigest(),
                         "roles": ["registry_witness"],
                     },
@@ -564,7 +564,7 @@ def build_draft6_security_cases(
                 ],
                 "quorum": 2,
             },
-            {"verdict": "refuse", "refusal_code": "ARTIFACT_POLICY_DENIED"},
+            {"verdict": "refuse", "refusal_code": "CRYPTO_SIGNATURE_INVALID"},
             module="registry-service-v1",
             rule_ids=["PR-REGS-003"],
             positive_control_id="registry-gatekeeper-quorum-admits",
@@ -741,15 +741,12 @@ def build_draft6_security_cases(
                 "verdict": "admit",
                 "refusal_code": None,
                 "outputs": {
-                    "digest": cv.run_digest_compute(
-                        ctx,
-                        {
+                    "digest": vx.digest_output({
                             "kind": "anchor_set_digest",
                             "trust_anchors": [
                                 {"key_id": "k1", "alg": "ml-dsa-65", "pubkey": kat_m65["pubkey"], "roles": ["registry_witness", "revocation_authority"]}
                             ],
-                        },
-                    )["outputs"]["digest"]
+                        })["digest"]
                 },
             },
             rule_ids=["CR-PLCY-002"],
@@ -1272,9 +1269,7 @@ def build_draft6_security_cases(
                 "verdict": "admit",
                 "refusal_code": None,
                 "outputs": {
-                    "digest": cv.run_digest_compute(
-                        ctx,
-                        {
+                    "digest": vx.digest_output({
                             "kind": "entry_value",
                             "syntax": "toml",
                             "toml_ast": {
@@ -1284,8 +1279,7 @@ def build_draft6_security_cases(
                                     "ts": {"toml_type": "datetime", "value": "2026-12-08T12:00:00.12Z"},
                                 },
                             },
-                        },
-                    )["outputs"]["digest"]
+                        })["digest"]
                 },
             },
             rule_ids=["CR-WIRE-002"],
@@ -1322,7 +1316,7 @@ def build_draft6_security_cases(
             {"verdict": "refuse", "refusal_code": "MANIFEST_INVALID"},
             module="v1-compat-v1",
             rule_ids=["CR-MNFT-007"],
-            positive_control_id="sec-d3p2-v1-translate-skillfile-golden",
+            positive_control_id="sec-d3p2-v1-translate-skill-schema10-golden",
         ),
         case_fn(
             "sec-d6-v1-translate-nested-assurance-refused",
@@ -1352,7 +1346,7 @@ def build_draft6_security_cases(
             {"verdict": "refuse", "refusal_code": "WIRE_SIZE"},
             module="v1-compat-v1",
             rule_ids=["CR-MNFT-007", "CR-WIRE-009"],
-            positive_control_id="sec-d3p2-v1-translate-skillfile-golden",
+            positive_control_id="sec-d3p2-v1-translate-skill-schema10-golden",
         ),
         case_fn(
             "sec-d6-v1-translate-curator-build-roots-runtime-roots-golden",
@@ -1832,7 +1826,7 @@ def build_draft6_security_cases(
         case_fn(
             "sec-d6-recover-cp8-sealed-target-absent-retains",
             "crash_recover",
-            "Draft.6 W2.4 (D6-CRIT-07): CP-8 store_publish phase='sealed' with target_present=False halts LOCK_INTEGRITY_FAILED",
+            "Draft.6 W2.4 (D6-CRIT-07): CP-8 store_publish phase='sealed' with target_present=false halts LOCK_INTEGRITY_FAILED",
             {"operation": "store_publish", "store_publish_phase": "sealed", "target_present": False},
             {"verdict": "refuse", "refusal_code": "LOCK_INTEGRITY_FAILED", "outputs": {"journal_retained": True, "action": "retain_journal"}},
             rule_ids=["CR-LOCK-013"],
@@ -1841,7 +1835,7 @@ def build_draft6_security_cases(
         case_fn(
             "sec-d6-recover-cp9-dangling-symlink-retains",
             "crash_recover",
-            "Draft.6 W2.4 (D6-CRIT-07): CP-9 delete_file checks no_follow_ok even when target_present=False (dangling symlink halts LOCK_INTEGRITY_FAILED)",
+            "Draft.6 W2.4 (D6-CRIT-07): CP-9 delete_file checks no_follow_ok even when target_present=false (dangling symlink halts LOCK_INTEGRITY_FAILED)",
             {"operation": "store_gc", "step_op": "delete_file", "target_present": False, "no_follow_ok": False},
             {"verdict": "refuse", "refusal_code": "LOCK_INTEGRITY_FAILED", "outputs": {"journal_retained": True, "action": "retain_journal"}},
             rule_ids=["CR-LOCK-013"],
@@ -2061,7 +2055,7 @@ def build_draft6_security_cases(
         case_fn(
             "sec-d6-compose-knobs-int-bool-and-range-refused",
             "policy_eval",
-            "Draft.6 W2.5 (D6-HIGH-08): Integer knob rejects boolean True with CONFIG_KNOB_UNKNOWN",
+            "Draft.6 W2.5 (D6-HIGH-08): Integer knob rejects boolean true with CONFIG_KNOB_UNKNOWN",
             {"op": "compose_knobs", "address": ["store", "verify_level"], "higher": 3, "lower": True},
             {"verdict": "refuse", "refusal_code": "CONFIG_KNOB_UNKNOWN"},
             rule_ids=["CR-PLCY-001"],
@@ -2232,7 +2226,7 @@ def build_draft6_security_cases(
                     }
                 },
             },
-            {"verdict": "refuse", "refusal_code": "SCOPE_RESOLUTION_CONFLICT", "outputs": {"reason": "dependency_cycle"}},
+            {"verdict": "refuse", "refusal_code": "SCOPE_RESOLUTION_CONFLICT", "outputs": {"reason": "dependency_cycle", "resource": "a", "requirers": ["a", "b", "root"]}},
             rule_ids=["CR-MNFT-008"],
             positive_control_id="sec-d6-dep-resolve-greedy-and-self-monorepo-admit",
         ),
@@ -2267,7 +2261,7 @@ def build_draft6_security_cases(
                     },
                 },
             },
-            {"verdict": "refuse", "refusal_code": "SCOPE_RESOLUTION_CONFLICT", "outputs": {"reason": "backtracking_required"}},
+            {"verdict": "refuse", "refusal_code": "SCOPE_RESOLUTION_CONFLICT", "outputs": {"reason": "backtracking_required", "resource": "c", "requirers": ["root"]}},
             rule_ids=["CR-MNFT-008"],
             positive_control_id="sec-d6-dep-resolve-greedy-and-self-monorepo-admit",
         ),
@@ -2348,7 +2342,7 @@ def build_draft6_security_cases(
                 "outputs": {
                     "digest": "sha256:" + hashlib.sha256(
                         b"curator-project-context-copy/2\x00"
-                        + cv.jcs_encode([
+                        + vx.jcs_encode([
                             {"content_digest": d_a, "rel_path": "docs/a.md"},
                             {"content_digest": d_b, "rel_path": "docs/b.md"},
                         ]).encode("utf-8")
@@ -2442,7 +2436,7 @@ def build_draft6_security_cases(
                     "state": "completed",
                     "session_id": "ses-0123456789abcdef",
                     "launch_id": "b" * 32,
-                    "result_digest": "sha256:" + hashlib.sha256(b"curator-run-result-digest/2\x00" + cv.jcs_encode(_res_env).encode("utf-8")).hexdigest(),
+                    "result_digest": "sha256:" + hashlib.sha256(b"curator-run-result-digest/2\x00" + vx.jcs_encode(_res_env).encode("utf-8")).hexdigest(),
                     "result_envelope": _res_env,
                     "created_at_unix": 1765000000,
                     "updated_at_unix": 1765000010,
@@ -2617,7 +2611,7 @@ def build_draft6_security_cases(
         case_fn(
             "sec-d6-session-host-events-wrong-token-no-existence-oracle",
             "provider_gate",
-            "Draft.6 W3.1 (D6-CRIT-02): events with wrong read_capability_token and session_exists=False refuses SESSION_OPERATION_CONFLICT (no oracle!)",
+            "Draft.6 W3.1 (D6-CRIT-02): events with wrong read_capability_token and session_exists=false refuses SESSION_OPERATION_CONFLICT (no oracle!)",
             {
                 "op": "session_host_op",
                 "host_op": "events",
@@ -2627,12 +2621,12 @@ def build_draft6_security_cases(
             },
             {"verdict": "refuse", "refusal_code": "SESSION_OPERATION_CONFLICT"},
             rule_ids=["CR-PROV-008"],
-            positive_control_id="sec-d7-session-host-fresh-spawn-session-not-exists-admit",
+            positive_control_id="d11-host-events",
         ),
         case_fn(
             "sec-d6-session-host-attach-ro-wrong-token-no-oracle",
             "provider_gate",
-            "Draft.6 W3.1 (D6-CRIT-02): attach(read_only=True) authenticates read_capability_token BEFORE session_exists (SESSION_OPERATION_CONFLICT)",
+            "Draft.6 W3.1 (D6-CRIT-02): attach(read_only=true) authenticates read_capability_token BEFORE session_exists (SESSION_OPERATION_CONFLICT)",
             {
                 "op": "session_host_op",
                 "host_op": "attach",
@@ -2643,7 +2637,7 @@ def build_draft6_security_cases(
             },
             {"verdict": "refuse", "refusal_code": "SESSION_OPERATION_CONFLICT"},
             rule_ids=["CR-PROV-008"],
-            positive_control_id="sec-d7-session-host-fresh-spawn-session-not-exists-admit",
+            positive_control_id="d11-host-attach",
         ),
         case_fn(
             "sec-d6-session-host-keys-autonomous-owner-refused",
@@ -2659,7 +2653,7 @@ def build_draft6_security_cases(
             },
             {"verdict": "refuse", "refusal_code": "POLICY_WIDENING_FORBIDDEN"},
             rule_ids=["CR-PROV-008"],
-            positive_control_id="sec-d7-session-host-fresh-spawn-session-not-exists-admit",
+            positive_control_id="d11-host-keys",
         ),
         case_fn(
             "sec-d6-session-host-deliver-stdin-framed-over-1mib-refused",
@@ -2675,7 +2669,7 @@ def build_draft6_security_cases(
             },
             {"verdict": "refuse", "refusal_code": "WIRE_SIZE"},
             rule_ids=["CR-PROV-008"],
-            positive_control_id="sec-d7-session-host-fresh-spawn-session-not-exists-admit",
+            positive_control_id="d11-host-deliver",
         ),
         case_fn(
             "sec-d6-session-host-equal-expected-tokens-refused",
@@ -2690,7 +2684,7 @@ def build_draft6_security_cases(
             },
             {"verdict": "refuse", "refusal_code": "PROVIDER_PROTOCOL_ERROR"},
             rule_ids=["CR-PROV-008"],
-            positive_control_id="sec-d7-session-host-fresh-spawn-session-not-exists-admit",
+            positive_control_id="d11-host-status",
         ),
         # W3.3: gateway_and_passthrough, env_and_secret_check, lease_and_exec, render_root_context
         case_fn(
@@ -2812,7 +2806,7 @@ def build_draft6_security_cases(
         case_fn(
             "sec-d6-env-display-without-gui-host-refused",
             "provider_gate",
-            "Draft.6 W3.3 (D6-HIGH-07): DISPLAY without gui_host_enabled=True refuses ENV_RESERVED_NAME",
+            "Draft.6 W3.3 (D6-HIGH-07): DISPLAY without gui_host_enabled=true refuses ENV_RESERVED_NAME",
             {"op": "env_and_secret_check", "proposed_env_vars": ["DISPLAY"]},
             {"verdict": "refuse", "refusal_code": "ENV_RESERVED_NAME"},
             rule_ids=["CR-HOME-007"],
@@ -2821,7 +2815,7 @@ def build_draft6_security_cases(
         case_fn(
             "sec-d6-env-display-with-gui-host-admit",
             "provider_gate",
-            "Draft.6 W3.3 (D6-HIGH-07): DISPLAY with gui_host_enabled=True admits cleanly",
+            "Draft.6 W3.3 (D6-HIGH-07): DISPLAY with gui_host_enabled=true admits cleanly",
             {"op": "env_and_secret_check", "proposed_env_vars": ["DISPLAY"], "gui_host_enabled": True},
             {"verdict": "admit", "refusal_code": None, "outputs": {"env_admitted": True}},
             rule_ids=["CR-HOME-007"],
@@ -3009,7 +3003,7 @@ def build_draft6_security_cases(
         case_fn(
             "sec-d6-project-context-fail-closed-untrusted-default-refused",
             "profile_gate",
-            "Draft.6 W3.2 (D6-HIGH-13): project_context_gate defaults workspace_trusted=False fail-closed (TRUST_BIND_REQUIRED)",
+            "Draft.6 W3.2 (D6-HIGH-13): project_context_gate defaults workspace_trusted=false fail-closed (TRUST_BIND_REQUIRED)",
             {"op": "project_context_gate", "approved_digest": d_a, "candidate_digest": d_a},
             {"verdict": "refuse", "refusal_code": "TRUST_BIND_REQUIRED"},
             module="project-context-v1",
@@ -3125,7 +3119,7 @@ def build_draft6_security_cases(
                 {"kind": "entry_value", "syntax": "toml", "toml_ast": {"toml_type": "int", "value": "not-an-integer-at-all-123"}},
                 {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"}, rule_ids=["CR-WIRE-005"], positive_control_id="sec-d4-digest-entry-value-toml-golden"),
         case_fn("sec-d6-toml-ast-float-nonstring-refused", "digest_compute", "TOML float non-string refuses WIRE_MEMBER",
-                {"kind": "entry_value", "syntax": "toml", "toml_ast": {"toml_type": "float", "value": 1.5}},
+                {"kind": "entry_value", "syntax": "toml", "toml_ast": {"toml_type": "float", "value": 1}},
                 {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"}, rule_ids=["CR-WIRE-005"], positive_control_id="sec-d4-digest-entry-value-toml-golden"),
         case_fn("sec-d6-toml-ast-float-neg-zero-refused", "digest_compute", "TOML float '-0.0' refuses WIRE_NUMBER",
                 {"kind": "entry_value", "syntax": "toml", "toml_ast": {"toml_type": "float", "value": "-0.0"}},
@@ -3258,9 +3252,9 @@ def build_draft6_security_cases(
         case_fn("sec-d6-vtt-missing-state-record-for-included-refused", "trust_proof_gate", "verify_trust_ticket schema rejects empty state_records[] when denial_proofs[] has state='included' (WIRE_MEMBER)",
                 {"op": "verify_trust_ticket", "ticket": _mut_ticket(te, lambda t: t.__setitem__("state_records", [])), "trust_anchors": ta, "now_utc": 1765000100},
                 {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"}, module="registry-service-v1", rule_ids=["PR-REGS-002"], positive_control_id="sec-d6-verify-trust-ticket-entry-ckpt-empty-head-revoked-notary-admit"),
-        case_fn("sec-d6-vtt-notary-quorum-unmet-refused", "trust_proof_gate", "verify_trust_ticket refuses ARTIFACT_POLICY_DENIED when passes < notary_quorum",
+        case_fn("sec-d6-vtt-notary-quorum-unmet-refused", "trust_proof_gate", "verify_trust_ticket refuses CRYPTO_SIGNATURE_INVALID when passes < notary_quorum",
                 {"op": "verify_trust_ticket", "ticket": tf, "trust_anchors": ta, "now_utc": 1765000100, "notary_quorum": 2},
-                {"verdict": "refuse", "refusal_code": "ARTIFACT_POLICY_DENIED"}, module="registry-service-v1", rule_ids=["PR-REGS-003"], positive_control_id="sec-d6-verify-trust-ticket-fresh-mldsa65-admit"),
+                {"verdict": "refuse", "refusal_code": "CRYPTO_SIGNATURE_INVALID"}, module="registry-service-v1", rule_ids=["PR-REGS-003"], positive_control_id="sec-d6-verify-trust-ticket-fresh-mldsa65-admit"),
         case_fn("sec-d6-vtt-stale-ckpt-no-tombstone-unavailable", "trust_proof_gate", "verify_trust_ticket refuses TRUST_VERIFICATION_UNAVAILABLE on stale checkpoint without local tombstone",
                 {"op": "verify_trust_ticket", "ticket": tf, "trust_anchors": ta, "now_utc": 1765000020 + 200000},
                 {"verdict": "refuse", "refusal_code": "TRUST_VERIFICATION_UNAVAILABLE"}, module="registry-service-v1", rule_ids=["PR-REGS-003"], positive_control_id="sec-d6-verify-trust-ticket-fresh-mldsa65-admit"),
@@ -3362,13 +3356,13 @@ def build_draft6_security_cases(
                 {"verdict": "refuse", "refusal_code": "PROVIDER_PROTOCOL_ERROR"}, rule_ids=["CR-PROV-008"], positive_control_id="sec-d7-session-host-fresh-spawn-session-not-exists-admit"),
         case_fn("sec-d6-session-host-keys-missing-capability-refused", "provider_gate", "session_host_op keys by operator without keys/1 capability refuses SESSION_CAPABILITY_MISSING",
                 {"op": "session_host_op", "host_op": "keys", "owner": "operator", "frozen_capabilities": [], "expected_control_capability_token": "b" * 64, "observed_control_capability_token": "b" * 64},
-                {"verdict": "refuse", "refusal_code": "SESSION_CAPABILITY_MISSING"}, rule_ids=["CR-PROV-008"], positive_control_id="sec-d7-session-host-fresh-spawn-session-not-exists-admit"),
+                {"verdict": "refuse", "refusal_code": "SESSION_CAPABILITY_MISSING"}, rule_ids=["CR-PROV-008"], positive_control_id="d11-host-keys"),
         case_fn("sec-d6-session-host-control-op-given-read-token-only-refused", "provider_gate", "session_host_op control op fails closed SESSION_OPERATION_CONFLICT when only read token expected",
                 {"op": "session_host_op", "host_op": "stop", "expected_read_capability_token": "a" * 64, "observed_read_capability_token": "a" * 64},
-                {"verdict": "refuse", "refusal_code": "SESSION_OPERATION_CONFLICT"}, rule_ids=["CR-PROV-008"], positive_control_id="sec-d7-session-host-fresh-spawn-session-not-exists-admit"),
+                {"verdict": "refuse", "refusal_code": "SESSION_OPERATION_CONFLICT"}, rule_ids=["CR-PROV-008"], positive_control_id="d11-host-stop"),
         case_fn("sec-d6-session-host-read-legacy-token-mismatch-refused", "provider_gate", "session_host_op read op rejects wrong expected_capability_token with SESSION_OPERATION_CONFLICT",
                 {"op": "session_host_op", "host_op": "status", "expected_capability_token": "a" * 64, "observed_capability_token": "b" * 64},
-                {"verdict": "refuse", "refusal_code": "SESSION_OPERATION_CONFLICT"}, rule_ids=["CR-PROV-008"], positive_control_id="sec-d7-session-host-fresh-spawn-session-not-exists-admit"),
+                {"verdict": "refuse", "refusal_code": "SESSION_OPERATION_CONFLICT"}, rule_ids=["CR-PROV-008"], positive_control_id="d11-host-status"),
         case_fn("sec-d6-env-explicit-display-without-gui-host-refused", "provider_gate", "env_and_secret_check rejects DISPLAY in explicit_integration_vars without gui_host_enabled",
                 {"op": "env_and_secret_check", "explicit_integration_vars": ["DISPLAY"], "integration_env_allowlist": ["DISPLAY"]},
                 {"verdict": "refuse", "refusal_code": "ENV_RESERVED_NAME"}, rule_ids=["CR-HOME-007"], positive_control_id="sec-d4-env-explicit-integration-a2a-admit"),
@@ -3384,7 +3378,7 @@ def build_draft6_security_cases(
         case_fn("sec-d6-claims-rekey-wrong-fencing-token-refused", "cli_contract_gate", "claims_check rekey_parent_leaf rejects mismatched fencing_token with LEASE_CONFLICT",
                 {"op": "claims_check", "action": "rekey_parent_leaf", "lease_id": "l1", "fencing_token": 2, "parent_leaf_key": "parent_leaf:linux:1:2:" + ("a" * 16), "workspace_file_id": {"platform": "linux", "boot_id": "boot-01", "volume_id": "1", "file_id": "3"}, "existing_claims": [{"key_kind": "parent_leaf", "key": "parent_leaf:linux:1:2:" + ("a" * 16), "mode": "exclusive", "lease_id": "l1", "fencing_token": 1}]},
                 {"verdict": "refuse", "refusal_code": "LEASE_CONFLICT"}, rule_ids=["CR-CLI-005"], positive_control_id="sec-d5-claims-rekey-parent-leaf-atomic-admit"),
-        case_fn("sec-d6-script-worker-default-writable-missing-s-refused", "profile_gate", "script_worker fails closed (site_packages_user_writable=True) refusing missing -S with PROVIDER_PROTOCOL_ERROR",
+        case_fn("sec-d6-script-worker-default-writable-missing-s-refused", "profile_gate", "script_worker fails closed (site_packages_user_writable=true) refusing missing -S with PROVIDER_PROTOCOL_ERROR",
                 {"op": "script_worker", "python_flags": valid_sw_flags, "script_in_sealed_store": True},
                 {"verdict": "refuse", "refusal_code": "PROVIDER_PROTOCOL_ERROR"}, module="script-worker-v1", rule_ids=["PR-SCRP-002"], positive_control_id="script-worker-admit-isolated-flags"),
         case_fn("sec-d6-build-go-gccgo-compiler-refused", "profile_gate", "build_go rejects non-gc go_compiler='gccgo' with ARTIFACT_POLICY_DENIED",
@@ -3402,7 +3396,7 @@ def build_draft6_security_cases(
         case_fn("sec-d6-mcp-gate-localhost-endpoint-ssrf-refused", "profile_gate", "mcp_gate validate_endpoint rejects https://sub.localhost/mcp with TRANSPORT_ENDPOINT_DENIED",
                 {"op": "mcp_gate", "action": "validate_endpoint", "endpoint_url": "https://sub.localhost/mcp"},
                 {"verdict": "refuse", "refusal_code": "TRANSPORT_ENDPOINT_DENIED"}, module="mcp-v1", rule_ids=["PR-MCPV-002"], positive_control_id="sec-d7-mcp-gate-validate-endpoint-admit"),
-        case_fn("sec-d6-attended-ssh-hardened-unqualified-variant-refused", "profile_gate", "attended_ssh in hardened posture without variant_qualified=True refuses QUALIFICATION_REQUIRED",
+        case_fn("sec-d6-attended-ssh-hardened-unqualified-variant-refused", "profile_gate", "attended_ssh in hardened posture without variant_qualified=true refuses QUALIFICATION_REQUIRED",
                 {"op": "attended_ssh", "policy_enabled": True, "tty_available": True, "builtin_fido_provider": True, "openssh_version": "10.6", "posture": "hardened", "variant_qualified": False},
                 {"verdict": "refuse", "refusal_code": "QUALIFICATION_REQUIRED"}, module="attended-ssh-v1", rule_ids=["PR-ASSH-001"], positive_control_id="attended-ssh-admit-qualified-interactive-tty"),
         case_fn("sec-d6-wire-claims-dup-lease-id-refused", "wire_validate", "Step 8 rejects duplicate (key_kind, key, lease_id) tuple in curator-claims-index/2 (WIRE_MEMBER)",
@@ -3441,7 +3435,7 @@ def build_draft6_security_cases(
         case_fn("sec-d6-crash-recover-single-step-missing-target-present-refused", "crash_recover", "crash_recover single-step rejects omitted target_present with WIRE_MEMBER",
                 {"phase": "prepared"},
                 {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"}, rule_ids=["CR-LOCK-012"], positive_control_id="sec-crit06-cp5-post-rename-with-staging-file-id-finalizes"),
-        case_fn("sec-d6-compose-knobs-bad-higher-refused", "policy_eval", "compose_knobs validates higher even when lower is None (CONFIG_KNOB_UNKNOWN)",
+        case_fn("sec-d6-compose-knobs-bad-higher-refused", "policy_eval", "compose_knobs validates higher even when lower is null (CONFIG_KNOB_UNKNOWN)",
                 {"op": "compose_knobs", "address": ["store", "verify_level"], "higher": 99, "lower": None},
                 {"verdict": "refuse", "refusal_code": "CONFIG_KNOB_UNKNOWN"}, rule_ids=["CR-PLCY-001"], positive_control_id="sec-d4-policy-compose-knobs-superset-only-admit"),
         case_fn("sec-d6-compose-knobs-single-star-segment-subsumed-admit", "policy_eval", "compose_knobs admits intra-segment wildcard 'build/a*z' subsumed by 'build/a*z'",
@@ -3598,7 +3592,7 @@ def build_draft6_security_cases(
         case_fn("sec-d6-http-redirect-ftp-scheme-refused", "http_redirects", "http_redirects rejects redirect to ftp:// scheme (TRANSPORT_ENDPOINT_DENIED)",
                 {"initial_url": "https://api.example/start", "initial_resolved_ips": ["93.184.216.34"], "hops": [{"status": 302, "location": "ftp://api.example/file"}]},
                 {"verdict": "refuse", "refusal_code": "TRANSPORT_ENDPOINT_DENIED"}, rule_ids=["CR-MNFT-010"], positive_control_id="http-redirect-admit-exact-9-hops-boundary"),
-        case_fn("sec-d6-http-initial-plain-http-fail-closed-refused", "http_redirects", "http_redirects refuses unallowlisted initial plaintext http:// when allow_http=False",
+        case_fn("sec-d6-http-initial-plain-http-fail-closed-refused", "http_redirects", "http_redirects refuses unallowlisted initial plaintext http:// when allow_http=false",
                 {"initial_url": "http://api.example/start", "initial_resolved_ips": ["93.184.216.34"], "hops": []},
                 {"verdict": "refuse", "refusal_code": "TRANSPORT_ENDPOINT_DENIED"}, rule_ids=["CR-MNFT-010"], positive_control_id="http-redirect-admit-exact-9-hops-boundary"),
         case_fn("sec-d6-git-resolve-partial-lt-gt-tilde-comparators-admit", "git_resolve_and_delta", "git_resolve_and_delta evaluates partial comparators '>1.0 <1.2 ~1.1'",
@@ -3678,7 +3672,7 @@ def build_draft6_security_cases(
                 {"verdict": "refuse", "refusal_code": "SCOPE_SOURCE_INVALID"}, rule_ids=["CR-MNFT-009"], positive_control_id="sec-ep-exact-2048-admit"),
         case_fn("sec-d6-session-host-control-legacy-token-mismatch-refused", "provider_gate", "session_host_op control op rejects wrong legacy expected_capability_token (SESSION_OPERATION_CONFLICT)",
                 {"op": "session_host_op", "host_op": "stop", "expected_capability_token": "a" * 64, "observed_capability_token": "b" * 64},
-                {"verdict": "refuse", "refusal_code": "SESSION_OPERATION_CONFLICT"}, rule_ids=["CR-PROV-008"], positive_control_id="sec-d7-session-host-fresh-spawn-session-not-exists-admit"),
+                {"verdict": "refuse", "refusal_code": "SESSION_OPERATION_CONFLICT"}, rule_ids=["CR-PROV-008"], positive_control_id="d11-host-stop"),
         case_fn("sec-d6-crypto-dual-release-issuer-notary-roles-refused", "crypto_policy", "crypto_policy rejects anchor_roles combining release_issuer + notary (CRYPTO_KEY_INVALID)",
                 {"alg": "ml-dsa-65", "anchor_roles": ["release_issuer", "notary"], "required_role": "notary", "pubkey": kat_m65["pubkey"], "sig": kat_m65["sig"], "digest_hex": kat_m65["digest_hex"]},
                 {"verdict": "refuse", "refusal_code": "CRYPTO_KEY_INVALID"}, rule_ids=["CR-PLCY-010"], positive_control_id="sec-d4-pqc-kat-real-ml-dsa-65-admit"),
@@ -3699,7 +3693,7 @@ def build_draft6_security_cases(
         case_fn("sec-d6-v1-translate-skill-mcp-without-required-golden", "v1_translate", "v1_translate agent-skill translates mcp entry omitting optional required flag",
                 {"legacy_kind": "agent-skill", "raw_doc": {"schema_version": 1, "name": "s", "mcp": [{"name": "srv"}]}, "enabled_modules": ["core", "v1-compat-v1", "mcp-v1"]},
                 {"verdict": "admit", "refusal_code": None}, module="v1-compat-v1", rule_ids=["CR-MNFT-007"]),
-        case_fn("sec-d6-http-hop-plain-http-not-allowed-refused", "http_redirects", "http_redirects refuses redirect hop to plaintext http:// when allow_http=False (even from allowlisted http:// initial)",
+        case_fn("sec-d6-http-hop-plain-http-not-allowed-refused", "http_redirects", "http_redirects refuses redirect hop to plaintext http:// when allow_http=false (even from allowlisted http:// initial)",
                 {"initial_url": "http://api.example/start", "initial_resolved_ips": ["93.184.216.34"], "allowed_endpoints": ["http://api.example"], "hops": [{"status": 302, "location": "http://other.example/next", "resolved_ips": ["93.184.216.34"]}]},
                 {"verdict": "refuse", "refusal_code": "TRANSPORT_ENDPOINT_DENIED"}, rule_ids=["CR-MNFT-010"], positive_control_id="http-redirect-admit-exact-9-hops-boundary"),
         case_fn("sec-d6-no-proxy-invalid-bracketed-ipv6-refused", "no_proxy_match", "no_proxy_match rejects malformed bracketed IPv6 rule '[not-ipv6]' (CONFIG_KNOB_UNKNOWN)",
@@ -3707,7 +3701,7 @@ def build_draft6_security_cases(
                 {"verdict": "refuse", "refusal_code": "CONFIG_KNOB_UNKNOWN"}, rule_ids=["CR-MNFT-010"], positive_control_id="sec-d6-no-proxy-exact-apex-match-admit"),
         case_fn("sec-d6-session-host-describe-legacy-token-mismatch-refused", "provider_gate", "session_host_op describe rejects mismatched legacy expected_capability_token (SESSION_OPERATION_CONFLICT)",
                 {"op": "session_host_op", "host_op": "describe", "expected_capability_token": "a" * 64, "observed_capability_token": "b" * 64},
-                {"verdict": "refuse", "refusal_code": "SESSION_OPERATION_CONFLICT"}, rule_ids=["CR-PROV-008"], positive_control_id="sec-d7-session-host-fresh-spawn-session-not-exists-admit"),
+                {"verdict": "refuse", "refusal_code": "SESSION_OPERATION_CONFLICT"}, rule_ids=["CR-PROV-008"], positive_control_id="d11-host-describe"),
         case_fn("sec-d6-build-rust-padded-whitespace-path-dep-refused", "profile_gate", "build_rust rejects leading/trailing whitespace in cargo_path_deps (TREE_UNSAFE)",
                 {"op": "build_rust", "source_files": ["Cargo.toml"], "has_cargo_lock": True, "containment_available": True, "cargo_path_deps": ["  sub  "]},
                 {"verdict": "refuse", "refusal_code": "TREE_UNSAFE"}, module="build-rust-v1", rule_ids=["PR-BLDR-002"], positive_control_id="build-rust-admit-locked-offline-contained"),
@@ -3733,10 +3727,10 @@ def build_draft6_security_cases(
                 {"kind": "entry_value", "syntax": "toml", "toml_ast": {"toml_type": "int", "value": "-9223372036854775808"}},
                 {"verdict": "admit", "refusal_code": None}, rule_ids=["CR-WIRE-005"]),
         case_fn("sec-d6-entry-value-json-positive-zero-float-admit", "digest_compute", "entry_value json positive float 0.0 canonicalizes cleanly to '0'",
-                {"kind": "entry_value", "syntax": "json", "value": 0.0},
+                {"kind": "entry_value", "syntax": "json", "json_text": '0.0'},
                 {"verdict": "admit", "refusal_code": None}, rule_ids=["CR-WIRE-005"]),
         case_fn("sec-d6-entry-value-json-neg-float-admit", "digest_compute", "entry_value json negative float -1.5 canonicalizes cleanly",
-                {"kind": "entry_value", "syntax": "json", "value": -1.5},
+                {"kind": "entry_value", "syntax": "json", "json_text": '-1.5'},
                 {"verdict": "admit", "refusal_code": None}, rule_ids=["CR-WIRE-005"]),
     ])
 

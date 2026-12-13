@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://curator.example/spec/v2/schemas/curator-launch-descriptor.schema.json",
+  "title": "Curator Windows PE launch descriptor (curator-launch-descriptor/1, SPEC-03 DEC-27)",
+  "description": "Sealed sibling descriptor. The native trampoline digest is verified separately under local custody.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "descriptor_version", "exec_mode", "kind", "fixed_argv", "required_env"],
+  "properties": {
+    "type": {"const": "curator-launch-descriptor/1"},
+    "descriptor_version": {"const": 1},
+    "exec_mode": {"const": "create_process_w"},
+    "kind": {"type": "string"},
+    "fixed_argv": {"type": "array", "maxItems": 11, "items": {"type": "string", "maxLength": 2048}},
+    "required_env": {"type": "array", "maxItems": 3, "items": {"type": "string", "maxLength": 32}},
+    "target_path": {"type": "string", "pattern": "^[A-Za-z]:\\\\[^%${}/]+$", "maxLength": 2048},
+    "store_env_var": {"const": "CURATOR_STORE_ROOT"},
+    "store_rel_path": {"type": "string", "minLength": 1, "maxLength": 1024},
+    "exe_env_var": {"const": "CURATOR_PYTHON3"}
+  },
+  "oneOf": [
+    {
+      "required": ["store_env_var", "store_rel_path"],
+      "not": {"anyOf": [{"required": ["target_path"]}, {"required": ["exe_env_var"]}]},
+      "properties": {
+        "kind": {"const": "generation_binary"},
+        "required_env": {"const": ["CURATOR_STORE_ROOT"]},
+        "fixed_argv": {"const": []}
+      }
+    },
+    {
+      "required": ["exe_env_var"],
+      "not": {
+        "anyOf": [{"required": ["target_path"]}, {"required": ["store_rel_path"]}, {"required": ["store_env_var"]}]
+      },
+      "properties": {
+        "kind": {"const": "generation_wheel"},
+        "required_env": {"const": ["CURATOR_PYTHON3", "PYTHONPYCACHEPREFIX"]},
+        "fixed_argv": {
+          "minItems": 10,
+          "maxItems": 10,
+          "prefixItems": [
+            {"const": "-I"},
+            {"const": "-S"},
+            {"const": "-B"},
+            {"const": "-P"},
+            {"const": "-X"},
+            {"const": "utf8"},
+            {"const": "-X"},
+            {"const": "pycache_prefix=${PYTHONPYCACHEPREFIX}"},
+            {"const": "--"},
+            {"pattern": "^\\$\\{GEN_DIR\\}\\\\tool-libs\\\\[a-z0-9._-]+\\\\entrypoint\\.py$"}
+          ]
+        }
+      }
+    },
+    {
+      "required": ["exe_env_var"],
+      "not": {
+        "anyOf": [{"required": ["target_path"]}, {"required": ["store_rel_path"]}, {"required": ["store_env_var"]}]
+      },
+      "properties": {
+        "kind": {"const": "generation_script_worker"},
+        "required_env": {"const": ["CURATOR_PYTHON3", "CURATOR_STORE_ROOT", "PYTHONPYCACHEPREFIX"]},
+        "fixed_argv": {
+          "minItems": 11,
+          "maxItems": 11,
+          "prefixItems": [
+            {"const": "-E"},
+            {"const": "-s"},
+            {"const": "-S"},
+            {"const": "-B"},
+            {"const": "-P"},
+            {"const": "-X"},
+            {"const": "utf8"},
+            {"const": "-X"},
+            {"const": "pycache_prefix=${PYTHONPYCACHEPREFIX}"},
+            {"const": "--"},
+            {"pattern": "^\\$\\{CURATOR_STORE_ROOT\\}\\\\[^%${}/]+$"}
+          ]
+        }
+      }
+    },
+    {
+      "required": ["target_path"],
+      "not": {
+        "anyOf": [{"required": ["store_rel_path"]}, {"required": ["store_env_var"]}, {"required": ["exe_env_var"]}]
+      },
+      "properties": {"kind": {"const": "project_bin"}, "required_env": {"const": []}, "fixed_argv": {"const": []}}
+    },
+    {
+      "required": ["target_path"],
+      "not": {
+        "anyOf": [{"required": ["store_rel_path"]}, {"required": ["store_env_var"]}, {"required": ["exe_env_var"]}]
+      },
+      "properties": {
+        "kind": {"const": "project_bin_wheel"},
+        "required_env": {"const": ["PYTHONPYCACHEPREFIX"]},
+        "fixed_argv": {
+          "minItems": 10,
+          "maxItems": 10,
+          "prefixItems": [
+            {"const": "-I"},
+            {"const": "-S"},
+            {"const": "-B"},
+            {"const": "-P"},
+            {"const": "-X"},
+            {"const": "utf8"},
+            {"const": "-X"},
+            {"const": "pycache_prefix=${PYTHONPYCACHEPREFIX}"},
+            {"const": "--"},
+            {
+              "pattern": "^[A-Za-z]:\\\\[^%${}/]+\\\\projects\\\\proj-[0-9a-f]{32,64}\\\\roots\\\\[0-9a-f]{32}\\\\tool-libs\\\\[a-z0-9._-]+\\\\entrypoint\\.py$"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "required": ["target_path"],
+      "not": {
+        "anyOf": [{"required": ["store_rel_path"]}, {"required": ["store_env_var"]}, {"required": ["exe_env_var"]}]
+      },
+      "properties": {
+        "kind": {"const": "project_bin_script_worker"},
+        "required_env": {"const": ["PYTHONPYCACHEPREFIX"]},
+        "fixed_argv": {
+          "minItems": 11,
+          "maxItems": 11,
+          "prefixItems": [
+            {"const": "-E"},
+            {"const": "-s"},
+            {"const": "-S"},
+            {"const": "-B"},
+            {"const": "-P"},
+            {"const": "-X"},
+            {"const": "utf8"},
+            {"const": "-X"},
+            {"const": "pycache_prefix=${PYTHONPYCACHEPREFIX}"},
+            {"const": "--"},
+            {"pattern": "^[A-Za-z]:\\\\[^%${}/]+\\\\store\\\\[^%${}/]+$"}
+          ]
+        }
+      }
+    }
+  ]
+}

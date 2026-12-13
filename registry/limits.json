@@ -1,8 +1,10 @@
 {
   "$comment": "Curator v2 Authoritative Numeric Bounds & Resource Limit Registry (SPEC-01, SPEC-02, SPEC-03, SPEC-05, SPEC-06). Every limit carries an explicit unit and scope in metadata; tree byte limits are charged PER MATERIALIZED PATH (never deduplicated by blob OID) and oversized inputs refuse without truncation.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.10",
+  "version": "2.0.0-draft.11",
   "limits": {
+    "max_encoded_line_bytes": 4094,
+    "uds_max_bytes": 96,
     "max_ingress_bytes": 16777216,
     "max_json_nesting_depth": 64,
     "max_provider_payload_bytes": 4194304,
@@ -31,6 +33,8 @@
     "operation_id_retention_seconds": 86400
   },
   "metadata": {
+    "max_encoded_line_bytes": {"unit": "bytes", "scope": "per_encoded_secret_line", "refusal_code": "CREDENTIAL_CHANNEL_UNAVAILABLE"},
+    "uds_max_bytes": {"unit": "UTF-8 bytes", "scope": "per_gateway_or_model_socket_path", "refusal_code": "RESOURCE_LIMIT_EXCEEDED"},
     "max_ingress_bytes": {"unit": "bytes", "scope": "per_document_before_type_known", "refusal_code": "WIRE_SIZE"},
     "max_json_nesting_depth": {"unit": "levels", "scope": "per_document", "refusal_code": "WIRE_SIZE"},
     "max_provider_payload_bytes": {"unit": "bytes", "scope": "per_provider_envelope", "refusal_code": "WIRE_SIZE"},

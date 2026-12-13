@@ -1,6 +1,6 @@
 # PROFILE-session-import-v1: Cross-Harness Session Conversion & Explicit Native Adoption
 
-- **Version:** `2.0.0-draft.10`
+- **Version:** `2.0.0-draft.11`
 - **Status:** `decided`
 - **Module ID:** `session-import-v1` (registered in [`registry/modules.json`](../registry/modules.json))
 - **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md), [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md), [`SPEC-06`](../spec/SPEC-06-homes-generations-and-run.md), [`SPEC-07`](../spec/SPEC-07-cli-contract.md)
@@ -60,9 +60,11 @@ This profile specifies safe cross-harness session conversion (`curator session c
 
 ## 5. Exact Refusal Precedence Order
 
+For the two separate runner inputs, first validate strict booleans. Policy checks enum values, widening, sensitive egress (including same-vendor transfers), then cross-vendor deny or confirmation. The converter checks module closure, publication mode (`WIRE_MEMBER`), containment, unauthorized access (`PROVIDER_PROTOCOL_ERROR`), missing official import capability, then running source, existing target or receipt failure (`IMPORT_FAILED`). Apply the following order across the full transaction.
+
 1. `MODULE_UNSUPPORTED` — `session-import-v1` disabled.
 2. `POLICY_WIDENING_FORBIDDEN` — CLI/lower layer attempting to widen `session_import.cross_vendor`.
-3. `SESSION_IMPORT_EGRESS_DENIED` / `NETWORK_ROUTE_CONFLICT` — `session_import.cross_vendor == "deny"` or `network.sensitive_egress == true` forbids target vendor or `"direct"` route (`B-17`; route-level env overrides refuse `NETWORK_ROUTE_CONFLICT`).
+3. `SESSION_IMPORT_EGRESS_DENIED` — `session_import.cross_vendor == "deny"` or `network.sensitive_egress == true` forbids target vendor or `"direct"` route (`B-17`; route-level env overrides refuse `NETWORK_ROUTE_CONFLICT`).
 4. `TRUST_BIND_REQUIRED` / `INTERACTION_REQUIRED` — unmanaged native session adoption missing workspace trust (`PR-SIMP-005`), or `session_import.cross_vendor == "confirm"` without operator confirmation.
 5. `WIRE_MEMBER` / `CRYPTO_DIGEST_MISMATCH` — invalid `curator-import-bundle/2` (e.g. `role: "system"`) or `content_sha256` mismatch.
 6. `CONTAINMENT_UNAVAILABLE` / `PROVIDER_BINARY_UNTRUSTED` / `PROVIDER_PROTOCOL_ERROR` — missing mandatory containment, unpinned converter, or unauthorized home access.

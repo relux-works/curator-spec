@@ -23,12 +23,14 @@ jobs:
       - name: Verify DEC-24 fail-closed speclint without jsonschema
         run: |
           python -m venv --without-pip /tmp/no-jsonschema-venv
+          cp conformance/spec-graph.json /tmp/no-jsonschema-venv/graph.json
           set +e
           /tmp/no-jsonschema-venv/bin/python tools/speclint.py --check-graph
           rc_check=$?
           /tmp/no-jsonschema-venv/bin/python tools/speclint.py --emit-graph --allow-no-jsonschema
           rc_emit=$?
           set -e
+          cmp conformance/spec-graph.json /tmp/no-jsonschema-venv/graph.json
           rm -rf /tmp/no-jsonschema-venv
           test "$rc_check" -eq 1
           test "$rc_emit" -eq 1
@@ -39,11 +41,28 @@ jobs:
           errors = []
           for p in sorted(pathlib.Path("tools").glob("*.py")):
               tree = ast.parse(p.read_text(encoding="utf-8"), filename=str(p))
+              # Resolve aliases for both dynamic loading entry points. Runtime
+              # module selection has no place in the protocol toolchain.
+              imports = {"__import__", "import_module"}
+              for node in ast.walk(tree):
+                  if isinstance(node, ast.ImportFrom) and node.module in {"builtins", "importlib"}:
+                      imports.update(a.asname or a.name for a in node.names if a.name in imports)
+                  if isinstance(node, ast.Assign) and isinstance(node.value, ast.Name) and node.value.id in imports:
+                      imports.update(t.id for t in node.targets if isinstance(t, ast.Name))
               for node in ast.walk(tree):
                   if isinstance(node, ast.Import):
                       mods = [a.name.split(".")[0] for a in node.names]
-                  elif isinstance(node, ast.ImportFrom) and node.module:
-                      mods = [node.module.split(".")[0]]
+                  elif isinstance(node, ast.ImportFrom):
+                      mods = [(node.module or "").split(".")[0], *[a.name for a in node.names]]
+                  elif isinstance(node, ast.Call):
+                      name = getattr(node.func, "id", getattr(node.func, "attr", ""))
+                      if name not in imports:
+                          continue
+                      arg = node.args[0] if node.args else next((k.value for k in node.keywords if k.arg == "name"), None)
+                      if not isinstance(arg, ast.Constant) or not isinstance(arg.value, str):
+                          errors.append(f"{p}:{node.lineno}: unresolved dynamic import")
+                          continue
+                      mods = arg.value.lstrip(".").split(".")
                   else:
                       continue
                   if "unicodedata" in mods:

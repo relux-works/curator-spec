@@ -1,6 +1,6 @@
 # PROFILE-tool-provisioning-v1: Declarative Prebuilt CLI Tool Provisioning
 
-- **Version:** `2.0.0-draft.10`
+- **Version:** `2.0.0-draft.11`
 - **Status:** `decided`
 - **Module ID:** `tool-provisioning-v1` (registered in [`registry/modules.json`](../registry/modules.json))
 - **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-02`](../spec/SPEC-02-manifests-and-scopes.md), [`SPEC-03`](../spec/SPEC-03-state-locks-and-store.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md), [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md)
@@ -66,6 +66,8 @@ This profile specifies deterministic, prebuilt CLI tool provisioning for `depend
 ---
 
 ## 5. Exact Refusal Precedence Order
+
+The `tool_provision` fixture starts with strict boolean and module checks. Test the mandatory tagged expected digest and exact observed match before catalog or sdist policy. Then reject malformed wheel lists and entries (`WIRE_MEMBER`) before unsafe paths (`TREE_UNSAFE`). Earlier declaration, provider and transport gates below belong to the enclosing transaction.
 
 1. `MODULE_UNSUPPORTED` — `tool-provisioning-v1` disabled.
 2. `WIRE_TYPE` / `WIRE_MEMBER` / `MANIFEST_INVALID` — malformed tool declaration or provider response.

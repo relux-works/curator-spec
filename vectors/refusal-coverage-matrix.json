@@ -1574,7 +1574,7 @@
     {
       "case_id": "rcm-pos-sec-d8-mc2-ownership-marker-corrupt-admit",
       "conformance_class": "core-store",
-      "description": "Draft.8 MC2: ownership_and_commands currentness marker_corrupt=True reports currentness='corrupt'",
+      "description": "Draft.8 MC2: ownership_and_commands currentness marker_corrupt=true reports currentness='corrupt'",
       "expected": {
         "outputs": {
           "currentness": "corrupt"
@@ -1741,6 +1741,7 @@
       "description": "Default permissions.level resolves unambiguously to prompt in headless and interactive classes (closes G01-C51)",
       "expected": {
         "outputs": {
+          "effective_harness": "codex_cli",
           "effective_permissions_level": "prompt",
           "origin": "builtin",
           "overridden_layers": []
@@ -1749,6 +1750,7 @@
         "verdict": "admit"
       },
       "inputs": {
+        "cli_harness": "codex_cli",
         "launch_class": "headless",
         "op": "system_policy_layer",
         "permissions_mapping": "qualified"
@@ -2194,7 +2196,8 @@
       "positive_control_id": "rcm-pos-sec-d9-pos-gatekeeper-eval-core-admit",
       "rule_ids": [
         "CR-ARCH-002",
-        "CR-PLCY-006"
+        "CR-PLCY-006",
+        "CR-WIRE-007"
       ],
       "runner": "trust_proof_gate"
     },
@@ -2283,7 +2286,7 @@
     },
     {
       "case_id": "rcm-pos-registry-smt256-absent-admits",
-      "conformance_class": "optional-module",
+      "conformance_class": "core-store",
       "description": "Valid Fixed-Depth-256 SMT non-inclusion proof confirms denial key is absent (N-B4, CRIT-01)",
       "expected": {
         "outputs": {
@@ -2301,20 +2304,21 @@
         "siblings": [],
         "state": "absent"
       },
-      "module": "registry-service-v1",
+      "module": "core",
       "platforms": [
         "linux",
         "darwin",
         "windows"
       ],
       "rule_ids": [
-        "PR-REGS-002"
+        "PR-REGS-002",
+        "CR-WIRE-007"
       ],
       "runner": "trust_proof_gate"
     },
     {
       "case_id": "rcm-ticket-proof-invalid",
-      "conformance_class": "optional-module",
+      "conformance_class": "core-store",
       "description": "Tampered 256-depth SMT256 denial proof failing root match refuses TICKET_PROOF_INVALID (N-B4, CRIT-01)",
       "expected": {
         "refusal_code": "TICKET_PROOF_INVALID",
@@ -2328,7 +2332,7 @@
         "siblings": [],
         "state": "absent"
       },
-      "module": "registry-service-v1",
+      "module": "core",
       "platforms": [
         "linux",
         "darwin",
@@ -2337,7 +2341,8 @@
       "positive_control_id": "rcm-pos-registry-smt256-absent-admits",
       "rule_ids": [
         "PR-REGS-002",
-        "PR-REGS-003"
+        "PR-REGS-003",
+        "CR-WIRE-007"
       ],
       "runner": "trust_proof_gate"
     },
@@ -2553,7 +2558,7 @@
     },
     {
       "case_id": "rcm-pos-session-host-admit-exact-launch",
-      "conformance_class": "optional-module",
+      "conformance_class": "core-launch",
       "description": "Exact-argv session-host/1 launch within 64 KiB cap and frozen capabilities admitted",
       "expected": {
         "outputs": {
@@ -2582,7 +2587,7 @@
         ],
         "required_capability": "launch-exact"
       },
-      "module": "session-host-v1",
+      "module": "core",
       "platforms": [
         "linux",
         "darwin",
@@ -2595,7 +2600,7 @@
     },
     {
       "case_id": "rcm-provider-protocol-error",
-      "conformance_class": "optional-module",
+      "conformance_class": "core-launch",
       "description": "session-host/1 reordering LaunchSpec argv elements refuses PROVIDER_PROTOCOL_ERROR (D-50)",
       "expected": {
         "refusal_code": "PROVIDER_PROTOCOL_ERROR",
@@ -2615,7 +2620,7 @@
           "--b"
         ]
       },
-      "module": "session-host-v1",
+      "module": "core",
       "platforms": [
         "linux",
         "darwin",
@@ -3126,7 +3131,7 @@
     },
     {
       "case_id": "rcm-lease-conflict",
-      "conformance_class": "optional-module",
+      "conformance_class": "core-launch",
       "description": "Mutating host deliver/1 with stale fencing_token refuses LEASE_CONFLICT",
       "expected": {
         "refusal_code": "LEASE_CONFLICT",
@@ -3144,7 +3149,7 @@
           "claude"
         ]
       },
-      "module": "session-host-v1",
+      "module": "core",
       "platforms": [
         "linux",
         "darwin",
@@ -3372,7 +3377,7 @@
     },
     {
       "case_id": "rcm-pos-session-host-idempotent-replay-same-digest",
-      "conformance_class": "optional-module",
+      "conformance_class": "core-launch",
       "description": "Replaying same operation_id with identical JCS digest returns idempotent replay (R11)",
       "expected": {
         "outputs": {
@@ -3393,7 +3398,7 @@
         ],
         "request_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
       },
-      "module": "session-host-v1",
+      "module": "core",
       "platforms": [
         "linux",
         "darwin",
@@ -3406,7 +3411,7 @@
     },
     {
       "case_id": "rcm-session-operation-conflict",
-      "conformance_class": "optional-module",
+      "conformance_class": "core-launch",
       "description": "Replaying same operation_id with different JCS digest refuses SESSION_OPERATION_CONFLICT (R11)",
       "expected": {
         "refusal_code": "SESSION_OPERATION_CONFLICT",
@@ -3424,7 +3429,7 @@
         ],
         "request_digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
       },
-      "module": "session-host-v1",
+      "module": "core",
       "platforms": [
         "linux",
         "darwin",
@@ -3489,7 +3494,7 @@
     },
     {
       "case_id": "rcm-session-capability-missing",
-      "conformance_class": "optional-module",
+      "conformance_class": "core-launch",
       "description": "Session operation requiring capability absent from frozen set refuses SESSION_CAPABILITY_MISSING",
       "expected": {
         "refusal_code": "SESSION_CAPABILITY_MISSING",
@@ -3509,7 +3514,7 @@
         ],
         "required_capability": "process-observation/1"
       },
-      "module": "session-host-v1",
+      "module": "core",
       "platforms": [
         "linux",
         "darwin",
@@ -3883,5 +3888,5 @@
   ],
   "protocol": "Curator",
   "suite": "refusal-coverage-matrix",
-  "version": "2.0.0-draft.10"
+  "version": "2.0.0-draft.11"
 }

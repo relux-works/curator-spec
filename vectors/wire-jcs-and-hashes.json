@@ -441,7 +441,7 @@
     {
       "case_id": "seallink-artifact-target-id-golden",
       "conformance_class": "core-store",
-      "description": "Exact byte-for-byte parity with SealLink v1.0.0-draft.22 SL-ARTF-002 target-id-sha256 golden",
+      "description": "Exact byte-for-byte parity with SL-ARTF-002 target-id-sha256 golden",
       "expected": {
         "outputs": {
           "target_sha256": "1a255fc5a9dbf5da84efd9611bd6feb5ae602748caa5b11c7d483b42b6c7fb42"
@@ -1576,5 +1576,5 @@
   ],
   "protocol": "Curator",
   "suite": "wire-jcs-and-hashes",
-  "version": "2.0.0-draft.10"
+  "version": "2.0.0-draft.11"
 }

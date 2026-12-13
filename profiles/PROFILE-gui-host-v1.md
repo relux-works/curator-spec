@@ -1,6 +1,6 @@
 # PROFILE-gui-host-v1: Managed GUI Application Sessions & Surface Projection
 
-- **Version:** `2.0.0-draft.10`
+- **Version:** `2.0.0-draft.11`
 - **Status:** `decided`
 - **Module ID:** `gui-host-v1` (registered in [`registry/modules.json`](../registry/modules.json))
 - **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md), [`SPEC-06`](../spec/SPEC-06-homes-generations-and-run.md), [`SPEC-07`](../spec/SPEC-07-cli-contract.md)
@@ -50,8 +50,8 @@ This profile specifies managed execution of desktop/GUI agent harnesses (Electro
 ## 5. Exact Refusal Precedence Order
 
 1. `MODULE_UNSUPPORTED` — `gui-host-v1` disabled.
-2. `QUALIFICATION_REQUIRED` — unsigned/tampered bundle or ASAR, failed isolated instance precondition, failed `check_project` guard, unqualified GUI build digest, or unqualified/unsupported GUI gateway mode (`gateway_gui_unsupported`).
-3. `LEASE_CONFLICT` — exclusive GUI home or workspace lease already held.
+2. `QUALIFICATION_REQUIRED` — invalid signing identity, ASAR, isolation or project guard.
+3. `LEASE_CONFLICT` — a non-exclusive lease. After that check, gateway mode refuses missing Tier 2 containment in hardened posture, failed peer UID or DLP checks, empty or invalid GUI host rules, login-shell leakage or an unverified update relaunch with `QUALIFICATION_REQUIRED`.
 4. `SESSION_CAPABILITY_MISSING` — required GUI delivery capability (`gui_host` / `CAP_ORDER`) absent.
 
 ---

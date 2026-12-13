@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Curator Specification v2 Linter, Schema Auditor & Traceability Graph Builder.
 
-Python 3.11+ compatible (`T-1`: zero imports of `curator_verifier` or `unicodedata`);
+Python 3.11+ compatible and independent of the verifier and host Unicode tables.
 requires `jsonschema` for Draft 2020-12 meta-schema & vector parity validation
 (DEC-24 fail-closed by default and unconditionally under `--check-graph`).
 """
@@ -126,11 +126,16 @@ def _reject_json_constant(token: str) -> Any:
     raise ValueError(f"forbidden non-RFC8259 JSON constant: {token!r}")
 
 
+def _reject_float(token: str) -> Any:
+    raise ValueError(f"floating-point JSON token {token!r}")
+
+
 def load_json(path: Path) -> Any:
     return json.loads(
         path.read_text(encoding="utf-8"),
         object_pairs_hook=_reject_duplicate_json_keys,
         parse_constant=_reject_json_constant,
+        parse_float=float if path.parent.name == "conformance" else _reject_float,
     )
 
 
@@ -270,7 +275,7 @@ DIGEST_COMPUTE_INPUT_KEYS: dict[str, frozenset[str]] = {
     "plan_digest": frozenset({"launch_spec"}),
     "effective_context": frozenset({"effective_context"}),
     "mcp_approval": frozenset({"mcp_entries"}),
-    "entry_value": frozenset({"syntax", "value", "toml_text", "toml_ast", "raw_text"}),
+    "entry_value": frozenset({"syntax", "value", "json_text", "toml_text", "toml_ast", "raw_text"}),
     "protected_commands": frozenset({"commands", "inventory_version", "reserved_prefixes", "windows_executable_suffixes"}),
     "home_id": frozenset({"credential_domain", "profile", "runtime_id", "project_id"}),
     "consumer_id": frozenset({"scope", "profile_name", "project_id", "worktree_leaf"}),
@@ -343,6 +348,9 @@ DISPATCHED_INPUT_KEYS: dict[tuple[str, str], frozenset[str]] = {
         "provider_id", "provider_unregistered", "system_or_bundled_ids", "kind", "require_sha256",
         "executable_sha256", "observed_sha256", "ancestry_writable",
     }),
+    ("provider_gate", "admin_token_bootstrap"): frozenset({
+        "role", "admin_token_fd", "admin_token_file", "fd_readonly", "fd_disjoint", "frame_hex", "eof",
+    }),
     ("provider_gate", "session_host_op"): frozenset({
         "host_op", "read_only", "payload_bytes", "enforce_auth", "host_admin_token",
         "expected_host_admin_token", "observed_host_admin_token", "wal_state", "wal_in_flight",
@@ -389,6 +397,7 @@ DISPATCHED_INPUT_KEYS: dict[tuple[str, str], frozenset[str]] = {
         "denied_passthrough_selectors", "forbidden_args", "binary_path", "provider_argv",
         "qualified_provider_flags", "allowlisted_native_tail", "passthrough_args",
         "core_synthesized_no_proxy", "internal_no_proxy_suffixes", "blocked_hosts",
+        "login_allowed_hosts", "run_allowed_hosts", "gui_connect_allowed_hosts",
         "gateway_proxy_auth_vars", "permission_escalation_env_present",
     }),
     ("home_launch_gate", "lease_and_exec"): frozenset({
@@ -496,7 +505,7 @@ DISPATCHED_INPUT_KEYS: dict[tuple[str, str], frozenset[str]] = {
         "harness_build_qualified", "content_encoding", "transfer_encoding",
         "upstream_content_encoding", "upstream_status", "require_zone_echo",
         "expected_zone", "echoed_zone", "bound_account_id", "observed_account_id",
-        "browser_pid_check_supported", "uds_path", "lifecycle_mode",
+        "browser_pid_check_supported", "uds_path", "lifecycle_mode", "executable", "weights_path",
         "attached_endpoint", "operator_extra_args", "allow_local_models",
         "system_enabled_local_models", "system_allow_attached_local_model",
         "active_holders", "force", "has_executable_field",
@@ -959,6 +968,119 @@ def validate_release_config(
     return errs
 
 
+def _check_definition_reachability(schemas, objects, providers, errors):
+    """Trace definitions, including cross-file and externally registered fragments."""
+    by_name = {Path(path).name: doc for path, doc in schemas.items()}
+    pending = []
+    used = set()
+
+    def walk(name, node):
+        if isinstance(node, list):
+            for child in node:
+                walk(name, child)
+        elif isinstance(node, dict):
+            ref = node.get("$ref", "")
+            if "#/$defs/" in ref:
+                filename, key = ref.split("#/$defs/", 1)
+                pending.append((Path(filename).name if filename else name, key.split("/")[0]))
+            for k, value in node.items():
+                if k != "$defs":
+                    walk(name, value)
+
+    for name, doc in by_name.items():
+        walk(name, doc)
+    for row in objects.values():
+        walk("", {"$ref": row.get("schema", "")})
+    for role in providers.values():
+        for pair in role.get("operation_schemas", {}).values():
+            for key in pair.values():
+                pending.append(("curator-provider-ops.schema.json", key.split("/")[-1]))
+    while pending:
+        ref = pending.pop()
+        if ref in used:
+            continue
+        used.add(ref)
+        name, key = ref
+        definition = by_name.get(name, {}).get("$defs", {}).get(key)
+        if definition is None:
+            errors.append(f"unresolved $defs reference {name}#/$defs/{key}")
+        else:
+            walk(name, definition)
+    for name, doc in by_name.items():
+        for key in doc.get("$defs", {}):
+            if (name, key) not in used:
+                errors.append(f"unused $defs: {name}#/$defs/{key}")
+
+
+def _check_psl(cfg, errors):
+    path = ROOT / "data" / "public-suffix-list.json"
+    try:
+        raw = path.read_bytes()
+        doc = load_json(path)
+        if sha256_bytes(raw) != cfg.get("public_suffix_list_sha256"):
+            errors.append("data/public-suffix-list.json SHA-256 pin mismatch")
+        if _jcs_encode_lint(doc).encode() != raw:
+            errors.append("data/public-suffix-list.json must be compact JCS")
+        for section in ("icann_suffixes", "private_suffixes"):
+            rows = doc[section]
+            if not rows or rows != sorted(set(rows)) or not all(
+                re.fullmatch(r"(?:!|\*\.)?[a-z0-9.-]+", row) for row in rows
+            ):
+                errors.append(f"invalid public-suffix-list.json {section}")
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        errors.append(f"invalid public-suffix-list.json: {exc}")
+
+
+def _check_module_owners(rows, modules, cases, errors):
+    """Apply RUNNERS §4.4 to every dispatched profile and each module-owned sub-operation."""
+    owners = {}
+    for line, runner, op, module, defaults in rows:
+        runner, module = runner.strip("`"), module.strip("`")
+        terms = re.findall(r"`([a-z0-9_]+)`", op)
+        selectors = [(runner, terms[0], kind) for kind in terms[2:]] if terms[:1] == ["launcher_render"] else [
+            (runner, terms[0] if terms else None, None)]
+        if not selectors or module not in modules:
+            errors.append(f"RUNNERS.md:{line}: invalid §4.4 owner")
+        if module != "core" and f'"{module}"' not in defaults:
+            errors.append(f"RUNNERS.md:{line}: owning module absent from defaults")
+        for key in selectors:
+            if key in owners:
+                errors.append(f"duplicate §4.4 owner for {key}")
+            owners[key] = module
+    # Core primitives declared immediately below the table have no module gate.
+    for runner, ops in {
+        "profile_gate": ("skill_content_audit",),
+        "provider_gate": ("register_provider", "admin_token_bootstrap", "session_host_op",
+                          "env_and_secret_check", "line_secret_encode", "broker_tombstone"),
+        "trust_proof_gate": ("merkle_inclusion", "merkle_consistency", "smt256_verify",
+                             "witness_quorum", "gatekeeper_eval"),
+    }.items():
+        for op in ops:
+            owners[runner, op, None] = "core"
+    for runner, op in DISPATCHED_INPUT_KEYS:
+        if runner in ("profile_gate", "provider_gate", "trust_proof_gate") and not any(
+            key[:2] == (runner, op) for key in owners
+        ):
+            errors.append(f"RUNNERS.md §4.4 missing owner for {runner}/{op}")
+    if owners.get(("v1_translate", None, None)) != "v1-compat-v1":
+        errors.append("RUNNERS.md §4.4 missing v1-compat-v1 owner")
+    for cid, case in cases.items():
+        runner = case["runner"]
+        inp = case["inputs"]
+        op = inp.get("op") if runner in DISPATCHED_RUNNERS else None
+        kind = inp.get("kind") if op == "launcher_render" else None
+        if not isinstance(op, (str, type(None))) or not isinstance(kind, (str, type(None))):
+            continue
+        required = owners.get((runner, op, kind))
+        if required is None:
+            if op == "launcher_render" and case["expected"]["verdict"] == "admit":
+                errors.append(f"{cid}: unregistered §4.4 launcher kind {kind}")
+            continue
+        cls = case["conformance_class"]
+        if required != case["module"] or (required != "core") != (cls == "optional-module"):
+            errors.append(f"{cid}: §4.4 {runner}/{op}/{kind} requires module {required}, got {case['module']}/{cls}")
+
+
 def lint(
     emit_graph: bool = False,
     check_graph: bool = False,
@@ -1256,6 +1378,7 @@ def lint(
             if mk not in lim_vals:
                 errors.append(f"registry/limits.json: orphan metadata key {mk!r}")
 
+    _check_psl(cfg, errors)
     # 1b. Validate normative data/ baselines
     pc_path = ROOT / "data" / "protected-commands.json"
     if not pc_path.is_file():
@@ -1439,6 +1562,11 @@ def lint(
             except Exception as exc:
                 errors.append(f"{rel}: Draft 2020-12 meta-schema error: {exc}")
 
+    _check_definition_reachability(schema_docs, object_types, provider_roles, errors)
+    if isinstance(floor_doc, dict):
+        minimum = floor_doc.get("floors", {}).get("min_schemas")
+        if type(minimum) is not int or minimum < 1 or len(schema_files) < minimum:
+            errors.append(f"invalid or unmet schema count floor {minimum!r}")
     # Verify 100% of object-types.json schema files & fragment targets exist
     for tid, tmeta in object_types.items():
         sref = tmeta.get("schema", "")
@@ -1656,6 +1784,16 @@ def lint(
             ls_esb = ls_props.get("env_secret_bindings", {}).get("items", {}).get("properties", {}).get("channel", {}).get("enum")
             if set(ls_esb or []) != set(exec_env_channels):
                 errors.append(f"SSOT drift: LaunchSpec.env_secret_bindings[].channel {ls_esb!r} != credential-channels.json exec_env_binding {exec_env_channels!r}")
+            cap_channels = {c["id"] for c in ch_rows if c.get("scope") == "gateway_proxy_auth"}
+            proxy_channels = set(exec_env_channels) | cap_channels
+            actual = ls_props.get("gateway_proxy_auth_binding", {}).get("properties", {}).get("channel", {}).get("enum", [])
+            if set(actual) != proxy_channels or "gateway_runtime_cap2" not in cap_channels:
+                errors.append("SSOT drift: gateway_proxy_auth_binding.channel vs credential-channels.json")
+            ops = schema_docs.get("schemas/curator-provider-ops.schema.json", {}).get("$defs", {})
+            desc = ops.get("NetworkGatewayAcquireResponse", {}).get("properties", {}).get("secret_channel_descriptors", {})
+            channels = desc.get("items", {}).get("properties", {}).get("channel", {}).get("enum", [])
+            if set(channels) != proxy_channels | (set(home_channels) & {"inherited_fd", "file_0600"}):
+                errors.append("SSOT drift: NetworkGatewayAcquireResponse.channel vs credential-channels.json")
         if "schemas/curator-home-marker.schema.json" in schema_docs:
             hm_props = schema_docs["schemas/curator-home-marker.schema.json"].get("properties", {})
             hm_dom = hm_props.get("credential_binding", {}).get("properties", {}).get("domain", {}).get("enum")
@@ -1697,8 +1835,10 @@ def lint(
                     errors.append(f"SSOT drift: scopes.json canonical_layout.{k}={v!r} missing from conformance/differential-scenarios.json#normative_state_surface")
             cli_defs = schema_docs.get("schemas/curator-cli-envelope.schema.json", {}).get("$defs", {})
             vrefs = ds_doc.get("verb_data_schema_refs", {})
-            if not isinstance(vrefs, dict) or len(vrefs) < 10:
-                errors.append("conformance/differential-scenarios.json: verb_data_schema_refs must map all 10 CLI verb data schemas")
+            if not isinstance(vrefs, dict) or {p.split("/")[-1] for p in vrefs.values() if isinstance(p, str)} != {
+                key for key in cli_defs if key.startswith("CliData")
+            }:
+                errors.append("conformance/differential-scenarios.json: verb_data_schema_refs must cover all closed CliData schemas")
             else:
                 for vname, sref in vrefs.items():
                     if not isinstance(sref, str) or not sref.startswith("schemas/curator-cli-envelope.schema.json#/$defs/"):
@@ -1820,7 +1960,7 @@ def lint(
             if f"`{tid}`" not in srm_text:
                 errors.append(f"schemas/README.md: missing registered object type `{tid}`")
 
-    # Verify 45/45 provider-roles.json operations <-> schemas/curator-provider-ops.schema.json & module IDs <-> modules.json parity
+    # Verify 55/55 provider-roles.json operations <-> schemas/curator-provider-ops.schema.json & module IDs <-> modules.json parity
     if "provider-roles.json" in registries and "schemas/curator-provider-ops.schema.json" in schema_docs:
         ops_defs = schema_docs["schemas/curator-provider-ops.schema.json"].get("$defs", {})
         for r in registries["provider-roles.json"].get("roles", []):
@@ -1963,7 +2103,7 @@ def lint(
                             errors.append(f"{rel}:{lineno}: refusal code {c} does not register reason {rtok!r}")
 
     # 5b. DEC-01/DEC-12/W1.5 release-config gate: enforce pinned trees, version<->status parity,
-    # finalized URL, SealLink pin, and zero non-decided Core rules across SPEC-* and OPEN-QUESTIONS.md
+    # finalized URL and zero non-decided Core rules across SPEC-* and OPEN-QUESTIONS.md
     release_rules = _merge_open_questions_rules(ROOT, release_rules)
     errors.extend(validate_release_config(cfg, rules=release_rules))
 
@@ -1990,6 +2130,8 @@ def lint(
         except Exception as exc:
             errors.append(f"{vrel}: invalid JSON: {exc}")
             continue
+        if vdoc.get("version") != version:
+            errors.append(f"{vrel}: stale vector version")
         suite_name = vdoc.get("suite", vp.stem)
         suite_cases = vdoc.get("cases", [])
         suite_cases_by_id: dict[str, dict[str, Any]] = {}
@@ -2092,7 +2234,7 @@ def lint(
                         ("digest_compute", "go_scan_surface", "entries[]"): (frozenset({"path", "kind", "mode", "sha256"}), frozenset()),
                         ("digest_compute", "l2_inventory", "entries[]"): (frozenset({"path", "kind", "mode", "size"}), frozenset()),
                         ("digest_compute", "mcp_approval", "mcp_entries[]"): (frozenset({"name", "endpoint", "url", "server", "auth", "exposure_class"}), frozenset()),
-                        ("digest_compute", "model_bundle_sha256", "entries[]"): (frozenset({"rel_path", "bytes", "sha256"}), frozenset()),
+                        ("digest_compute", "model_bundle_sha256", "entries[]"): (frozenset({"rel_path", "bytes", "sha256"}), frozenset({"size"})),
                         ("digest_compute", "run_request_digest", "workspace_file_id"): (frozenset({"platform", "volume_id", "file_id", "boot_id", "volume_uuid"}), frozenset()),
                         ("digest_compute", "system_digest", "files[]"): (frozenset({"path", "mode", "digest", "resume_class"}), frozenset()),
                         ("dir_tree_digest", "", "entries[]"): (frozenset({"path", "kind", "content", "content_hex", "executable", "nlink"}), frozenset({"content_utf8", "mode"})),
@@ -2105,11 +2247,12 @@ def lint(
                         ("http_redirects", "", "hops[]"): (frozenset({"status", "location", "resolved_ip", "resolved_ips"}), frozenset()),
                         ("ownership_and_commands", "command_check", "exports[]"): (frozenset({"command", "owner"}), frozenset()),
                         ("ownership_and_commands", "marker_check", "actual_entries[]"): (frozenset({"path", "kind", "nlink"}), frozenset()),
+                        ("provider_gate", "admin_token_bootstrap", "admin_token_file"): (frozenset({"private_parent", "owner_only", "no_follow", "regular", "nlink"}), frozenset()),
                         ("profile_gate", "build_go", "scan_files[]"): (frozenset({"path", "sha256", "size", "mode", "content", "content_hex", "module_path", "module_version"}), frozenset()),
-                        ("profile_gate", "build_go", "vendored_packages[]"): (frozenset({"module_path", "module_version", "package_rel_dir", "package_tree_sha256"}), frozenset()),
+                        ("profile_gate", "build_go", "vendored_packages[]"): (frozenset({"module_path", "module_version", "package_rel_dir", "package_tree_sha256", "allows_unsafe", "allows_asm"}), frozenset()),
                         ("profile_gate", "mcp_gate", "mcp_entries[]"): (frozenset({"name", "endpoint_url", "server", "command"}), frozenset()),
                         ("profile_gate", "model_fetcher", "expected_files[]"): (frozenset({"rel_path", "bytes", "sha256"}), frozenset()),
-                        ("profile_gate", "model_fetcher", "staged_files[]"): (frozenset({"rel_path", "bytes", "sha256", "kind", "nlink"}), frozenset()),
+                        ("profile_gate", "model_fetcher", "staged_files[]"): (frozenset({"rel_path", "bytes", "sha256", "kind", "nlink"}), frozenset({"extra"})),
                         ("profile_gate", "project_context_gate", "approved_copy"): (frozenset({"copy_digest", "modules"}), frozenset()),
                         ("profile_gate", "skill_content_audit", "files[]"): (frozenset({"path", "content"}), frozenset()),
                         ("profile_gate", "tool_provision", "wheel_entries[]"): (frozenset({"path", "kind"}), frozenset()),
@@ -2119,7 +2262,7 @@ def lint(
                         ("trust_proof_gate", "verify_trust_ticket", "persisted_hwm"): (frozenset({"log_id", "checkpoint_seq", "tree_size", "checkpoints_root", "batch_root", "revocation_state_seq", "denials_root"}), frozenset()),
                         ("trust_proof_gate", "verify_trust_ticket", "trust_anchors[]"): (frozenset({"key_id", "alg", "pubkey", "policy_sha256", "roles", "log_id", "not_before_unix", "not_after_unix", "revoked_at_unix", "supersedes_key_id"}), frozenset()),
                         ("trust_proof_gate", "witness_quorum", "trust_anchors[]"): (frozenset({"key_id", "alg", "pubkey", "policy_sha256", "roles", "log_id", "not_before_unix", "not_after_unix", "revoked_at_unix", "supersedes_key_id"}), frozenset()),
-                        ("trust_proof_gate", "witness_quorum", "witness_signatures[]"): (frozenset({"key_id", "alg", "signature_set", "valid"}), frozenset()),
+                        ("trust_proof_gate", "witness_quorum", "witness_signatures[]"): (frozenset({"key_id", "alg", "signature_set", "threshold_policy", "sigs", "valid"}), frozenset()),
                         ("verdict_compose", "", "checks[]"): (frozenset({"observation", "verdict", "refusal_code", "commit_failed", "scope"}), frozenset()),
                     }
                     for nk, nv in cinp.items():
@@ -2175,6 +2318,13 @@ def lint(
                         _pinp_pc = pc_case.get("inputs") or {}
                         _cop_pc = _cinp_pc.get("op") if c_runner in DISPATCHED_RUNNERS else None
                         _subop_rules: dict[tuple[str, str | None], tuple[str, frozenset[str], str | None]] = {
+                            # The legacy agents-runtime surface is refusal-only.
+                            ("v1_translate", None): ("legacy_kind", frozenset({"agent-skill", "skillfile", "agent-context"}), None),
+                            ("provider_gate", "session_host_op"): ("host_op", frozenset({
+                                "describe", "spawn", "status", "attach", "events", "read-tail",
+                                "deliver", "send", "keys", "stop", "reconcile",
+                            }), "deliver"),
+                            ("profile_gate", "model_fetcher"): ("fetcher", frozenset({"https", "huggingface", "local_file", "bittorrent"}), None),
                             ("digest_compute", None): ("kind", frozenset(DIGEST_COMPUTE_INPUT_KEYS.keys()), None),
                             ("profile_gate", "launcher_render"): (
                                 "kind",
@@ -2217,7 +2367,8 @@ def lint(
                                         f"{vrel}: refusal case {cid!r} (claims_check claim-mode, action=None) "
                                         f"positive_control_id {pcid!r} has mismatched action={_pval!r} (B-T07c)"
                                     )
-                            elif isinstance(_cval, str) and _cval in _svalid and _cval != _pval:
+                            elif (isinstance(_cval, str) and _cval != _pval and
+                                  (_cval in _svalid or (_cop_pc == "model_fetcher" and re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", _cval)))):
                                 errors.append(
                                     f"{vrel}: refusal case {cid!r} ({c_runner}/{_cop_pc or '-'} {_skey}={_cval!r}) "
                                     f"positive_control_id {pcid!r} has mismatched {_skey}={_pval!r} (B-T07c)"
@@ -2260,6 +2411,7 @@ def lint(
             )
 
     # 6b. W4.2 / W4.3 Anti-Drift Guards: Column-by-column RUNNERS.md parser, per-runner output keys, 3 canonical_ndjson_sha256 digests, domain tags, & transitive enabled_modules closure
+    computed_ndjson: dict[str, tuple[int, str]] = {}
     runners_md_path = ROOT / "vectors" / "RUNNERS.md"
     if not runners_md_path.is_file():
         errors.append("vectors/RUNNERS.md: missing")
@@ -2281,6 +2433,7 @@ def lint(
         digest_kind_inputs: dict[str, str] = {}
         dispatched_runner_outputs: dict[tuple[str, str], str] = {}
         dispatched_runner_inputs: dict[tuple[str, str], str] = {}
+        ownership_rows = []
         s45_override_rows: list[tuple[int, str, str, str]] = []
         ndjson_table_rows: dict[str, tuple[int, str]] = {}
         expected_table_cols = {
@@ -2309,6 +2462,9 @@ def lint(
                 continue
             if stripped_ln.startswith("### 4.2"):
                 section_id = "s4_2_digest"
+                continue
+            if stripped_ln.startswith("### 4.3.1 "):
+                section_id = "tuning"
                 continue
             if stripped_ln.startswith("### 4.3"):
                 section_id = "s4_3_dispatched"
@@ -2378,9 +2534,12 @@ def lint(
                 else:
                     dispatched_runner_inputs[(m_r.group(1), m_o.group(1))] = cols[2]
                     dispatched_runner_outputs[(m_r.group(1), m_o.group(1))] = cols[3]
+            elif section_id == "s4_4_modules":
+                ownership_rows.append((lineno, *cols))
             elif section_id == "s4_5_overrides":
                 s45_override_rows.append((lineno, cols[0], cols[1], cols[2]))
 
+        _check_module_owners(ownership_rows, modules, all_vector_ids, errors)
         # Enforce per-runner (and per-(runner, op) / per-kind) Exact Output Keys documentation (D8-B01/D8-B03/D8-T08)
         missing_out_key_reports: set[str] = set()
         for case in all_vector_ids.values():
@@ -2505,7 +2664,7 @@ def lint(
             errors.append(f"vectors/RUNNERS.md §4.5: missing refusal-order override row for `{req_45}` (B-T07a)")
 
         # B-T07(d): Always validate all 3 RUNNERS.md §2 rows and compute all 3 canonical_ndjson_sha256 digests;
-        # strictly compare all 3 (count, sha256) pairs whenever --check-graph OR spec-graph.json is in sync with vectors/*.json
+        # compare every count and digest even on graph emission and local lint
         if set(ndjson_table_rows.keys()) != {"all", "core-store", "core-launch"}:
             errors.append(
                 f"vectors/RUNNERS.md §2: missing required canonical_ndjson_sha256 rows (found {sorted(ndjson_table_rows.keys())!r})"
@@ -2513,24 +2672,14 @@ def lint(
         else:
             try:
                 computed_ndjson = _compute_expected_ndjson_digests(all_suite_cases)
-                _graph_synced = False
-                _gp_check = ROOT / "conformance" / "spec-graph.json"
-                if _gp_check.is_file() and not emit_graph:
-                    try:
-                        _g_disk = load_json(_gp_check)
-                        if isinstance(_g_disk, dict) and (_g_disk.get("counts") or {}).get("vector_cases") == len(all_vector_ids):
-                            _graph_synced = True
-                    except Exception:
-                        pass
-                if check_graph or _graph_synced:
-                    for fkey in ("all", "core-store", "core-launch"):
-                        doc_cnt, doc_sha = ndjson_table_rows[fkey]
-                        exp_cnt, exp_sha = computed_ndjson[fkey]
-                        if doc_cnt != exp_cnt or doc_sha != exp_sha:
-                            errors.append(
-                                f"vectors/RUNNERS.md §2: canonical_ndjson_sha256 drift for {fkey!r}: "
-                                f"RUNNERS.md=({doc_cnt}, {doc_sha}) != vectors/*.json=({exp_cnt}, {exp_sha}) (D8-T08, B-T07d)"
-                            )
+                for fkey in ("all", "core-store", "core-launch"):
+                    doc_cnt, doc_sha = ndjson_table_rows[fkey]
+                    exp_cnt, exp_sha = computed_ndjson[fkey]
+                    if doc_cnt != exp_cnt or doc_sha != exp_sha:
+                        errors.append(
+                            f"vectors/RUNNERS.md §2: canonical_ndjson_sha256 drift for {fkey!r}: "
+                            f"RUNNERS.md=({doc_cnt}, {doc_sha}) != vectors/*.json=({exp_cnt}, {exp_sha}) (D8-T08, B-T07d)"
+                        )
             except Exception as exc:
                 errors.append(f"vectors/RUNNERS.md §2: failed computing expected canonical_ndjson_sha256: {exc}")
 
@@ -2551,7 +2700,7 @@ def lint(
         for m in re.finditer(r'(?:enabled_modules\?=|\|\s*`)(\["core"(?:,\s*"[a-z0-9-]+")*\])', runners_md_text):
             arr_raw = m.group(1)
             try:
-                mod_list = json.loads(arr_raw, parse_constant=_reject_json_constant)
+                mod_list = json.loads(arr_raw, object_pairs_hook=_reject_duplicate_json_keys, parse_constant=_reject_json_constant)
             except Exception:
                 errors.append(f"vectors/RUNNERS.md: malformed enabled_modules list {arr_raw!r}")
                 continue
@@ -2602,6 +2751,7 @@ def lint(
         "vectors",
         "spec-config.json",
         "README.md",
+        "CIP-TEMPLATE.md",
         "CONFORMANCE.md",
         "GOVERNANCE.md",
         "OPEN-QUESTIONS.md",
@@ -2646,6 +2796,11 @@ def lint(
     )
     b64_blob_re = re.compile(r"[A-Za-z0-9+/=_-]{64,}")
     shared_language_hygiene_checks = (
+        (re.compile(r"\.(?:endswith|startswith)\s*\("), "language-specific prefix/suffix call (B-T07f)"),
+        (re.compile(r"\b(?:True|False|None)\b"), "non-JSON boolean or null literal (B-T07f)"),
+        (re.compile(r"\bb'[^'\n]*'|\bset\(\)"), "byte or set literal (B-T07f)"),
+        (re.compile(r"\[[^\]\n]*\bfor\s+\w+\s+in\s+[^\]\n]+\]"), "list comprehension (B-T07f)"),
+        (re.compile(r"\b\w+\s+in\s+\([\"']"), "tuple membership (B-T07f)"),
         (re.compile(r"tools/[A-Za-z0-9_]+\.py#[A-Za-z0-9_]+"), "reference-tool function citation 'tools/*.py#<func>' (A-S06, B-T07f)"),
         (re.compile(r"(?<![A-Za-z0-9_*\)])_[a-z][a-z0-9_]*_[a-z0-9_]+\b"), "private Python helper identifier leak (A-S06, B-T07f)"),
         (re.compile(r"type\([^)]+\)\s+is\s+(?:int|bool|str)\b"), "private Python type-check idiom 'type(...) is ...' (S-07)"),
@@ -2668,6 +2823,7 @@ def lint(
         (re.compile(r"exec -- "), "broken POSIX/dash 'exec -- ' shell template (use 'exec ')"),
     )
     normative_md_set = {
+        ROOT / "README.md", ROOT / "CIP-TEMPLATE.md", *schema_files,
         *(p for p in normative_mds),
         ROOT / "profiles" / "README.md",
         *(p for p in sorted((ROOT / "guides").glob("*.md")) if p.is_file()),
@@ -2703,6 +2859,7 @@ def lint(
                 if p_re.search(desc_g2):
                     errors.append(f"vectors/*.json ({cid_g2}): forbidden description hygiene leak ({p_desc})")
 
+    wire_types_seen: set[str] = set()
     # W4.2 Gate 3: Wire & CLI schema parity on wire_validate vectors (admits, ProviderRefusalPayload on refuse, & non-structural refusal non-vacuity W-02)
     if has_jsonschema:
         try:
@@ -2776,7 +2933,7 @@ def lint(
                     obj_val = cinp["doc"]
                 elif "raw_text" in cinp and isinstance(cinp["raw_text"], str):
                     try:
-                        obj_val = json.loads(cinp["raw_text"], parse_constant=_reject_json_constant)
+                        obj_val = json.loads(cinp["raw_text"], object_pairs_hook=_reject_duplicate_json_keys, parse_constant=_reject_json_constant)
                     except Exception as exc:
                         errors.append(f"wire_validate admit {cid}: failed to parse raw_text JSON: {exc}")
                         continue
@@ -2784,6 +2941,7 @@ def lint(
                     try:
                         obj_val = json.loads(
                             bytes.fromhex(cinp["raw_hex"]).decode("utf-8"),
+                            object_pairs_hook=_reject_duplicate_json_keys,
                             parse_constant=_reject_json_constant,
                         )
                     except Exception as exc:
@@ -2798,6 +2956,7 @@ def lint(
                 if not isinstance(obj_t, str) or obj_t not in object_types:
                     errors.append(f"wire_validate admit {cid}: unregistered type {obj_t!r}")
                     continue
+                wire_types_seen.add(obj_t)
                 sref = object_types[obj_t]["schema"]
                 spath_p, sfrag = sref.split("#", 1) if "#" in sref else (sref, "")
                 if sfrag:
@@ -2841,6 +3000,10 @@ def lint(
                                 )
         except Exception as exc:
             errors.append(f"W4.2 Gate 3 schema parity check failed unexpectedly: {exc}")
+
+        missing_types = set(object_types) - wire_types_seen
+        if missing_types:
+            errors.append(f"missing wire_validate admits for registered object types: {sorted(missing_types)}")
 
     # W4.2 Gate 4 (T-1 zero-dep & B-03): Un-resigned verify_trust_ticket refusal guard + smt256_verify expected_denials_root guard
     vtt_crypto_exempt = {
@@ -2975,7 +3138,7 @@ def lint(
     except Exception as exc:
         errors.append(f"W4.2 Gate 4 verify_trust_ticket signature guard failed: {exc}")
 
-    # W4.2 Gate 6: RUNNERS.md <-> tools/curator_verifier.py default-parity guard
+    # W4.2 Gate 6: RUNNERS.md <-> reference verifier default-parity guard
     verifier_path = ROOT / "tools" / "curator_verifier.py"
     if runners_md_path.is_file() and verifier_path.is_file():
         rmd_txt = runners_md_path.read_text(encoding="utf-8")
@@ -3016,7 +3179,7 @@ def lint(
             if not doc_ok:
                 errors.append(f"W4.2 Gate 6 default parity: vectors/RUNNERS.md drifted from {desc}")
             if not code_ok:
-                errors.append(f"W4.2 Gate 6 default parity: tools/curator_verifier.py drifted from {desc}")
+                errors.append(f"W4.2 Gate 6 default parity: reference verifier drifted from {desc}")
 
     # 7. Validate legacy-p1-tracker.json (19 P1 obligations & version parity)
     p1_path = ROOT / "conformance" / "legacy-p1-tracker.json"
@@ -3095,11 +3258,17 @@ def lint(
         errors.append(str(exc))
         normative_tree_sha = ""
 
+    vector_hash = hashlib.sha256()
+    for vector_path in vector_files:
+        vector_hash.update(vector_path.relative_to(ROOT).as_posix().encode() + b"\x00" +
+                           sha256_bytes(vector_path.read_bytes()).encode("ascii") + b"\n")
     graph = {
         "protocol": cfg["protocol"],
         "version": version,
         "maturity": cfg["maturity"],
         "spec_base_url": base_url,
+        "vectors_tree_sha256": vector_hash.hexdigest(),
+        "canonical_ndjson_sha256": {name: result[1] for name, result in computed_ndjson.items()},
         "normative_tree_sha256": normative_tree_sha,
         "counts": {
             "registries": len(registries),
@@ -3107,13 +3276,14 @@ def lint(
             "crypto_algorithms": len(crypto_algs),
             "mti_pqc_signatures": pqc_sig_count,
             "object_types": len(object_types),
+            "wire_types_covered": len(wire_types_seen),
             "refusal_codes": len(refusal_codes),
             "provider_roles": len(provider_roles),
             "schemas": len(schema_files),
             "rules": len(rules),
             "vector_suites": len(vector_files),
             "vector_cases": len(all_vector_ids),
-            "refusal_coverage_pct": refusal_coverage_pct,
+            "refusal_coverage_pct": int(refusal_coverage_pct) if refusal_coverage_pct == 100 else refusal_coverage_pct,
         },
         "legacy_p1_obligations": p1_summary,
         "modules": sorted(modules.keys()),
@@ -3192,7 +3362,7 @@ def lint(
         f"speclint OK: version={version}, registries={len(registries)}, "
         f"modules={len(modules)}, mti_pqc_sigs={pqc_sig_count}, "
         f"refusal_codes={len(refusal_codes)}, object_types={len(object_types)}, "
-        f"schemas={len(schema_files)}, rules={len(rules)}, "
+        f"schemas={len(schema_files)}, wire_coverage={len(wire_types_seen)}/{len(object_types)}, rules={len(rules)}, "
         f"legacy_p1={p1_summary}, normative_tree_sha256={graph['normative_tree_sha256'][:16]}..."
     )
     return 0

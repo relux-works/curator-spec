@@ -1,17 +1,23 @@
 {
+  "canonical_ndjson_sha256": {
+    "all": "d17fd6b7f687ec320972348ce307b79720d8c733273c58f7e1f7d1c729cea2ed",
+    "core-launch": "bf2c58ee6762cf6885ae906db4a963fcf108a00575f28a4aa139311fa01c04da",
+    "core-store": "1c7a550886134fe2492fb812cc14ebbefbc0f52e471972d50cedabeec4f184df"
+  },
   "counts": {
     "crypto_algorithms": 27,
     "modules": 19,
     "mti_pqc_signatures": 7,
-    "object_types": 52,
+    "object_types": 53,
     "provider_roles": 9,
     "refusal_codes": 77,
-    "refusal_coverage_pct": 100.0,
+    "refusal_coverage_pct": 100,
     "registries": 16,
     "rules": 165,
-    "schemas": 31,
-    "vector_cases": 4761,
-    "vector_suites": 9
+    "schemas": 32,
+    "vector_cases": 5403,
+    "vector_suites": 9,
+    "wire_types_covered": 53
   },
   "legacy_p1_obligations": {
     "planned": 0,
@@ -40,7 +46,7 @@
     "tool-provisioning-v1",
     "v1-compat-v1"
   ],
-  "normative_tree_sha256": "bd084270acf8d4be045bb7ffba8b842657df5bd47dd9b04903e644d6f13a0f05",
+  "normative_tree_sha256": "391b0fe0b0434e4e900db203c112846e487922e531b7b814fdd6ae08de161d98",
   "protocol": "Curator",
   "rules": {
     "CR-ARCH-001": {
@@ -705,5 +711,6 @@
     }
   },
   "spec_base_url": "https://curator.example/spec/v2",
-  "version": "2.0.0-draft.10"
+  "vectors_tree_sha256": "b0ac9aa5d10fd4bc0ae8e87b6b5d08cf574a24740df21accaf86cf69a4750058",
+  "version": "2.0.0-draft.11"
 }

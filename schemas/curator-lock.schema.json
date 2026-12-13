@@ -171,7 +171,7 @@
       "properties": {
         "resource_id": { "$ref": "curator-common.schema.json#/$defs/ResourceID" },
         "manifest_mode": { "type": "string", "enum": ["manifest", "manifestless"] },
-        "version": { "$ref": "curator-common.schema.json#/$defs/Semver" },
+        "version": { "$ref": "curator-common.schema.json#/$defs/Semver", "description": "Selected SemVer, up to 256 ASCII characters, with the same numeric limits as the resolver." },
         "mode": { "type": "string", "enum": ["full", "runtime"] },
         "requested": {
           "type": "object",
@@ -274,7 +274,7 @@
                 "not": {
                   "anyOf": [
                     { "pattern": "__" },
-                    { "pattern": "(^|[.:])(False|None|True|and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield)([.:]|$)" },
+                    { "pattern": "(^|[.:])([F]alse|[N]one|[T]rue|and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield)([.:]|$)" },
                     { "pattern": "^(site|os|sys|subprocess|builtins|importlib)([.:]|$)" }
                   ]
                 }

@@ -53,7 +53,7 @@
     "DenialKey": {
       "type": "string",
       "pattern": "^(act|rel|cred|target):[0-9a-f]{64}\\|\\*$",
-      "description": "Canonical 4-key denial universe: target:<target_sha256>|* (seallink-artifact-id/1), rel:<release_id>|* (release.payload.release_id), act:<act_id>|* (notary.payload.act_id), or cred:<cred_id>|* (SHA256(JCS(signatures.policy)).hex())."
+      "description": "Canonical 4-key denial universe: target:<target_sha256>|* (seallink-artifact-id/1), rel:<release_id>|* (release.payload.release_id), act:<act_id>|* (notary.payload.act_id), or cred:<cred_id>|* (hex(SHA256(JCS(signatures.policy))))."
     },
     "Smt256Proof": {
       "description": "Fixed-Depth-256 Sparse Merkle Tree proof: k = SHA256(UTF8(denial_key)); empty D[0]=H_tag('seallink-smt-empty/1',''); included leaf L(k,v)=H_tag('seallink-smt-leaf/1', k || state_record_content_addr_32B); bitmap_hex (32 B, MSB-first bit d=0..255) paired 1-to-1 with bottom-up siblings[] (non-canonical empty sibling forbidden).",
@@ -79,7 +79,7 @@
       ]
     },
     "RegistryCheckpoint": {
-      "description": "PQC-signed https-witness transparency/denial log checkpoint; tree_size (>= 1) is the exact leaf count of checkpoints_root (every checkpoint appends 1 leaf, including empty batch_size == 0 checkpoints whose batch_root == H_tag('seallink-batch-empty/1', b'').hex()); checkpoint_state_id = H_tag('curator-checkpoint-state-id/2', JCS({'batch_root', 'batch_size', 'checkpoint_seq', 'denials_root', 'issued_at_unix', 'log_id', 'revocation_state_seq', 'tree_size'})).hex() (strictly excluding checkpoints_root and witness_signatures).",
+      "description": "PQC-signed https-witness transparency/denial log checkpoint; tree_size (>= 1) is the exact leaf count of checkpoints_root (every checkpoint appends 1 leaf, including empty batch_size == 0 checkpoints whose batch_root == hex(H_tag('seallink-batch-empty/1', empty octet string))); checkpoint_state_id = hex(H_tag('curator-checkpoint-state-id/2', JCS({'batch_root', 'batch_size', 'checkpoint_seq', 'denials_root', 'issued_at_unix', 'log_id', 'revocation_state_seq', 'tree_size'}))) (strictly excluding checkpoints_root and witness_signatures).",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "log_id", "checkpoint_seq", "tree_size", "batch_size", "batch_root", "denials_root", "checkpoints_root", "revocation_state_seq", "issued_at_unix", "witness_signatures"],
@@ -294,7 +294,7 @@
           "minItems": 3,
           "maxItems": 96,
           "items": { "$ref": "#/$defs/Smt256Proof" },
-          "description": "MUST cover target:<target_sha256>|*, rel:<release.payload.release_id>|*, every act:<notary.payload.act_id>|*, AND cred:<SHA256(JCS(signatures.policy)).hex()>|* for release issuer and every counted notary."
+          "description": "MUST cover target:<target_sha256>|*, rel:<release.payload.release_id>|*, every act:<notary.payload.act_id>|*, AND cred:<hex(SHA256(JCS(signatures.policy)))>|* for release issuer and every counted notary."
         },
         "state_records": {
           "type": "array",

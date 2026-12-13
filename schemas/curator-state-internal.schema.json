@@ -81,7 +81,7 @@
               "closure_scope": {
                 "type": "string",
                 "pattern": "^(log|target|rel|act|cred):[0-9a-f]{64}$",
-                "description": "Canonical typed closure scope (log:<log_id>, target:<target_sha256>, rel:<release.payload.release_id>, act:<notary.payload.act_id>, or cred:<SHA256(JCS(signatures.policy)).hex()>) shared byte-compatibly across implementations."
+                "description": "Canonical typed closure scope (log:<log_id>, target:<target_sha256>, rel:<release.payload.release_id>, act:<notary.payload.act_id>, or cred:<hex(SHA256(JCS(signatures.policy)))>) shared byte-compatibly across implementations."
               },
               "refusal_code": { "type": "string", "enum": ["TRUST_LOG_COMPROMISED", "TRUST_REVOKED_PERMANENT"] },
               "reason": { "type": "string", "pattern": "^[a-z0-9_]{1,64}$" },

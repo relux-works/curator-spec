@@ -420,6 +420,7 @@
       "description": "Default permissions.level resolves unambiguously to prompt in headless and interactive classes (closes G01-C51)",
       "expected": {
         "outputs": {
+          "effective_harness": "codex_cli",
           "effective_permissions_level": "prompt",
           "origin": "builtin",
           "overridden_layers": []
@@ -428,6 +429,7 @@
         "verdict": "admit"
       },
       "inputs": {
+        "cli_harness": "codex_cli",
         "launch_class": "headless",
         "op": "system_policy_layer",
         "permissions_mapping": "qualified"
@@ -970,5 +972,5 @@
   ],
   "protocol": "Curator",
   "suite": "config-policy-and-trust",
-  "version": "2.0.0-draft.10"
+  "version": "2.0.0-draft.11"
 }

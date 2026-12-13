@@ -16,9 +16,9 @@ Mutates pure-function runners (`run_*`) and ALL security helpers in
 
 All pure-spec runners and pure-spec helpers are audited STRICTLY against public conformance
 vectors (`vectors/*.json`, including `vectors/refusal-coverage-matrix.json`). The `__delegation__`
-harness is strictly restricted to the 3 OS/subprocess custody helpers (`_open_and_verify_trust_verifier_bin`,
-`_run_bounded_subprocess`, `_delegate_verify_signature`). Alarm/timeout hits are NEVER counted as
-vector kills and are reported separately (`D9-N1`). Enforces `vector_only_kill_pct >= max(floor, 95.0%)`.
+harness is strictly restricted to the four OS/IPC boundary helpers (`_open_and_verify_trust_verifier_bin`,
+`_run_bounded_subprocess`, `_delegate_verify_signature`, `_serve_trust_verifier_stdio`). Alarm/timeout hits are NEVER counted as
+vector kills and are reported separately (`D9-N1`). Enforces unrounded vector-only, overall and per-mode floors.
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import ast
 import hashlib
+import io
 import json
 import multiprocessing as mp
 import os
@@ -72,13 +73,14 @@ def _load_registered_refusal_codes() -> frozenset[str]:
 
 
 # All pure-spec helpers map STRICTLY to public conformance vector runners (zero __delegation__!).
-# ONLY the 3 OS/subprocess custody helpers map to __delegation__.
+# ONLY the four OS/IPC boundary helpers map to __delegation__.
 HELPER_TO_RUNNERS: dict[str, tuple[str, ...]] = {
     "h_tag": ("artifact_target_id", "digest_compute", "trust_proof_gate"),
     "jcs_encode": ("jcs_canonical", "jcs_pretty", "digest_compute", "artifact_target_id", "v1_translate", "wire_validate"),
     "jcs_pretty_encode": ("jcs_pretty", "v1_translate", "wire_validate"),
     "_es6_format_float": ("digest_compute",),
     "_jcs_encode_rfc8785": ("digest_compute",),
+    "_has_surrogate": ("digest_compute",),
     "_check_toml_frac": ("digest_compute",),
     "_valid_ymd": ("digest_compute",),
     "_valid_hms": ("digest_compute",),
@@ -93,7 +95,8 @@ HELPER_TO_RUNNERS: dict[str, tuple[str, ...]] = {
     "_has_lone_surrogate_escape": ("v1_translate", "profile_gate", "wire_validate"),
     "_check_depth_and_values": ("v1_translate", "profile_gate", "wire_validate"),
     "_has_bad_number_tokens": ("v1_translate", "profile_gate", "wire_validate"),
-    "_parse_strict_json": ("profile_gate",),
+    "_parse_strict_json": ("wire_validate", "v1_translate", "profile_gate"),
+    "_signed_null_error": ("wire_validate", "trust_proof_gate"),
     "_extract_object_type": ("v1_translate", "wire_validate"),
     "_module_closure_satisfied": ("provider_gate", "profile_gate", "v1_translate", "wire_validate"),
     "_allowed_lf_tab_signed_specs": ("digest_compute", "v1_translate", "wire_validate"),
@@ -107,7 +110,7 @@ HELPER_TO_RUNNERS: dict[str, tuple[str, ...]] = {
     "_validate_rel_path_segments": ("dir_tree_digest", "dependency_resolve", "ownership_and_commands", "git_resolve_and_delta", "v1_translate", "profile_gate", "wire_validate"),
     "_is_ignorable_os_file": ("dir_tree_digest", "ownership_and_commands", "digest_compute", "profile_gate"),
     "_path_fold_keys": ("dir_tree_digest", "ownership_and_commands", "digest_compute", "profile_gate", "v1_translate", "wire_validate"),
-    "_validate_tree_paths_cr_lock_005": ("dir_tree_digest", "digest_compute", "profile_gate"),
+    "_validate_tree_paths_cr_lock_005": ("dir_tree_digest", "digest_compute", "profile_gate", "wire_validate"),
     "_validate_ascii_a_label_host": ("repo_cache_key", "git_resolve_and_delta", "http_redirects", "no_proxy_match", "v1_translate", "profile_gate", "wire_validate"),
     "_validate_ascii_host_and_port": ("repo_cache_key", "git_resolve_and_delta", "http_redirects", "no_proxy_match", "v1_translate", "profile_gate", "wire_validate"),
     "_resolve_anchor_lineages": ("trust_proof_gate", "crypto_policy", "v1_translate", "wire_validate"),
@@ -126,7 +129,7 @@ HELPER_TO_RUNNERS: dict[str, tuple[str, ...]] = {
     "_check_launch_spec_w3": ("v1_translate", "wire_validate"),
     "_check_url_ssrf_w3": ("profile_gate", "v1_translate", "wire_validate"),
     "_validate_w3_wire_semantics": ("v1_translate", "wire_validate"),
-    "_matches_denied_selector": ("home_launch_gate",),
+    "_matches_denied_selector": ("home_launch_gate", "wire_validate"),
     "_check_sig_alg_policy": ("crypto_policy", "trust_proof_gate"),
     "_compare_semver": ("policy_eval", "wire_validate"),
     "_parse_semver_for_compare": ("policy_eval", "wire_validate"),
@@ -138,7 +141,7 @@ HELPER_TO_RUNNERS: dict[str, tuple[str, ...]] = {
     "_expected_ssh_host_key_alias": ("git_resolve_and_delta",),
     "_ascii_star_glob_match": ("provider_gate", "home_launch_gate", "policy_eval", "v1_translate", "wire_validate"),
     "_decode_canonical_padded_b64": ("crypto_policy", "profile_gate", "v1_translate", "wire_validate"),
-    "_is_shared_tmp_path": ("profile_gate",),
+    "_is_shared_tmp_path": ("profile_gate", "policy_eval", "wire_validate"),
     "_v1_extract_ref_pin": ("v1_translate",),
     "_get_refusal_codes": ("verdict_compose", "v1_translate", "wire_validate"),
     "_get_warning_codes": ("v1_translate", "wire_validate"),
@@ -177,7 +180,6 @@ HELPER_TO_RUNNERS: dict[str, tuple[str, ...]] = {
     "_v1_req": ("v1_translate",),
     "_v1_check_str_keys": ("v1_translate",),
     "_canonical_pk_materials": ("crypto_policy", "trust_proof_gate", "v1_translate", "wire_validate"),
-    "_extract_seallink_policy_all_materials": ("crypto_policy", "trust_proof_gate"),
     "_parse_ver_tuple": ("crypto_policy", "trust_proof_gate"),
     "_parse_comparator": ("git_resolve_and_delta", "dependency_resolve", "v1_translate", "wire_validate"),
     "_is_valid_range_syntax": ("v1_translate", "git_resolve_and_delta", "dependency_resolve", "wire_validate"),
@@ -221,12 +223,74 @@ HELPER_TO_RUNNERS: dict[str, tuple[str, ...]] = {
     "_is_valid_https_origin": ("policy_eval",),
     "_validate_local_model_endpoint": ("profile_gate", "wire_validate"),
     "_check_gateway_headers": ("wire_validate",),
-    "_compute_model_bundle_digest": ("digest_compute", "profile_gate"),
+    "_compute_model_bundle_digest": ("digest_compute", "profile_gate", "wire_validate"),
+    "_reject_duplicate_keys": ("digest_compute",),
+    "_reject_non_finite": ("digest_compute",),
+    "_in_ranges": ("wire_validate", "profile_gate", "dir_tree_digest", "digest_compute", "repo_cache_key"),
+    "_u151_is_assigned": ("dir_tree_digest", "profile_gate", "wire_validate"),
+    "_u151_is_default_ignorable": ("dir_tree_digest", "profile_gate", "wire_validate"),
+    "_u151_is_nfkc_changed": ("repo_cache_key", "wire_validate"),
+    "_u151_is_combining_mark": ("repo_cache_key", "wire_validate"),
+    "_u151_is_idna_cat_disallowed": ("repo_cache_key", "wire_validate"),
+    "_u151_is_bidi_rtl": ("repo_cache_key", "wire_validate"),
+    "_u151_is_bidi_ltr": ("repo_cache_key", "wire_validate"),
+    "_u151_full_casefold": ("dir_tree_digest", "profile_gate", "wire_validate"),
+    "_u151_simple_upper": ("dir_tree_digest", "profile_gate", "wire_validate"),
+    "_ascii_lower": ("repo_cache_key", "wire_validate", "profile_gate", "v1_translate"),
+    "_ascii_upper": ("provider_gate", "home_launch_gate", "policy_eval", "wire_validate"),
+    "_absolutize_schema_refs": ("wire_validate", "v1_translate", "trust_proof_gate"),
+    "_resolve_schema_ref": ("wire_validate", "v1_translate", "trust_proof_gate"),
+    "_is_default_ignorable": ("dir_tree_digest", "profile_gate", "wire_validate"),
+    "_nist_collision": ("crypto_policy", "trust_proof_gate"),
+    "_quorum_materials": ("trust_proof_gate",),
+    "_has_ctrl_or_bidi": ("profile_gate", "wire_validate"),
+    "_validate_win_path_hygiene": ("profile_gate", "wire_validate"),
+    "_descriptor_paths_valid": ("wire_validate",),
+    "_valid_tuning_args": ("profile_gate", "wire_validate"),
+    "_loopback_origin": ("profile_gate", "wire_validate"),
+    "_model_url_error": ("profile_gate", "wire_validate"),
+    "_model_path": ("profile_gate", "wire_validate", "policy_eval"),
+    "_under_model_root": ("profile_gate", "wire_validate", "policy_eval"),
+    "_model_source_error": ("wire_validate",),
+    "_wire_signature_sets": ("wire_validate",),
     # OS/subprocess trust-verifier delegation custody helpers ONLY (genuine OS boundary)
     "_open_and_verify_trust_verifier_bin": ("__delegation__",),
     "_run_bounded_subprocess": ("__delegation__",),
     "_delegate_verify_signature": ("__delegation__",),
+    "_serve_trust_verifier_stdio": ("__delegation__",),
 }
+
+# Only the CLI/suite harness, result constructors, file loader and constant
+# table initializer have no callable path from a public runner.
+_INFRASTRUCTURE = frozenset({
+    "main", "execute_suites", "_case_matches_class", "_run_self_test_delegation",
+    "_ok", "_refuse", "load_json", "_build_smt_empty_table",
+})
+_IPC = frozenset({
+    "_open_and_verify_trust_verifier_bin", "_run_bounded_subprocess",
+    "_delegate_verify_signature", "_serve_trust_verifier_stdio",
+})
+_MODE_MIN = {"refusal-return": 97, "wrong-code": 95, "boundary": 88, "logic": 98, "boolop": 94}
+
+
+def _mapping_errors(tree: ast.Module) -> list[str]:
+    functions = {n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+    runners = {"run_" + key for key in cv.RUNNERS}
+    unmapped = functions - runners - HELPER_TO_RUNNERS.keys() - _INFRASTRUCTURE
+    stale = (runners | HELPER_TO_RUNNERS.keys()) - functions
+    errors = []
+    if unmapped:
+        errors.append(f"unmapped security functions: {sorted(unmapped)}")
+    if stale:
+        errors.append(f"missing mapped functions: {sorted(stale)}")
+    for name, keys in HELPER_TO_RUNNERS.items():
+        if name in _IPC:
+            if keys != ("__delegation__",):
+                errors.append(f"invalid IPC mapping for {name}")
+        elif not keys or any(k not in cv.RUNNERS for k in keys):
+            errors.append(f"invalid public-vector mapping for {name}: {keys}")
+    return errors
+
 
 # Narrowed strictly to top-level pure sub-runner dispatch selectors (never skipping security guards
 # like `host_op == "reconcile" and host_admin_verified`, `phase`, `direction`, `role`, `operation`,
@@ -555,7 +619,7 @@ def _write_exec_shim(path: Path, body: str, mode: int = 0o700) -> str:
 
 
 def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
-    """Build OS/subprocess custody & delegation checks STRICTLY for the 3 delegation helpers.
+    """Build OS/subprocess custody & delegation checks STRICTLY for the four delegation helpers.
 
     Pure-spec helpers are NEVER tested here; their negative tests live strictly in public vectors/*.json.
     """
@@ -760,6 +824,19 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
             "\"payload\":{\"alg\":\"ml-dsa-65\",\"key_id\":\"kat-ephemeral-key\",\"valid\":True},"
             "\"provider_id\":\"b\",\"refusal_code\":\"CRYPTO_KEY_INVALID\",\"role\":\"trust-verifier/1\","
             "\"type\":\"curator-provider-envelope/2\",\"verdict\":\"admit\"};"
+            "sys.stdout.write(json.dumps(out,separators=(\",\",\":\"),sort_keys=True)+\"\\n\")'\n",
+            "PROVIDER_PROTOCOL_ERROR",
+        ),
+        (
+            "verdict_close",
+            f"#!/bin/sh\nexec {py} -B -S -c '"
+            "import json,sys; req=json.loads(sys.stdin.read());"
+            "out={\"binding\":{\"request_digest\":req[\"binding\"][\"request_digest\"]},"
+            "\"direction\":\"response\",\"operation\":\"verify-signature\","
+            "\"operation_id\":req[\"operation_id\"],"
+            "\"payload\":{\"details\":\"unexpected close\"},"
+            "\"provider_id\":\"b\",\"refusal_code\":\"TRUST_LOG_COMPROMISED\",\"role\":\"trust-verifier/1\","
+            "\"type\":\"curator-provider-envelope/2\",\"verdict\":\"close\"};"
             "sys.stdout.write(json.dumps(out,separators=(\",\",\":\"),sort_keys=True)+\"\\n\")'\n",
             "PROVIDER_PROTOCOL_ERROR",
         ),
@@ -1049,12 +1126,108 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
             "code": exp_code,
         })
 
+    # Exercise the server entry point in-process so its mutated function
+    # actually owns the stdin/stdout exchange. No pure helper is routed here.
+    anchor = {"key_id": "kat-ephemeral-key", "pubkey": kat["pubkey"], "roles": ["notary"], "alg": "ml-dsa-65"}
+    pay = {"domain_tag": "seallink-kat/1", "domain_prefix": kat["domain_prefix"],
+           "message_bytes_b64": pqc.b64url_encode(bytes.fromhex(kat["digest_hex"])),
+           "crypto_policy": {"min_suite": "pqc-or-hybrid"}, "anchor": anchor,
+           "signature": {"key_id": anchor["key_id"], "alg": "ml-dsa-65", "sig": kat["sig"]}}
+    for variant, error in (("valid", None), ("unknown", "CRYPTO_ALG_UNSUPPORTED"),
+                           ("denied", "CRYPTO_ALG_DENIED"), ("key_id", "CRYPTO_KEY_INVALID"),
+                           ("binding", "WIRE_MEMBER"), ("noncanonical", "WIRE_NOT_CANONICAL"),
+                           ("wrong_digest", "WIRE_MEMBER"), ("bad_digest_type", "WIRE_MEMBER"),
+                           ("bad_direction", "WIRE_MEMBER"), ("bad_role", "WIRE_MEMBER"),
+                           ("bad_operation", "WIRE_MEMBER"), ("sigset_pol_pin", None),
+                           ("sigset_pk_anchor", None), ("git_valid", None)):
+        payload = dict(pay)
+        if variant in ("unknown", "denied"):
+            payload["signature"] = dict(pay["signature"], alg="unknown-pq")
+            if variant == "denied":
+                payload["crypto_policy"] = dict(pay["crypto_policy"], denied_algorithms=["unknown-pq"])
+        elif variant == "key_id":
+            payload["signature"] = dict(pay["signature"], key_id="other")
+        elif variant in ("sigset_pol_pin", "sigset_pk_anchor"):
+            pol = {"alg": "ml-dsa-65", "m": 1, "pks": [kat["pubkey"]]}
+            pol_sha = hashlib.sha256(cv.jcs_encode(pol).encode()).hexdigest()
+            payload.pop("signature")
+            payload["signature_set"] = {"policy": pol, "sigs": [{"i": 0, "sig": kat["sig"]}]}
+            if variant == "sigset_pol_pin":
+                payload["anchor"] = {"key_id": anchor["key_id"], "policy_sha256": pol_sha, "roles": ["notary"]}
+                payload["pinned_policy_sha256"] = pol_sha
+        elif variant == "git_valid":
+            extracted = pqc.extract_git_armored_sshsig(gkat["git_object_utf8"].encode("utf-8"), "commit")
+            assert extracted is not None
+            m_git, armor_text = extracted
+            parsed_git = pqc.parse_sshsig_armor(armor_text)
+            assert parsed_git is not None
+            payload = {
+                "domain_tag": "curator-git-sshsig/2",
+                "domain_prefix": "git",
+                "raw_payload_sha512_hex": hashlib.sha512(m_git).hexdigest(),
+                "client_version": "10.6p1",
+                "crypto_policy": {"min_suite": "pqc-or-hybrid"},
+                "anchor": {"key_id": "git-k1", "alg": gkat["alg"], "pubkey": gkat["pubkey"], "roles": ["git_commit_signer"]},
+                "signature": {"key_id": "git-k1", "alg": gkat["alg"], "sig": pqc.b64url_encode(parsed_git["sig_raw"])},
+            }
+        framed = {"operation": "verify-signature", "payload": payload}
+        rd = "sha256:" + hashlib.sha256(cv.jcs_encode(framed).encode()).hexdigest()
+        req = {**framed, "type": "curator-provider-envelope/2", "direction": "request",
+               "role": "trust-verifier/1", "provider_id": "audit", "operation_id": "a" * 32,
+               "deadline_ms": 10000, "binding": {"request_digest": rd}}
+        if variant == "binding":
+            del req["binding"]
+        elif variant == "wrong_digest":
+            req["binding"] = {"request_digest": "sha256:" + "0" * 64}
+        elif variant == "bad_digest_type":
+            req["binding"] = {"request_digest": 123}
+        elif variant == "bad_direction":
+            req["direction"] = "response"
+            req["verdict"] = "admit"
+            del req["deadline_ms"]
+        elif variant == "bad_role":
+            req["role"] = "tool-provider/1"
+        elif variant == "bad_operation":
+            req["operation"] = "describe"
+            rd = "sha256:" + hashlib.sha256(cv.jcs_encode({"operation": req["operation"], "payload": req["payload"]}).encode()).hexdigest()
+            req["binding"] = {"request_digest": rd}
+        raw = cv.jcs_encode(req).encode()
+        cases.append({"kind": "stdio", "input": (b" " if variant == "noncanonical" else b"") + raw + b"\n",
+                      "digest": rd, "error": error, "expect_suite": error is None})
+    for malformed in (b"", b"{}\n", b"[]", b"{\n}", b"{}\r", b"null", b"x" * 4194305, b'{"operation_id":"a"}\n'):
+        cases.append({"kind": "stdio", "input": malformed, "invalid": True})
     return cases
 
 
 def _eval_delegation_case(base_ctx: cv.SpecContext, case: dict[str, Any]) -> bool:
     """Return True if case PASSES (i.e. mutant NOT killed on this case), False if mismatch (killed)."""
     kind = case["kind"]
+    if kind == "stdio":
+        stdin, stdout = sys.stdin, sys.stdout
+        try:
+            sys.stdin = io.TextIOWrapper(io.BytesIO(case["input"]))
+            sys.stdout = io.TextIOWrapper(io.BytesIO())
+            rc = cv._serve_trust_verifier_stdio(base_ctx)
+            reply = sys.stdout.buffer.getvalue()
+        finally:
+            sys.stdin, sys.stdout = stdin, stdout
+        if case.get("invalid"):
+            return rc == 1 and not reply
+        if rc or not reply.endswith(b"\n") or reply.count(b"\n") != 1:
+            return False
+        doc = _loads_strict_json(reply)
+        if (doc.get("binding") != {"request_digest": case["digest"]}
+                or doc.get("operation_id") != "a" * 32 or cv.run_wire_validate(base_ctx, {"doc": doc})["verdict"] != "admit"):
+            return False
+        error = case["error"]
+        if error in ("WIRE_MEMBER", "WIRE_NOT_CANONICAL"):
+            return doc.get("verdict") == "refuse" and doc.get("refusal_code") == error
+        if case.get("expect_suite") and "suite_tier" not in doc.get("payload", {}):
+            return False
+        if error in ("CRYPTO_ALG_UNSUPPORTED", "CRYPTO_ALG_DENIED") and "suite_tier" in doc.get("payload", {}):
+            return False
+        return (doc.get("verdict") == "admit" and doc["payload"]["valid"] is (error is None)
+                and doc["payload"].get("refusal_code") == error)
     if kind == "open_bin":
         fd, err = cv._open_and_verify_trust_verifier_bin(case["bin"], case["sha"])
         try:
@@ -1160,6 +1333,7 @@ def _eval_delegation_case(base_ctx: cv.SpecContext, case: dict[str, Any]) -> boo
 
 def _is_killed_delegation(ctx: cv.SpecContext, deleg_cases: list[dict[str, Any]], func_name: str | None = None) -> bool:
     _KIND_FNS: dict[str, tuple[str, ...]] = {
+        "stdio": ("_serve_trust_verifier_stdio",),
         "open_bin": ("_open_and_verify_trust_verifier_bin",),
         "open_bin_toctou": ("_open_and_verify_trust_verifier_bin",),
         "deleg_direct": ("_delegate_verify_signature", "_open_and_verify_trust_verifier_bin", "_run_bounded_subprocess"),
@@ -1257,6 +1431,11 @@ def main() -> int:
     verifier_path = ROOT / "tools" / "curator_verifier.py"
     source = verifier_path.read_text(encoding="utf-8")
     tree = ast.parse(source, filename=str(verifier_path))
+    errors = _mapping_errors(tree)
+    if errors:
+        for error in errors:
+            print(f"mutation_audit FAILED: {error}", file=sys.stderr)
+        return 1
     valid_refusal_codes = _load_registered_refusal_codes()
 
     ctx = cv.SpecContext(ROOT)
@@ -1345,6 +1524,7 @@ def main() -> int:
                 "logic": [0, 0, 0],
                 "boolop": [0, 0, 0],
             }
+            vector_modes = {mode: [0, 0, 0] for mode in stats}
             vec_killed = 0
             vec_timeouts = 0
             vec_total = 0
@@ -1380,6 +1560,9 @@ def main() -> int:
                     deleg_total += 1
                 else:
                     vec_total += 1
+                    vector_modes[mode][2] += 1
+                    if outcome in ("killed", "timeout"):
+                        vector_modes[mode][int(outcome == "timeout")] += 1
                 if outcome == "killed":
                     stats[mode][0] += 1
                     if is_deleg:
@@ -1406,12 +1589,28 @@ def main() -> int:
     vector_only_kill_pct = round((100.0 * vec_killed / vec_total) if vec_total else 0.0, 2)
 
     floor_doc = _loads_strict_json((ROOT / "conformance" / "floor.json").read_text(encoding="utf-8"))
-    min_kill = max(float(floor_doc.get("floors", {}).get("min_mutation_kill_pct", 0.0)), 95.0)
+    floors = floor_doc["floors"]
+    min_kill = floors["min_mutation_kill_pct"]
+    per_mode = floors["min_mutation_kill_pct_by_mode"]
+    if (type(min_kill) not in (int, float) or not 95.5 <= min_kill <= 100
+            or set(per_mode) != set(_MODE_MIN)
+            or any(type(per_mode[m]) not in (int, float) or not minimum <= per_mode[m] <= 100
+                   for m, minimum in _MODE_MIN.items())):
+        print("mutation_audit FAILED: missing or weakened mutation floors", file=sys.stderr)
+        return 1
 
-    mode_summary = ", ".join(
-        f"{m}={k}/{t} ({(100.0 * k / t if t else 100.0):.1f}%, to={to})"
-        for m, (k, to, t) in stats.items()
-    )
+    failed = not total_mutants
+    for mode, (k, to, t) in stats.items():
+        vk, vto, vt = vector_modes[mode]
+        floor = per_mode[mode]
+        passed = bool(vt and t and vk * 100 >= floor * vt and k * 100 >= floor * t)
+        if not passed and not args.filter_func:
+            failed = True
+        label = "PASS" if passed else "FAIL"
+        print(f"{mode}: vectors={vk}/{vt} ({100*vk/(vt or 1):.3f}%, to={vto}), "
+              f"overall={k}/{t} ({100*k/(t or 1):.3f}%, to={to}), "
+              f"delegation={k-vk}/{t-vt} (to={to-vto}), floor={floor}% {label}")
+    print(f"mapping: unmapped=0, delegation={len(_IPC)}, public_helpers={len(HELPER_TO_RUNNERS)-len(_IPC)}")
     if args.show_survivors:
         if survivors:
             print(f"Surviving mutants ({len(survivors)}):", file=sys.stderr)
@@ -1422,16 +1621,17 @@ def main() -> int:
             for m, d in timed_out:
                 print(f"  [{m}] {d}", file=sys.stderr)
 
-    failed = False
-    if vec_total > 0 and vector_only_kill_pct < min_kill:
+    if not args.filter_func and (not vec_total or vec_killed * 100 < min_kill * vec_total
+                                  or total_killed * 100 < min_kill * total_mutants):
         failed = True
-    if total_mutants > 0 and kill_pct < min_kill:
-        failed = True
+    if args.filter_func:
+        print("Filtered diagnostic only. A complete audit is required to certify floors.")
+        return 0 if total_mutants else 1
     if failed:
         print(
             f"mutation_audit FAILED: vector_only_kill_pct={vector_only_kill_pct}% ({vec_killed}/{vec_total}, to={vec_timeouts}), "
             f"overall_kill_pct={kill_pct}% ({total_killed}/{total_mutants}, to={total_timeouts}), "
-            f"delegation={deleg_killed}/{deleg_total} (to={deleg_timeouts}) < floor {min_kill}% [{mode_summary}]",
+            f"delegation={deleg_killed}/{deleg_total} (to={deleg_timeouts}), floor={min_kill}%",
             file=sys.stderr,
         )
         return 1
@@ -1439,7 +1639,7 @@ def main() -> int:
     print(
         f"mutation_audit OK: vector_only_kill_pct={vector_only_kill_pct}% ({vec_killed}/{vec_total}, to={vec_timeouts}), "
         f"overall_kill_pct={kill_pct}% ({total_killed}/{total_mutants}, to={total_timeouts}), "
-        f"delegation={deleg_killed}/{deleg_total} (to={deleg_timeouts}), floor={min_kill}% [{mode_summary}]"
+        f"delegation={deleg_killed}/{deleg_total} (to={deleg_timeouts}), floor={min_kill}%"
     )
     return 0
 

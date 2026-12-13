@@ -1,4 +1,4 @@
-"""Deterministic 2.0.0-draft.10 Wave 3 Conformance & Regression Vectors.
+"""Deterministic 2.0.0-draft.11 Wave 3 Conformance & Regression Vectors.
 
 Covers:
   - HIGH-8 (F-C2-03): Stale selected_meta on downward re-selection (monorepo dir switch + fork source switch)
@@ -18,7 +18,7 @@ import json
 from pathlib import Path
 from typing import Any, Callable
 
-import curator_verifier as cv
+import _vector_expectations as vx
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -27,13 +27,13 @@ def _with_lock_digest(doc: dict[str, Any]) -> dict[str, Any]:
     out = dict(doc)
     body = {k: v for k, v in out.items() if k != "lock_digest"}
     out["lock_digest"] = "sha256:" + hashlib.sha256(
-        b"curator-lock-digest/2\x00" + cv.jcs_encode(body).encode("utf-8")
+        b"curator-lock-digest/2\x00" + vx.jcs_encode(body).encode("utf-8")
     ).hexdigest()
     return out
 
 
 def build_draft10_w3_security_cases(
-    ctx: cv.SpecContext,
+    ctx: vx.FixtureContext,
     case_fn: Callable[..., dict[str, Any]],
     *,
     d_a: str,
@@ -47,18 +47,15 @@ def build_draft10_w3_security_cases(
     del h_bin, valid_core_lock
     cases: list[dict[str, Any]] = []
 
-    live_pc_doc = json.loads((ROOT / "data" / "protected-commands.json").read_text(encoding="utf-8"))
+    live_pc_doc = vx.load_json(ROOT / "data" / "protected-commands.json")
     live_pc_cmds = live_pc_doc["commands"]
-    live_pc_digest = cv.run_digest_compute(
-        ctx,
-        {
+    live_pc_digest = vx.digest_output({
             "kind": "protected_commands",
             "inventory_version": live_pc_doc["inventory_version"],
             "commands": live_pc_cmds,
             "reserved_prefixes": live_pc_doc["reserved_prefixes"],
             "windows_executable_suffixes": live_pc_doc["windows_executable_suffixes"],
-        },
-    )["outputs"]["digest"]
+        })["digest"]
 
     src1 = "git:" + ("a" * 32)
     src2 = "git:" + ("b" * 32)
@@ -382,7 +379,7 @@ def build_draft10_w3_security_cases(
             "sec-d10-w3-wire-lock-serialization-mixed-range-revision-golden",
             "wire_validate",
             "Draft.10 W3 (D9-03): Canonical pretty-JCS curator-lock/2 serialization golden covering root range (version + requirers:[]), self revision (omits version), and mixed range+revision (emits version + by_requirer)",
-            {"raw_text": cv.jcs_pretty_encode(lock_d9_03_mixed) + "\n", "require_canonical": True},
+            {"raw_text": vx.jcs_pretty_encode(lock_d9_03_mixed) + "\n", "require_canonical": True},
             {"verdict": "admit", "refusal_code": None, "outputs": {"type": "curator-lock/2"}},
             conformance_class="core-store",
             rule_ids=["CR-WIRE-002", "CR-LOCK-001", "CR-LOCK-002"],

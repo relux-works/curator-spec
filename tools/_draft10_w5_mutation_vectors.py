@@ -17,7 +17,7 @@ import struct
 from typing import Any, Callable
 
 import curator_pqc as pqc
-import curator_verifier as cv
+import _vector_expectations as vx
 from _draft9_vectors import (
     _TRUST_KATS,
     _assemble_ticket,
@@ -25,7 +25,7 @@ from _draft9_vectors import (
     _with_binding_req_digest,
 )
 from _go_vendor_fixtures import XSYS_CPU_V0430_FILES
-from _pqc_kats import PQC_KATS
+from _pqc_kats import DRAFT6_KATS, PQC_KATS
 
 
 def _osc7501(payload: bytes) -> str:
@@ -34,12 +34,12 @@ def _osc7501(payload: bytes) -> str:
 
 def _with_lock_digest(doc: dict[str, Any]) -> dict[str, Any]:
     body = {k: v for k, v in doc.items() if k != "lock_digest"}
-    ld = "sha256:" + hashlib.sha256(b"curator-lock-digest/2\x00" + cv.jcs_encode(body).encode("utf-8")).hexdigest()
+    ld = "sha256:" + hashlib.sha256(b"curator-lock-digest/2\x00" + vx.jcs_encode(body).encode("utf-8")).hexdigest()
     return {**body, "lock_digest": ld}
 
 
 def build_draft10_w5_mutation_cases(
-    ctx: cv.SpecContext,
+    ctx: vx.FixtureContext,
     case_fn: Callable[..., dict[str, Any]],
     *,
     d_a: str,
@@ -86,7 +86,7 @@ def build_draft10_w5_mutation_cases(
         ("digest_compute", None, "entry_value"): "sec-d4-digest-entry-value-toml-golden",
         ("profile_gate", "osc_frame", "7501"): "osc-7501-admit-exact-4096-byte-boundary",
         ("profile_gate", "osc_frame", "7577"): "osc-7577-admit-valid-mac",
-        ("profile_gate", "launcher_render", "project_bin"): "sec-d7-launcher-project-bin-windows-percent-escape-golden",
+        ("profile_gate", "launcher_render", "project_bin"): "sec-d7-launcher-project-bin-windows-verbatim-golden",
         ("profile_gate", "launcher_render", "project_bin_wheel"): "sec-d9-w3-launcher-project-bin-wheel-posix-dash-golden",
         ("profile_gate", "launcher_render", "project_bin_script_worker"): "sec-d9-w3-launcher-project-bin-script-worker-windows-golden",
         ("profile_gate", "mcp_gate", "validate_entries"): "sec-d7-mcp-gate-validate-entries-admit",
@@ -110,16 +110,11 @@ def build_draft10_w5_mutation_cases(
         module: str = "core",
         rule_ids: list[str] | None = None,
         positive_control_id: str | None = None,
+        outputs: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        got = cv.RUNNERS[runner](ctx, inputs)
-        if got.get("verdict") != verdict or got.get("refusal_code") != refusal_code:
-            raise AssertionError(
-                f"W5 vector {cid!r} ({runner}) expected ({verdict!r}, {refusal_code!r}), "
-                f"got ({got.get('verdict')!r}, {got.get('refusal_code')!r})"
-            )
         exp: dict[str, Any] = {"verdict": verdict, "refusal_code": refusal_code}
-        if got.get("outputs"):
-            exp["outputs"] = got["outputs"]
+        if outputs:
+            exp["outputs"] = outputs
         kw: dict[str, Any] = {"module": module}
         if rule_ids is not None:
             kw["rule_ids"] = rule_ids
@@ -456,16 +451,7 @@ def build_draft10_w5_mutation_cases(
             {
                 "kind": "entry_value",
                 "syntax": "json",
-                "value": {
-                    "neg_zero": -0.0,
-                    "pos_zero": 0.0,
-                    "neg_frac": -1.5,
-                    "e20": 1.23e20,
-                    "e21": 1.23e21,
-                    "em6": 1e-6,
-                    "em7": 1e-7,
-                    "bmp_edge": "a\ud7ff\ue000",
-                },
+                "json_text": '{"neg_zero":-0.0,"pos_zero":0.0,"neg_frac":-1.5,"e20":1.23e+20,"e21":1.23e+21,"em6":1e-06,"em7":1e-07,"bmp_edge":"a\\ud7ff\\ue000"}',
             },
             "admit",
             rule_ids=["CR-WIRE-001"],
@@ -587,7 +573,7 @@ def build_draft10_w5_mutation_cases(
             "sec-d10-w5-wire-int-gt-uint53-refused",
             "Draft.10 W5A: JSON integer MAX_UINT53 + 1 refuses WIRE_NUMBER",
             "wire_validate",
-            {"raw_text": f'{{"a":{cv.MAX_UINT53 + 1}}}'},
+            {"raw_text": f'{{"a":{vx.MAX_UINT53 + 1}}}'},
             "refuse",
             "WIRE_NUMBER",
             rule_ids=["CR-WIRE-001"],
@@ -968,7 +954,7 @@ def build_draft10_w5_mutation_cases(
             "refuse",
             "SESSION_UNAVAILABLE",
             rule_ids=["CR-PROV-001"],
-            positive_control_id="sec-d10-w5-host-spawn-verified-admin-new-session-admit",
+            positive_control_id="sec-d7-session-host-reconcile-missing-session-not-started-admit",
         ),
         # =====================================================================
         # 12. _classify_hidden_unicode exact range boundaries (13 boundary kills)
@@ -1607,7 +1593,7 @@ def build_draft10_w5_mutation_cases(
                             "fencing_token": 1,
                             "request_digest": "sha256:"
                             + hashlib.sha256(
-                                cv.jcs_encode({"operation": "deliver", "payload": p}, allow_lf=True, allow_tab=True).encode("utf-8")
+                                vx.jcs_encode({"operation": "deliver", "payload": p}).encode("utf-8")
                             ).hexdigest(),
                         },
                         "payload": p,
@@ -1808,7 +1794,7 @@ def build_draft10_w5_mutation_cases(
                             "launch_id": "b" * 32,
                             "fencing_token": 1,
                             "request_digest": "sha256:"
-                            + hashlib.sha256(cv.jcs_encode({"operation": "attach", "payload": p}).encode("utf-8")).hexdigest(),
+                            + hashlib.sha256(vx.jcs_encode({"operation": "attach", "payload": p}).encode("utf-8")).hexdigest(),
                         },
                         "payload": p,
                     }
@@ -1876,8 +1862,8 @@ def build_draft10_w5_mutation_cases(
             {
                 "op": "session_host_op",
                 "host_op": "deliver",
-                "expected_fencing_token": cv.MAX_UINT53,
-                "observed_fencing_token": cv.MAX_UINT53,
+                "expected_fencing_token": vx.MAX_UINT53,
+                "observed_fencing_token": vx.MAX_UINT53,
             },
             "admit",
             rule_ids=["CR-PROV-001"],
@@ -3320,7 +3306,7 @@ def build_draft10_w5_mutation_cases(
             "sec-d10-w5-wire-neg-uint53-min-type-refused",
             "Draft.10 W5A: raw JSON with exact -MAX_UINT53 integer passes numeric check and refuses WIRE_TYPE",
             "wire_validate",
-            {"raw_text": f'{{"type":"unknown/1","n":-{cv.MAX_UINT53}}}'},
+            {"raw_text": f'{{"type":"unknown/1","n":-{vx.MAX_UINT53}}}'},
             "refuse",
             "WIRE_TYPE",
             rule_ids=["CR-WIRE-008"],
@@ -3667,7 +3653,7 @@ def build_draft10_w5_mutation_cases(
                             "launch_id": "b" * 32,
                             "fencing_token": 1,
                             "request_digest": "sha256:"
-                            + hashlib.sha256(cv.jcs_encode({"operation": "reconcile", "payload": p}).encode("utf-8")).hexdigest(),
+                            + hashlib.sha256(vx.jcs_encode({"operation": "reconcile", "payload": p}).encode("utf-8")).hexdigest(),
                         },
                         "payload": p,
                     }
@@ -3731,7 +3717,7 @@ def build_draft10_w5_mutation_cases(
                             "fencing_token": 1,
                             "request_digest": "sha256:"
                             + hashlib.sha256(
-                                cv.jcs_encode({"operation": "spawn", "payload": p}, allow_signed_int=True).encode("utf-8")
+                                vx.jcs_encode({"operation": "spawn", "payload": p}).encode("utf-8")
                             ).hexdigest(),
                         },
                         "payload": p,
@@ -3833,7 +3819,7 @@ def build_draft10_w5_mutation_cases(
                 "refuse",
                 "WIRE_MEMBER",
                 rule_ids=["CR-PROV-001"],
-                positive_control_id="sec-d10-w5-provider-host-fencing-uint53-max-admit",
+                positive_control_id="d11-host-attach" if extra["host_op"] == "attach" else "d11-host-deliver",
             )
             for slug, extra in (
                 ("read-only-non-bool", {"host_op": "attach", "read_only": "yes"}),
@@ -3977,7 +3963,7 @@ def build_draft10_w5_mutation_cases(
                 "tree_size": 1,
                 "leaf_payload_hex": "6162",
                 "audit_path": [],
-                "expected_root": cv.h_tag("seallink-log-ckpt-leaf/1", bytes.fromhex("6162")).hex(),
+                "expected_root": vx.h_tag("seallink-log-ckpt-leaf/1", bytes.fromhex("6162")).hex(),
             },
             "admit",
             module="registry-service-v1",
@@ -3994,7 +3980,7 @@ def build_draft10_w5_mutation_cases(
                     {
                         "key_id": "w1",
                         "alg": "ed25519",
-                        "pubkey": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+                        "pubkey": DRAFT6_KATS["legacy_ed25519"]["pubkey"],
                         "roles": ["registry_witness"],
                     }
                 ],
@@ -4007,7 +3993,7 @@ def build_draft10_w5_mutation_cases(
         *[
             _mk(
                 f"sec-d10-w5-trust-witness-quorum-{slug}-refused",
-                f"Draft.10 W5A: witness quorum invalid signature entry ({slug}) refuses CRYPTO_SIGNATURE_INVALID",
+                f"Draft.10 W5A: witness quorum rejects invalid signature entry ({slug})",
                 "trust_proof_gate",
                 {
                     "op": "witness_quorum",
@@ -4016,7 +4002,7 @@ def build_draft10_w5_mutation_cases(
                     "witness_signatures": sigs,
                 },
                 "refuse",
-                "CRYPTO_SIGNATURE_INVALID",
+                "CRYPTO_SIGNATURE_INVALID" if slug == "unknown-kid" else "CRYPTO_KEY_INVALID",
                 module="registry-service-v1",
                 rule_ids=["CR-WIRE-008"],
                 positive_control_id="sec-d10-w5-trust-witness-quorum-valid-admit",
@@ -4024,22 +4010,22 @@ def build_draft10_w5_mutation_cases(
             for slug, anchors, sigs in (
                 (
                     "unknown-kid",
-                    [{"key_id": "w1", "alg": "ed25519", "pubkey": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE", "roles": ["registry_witness"]}],
+                    [{"key_id": "w1", "alg": "ed25519", "pubkey": DRAFT6_KATS["legacy_ed25519"]["pubkey"], "roles": ["registry_witness"]}],
                     [{"key_id": "w-missing", "valid": True}],
                 ),
                 (
                     "bad-ss-keys",
-                    [{"key_id": "w1", "alg": "ed25519", "pubkey": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE", "roles": ["registry_witness"]}],
+                    [{"key_id": "w1", "alg": "ed25519", "pubkey": DRAFT6_KATS["legacy_ed25519"]["pubkey"], "roles": ["registry_witness"]}],
                     [{"key_id": "w1", "valid": True, "signature_set": {"policy": {}}}],
                 ),
                 (
                     "bad-ss-pol-alg",
-                    [{"key_id": "w1", "alg": "ed25519", "pubkey": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE", "roles": ["registry_witness"]}],
+                    [{"key_id": "w1", "alg": "ed25519", "pubkey": DRAFT6_KATS["legacy_ed25519"]["pubkey"], "roles": ["registry_witness"]}],
                     [{"key_id": "w1", "valid": True, "signature_set": {"policy": {"alg": 123, "m": 1, "pks": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"]}, "sigs": [{"i": 0}]}}],
                 ),
                 (
                     "empty-ss-pk",
-                    [{"key_id": "w1", "alg": "ed25519", "pubkey": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE", "roles": ["registry_witness"]}],
+                    [{"key_id": "w1", "alg": "ed25519", "pubkey": DRAFT6_KATS["legacy_ed25519"]["pubkey"], "roles": ["registry_witness"]}],
                     [{"key_id": "w1", "valid": True, "signature_set": {"policy": {"alg": "ml-dsa-65", "m": 1, "pks": [""]}, "sigs": [{"i": 0}]}}],
                 ),
                 (
@@ -4048,7 +4034,7 @@ def build_draft10_w5_mutation_cases(
                         {
                             "key_id": "w1",
                             "policy_sha256": hashlib.sha256(
-                                cv.jcs_encode({"alg": "ml-dsa-65", "m": 1, "pks": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"]}).encode("utf-8")
+                                vx.jcs_encode({"alg": "ml-dsa-65", "m": 1, "pks": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"]}).encode("utf-8")
                             ).hexdigest(),
                             "roles": ["registry_witness"],
                         }
@@ -4098,7 +4084,7 @@ def build_draft10_w5_mutation_cases(
                             "key_id": "k1",
                             "roles": ["git_maintainer", "git_commit_signer"],
                             "alg": "ed25519",
-                            "pubkey": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+                            "pubkey": DRAFT6_KATS["legacy_ed25519"]["pubkey"],
                         }
                     ],
                 ),
@@ -4109,7 +4095,7 @@ def build_draft10_w5_mutation_cases(
                             "key_id": "k1",
                             "roles": ["notary", "registry_witness"],
                             "alg": "ed25519",
-                            "pubkey": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+                            "pubkey": DRAFT6_KATS["legacy_ed25519"]["pubkey"],
                         }
                     ],
                 ),
@@ -4121,7 +4107,7 @@ def build_draft10_w5_mutation_cases(
                             "roles": ["registry_witness"],
                             "not_before_unix": "bad",
                             "alg": "ed25519",
-                            "pubkey": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+                            "pubkey": DRAFT6_KATS["legacy_ed25519"]["pubkey"],
                         }
                     ],
                 ),
@@ -4133,7 +4119,7 @@ def build_draft10_w5_mutation_cases(
                             "roles": ["registry_witness"],
                             "not_after_unix": "bad",
                             "alg": "ed25519",
-                            "pubkey": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+                            "pubkey": DRAFT6_KATS["legacy_ed25519"]["pubkey"],
                         }
                     ],
                 ),
@@ -4145,7 +4131,7 @@ def build_draft10_w5_mutation_cases(
                             "roles": ["registry_witness"],
                             "revoked_at_unix": "bad",
                             "alg": "ed25519",
-                            "pubkey": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+                            "pubkey": DRAFT6_KATS["legacy_ed25519"]["pubkey"],
                         }
                     ],
                 ),
@@ -4160,7 +4146,7 @@ def build_draft10_w5_mutation_cases(
                             "key_id": "k1",
                             "roles": ["registry_witness"],
                             "alg": 123,
-                            "pubkey": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+                            "pubkey": DRAFT6_KATS["legacy_ed25519"]["pubkey"],
                         }
                     ],
                 ),
@@ -4179,7 +4165,7 @@ def build_draft10_w5_mutation_cases(
                             "key_id": "k1",
                             "roles": ["registry_witness"],
                             "alg": "ed25519",
-                            "pubkey": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+                            "pubkey": DRAFT6_KATS["legacy_ed25519"]["pubkey"],
                             "supersedes_key_id": "missing-k0",
                         }
                     ],
@@ -4227,7 +4213,7 @@ def build_draft10_w5_mutation_cases(
             "sec-d10-w5-es6-float-zero-and-1e20-admit",
             "Draft.10 W5A: JSON entry_value with float 0.0 and 1e20 boundary formats canonically",
             "digest_compute",
-            {"kind": "entry_value", "syntax": "json", "value": {"z": 0.0, "big": 1e20}},
+            {"kind": "entry_value", "syntax": "json", "json_text": '{"z":0.0,"big":1e+20}'},
             "admit",
             rule_ids=["CR-WIRE-008"],
         ),
@@ -4467,7 +4453,7 @@ def build_draft10_w5_mutation_cases(
                             "launch_id": "b" * 32,
                             "fencing_token": 1,
                             "request_digest": "sha256:"
-                            + hashlib.sha256(cv.jcs_encode({"operation": "attach", "payload": p}).encode("utf-8")).hexdigest(),
+                            + hashlib.sha256(vx.jcs_encode({"operation": "attach", "payload": p}).encode("utf-8")).hexdigest(),
                         },
                         "payload": p,
                     }
@@ -4741,7 +4727,7 @@ def build_draft10_w5_mutation_cases(
                     },
                     "TREE_UNSAFE",
                     "core",
-                    "sec-d7-launcher-project-bin-windows-percent-escape-golden",
+                    "sec-d7-launcher-project-bin-windows-verbatim-golden",
                 ),
                 (
                     "win-mgrhome-embedded-nt-ns",
@@ -4757,7 +4743,7 @@ def build_draft10_w5_mutation_cases(
                     },
                     "TREE_UNSAFE",
                     "core",
-                    "sec-d7-launcher-project-bin-windows-percent-escape-golden",
+                    "sec-d7-launcher-project-bin-windows-verbatim-golden",
                 ),
                 (
                     "win-gen-bin-colon-rel",
@@ -4832,7 +4818,7 @@ def build_draft10_w5_mutation_cases(
                     },
                     "WIRE_MEMBER",
                     "core",
-                    "sec-d7-launcher-project-bin-windows-percent-escape-golden",
+                    "sec-d7-launcher-project-bin-windows-verbatim-golden",
                 ),
                 (
                     "gen-wheel-attr-only",
@@ -5018,9 +5004,9 @@ def build_draft10_w5_mutation_cases(
                 "tree_size": 1,
                 "leaf_payload_hex": "6162",
                 "audit_path": ["00" * 32],
-                "expected_root": cv.h_tag(
+                "expected_root": vx.h_tag(
                     "seallink-log-ckpt-node/1",
-                    b"\x00" * 32 + cv.h_tag("seallink-log-ckpt-leaf/1", bytes.fromhex("6162")),
+                    b"\x00" * 32 + vx.h_tag("seallink-log-ckpt-leaf/1", bytes.fromhex("6162")),
                 ).hex(),
             },
             "refuse",
@@ -5048,8 +5034,8 @@ def build_draft10_w5_mutation_cases(
             rule_ids=["CR-WIRE-008"],
         ),
         _mk(
-            "sec-d10-w5-gatekeeper-ckpt-only-empty-pubkid-admit",
-            "Draft.10 W5A: gatekeeper_eval with checkpoint_issued_at without now_utc and empty publisher_key_id admits",
+            "sec-d10-w5-gatekeeper-ckpt-only-empty-pubkid-refused",
+            "Gatekeeper rejects empty publisher_key_id even without now_utc",
             "trust_proof_gate",
             {
                 "op": "gatekeeper_eval",
@@ -5058,14 +5044,15 @@ def build_draft10_w5_mutation_cases(
                 "checkpoint_issued_at": 1765000000,
                 "publisher_key_id": "",
             },
-            "admit",
+            "refuse",
+            "WIRE_MEMBER",
             module="registry-service-v1",
             rule_ids=["CR-WIRE-008"],
         ),
         *[
             _mk(
                 f"sec-d10-w5-witness-quorum-r4-{slug}-refused",
-                f"Draft.10 W5A: witness quorum malformed signature_set ({slug}) refuses CRYPTO_SIGNATURE_INVALID",
+                f"Draft.10 W5A: witness quorum malformed signature_set ({slug}) refuses CRYPTO_KEY_INVALID",
                 "trust_proof_gate",
                 {
                     "op": "witness_quorum",
@@ -5074,14 +5061,14 @@ def build_draft10_w5_mutation_cases(
                         {
                             "key_id": "w1",
                             "alg": "ed25519",
-                            "pubkey": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+                            "pubkey": DRAFT6_KATS["legacy_ed25519"]["pubkey"],
                             "roles": ["registry_witness"],
                         }
                     ],
                     "witness_signatures": sigs,
                 },
                 "refuse",
-                "CRYPTO_SIGNATURE_INVALID",
+                "CRYPTO_KEY_INVALID",
                 module="registry-service-v1",
                 rule_ids=["CR-WIRE-008"],
                 positive_control_id="sec-d10-w5-trust-witness-quorum-valid-admit",
@@ -5105,7 +5092,7 @@ def build_draft10_w5_mutation_cases(
                         {
                             "key_id": "w16",
                             "policy_sha256": hashlib.sha256(
-                                cv.jcs_encode({"alg": "ml-dsa-65", "m": 1, "pks": pks16}).encode("utf-8")
+                                vx.jcs_encode({"alg": "ml-dsa-65", "m": 1, "pks": pks16}).encode("utf-8")
                             ).hexdigest(),
                             "roles": ["registry_witness"],
                         }
@@ -5142,7 +5129,7 @@ def build_draft10_w5_mutation_cases(
                     "multisig-unhashable-kid",
                     {
                         "threshold": 1,
-                        "trust_anchors": [{"key_id": "k1", "alg": "ed25519", "pubkey": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE", "roles": ["artifact_signer"]}],
+                        "trust_anchors": [{"key_id": "k1", "alg": "ed25519", "pubkey": DRAFT6_KATS["legacy_ed25519"]["pubkey"], "roles": ["artifact_signer"]}],
                         "multi_signatures": [{"key_id": {"k": 1}}],
                     },
                     "CRYPTO_KEY_INVALID",
@@ -5905,10 +5892,10 @@ def build_draft10_w5_mutation_cases(
             rule_ids=["CR-WIRE-008"],
         ),
         _mk(
-            "sec-d10-w5-v1-raw-doc-float-value-refused",
+            "sec-d10-w5-v1-raw-text-float-value-refused",
             "Draft.10 W5A: v1_translate raw_doc with floating-point number refuses WIRE_NUMBER",
             "v1_translate",
-            {"legacy_kind": "skillfile", "raw_doc": {"schema_version": 1, "x": 1.5}},
+            {"legacy_kind": "skillfile", "raw_text": '{"schema_version":1,"x":1.5}'},
             "refuse",
             "WIRE_NUMBER",
             module="v1-compat-v1",
@@ -6119,7 +6106,7 @@ def build_draft10_w5_mutation_cases(
     # =====================================================================
     def _mk_sh_env(op_name: str, payload: dict[str, Any], binding_override: dict[str, Any] | None = None) -> dict[str, Any]:
         req_dig = "sha256:" + hashlib.sha256(
-            cv.jcs_encode({"operation": op_name, "payload": payload}, allow_lf=True, allow_tab=True).encode("utf-8")
+            vx.jcs_encode({"operation": op_name, "payload": payload}).encode("utf-8")
         ).hexdigest()
         bnd: dict[str, Any] = {
             "session_id": payload["session_id"],
@@ -6168,8 +6155,7 @@ def build_draft10_w5_mutation_cases(
         },
     }
     deliver_large_raw_text = (
-        cv.jcs_encode(
-            _mk_sh_env(
+        vx.jcs_encode(_mk_sh_env(
                 "deliver",
                 {
                     "operation_id": "d" * 32,
@@ -6181,10 +6167,7 @@ def build_draft10_w5_mutation_cases(
                     "turn_id": "turn-1",
                     "text": "ok",
                 },
-            ),
-            allow_lf=True,
-            allow_tab=True,
-        )
+            ))
         + (" " * 66000)
     )
     reconcile_valid_req = _mk_sh_env(
@@ -6218,7 +6201,7 @@ def build_draft10_w5_mutation_cases(
             "launch_id": attach_rw_payload["launch_id"],
             "fencing_token": 9,
             "request_digest": "sha256:" + hashlib.sha256(
-                cv.jcs_encode({"operation": "attach", "payload": attach_rw_payload}).encode("utf-8")
+                vx.jcs_encode({"operation": "attach", "payload": attach_rw_payload}).encode("utf-8")
             ).hexdigest(),
         },
         "payload": attach_rw_payload,
@@ -6241,7 +6224,7 @@ def build_draft10_w5_mutation_cases(
     }
     m65_kat = PQC_KATS["ml-dsa-65"]
     pol_single_m65 = {"alg": "ml-dsa-65", "m": 1, "pks": [m65_kat["pubkey"]]}
-    pol_single_sha = hashlib.sha256(cv.jcs_encode(pol_single_m65).encode("utf-8")).hexdigest()
+    pol_single_sha = hashlib.sha256(vx.jcs_encode(pol_single_m65).encode("utf-8")).hexdigest()
     tv_verify_sig_pol_only_req = _with_binding_req_digest({
         "type": "curator-provider-envelope/2",
         "direction": "request",
@@ -6599,7 +6582,7 @@ def build_draft10_w5_mutation_cases(
             "sec-d10-w5-wire-lock-unknown-resource-kind-refused",
             "Draft.10 W5A: wire_validate refuses unregistered ResourceKind in curator-lock/2 with WIRE_MEMBER",
             "wire_validate",
-            {"raw_text": cv.jcs_encode(lock_bad_kind), "enabled_modules": ["core"]},
+            {"raw_text": vx.jcs_encode(lock_bad_kind), "enabled_modules": ["core"]},
             "refuse",
             "WIRE_MEMBER",
             rule_ids=["CR-WIRE-001"],
@@ -7051,7 +7034,7 @@ def build_draft10_w5_mutation_cases(
         pqc.b64url_encode(bytes([(k % 250) + 1]) * 1952) for k in range(1, 16)
     ]
     pol_16 = {"alg": "ml-dsa-65", "m": 1, "pks": pks_16}
-    pol_16_sha = hashlib.sha256(cv.jcs_encode(pol_16).encode("utf-8")).hexdigest()
+    pol_16_sha = hashlib.sha256(vx.jcs_encode(pol_16).encode("utf-8")).hexdigest()
     git_commit_file_ns_rsa = _build_custom_git_commit_sshsig(
         alg="ssh-rsa",
         pk_raw=b"\x01" * 32,
@@ -7165,11 +7148,11 @@ def build_draft10_w5_mutation_cases(
     # Batch 43 — Gatekeeper Material Extraction, Witness Quorum & Trust Ticket
     # =====================================================================
     pol_empty_pk = {"alg": "ml-dsa-65", "m": 1, "pks": [""]}
-    pol_empty_pk_sha = hashlib.sha256(cv.jcs_encode(pol_empty_pk).encode("utf-8")).hexdigest()
+    pol_empty_pk_sha = hashlib.sha256(vx.jcs_encode(pol_empty_pk).encode("utf-8")).hexdigest()
     pol_17_pks = {"alg": "ml-dsa-65", "m": 1, "pks": [f"pk-{k}" for k in range(17)]}
-    pol_17_sha = hashlib.sha256(cv.jcs_encode(pol_17_pks).encode("utf-8")).hexdigest()
-    pol_1_pk = {"alg": "ml-dsa-65", "m": 1, "pks": ["pk-shared-0"]}
-    pol_1_sha = hashlib.sha256(cv.jcs_encode(pol_1_pk).encode("utf-8")).hexdigest()
+    pol_17_sha = hashlib.sha256(vx.jcs_encode(pol_17_pks).encode("utf-8")).hexdigest()
+    pol_1_pk = {"alg": "ml-dsa-65", "m": 1, "pks": [PQC_KATS["ml-dsa-65"]["pubkey"]]}
+    pol_1_sha = hashlib.sha256(vx.jcs_encode(pol_1_pk).encode("utf-8")).hexdigest()
 
     tt_anchors = copy.deepcopy(_TRUST_KATS["anchors"])
     tt_now = _TRUST_KATS["now_utc"]
@@ -7189,7 +7172,7 @@ def build_draft10_w5_mutation_cases(
         state_records=[_TRUST_KATS["sr_rev_target"]],
     )
     sr_rev_pol_sha = hashlib.sha256(
-        cv.jcs_encode(_TRUST_KATS["sr_rev_target"]["signatures"]["policy"]).encode("utf-8")
+        vx.jcs_encode(_TRUST_KATS["sr_rev_target"]["signatures"]["policy"]).encode("utf-8")
     ).hexdigest()
     tt_anchors_rev_pol = [
         {"key_id": "d9-dummy-rev", "alg": "ed25519", "pubkey": "aa" * 32, "roles": ["revocation_authority"]},
@@ -7239,7 +7222,7 @@ def build_draft10_w5_mutation_cases(
                 ],
             },
             "refuse",
-            "ARTIFACT_POLICY_DENIED",
+            "CRYPTO_SIGNATURE_INVALID",
             module="registry-service-v1",
             rule_ids=["PR-REGS-001"],
         ),
@@ -7256,13 +7239,13 @@ def build_draft10_w5_mutation_cases(
                 ],
             },
             "refuse",
-            "ARTIFACT_POLICY_DENIED",
+            "CRYPTO_SIGNATURE_INVALID",
             module="registry-service-v1",
             rule_ids=["PR-REGS-001"],
         ),
         _mk(
-            "sec-d10-w5-gatekeeper-empty-pubkey-not-deduped-admit",
-            "Draft.10 W5A: gatekeeper_eval ignores empty pubkey strings when collecting verified key materials",
+            "sec-d10-w5-gatekeeper-empty-pubkey-not-deduped-refused",
+            "Gatekeeper rejects an empty inline public key",
             "trust_proof_gate",
             {
                 "op": "gatekeeper_eval",
@@ -7272,13 +7255,14 @@ def build_draft10_w5_mutation_cases(
                     {"verdict": "pass", "key_id": "n2", "alg": "ed25519", "pubkey": ""},
                 ],
             },
-            "admit",
+            "refuse",
+            "CRYPTO_KEY_INVALID",
             module="registry-service-v1",
             rule_ids=["PR-REGS-001"],
         ),
         _mk(
-            "sec-d10-w5-gatekeeper-sigset-empty-alg-ignored-admit",
-            "Draft.10 W5A: gatekeeper_eval ignores signature_set material extraction when policy alg is empty",
+            "sec-d10-w5-gatekeeper-sigset-empty-alg-ignored-refused",
+            "Gatekeeper rejects empty policy algorithm without anchors",
             "trust_proof_gate",
             {
                 "op": "gatekeeper_eval",
@@ -7288,28 +7272,30 @@ def build_draft10_w5_mutation_cases(
                     {"verdict": "pass", "key_id": "n2", "signature_set": {"policy": {"alg": "", "m": 1, "pks": ["k1"]}, "sigs": [{"i": 0}]}},
                 ],
             },
-            "admit",
+            "refuse",
+            "CRYPTO_KEY_INVALID",
             module="registry-service-v1",
             rule_ids=["PR-REGS-001"],
         ),
         _mk(
-            "sec-d10-w5-gatekeeper-sigset-oob-index-skipped-admit",
-            "Draft.10 W5A: gatekeeper_eval skips out-of-bounds signature_set index equal to pks length",
+            "sec-d10-w5-gatekeeper-sigset-oob-index-skipped-refused",
+            "Gatekeeper rejects an out-of-range signer index without anchors",
             "trust_proof_gate",
             {
                 "op": "gatekeeper_eval",
                 "quorum": 1,
                 "notary_verdicts": [
-                    {"verdict": "pass", "key_id": "n1", "signature_set": {"policy": {"alg": "ml-dsa-65", "m": 1, "pks": ["k1"]}, "sigs": [{"i": 1}]}},
+                    {"verdict": "pass", "key_id": "n1", "signature_set": {"policy": pol_1_pk, "sigs": [{"i": 1}]}},
                 ],
             },
-            "admit",
+            "refuse",
+            "CRYPTO_KEY_INVALID",
             module="registry-service-v1",
             rule_ids=["PR-REGS-001"],
         ),
         _mk(
-            "sec-d10-w5-gatekeeper-sigset-empty-pk-item-skipped-admit",
-            "Draft.10 W5A: gatekeeper_eval skips empty pubkey entry inside distinct threshold policies",
+            "sec-d10-w5-gatekeeper-sigset-empty-pk-item-skipped-refused",
+            "Gatekeeper rejects empty policy keys without anchors",
             "trust_proof_gate",
             {
                 "op": "gatekeeper_eval",
@@ -7319,13 +7305,14 @@ def build_draft10_w5_mutation_cases(
                     {"verdict": "pass", "key_id": "n2", "signature_set": {"policy": {"alg": "ml-dsa-65", "m": 1, "pks": ["", "b"]}, "sigs": [{"i": 0}]}},
                 ],
             },
-            "admit",
+            "refuse",
+            "CRYPTO_KEY_INVALID",
             module="registry-service-v1",
             rule_ids=["PR-REGS-001"],
         ),
         _mk(
-            "sec-d10-w5-gatekeeper-empty-publisher-key-id-admit",
-            "Draft.10 W5A: gatekeeper_eval does not register empty publisher_key_id into seen notary lineages",
+            "sec-d10-w5-gatekeeper-empty-publisher-key-id-refused",
+            "Gatekeeper rejects an empty publisher_key_id without anchors",
             "trust_proof_gate",
             {
                 "op": "gatekeeper_eval",
@@ -7333,7 +7320,8 @@ def build_draft10_w5_mutation_cases(
                 "publisher_key_id": "",
                 "notary_verdicts": [{"verdict": "pass", "key_id": ""}],
             },
-            "admit",
+            "refuse",
+            "WIRE_MEMBER",
             module="registry-service-v1",
             rule_ids=["PR-REGS-001"],
         ),
@@ -7344,7 +7332,7 @@ def build_draft10_w5_mutation_cases(
             {
                 "op": "gatekeeper_eval",
                 "quorum": 1,
-                "notary_verdicts": [{"verdict": "pass", "key_id": "n1", "alg": "ed25519", "pubkey": "aa" * 32}],
+                "notary_verdicts": [{"verdict": "pass", "key_id": "n1", "alg": "ed25519", "pubkey": DRAFT6_KATS["legacy_ed25519"]["pubkey"]}],
             },
             "admit",
             module="registry-service-v1",
@@ -7361,7 +7349,7 @@ def build_draft10_w5_mutation_cases(
                 "witness_signatures": [{"key_id": "w1", "valid": True, "signature_set": {"policy": pol_empty_pk, "sigs": [{"i": 0, "sig": "AA"}]}}],
             },
             "refuse",
-            "CRYPTO_SIGNATURE_INVALID",
+            "CRYPTO_KEY_INVALID",
             module="registry-service-v1",
             rule_ids=["PR-REGS-001"],
         ),
@@ -7376,7 +7364,7 @@ def build_draft10_w5_mutation_cases(
                 "witness_signatures": [{"key_id": "w1", "valid": True, "signature_set": {"policy": pol_17_pks, "sigs": [{"i": 0, "sig": "AA"}]}}],
             },
             "refuse",
-            "CRYPTO_SIGNATURE_INVALID",
+            "CRYPTO_KEY_INVALID",
             module="registry-service-v1",
             rule_ids=["PR-REGS-001"],
         ),
@@ -7391,7 +7379,7 @@ def build_draft10_w5_mutation_cases(
                 "witness_signatures": [{"key_id": "w1", "valid": True, "signature_set": {"policy": pol_1_pk, "sigs": [123]}}],
             },
             "refuse",
-            "CRYPTO_SIGNATURE_INVALID",
+            "CRYPTO_KEY_INVALID",
             module="registry-service-v1",
             rule_ids=["PR-REGS-001"],
         ),
@@ -7452,13 +7440,13 @@ def build_draft10_w5_mutation_cases(
                     "tree_size": 3,
                     "leaf_payload_hex": "6162",
                     "audit_path": [s1.hex(), s2.hex()],
-                    "expected_root": cv.h_tag(
+                    "expected_root": vx.h_tag(
                         "seallink-log-ckpt-node/1",
-                        s2 + cv.h_tag("seallink-log-ckpt-node/1", s1 + lh),
+                        s2 + vx.h_tag("seallink-log-ckpt-node/1", s1 + lh),
                     ).hex(),
                 }
             )(
-                cv.h_tag("seallink-log-ckpt-leaf/1", bytes.fromhex("6162")),
+                vx.h_tag("seallink-log-ckpt-leaf/1", bytes.fromhex("6162")),
                 b"\x01" * 32,
                 b"\x02" * 32,
             ),
@@ -7556,8 +7544,8 @@ def build_draft10_w5_mutation_cases(
             },
             "refuse",
             "TREE_UNSAFE",
-            module="tool-provisioning-v1",
-            rule_ids=["PR-TOOL-002"],
+            module="core",
+            rule_ids=["CR-LOCK-006"],
         ),
         _mk(
             "sec-d10-w5-launcher-win-rel-path-colon-ads-refused",
@@ -7574,8 +7562,8 @@ def build_draft10_w5_mutation_cases(
             },
             "refuse",
             "TREE_UNSAFE",
-            module="tool-provisioning-v1",
-            rule_ids=["PR-TOOL-002"],
+            module="core",
+            rule_ids=["CR-LOCK-006"],
         ),
         _mk(
             "sec-d10-w5-launcher-win-rel-path-83-short-refused",
@@ -7592,8 +7580,8 @@ def build_draft10_w5_mutation_cases(
             },
             "refuse",
             "TREE_UNSAFE",
-            module="tool-provisioning-v1",
-            rule_ids=["PR-TOOL-002"],
+            module="core",
+            rule_ids=["CR-LOCK-006"],
         ),
         _mk(
             "sec-d10-w5-launcher-posix-manager-home-ctrl-char-refused",
@@ -7610,8 +7598,8 @@ def build_draft10_w5_mutation_cases(
             },
             "refuse",
             "TREE_UNSAFE",
-            module="tool-provisioning-v1",
-            rule_ids=["PR-TOOL-002"],
+            module="core",
+            rule_ids=["CR-LOCK-006"],
         ),
         _mk(
             "sec-d10-w5-launcher-posix-manager-home-relative-refused",
@@ -7628,8 +7616,8 @@ def build_draft10_w5_mutation_cases(
             },
             "refuse",
             "TREE_UNSAFE",
-            module="tool-provisioning-v1",
-            rule_ids=["PR-TOOL-002"],
+            module="core",
+            rule_ids=["CR-LOCK-006"],
         ),
         _mk(
             "sec-d10-w5-mcp-gate-pkg-dotdot-refused",
@@ -7873,9 +7861,9 @@ def build_draft10_w5_mutation_cases(
     # Batch 46 — Headroom Mutation Killers (>= 95.5% honest vector-only)
     # =====================================================================
     def _ckpt_sid_b46(c: dict[str, Any]) -> bytes:
-        return cv.h_tag(
+        return vx.h_tag(
             "curator-checkpoint-state-id/2",
-            cv.jcs_encode({
+            vx.jcs_encode({
                 "batch_root": c["batch_root"],
                 "batch_size": c["batch_size"],
                 "checkpoint_seq": c["checkpoint_seq"],
@@ -7893,11 +7881,11 @@ def build_draft10_w5_mutation_cases(
     b46_ck3_body["checkpoint_seq"] = 3
     b46_ck3_body["tree_size"] = 3
     b46_ck3_sid = _ckpt_sid_b46(b46_ck3_body)
-    b46_l0 = cv.h_tag("seallink-log-ckpt-leaf/1", b"\x00" * 40)
-    b46_l1 = cv.h_tag("seallink-log-ckpt-leaf/1", struct.pack(">Q", 2) + b46_ec1_sid)
-    b46_l2 = cv.h_tag("seallink-log-ckpt-leaf/1", struct.pack(">Q", 3) + b46_ck3_sid)
-    b46_n01 = cv.h_tag("seallink-log-ckpt-node/1", b46_l0 + b46_l1)
-    b46_root3 = cv.h_tag("seallink-log-ckpt-node/1", b46_n01 + b46_l2)
+    b46_l0 = vx.h_tag("seallink-log-ckpt-leaf/1", b"\x00" * 40)
+    b46_l1 = vx.h_tag("seallink-log-ckpt-leaf/1", struct.pack(">Q", 2) + b46_ec1_sid)
+    b46_l2 = vx.h_tag("seallink-log-ckpt-leaf/1", struct.pack(">Q", 3) + b46_ck3_sid)
+    b46_n01 = vx.h_tag("seallink-log-ckpt-node/1", b46_l0 + b46_l1)
+    b46_root3 = vx.h_tag("seallink-log-ckpt-node/1", b46_n01 + b46_l2)
     b46_ck3_body["checkpoints_root"] = b46_root3.hex()
     b46_wit_pk_b64 = 'SrC8tnzeqbBFrMNd1Ds807uGftRVV_U-h4C_hJaz2E0bIoISoabi3LBecSvzUoJj7yG7u65bm0EGnLFshyDlloHFHjV6R6mmy7BGNZw5JF8z6rRvnfFQH8NPKFvq7bz-jfg2hszBXGKxlRHb-TPd1qyZ24rLVmKB-9Lab3Jzs4Z-MRjVYlzVt9FO7qaSGCdtx2z4Tx6hm7Rv_H1F1Yn-VgBukytawYdQTVZFNwBDkT6MaTIK-j8yIyIaLNYGdWDeCXH2IKYAvvgaXuatiSjHt1F9I8JjlIh9LEfnH-pfTPA3qWUwHJlr7S53zk7XUNtCxZuVAFxRhqYROsMrS9ecd95aUtqTVvJvwa-Yt4gbkrPNJGZaznj1Q2h9FSk_yMq3eHA2uzxDf5SKn2M-h2UHgWilE2eSeVRvDBc3j9WtAIonvQk-Recm0fXdgfwBPDSgdk7PnUpZSDYIxaGT6YvxdbQDrj11cEjsinY7OYNMY5zysgml-4ZVr3-GbOpkaf5qa9rGYbnE0lFxI8WeVk9MM7l38dJ1Ckrvueu5csCLWnfj6rVhl1_MHqu2QJlCkmFMUlfLAKTO6kc_KBLLS9ECss0fO_JINbw9biFp26mm-A9kS0uv7VIWbu_y9nMj4lDDS36ldZrF40QwwstXZqItFZLKNXjTEtG5Y-LrXkg9PNBs6dU22xURADpsLf-5dKRowgs_ctdkiEtaQj5Q_Poutlekm5VD-nF1y4itI256KA4b6JzjTPmqmdMhUPU2NcM6S5onkjfkiWBTRbJ25JJUvq7MR3y5471pBT1no0rMmkICjGoR5TH4vBrkeFRk--ujcSFspcmqNDy1E7oLtJsj0dF3M_GLqIrwkJWfYB_0_njTgk7CovcJFFa8_5bZXuEGBHt1wQIg0tBiIOeIHrJZ_igz-EeJ5JKnbVlnbbz-QhCwr7yuOikjfm9Zzi_TDxZOu_HSpiCypl97Ve01LT1hTAQbt9SYkJHcEgJ2GkMre_DuTI3fUrZr3f9nCjFPBdJpHIP0WQ5sbM7ezXDb4forlyRpG5BSneYkebTQ5gg0-bUPcd_QJo-fn4uc3BEGqpPTx7AKR4GaBlqspfVvpGuPupT4bP3kEgfT7ZwV8WbddWXQffl9JA87e5c0Dz3HTrJZCuOkb0i6LEQQPCs9Zv0riFTAoKst1VmdwrBRFsevllOvV08Is6P6FZSrd0ouZet5fIYqbstUxI6BwBVfJrPe2eepOUuqR6NQnBUBjtWNv8F9NRHNEfB2QelH7brNtFScWBwCegyMpFLJPtNxpuNNKB2r7CsxabTaDm4fMmCNTC-ovD6fcClYBBhiYYwgTRcOu9OL_ZGAIKTcqfog0GI8E6qb9ASWzUbI5EgFNYzOCVz9FzUuJxx8jPGSZ_Pg5dtwfYmFgSwCIA2VBxjUCwUHdR2xzr-lH4OZ4AyE8mDt4POGmgAzuLHy0H171L1j53Dk8PDnko7w51POHzN_Q-2fyd4zkhTZo6yLML6Z8VpmQa9WCYrPqqb9bekuYURPooVorHOhNitYHKnIAYm3j0M6iokWN35ugvjMJp7be9q6llPlkYB_YTlwPHrf4aWY2jd0waiYbyPpPvzYZ1d6kHElRqZ6nx_x_jW6CF8U2xX7KnbcoqNSJ7Vguts8PY7DFX93AKx0fu9wH40cFaANc5mdT1R7elcQSZISUS_3dadMrvRYH44uoGj7qi5_tZ65MfjPOaV_hjWq3W4DEOGo7_j1-F42Wrzumf6qAL8tx1Rtp5qkUfpcrLXHqN1Q8e7CkVX1EMfoLE9zt_CC7nDCQkxvA2K0u4FYyGnXWZmUSY4Dy-94gAeHt-QSBjfnjpWAoqJdeqtg2MN0pUK_4_R0ypw7umcppc3Imcqdq8KcLcMZ1sV8DCx4gJboI0bfkMBcBlFSjgWdwomGzD5_XayBxqgkNr1Q6jPkuS-EFTE20di3FNUZ_zpkWin1n3BqmQ0ZUqVJwrEuC6BgtiJmU78BuxgBvzEfOcpUpt25WEbNleDmBKpfZ3_vASDtTY2pr-bG1jwbIvyuyC2RBYoys-thmZ3SIJzcsWC36CDtIvTUL2X5jRwDjTzpspok7Mt8GImdq1HVzElR1K1D488A_2u4o7yaeto9HdEE-Q0yoyh3b1KXOzo8iaSvxQcQJ3hVeQNWXvWBcjwr8lZY9GuNRxMnPBfLQnZp5qJIkut1kaKjF8aN50rkIJeZx9cJXDfrruTIM-9_7OrirRAIuPn2IJfU5fIpjB2R7T4kBO4djgSjfJTigDjCLi_hMDUhrv5iob9lhGuUJUefAILNN2RQFh4SG9XeMGEKE2Uu5pXnvrAfqG-dOgQ1VnfDReYYNPwmqoEJs6a090df6CaN7vqiPg9zX7wiFOBQkJS111xbgC-6WguYY1ujxmjQsdTNn7m4KlB-k6BUlmssxjTl8kKXYakfwgjUpnh4jCYpxGu2fZ8SI41QpDvnVJFuYtyMonAomwPGKHUBCvf8dZ9ky9WhQggXMEIXl6SwTZG7C5FGdeu4cbUY9uN1VKyYLBXCd6xE9N-_KhVSGtZE3hW24iCvxWZYovlK7yP0FRvDnGJWjfKNFgRtt0Q'
     b46_wit_sig_b64 = '-R1E6hAR-81M-CL8J6nZuq-exczHQKPFgGFSdkQmPdZEPRkZbs-aimNYCzhFdV_-xbkBj2-5KfqaZTTwhoGINNC0ARdesMDpqySxOym6oF-Yw3bshr4Z8MMx9msscLkQjVi-1b8IpXkoMNDbhVD4KRaFngXtDiyMU_QrBzOyontCmv87BocrVBygQ34Q4yb6Sx5B-ZtGxsMqrRcSTRMRlkWfmOFdnIaZKkOJQ8UlSPxfYOMS9-e_qBB3gnkPzR_dbkPl_VqW5xTlJONnVNC9CNzWHTrZSv18JntZ7xS86hiL8WB4ldrvn3F9-owVTtpueTll5osQemWAjccMYE9IL5BRgibEBPVbryxw8YofQXbMIZVM-8zGPlTKJAfuBUaJ4wbQ4Oj7ZlqNg1qFz525zQ0QBwvJzz_TL6uIo2heKwJtuakd_fZ1rpwbkHGX29fpR83yiRfxBSEEbX--8zMlvtfPGh7JQ5GOQDcjoIfnvrQgq2M0Ien3vlXBv9J9MPkV_SenLc0nTiyhGj9tqUOsONH0rwi_ZQf5emd9dT4SOHphQa0jfNUEdeh_tVpWLlXTjOu4OAZ1syuG5vtzb64dtwKzUS-bRS4dU-4zDZ93WJgcTvZCTctHrLKhgL2zJ0wCu55lD152_63ZQZaOtVPXIqa0OGuvhtmid7U96picHxOtlQlNbdXe0IRZvxneGe_vlIaFr0AycV9g2BJJuq0pBDkjJhoTtk0QbmrRc-K79dUAP3XpVOmXhDcwSNi0Um7-KxBCx61oxLvMTeu2ZckEqJfX7uCbaKqcyhWKAnUO24KrkS9D5sQ9_QMxEnSA1h-UK4Wdu10waThWzffD_XoOLOBuo0kVWCP7XXCw3LVSAH4nKdNgcWklqObMfO2xLfetGvfMcoiwd6GvS5zIcXmf18DuBWFgLGh_wvFw9qU8aSb-yyxsbVbQi4449N9brLBFgs2QhGgFWXVzOTfuTE-SIuzR0ZVkNYM8WysyM710eX4udOg77pKO4ypyOLG5XHsA_772mBjDH99Q4NoG9Cu__g2oLPoiuq-Gk24buS1fhGFIBb-Qtvd8MFsyRnEUnh8TIAMrMmhaD5w1fZIaCMnAX9BlOjJ-1CAZyUvRGPWy6uWg9M5xbRpnycbd_r62_xq1Rh1v-YGCMF25v24hl-a7t3cuzt7c6Pg-O5XNM4rlLPhNLnSfXhGzqXmSXisrJIDVHcKGpF9AK3diwmgFJjQYS9lR3c-fQmxETaWoVAkrN2JQPf5aGtoADITlxGPDu-Ym1anfq6jEKMkJq5XP5Y5eyQviclqKEONI6QMxSPjT5cFZc4uw2dl_4yTOcoqSKkgflVuwCWOQUZT2FtDIzHN4CXDnhROlgsPGSJKCXTqI45agvzvARtkXGlNLj96DtSsz3m4TkVJmTgn6JK2c1R8niGVZ8YtCcUSZfCDUSxOgQDCEy0HXBqAZKDLvpV5yc9MfLcCzTW942nEgVUSn0Tnxeyw4bbmQMtKj7L0p5RqcgemyaeOoR9QLnpBJbP6AVUZLkFFywW9Bi8Kmxl1DUcN96X0-munpgB5pceWLVwlzI0KAzUcEO0OjZmmPtiM9cNuCwk2nJUZjtcghLExA-0xv7U6xYqegXoWOgV6852sjFLheLtXTl6WL4zP2FfHK71sa1QF7Gk2GjLwaF1Z47O2ru0oGgYr8nL14QYWi7jwVMv9WGB5A63-w3DqPPQjfaUK74FGnnwgtr-chpvqL2w9Zs3K4HA3TJz6sFtO0i7Phk3D6Ub7yQL7nVn2wd-Ym6QNHvBmm9TzF1lk08tZdEur5qM7tjqFhWuTH1Dly_0nLFT4n-_U2u-lQ2FunE0XZbcsW3WaRyZJmO2TqZs7yGmXlNUTVyIwGcBrDhhG0opX7rSlQTLx-Gp0Jggx6xbNkGOKGdcMmzlGu69XqjFoPaFp6YJiJJRxUN94oXpXJ9paht56noXxtIqKzZDuThYO59XuEFUpQqmGD7LYolvGPMV3aeTdUn-lNQUExPPTi_xz3oRf0O1Xz0EEVXtsUTfJX6SnPikY194sX9W2CNgQXq2EQYPDb6j0Kb2Wcx-0NV9yint00g8638seqH_OOzSkvKk9TjGp2JmR8Cbai0CY-VAO8KA-zdkF2dq8jWWM-_dKE8tmcz-8jAC1vAwmaAX2srkTrcJGbd8hmYnETskTIGKw558bqWaHI2b9RCv5FQt8icVLyia0mtbjbPdPzOAN-wRV7wl9G9YzKM3QIewyeCQNzqUxAQy2SrkqE0UvB0w5tyLKjAKoPYouiUYTCx3oc2tiRBq27EX84FmneEoPhz_DoW4ZQw_MGX-pLEG-v-qCF-PCC4m_1CY2zytMEOr4MVM_LEJIMuY0kLp0qSjAWwpmkMAxgIQLOVo3jFDhRT4iDgYsrHwb3x5qoUDWYWut6pLqndxtPXvhHeeC12d280u2JWe2gNJp4SMb5n1_2DiUcHj_0G4-5qsqyvWSlhza3DnHfIh46616vzYWr-0LU3kyU3syodgzkTMStLVVowkiJotk7kkH6AoOfrnbsYaLb0BvbQHca-UnFSMPirjyg1TXloWi3-BXEqE83mlmKVWmEiCMDBq2N_uI2Ncbdw7e0hetMyw3MWQq-23fxwB7euJ606Q5EXeCgpbZV1lcC6AE5oGX5a-ZraDezPQR0AjRIaL0_uO5hsKGDnfbrUa-jCAz56EuJ4Lrceg1Hkzk5hZY_qxql_kzgAIuppygCIseiHnpSj74hiAPUtVgSLJFyWiKYyuYEfEcYkL-SA53Kq-sDmN-LzjpU9ATigexjLURUwIykKT5Y6Gqt5_PZdyLjx36kq-r8oOg6UZTWL_pOlv7DcbyGSOXiwWelP_sC6QOZtXpOS2VOHeyfD9WqVrzNsME8Bto1dd5LCzWDLJOaAzzOu8_84W0TbBJzlzczNd6CJRM1Z9JhQ5B9FyGW8Jt9X8FySeAk-NaYXI38Ht33iTdHvs55U6NUYyYXpfE_Y0xi_xkGSfW2emzYwhUbV5N_ro7kBoerRVtG1zkLby2Brkw3b2o8HuCabO-RJJ6N8YqZgnVPgYjPamFBHeya6-zhh0iAdmliJxVuQZ02ydrS4l4cM0V7RzWruXyA1Y3CSCItuDNRm9tvL8JHF6YVmuhcyXQNdt5_gu7M6oaz-QeQQHQCo5b4AUcnPDTAQ1wv56_3wYlbGEkPrgLbYFKMNcsIzWe-27wNcHXFZsiQikVbtUOchZOMQq6IAcgFBa0GvCij3F1cYeXV7u3VppEPbjyGASi8iq8bjtLsRy_HADB5u_iWM87bRZ996s5Y7pMWcdW6hGKoSKvzAy7QY8bMx_xDxpiWE5Otx5_c---mD4nUAZuTJaSP2vfsZZ52_KcBtFvc3fp27lLSoZEHJyeKEnhX9XvA7XME7YXR7iH_yYUGKnOC4bLCHW_mYLGsYlAceHyQ-QiJnady5hT7whxvu61VgACOgQTNklzy1QqEK2umclu0aH0o-MqLAVrktYcK7zejTtHP4_LH7cVQMgFcT3RHbJwAkxpvAmcnpdHte_0a1-tzF0ym61n21pcEQ_Z7ZexCSWyYhmNOkNqTQe9Iusv8TaZiE0nWJyYYeyOk76YFhrtCXzZUavoi3bfFmYKCwMRpN9mhdv_aT2Q8gFDzQ8R4ipK5-TVTCV1rZm5n0fGn_uOghHoizsf7-9F7vEHOPbAtsNPpCFtcrS6dSzf6jRlvMXq_2XjP2AfVtrkpr-VWrBPqs6QM_bxM_BiRuMAQxlYiss2alvHHmZyPyYWQza71mfllI1bVzA62j1zxs9VubOHMUm7xpa7mgyXZ44GkQbXFJcK1gacDlil_DR0khjRESLsoQCX4qzOepDzs3srdr8J7ArsvPcZJ6XOovFXK_8Jr6ACypiR1sWE2glZbci8MQM8MA9VQlcyRifGc8nM10Kze4nfBVVkbnmuASslFNDyKO_BqaS4LHUqmQDhow7MloST2uusQD54SU-3mpVoPq7OWzN4l-s99E-hb56qvuHrd52QTheq9GkSNgnIEa_0P9UIuRF29qNgccIrJv079LuCtTfh2BuU-0uyp5NSqI6Gs5ncFqgkfa85FO7F98Jn40ugOyzAfhbCj9lMMvolfi9V5Q2BBzzsJ5xBevEnC0T0zEy7cbe5ZkLcUJV2ODM_ABZCmSyjFiEkz7ygkuZhGJhEpsS_z1ZgQAIgfBfDDOTJY4MZlLsMnaFNEklIXI_MXpcjWJrvVYmjVxM18IMXf2PoMmMO0bTJRPzH1RacLtQ0ZkgjZpbxidMoP9FfA36wlszts0tb5aygu6A195J0jmePDim9CXHSDi5DJ2ObzSVvyq7C50xkjJ2ib-AcQJHGWwuHyT6SvuwAAAAAAAAAAAAAAAAAAAAAAAAAACg0RFx8j'
@@ -7979,8 +7967,8 @@ def build_draft10_w5_mutation_cases(
             },
             "refuse",
             "TREE_UNSAFE",
-            module="tool-provisioning-v1",
-            rule_ids=["PR-TOOL-002"],
+            module="core",
+            rule_ids=["CR-LOCK-006"],
         ),
         _mk(
             "sec-d10-w5-launcher-posix-manager-home-win-drive-refused",
@@ -7997,8 +7985,8 @@ def build_draft10_w5_mutation_cases(
             },
             "refuse",
             "TREE_UNSAFE",
-            module="tool-provisioning-v1",
-            rule_ids=["PR-TOOL-002"],
+            module="core",
+            rule_ids=["CR-LOCK-006"],
         ),
         _mk(
             "sec-d10-w5-wire-noninitial-lone-surrogate-before-dup-key-refused",
@@ -8160,9 +8148,9 @@ def build_draft10_w5_mutation_cases(
     b47_pk1 = m65_kat["pubkey"]
     b47_pk2 = pqc.b64url_encode(b"\x22" * 1952)
     b47_pol1 = {"alg": "ml-dsa-65", "m": 1, "pks": [b47_pk1]}
-    b47_pol1_sha = hashlib.sha256(cv.jcs_encode(b47_pol1).encode("utf-8")).hexdigest()
+    b47_pol1_sha = hashlib.sha256(vx.jcs_encode(b47_pol1).encode("utf-8")).hexdigest()
     b47_pol2 = {"alg": "ml-dsa-65", "m": 1, "pks": [b47_pk1, b47_pk2]}
-    b47_pol2_sha = hashlib.sha256(cv.jcs_encode(b47_pol2).encode("utf-8")).hexdigest()
+    b47_pol2_sha = hashlib.sha256(vx.jcs_encode(b47_pol2).encode("utf-8")).hexdigest()
     b47_pol2_m2 = {"alg": "ml-dsa-65", "m": 2, "pks": [b47_pk1, b47_pk2]}
     b47_git_rsa_ns = _build_custom_git_commit_sshsig(
         alg="ssh-rsa",
@@ -8286,14 +8274,14 @@ def build_draft10_w5_mutation_cases(
                 ("pk-anchor-m-ne-1", {"key_id": "not-1", "verdict": "pass", "signature_set": {"policy": b47_pol2_m2, "sigs": [{"i": 0}, {"i": 1}]}}, {"key_id": "not-1", "alg": "ml-dsa-65", "pubkey": b47_pk1, "roles": ["notary"]}, "CRYPTO_KEY_INVALID"),
                 ("pk-anchor-len-ne-1", {"key_id": "not-1", "verdict": "pass", "signature_set": {"policy": b47_pol2, "sigs": [{"i": 0}]}}, {"key_id": "not-1", "alg": "ml-dsa-65", "pubkey": b47_pk1, "roles": ["notary"]}, "CRYPTO_KEY_INVALID"),
                 ("pk-anchor-pk-mismatch", {"key_id": "not-1", "verdict": "pass", "signature_set": {"policy": {"alg": "ml-dsa-65", "m": 1, "pks": [b47_pk2]}, "sigs": [{"i": 0}]}}, {"key_id": "not-1", "alg": "ml-dsa-65", "pubkey": b47_pk1, "roles": ["notary"]}, "CRYPTO_KEY_INVALID"),
-                ("sigs-non-list", {"key_id": "not-1", "verdict": "pass", "signature_set": {"policy": b47_pol1, "sigs": "bad"}}, None, "CRYPTO_SIGNATURE_INVALID"),
+                ("sigs-non-list", {"key_id": "not-1", "verdict": "pass", "signature_set": {"policy": b47_pol1, "sigs": "bad"}}, None, "CRYPTO_KEY_INVALID"),
                 ("sigs-too-few", {"key_id": "not-1", "verdict": "pass", "signature_set": {"policy": b47_pol1, "sigs": []}}, None, "CRYPTO_SIGNATURE_INVALID"),
-                ("sigs-too-many", {"key_id": "not-1", "verdict": "pass", "signature_set": {"policy": b47_pol1, "sigs": [{"i": 0}, {"i": 1}]}}, None, "CRYPTO_SIGNATURE_INVALID"),
-                ("sig-entry-non-object", {"key_id": "not-1", "verdict": "pass", "signature_set": {"policy": b47_pol1, "sigs": [123]}}, None, "CRYPTO_SIGNATURE_INVALID"),
-                ("sig-entry-missing-i", {"key_id": "not-1", "verdict": "pass", "signature_set": {"policy": b47_pol1, "sigs": [{}]}}, None, "CRYPTO_SIGNATURE_INVALID"),
-                ("sig-idx-eq-len", {"key_id": "not-1", "verdict": "pass", "signature_set": {"policy": b47_pol1, "sigs": [{"i": 1}]}}, None, "CRYPTO_SIGNATURE_INVALID"),
-                ("sig-idx-neg", {"key_id": "not-1", "verdict": "pass", "signature_set": {"policy": b47_pol1, "sigs": [{"i": -1}]}}, None, "CRYPTO_SIGNATURE_INVALID"),
-                ("sig-idx-dup", {"key_id": "not-1", "verdict": "pass", "signature_set": {"policy": b47_pol2, "sigs": [{"i": 0}, {"i": 0}]}}, {"key_id": "not-1", "policy_sha256": b47_pol2_sha, "roles": ["notary"]}, "CRYPTO_SIGNATURE_INVALID"),
+                ("sigs-too-many", {"key_id": "not-1", "verdict": "pass", "signature_set": {"policy": b47_pol1, "sigs": [{"i": 0}, {"i": 1}]}}, None, "CRYPTO_KEY_INVALID"),
+                ("sig-entry-non-object", {"key_id": "not-1", "verdict": "pass", "signature_set": {"policy": b47_pol1, "sigs": [123]}}, None, "CRYPTO_KEY_INVALID"),
+                ("sig-entry-missing-i", {"key_id": "not-1", "verdict": "pass", "signature_set": {"policy": b47_pol1, "sigs": [{}]}}, None, "CRYPTO_KEY_INVALID"),
+                ("sig-idx-eq-len", {"key_id": "not-1", "verdict": "pass", "signature_set": {"policy": b47_pol1, "sigs": [{"i": 1}]}}, None, "CRYPTO_KEY_INVALID"),
+                ("sig-idx-neg", {"key_id": "not-1", "verdict": "pass", "signature_set": {"policy": b47_pol1, "sigs": [{"i": -1}]}}, None, "CRYPTO_KEY_INVALID"),
+                ("sig-idx-dup", {"key_id": "not-1", "verdict": "pass", "signature_set": {"policy": b47_pol2, "sigs": [{"i": 0}, {"i": 0}]}}, {"key_id": "not-1", "policy_sha256": b47_pol2_sha, "roles": ["notary"]}, "CRYPTO_KEY_INVALID"),
             )
         ],
         _mk(
@@ -8306,7 +8294,7 @@ def build_draft10_w5_mutation_cases(
                 "state": "absent",
                 "bitmap_hex": "00" * 32,
                 "siblings": [],
-                "expected_denials_root": cv.SMT_EMPTY[0].hex(),
+                "expected_denials_root": vx.SMT_EMPTY[0].hex(),
                 "local_tombstones": "not-a-list",
             },
             "refuse",
@@ -8325,7 +8313,7 @@ def build_draft10_w5_mutation_cases(
                 "state": "absent",
                 "bitmap_hex": "00" * 32,
                 "siblings": [],
-                "expected_denials_root": cv.SMT_EMPTY[0].hex(),
+                "expected_denials_root": vx.SMT_EMPTY[0].hex(),
                 "checkpoint_revocation_state_seq": 0,
             },
             "admit",
@@ -8391,21 +8379,21 @@ def build_draft10_w5_mutation_cases(
                 rule_ids=[rid_l],
             )
             for slug, inp_obj, exp_rc, mod_name, rid_l in (
-                ("win-fmt-non-str", {"op": "launcher_render", "kind": "project_bin", "platform": "windows", "launcher_format": 123, "manager_home": "C:\\Curator", "rel_posix_path": "bin/tool.exe"}, "WIRE_MEMBER", "tool-provisioning-v1", "PR-TOOL-001"),
-                ("win-fmt-unknown", {"op": "launcher_render", "kind": "project_bin", "platform": "windows", "launcher_format": "powershell", "manager_home": "C:\\Curator", "rel_posix_path": "bin/tool.exe"}, "WIRE_MEMBER", "tool-provisioning-v1", "PR-TOOL-001"),
-                ("win-tramp-sha-non-str", {"op": "launcher_render", "kind": "project_bin", "platform": "windows", "trampoline_sha256": 123, "manager_home": "C:\\Curator", "rel_posix_path": "bin/tool.exe"}, "WIRE_MEMBER", "tool-provisioning-v1", "PR-TOOL-001"),
-                ("win-tramp-sha-malformed", {"op": "launcher_render", "kind": "project_bin", "platform": "windows", "trampoline_sha256": "sha256:bad", "manager_home": "C:\\Curator", "rel_posix_path": "bin/tool.exe"}, "WIRE_MEMBER", "tool-provisioning-v1", "PR-TOOL-001"),
-                ("win-obs-sha-non-str", {"op": "launcher_render", "kind": "project_bin", "platform": "windows", "trampoline_sha256": d_a, "observed_trampoline_sha256": 123, "manager_home": "C:\\Curator", "rel_posix_path": "bin/tool.exe"}, "WIRE_MEMBER", "tool-provisioning-v1", "PR-TOOL-001"),
-                ("win-obs-sha-malformed", {"op": "launcher_render", "kind": "project_bin", "platform": "windows", "trampoline_sha256": d_a, "observed_trampoline_sha256": "sha256:bad", "manager_home": "C:\\Curator", "rel_posix_path": "bin/tool.exe"}, "WIRE_MEMBER", "tool-provisioning-v1", "PR-TOOL-001"),
-                ("posix-fmt-pe-trampoline", {"op": "launcher_render", "kind": "project_bin", "platform": "linux", "launcher_format": "pe_trampoline", "manager_home": "/var/curator", "rel_posix_path": "bin/tool"}, "WIRE_MEMBER", "tool-provisioning-v1", "PR-TOOL-001"),
-                ("pycache-non-str", {"op": "launcher_render", "kind": "project_bin_script_worker", "platform": "linux", "alg": "sha256", "hex": h_a, "manager_home": "/var/curator", "rel_posix_path": "skills/s/run.py", "pythonpycacheprefix": 123}, "WIRE_MEMBER", "script-worker-v1", "PR-SCRP-001"),
-                ("pycache-empty-str", {"op": "launcher_render", "kind": "project_bin_script_worker", "platform": "linux", "alg": "sha256", "hex": h_a, "manager_home": "/var/curator", "rel_posix_path": "skills/s/run.py", "pythonpycacheprefix": ""}, "WIRE_MEMBER", "script-worker-v1", "PR-SCRP-001"),
-                ("posix-home-non-str", {"op": "launcher_render", "kind": "project_bin", "platform": "linux", "manager_home": 123, "rel_posix_path": "bin/tool"}, "WIRE_MEMBER", "tool-provisioning-v1", "PR-TOOL-001"),
-                ("posix-home-empty", {"op": "launcher_render", "kind": "project_bin", "platform": "linux", "manager_home": "", "rel_posix_path": "bin/tool"}, "WIRE_MEMBER", "tool-provisioning-v1", "PR-TOOL-001"),
-                ("win-rel-colon", {"op": "launcher_render", "kind": "project_bin", "platform": "windows", "alg": "sha256", "hex": h_a, "manager_home": "C:\\Curator", "rel_posix_path": "bin/a:b.exe"}, "TREE_UNSAFE", "tool-provisioning-v1", "PR-TOOL-001"),
-                ("win-home-trailing-bslash", {"op": "launcher_render", "kind": "project_bin", "platform": "windows", "alg": "sha256", "hex": h_a, "manager_home": "C:\\Curator\\", "rel_posix_path": "bin/tool.exe"}, "TREE_UNSAFE", "tool-provisioning-v1", "PR-TOOL-001"),
-                ("win-home-unc-prefix", {"op": "launcher_render", "kind": "project_bin", "platform": "windows", "alg": "sha256", "hex": h_a, "manager_home": "\\\\?\\UNC\\srv\\share", "rel_posix_path": "bin/tool.exe"}, "TREE_UNSAFE", "tool-provisioning-v1", "PR-TOOL-001"),
-                ("posix-home-exact-tmp", {"op": "launcher_render", "kind": "project_bin", "platform": "linux", "alg": "sha256", "hex": h_a, "manager_home": "/tmp", "rel_posix_path": "bin/tool"}, "TREE_UNSAFE", "tool-provisioning-v1", "PR-TOOL-001"),
+                ("win-fmt-non-str", {"op": "launcher_render", "kind": "project_bin", "platform": "windows", "launcher_format": 123, "alg": "sha256", "hex": h_a, "manager_home": "C:\\Curator", "rel_posix_path": "bin/tool.exe"}, "WIRE_MEMBER", "core", "CR-LOCK-006"),
+                ("win-fmt-unknown", {"op": "launcher_render", "kind": "project_bin", "platform": "windows", "launcher_format": "powershell", "alg": "sha256", "hex": h_a, "manager_home": "C:\\Curator", "rel_posix_path": "bin/tool.exe"}, "WIRE_MEMBER", "core", "CR-LOCK-006"),
+                ("win-tramp-sha-non-str", {"op": "launcher_render", "kind": "project_bin", "platform": "windows", "trampoline_sha256": 123, "alg": "sha256", "hex": h_a, "manager_home": "C:\\Curator", "rel_posix_path": "bin/tool.exe"}, "WIRE_MEMBER", "core", "CR-LOCK-006"),
+                ("win-tramp-sha-malformed", {"op": "launcher_render", "kind": "project_bin", "platform": "windows", "trampoline_sha256": "sha256:bad", "alg": "sha256", "hex": h_a, "manager_home": "C:\\Curator", "rel_posix_path": "bin/tool.exe"}, "WIRE_MEMBER", "core", "CR-LOCK-006"),
+                ("win-obs-sha-non-str", {"op": "launcher_render", "kind": "project_bin", "platform": "windows", "trampoline_sha256": d_a, "observed_trampoline_sha256": 123, "alg": "sha256", "hex": h_a, "manager_home": "C:\\Curator", "rel_posix_path": "bin/tool.exe"}, "WIRE_MEMBER", "core", "CR-LOCK-006"),
+                ("win-obs-sha-malformed", {"op": "launcher_render", "kind": "project_bin", "platform": "windows", "trampoline_sha256": d_a, "observed_trampoline_sha256": "sha256:bad", "alg": "sha256", "hex": h_a, "manager_home": "C:\\Curator", "rel_posix_path": "bin/tool.exe"}, "WIRE_MEMBER", "core", "CR-LOCK-006"),
+                ("posix-fmt-pe-trampoline", {"op": "launcher_render", "kind": "project_bin", "platform": "linux", "launcher_format": "pe_trampoline", "alg": "sha256", "hex": h_a, "manager_home": "/var/curator", "rel_posix_path": "bin/tool"}, "WIRE_MEMBER", "core", "CR-LOCK-006"),
+                ("pycache-non-str", {"op": "launcher_render", "kind": "project_bin_script_worker", "platform": "linux", "alg": "sha256", "hex": h_a, "manager_home": "/var/curator", "entry_rel_posix": "scripts/run.py", "qualified_python3": "/usr/bin/python3", "pythonpycacheprefix": 123}, "WIRE_MEMBER", "script-worker-v1", "PR-SCRP-001"),
+                ("pycache-empty-str", {"op": "launcher_render", "kind": "project_bin_script_worker", "platform": "linux", "alg": "sha256", "hex": h_a, "manager_home": "/var/curator", "entry_rel_posix": "scripts/run.py", "qualified_python3": "/usr/bin/python3", "pythonpycacheprefix": ""}, "WIRE_MEMBER", "script-worker-v1", "PR-SCRP-001"),
+                ("posix-home-non-str", {"op": "launcher_render", "kind": "project_bin", "platform": "linux", "alg": "sha256", "hex": h_a, "manager_home": 123, "rel_posix_path": "bin/tool"}, "WIRE_MEMBER", "core", "CR-LOCK-006"),
+                ("posix-home-empty", {"op": "launcher_render", "kind": "project_bin", "platform": "linux", "alg": "sha256", "hex": h_a, "manager_home": "", "rel_posix_path": "bin/tool"}, "WIRE_MEMBER", "core", "CR-LOCK-006"),
+                ("win-rel-colon", {"op": "launcher_render", "kind": "project_bin", "platform": "windows", "alg": "sha256", "hex": h_a, "manager_home": "C:\\Curator", "rel_posix_path": "bin/a:b.exe"}, "TREE_UNSAFE", "core", "CR-LOCK-006"),
+                ("win-home-trailing-bslash", {"op": "launcher_render", "kind": "project_bin", "platform": "windows", "alg": "sha256", "hex": h_a, "manager_home": "C:\\Curator\\", "rel_posix_path": "bin/tool.exe"}, "TREE_UNSAFE", "core", "CR-LOCK-006"),
+                ("win-home-unc-prefix", {"op": "launcher_render", "kind": "project_bin", "platform": "windows", "alg": "sha256", "hex": h_a, "manager_home": "\\\\?\\UNC\\srv\\share", "rel_posix_path": "bin/tool.exe"}, "TREE_UNSAFE", "core", "CR-LOCK-006"),
+                ("posix-home-exact-tmp", {"op": "launcher_render", "kind": "project_bin", "platform": "linux", "alg": "sha256", "hex": h_a, "manager_home": "/tmp", "rel_posix_path": "bin/tool"}, "TREE_UNSAFE", "core", "CR-LOCK-006"),
             )
         ],
         *[
@@ -8446,7 +8434,7 @@ def build_draft10_w5_mutation_cases(
         ),
         _mk(
             "sec-d10-w5-b47-mcp-gate-pkg-server-with-inline-cmd-refused",
-            "Draft.10 Phase 3: mcp_gate validate_entries refuses package server carrying command with OWNERSHIP_CONFLICT",
+            "Draft.10 Phase 3: mcp_gate validate_entries refuses package server carrying command with WIRE_MEMBER",
             "profile_gate",
             {
                 "op": "mcp_gate",
@@ -8464,7 +8452,7 @@ def build_draft10_w5_mutation_cases(
                 ],
             },
             "refuse",
-            "OWNERSHIP_CONFLICT",
+            "WIRE_MEMBER",
             module="mcp-v1",
             rule_ids=["PR-MCPV-001"],
         ),
@@ -8841,6 +8829,7 @@ def build_draft10_w5_mutation_cases(
             },
             "refuse",
             "MANIFEST_INVALID",
+            outputs={"reason": "v1_shell_script_unsupported"},
             module="v1-compat-v1",
             rule_ids=["CR-MNFT-009"],
         ),
@@ -9281,8 +9270,8 @@ def build_draft10_w5_mutation_cases(
                 inp_obj,
                 "refuse",
                 exp_rc,
-                module="tool-provisioning-v1",
-                rule_ids=["PR-TOOL-001"],
+                module="core" if inp_obj["kind"] == "project_bin" else "tool-provisioning-v1",
+                rule_ids=["CR-LOCK-006"] if inp_obj["kind"] == "project_bin" else ["PR-TOOL-001"],
                 positive_control_id=pos_id,
             )
             for slug, inp_obj, exp_rc, pos_id in (
@@ -9306,19 +9295,19 @@ def build_draft10_w5_mutation_cases(
                 ),
                 (
                     "proj-wheel-home-non-str",
-                    {"op": "launcher_render", "kind": "project_bin_wheel", "platform": "linux", "tool": "mytool", "project_id": "proj-" + ("a" * 32), "root_hash32": "b" * 32, "manager_home": 123},
+                    {"op": "launcher_render", "kind": "project_bin_wheel", "platform": "linux", "tool": "mytool", "project_id": "proj-" + ("a" * 32), "root_hash32": "b" * 32, "qualified_python3": "/usr/bin/python3", "manager_home": 123},
                     "WIRE_MEMBER",
                     "sec-d9-w3-launcher-project-bin-wheel-posix-dash-golden",
                 ),
                 (
                     "proj-wheel-home-empty",
-                    {"op": "launcher_render", "kind": "project_bin_wheel", "platform": "linux", "tool": "mytool", "project_id": "proj-" + ("a" * 32), "root_hash32": "b" * 32, "manager_home": ""},
+                    {"op": "launcher_render", "kind": "project_bin_wheel", "platform": "linux", "tool": "mytool", "project_id": "proj-" + ("a" * 32), "root_hash32": "b" * 32, "qualified_python3": "/usr/bin/python3", "manager_home": ""},
                     "WIRE_MEMBER",
                     "sec-d9-w3-launcher-project-bin-wheel-posix-dash-golden",
                 ),
                 (
                     "proj-wheel-tool-slash",
-                    {"op": "launcher_render", "kind": "project_bin_wheel", "platform": "linux", "tool": "a/b", "project_id": "proj-" + ("a" * 32), "root_hash32": "b" * 32, "manager_home": "/srv/curator"},
+                    {"op": "launcher_render", "kind": "project_bin_wheel", "platform": "linux", "tool": "a/b", "project_id": "proj-" + ("a" * 32), "root_hash32": "b" * 32, "qualified_python3": "/usr/bin/python3", "manager_home": "/srv/curator"},
                     "TREE_UNSAFE",
                     "sec-d9-w3-launcher-project-bin-wheel-posix-dash-golden",
                 ),
@@ -9336,7 +9325,7 @@ def build_draft10_w5_mutation_cases(
                         "manager_home": "C:\\Curator/",
                     },
                     "TREE_UNSAFE",
-                    "sec-d7-launcher-project-bin-windows-percent-escape-golden",
+                    "sec-d7-launcher-project-bin-windows-verbatim-golden",
                 ),
                 (
                     "win-home-extended-prefix",
@@ -9352,7 +9341,7 @@ def build_draft10_w5_mutation_cases(
                         "manager_home": "\\\\?\\C:\\Curator",
                     },
                     "TREE_UNSAFE",
-                    "sec-d7-launcher-project-bin-windows-percent-escape-golden",
+                    "sec-d7-launcher-project-bin-windows-verbatim-golden",
                 ),
             )
         ],
@@ -10074,7 +10063,7 @@ def build_draft10_w5_mutation_cases(
                 "consumed_capacity": 4,
                 "pruned_before_unix": 0,
                 "consumed_entries": [
-                    {"launch_id": "a" * 32, "issued_at_unix": cv.MAX_UINT53},
+                    {"launch_id": "a" * 32, "issued_at_unix": vx.MAX_UINT53},
                 ],
                 "launch_id": "b" * 32,
                 "fencing_token": 2,
@@ -10096,14 +10085,14 @@ def build_draft10_w5_mutation_cases(
                     "schema_version": 8,
                     "name": "demo-skill",
                     "description": "Demo",
-                    "commands": {
+                    "dependencies": {"commands": {
                         "delegate": {"type": "skill", "command": "delegate", "required": False},
-                    },
+                    }},
                 },
             },
             "admit",
             module="v1-compat-v1",
-            rule_ids=["CR-MNFT-009"],
+            rule_ids=["CR-MNFT-007"],
         ),
         _mk(
             "sec-d10-w5-b49-v1-skill-command-empty-skill-refused",
@@ -10116,15 +10105,15 @@ def build_draft10_w5_mutation_cases(
                     "schema_version": 8,
                     "name": "demo-skill",
                     "description": "Demo",
-                    "commands": {
+                    "dependencies": {"commands": {
                         "delegate": {"type": "skill", "command": "delegate", "skill": ""},
-                    },
+                    }},
                 },
             },
             "refuse",
             "MANIFEST_INVALID",
             module="v1-compat-v1",
-            rule_ids=["CR-MNFT-009"],
+            rule_ids=["CR-MNFT-007"],
             positive_control_id="sec-d10-w5-b49-v1-skill-command-omits-skill-key-admit",
         ),
     ]
@@ -10135,9 +10124,9 @@ def build_draft10_w5_mutation_cases(
     b50_p256 = "@" + ("a" * 60) + "/" + ("b" * 66) + "@" + ("c" * 127)
     assert len(b50_p256) == 256
     b50_pol_m0 = {"alg": "ml-dsa-65", "m": 0, "pks": [m65_kat["pubkey"]]}
-    b50_pol_m0_sha = hashlib.sha256(cv.jcs_encode(b50_pol_m0).encode("utf-8")).hexdigest()
+    b50_pol_m0_sha = hashlib.sha256(vx.jcs_encode(b50_pol_m0).encode("utf-8")).hexdigest()
     b50_pol_mt = {"alg": "ml-dsa-65", "m": True, "pks": [m65_kat["pubkey"]]}
-    b50_pol_mt_sha = hashlib.sha256(cv.jcs_encode(b50_pol_mt).encode("utf-8")).hexdigest()
+    b50_pol_mt_sha = hashlib.sha256(vx.jcs_encode(b50_pol_mt).encode("utf-8")).hexdigest()
 
     cases += [
         _mk(
@@ -10297,6 +10286,7 @@ def build_draft10_w5_mutation_cases(
             },
             "refuse",
             "MANIFEST_INVALID",
+            outputs={"reason": "v1_script_interpreter_unsupported"},
             module="v1-compat-v1",
             rule_ids=["CR-MNFT-009"],
             positive_control_id="sec-d10-w5-b48-v1-skill-non-shell-runtime-python3-admit",

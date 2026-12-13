@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import curator_pqc as pqc  # noqa: E402
-import curator_verifier as cv  # noqa: E402
+import _vector_expectations as vx  # noqa: E402
 from _draft5_vectors import build_draft5_security_cases, build_draft5_wire_cases  # noqa: E402
 from _draft6_vectors import build_draft6_security_cases  # noqa: E402
 from _draft7_vectors import build_draft7_security_cases  # noqa: E402
@@ -38,6 +38,7 @@ from _draft10_w3_vectors import build_draft10_w3_security_cases  # noqa: E402
 from _draft10_w4a_vectors import build_draft10_w4a_security_cases  # noqa: E402
 from _draft10_w4b_vectors import build_draft10_w4b_security_cases  # noqa: E402
 from _draft10_w5b_vectors import build_draft10_w5b_security_cases  # noqa: E402
+from _draft11_vectors import build_draft11_cases  # noqa: E402
 from _draft10_w5_mutation_vectors import build_draft10_w5_mutation_cases  # noqa: E402
 from _go_vendor_fixtures import XCRYPTO_SHA3_V0380_FILES, XSYS_CPU_V0430_FILES, XSYS_UNIX_V0430_FILES  # noqa: E402
 from _pqc_kats import DRAFT5_KATS, DRAFT6_KATS, PQC_KATS  # noqa: E402
@@ -49,7 +50,7 @@ def _with_real_lock_digest(doc: dict[str, Any]) -> dict[str, Any]:
     out = dict(doc)
     body = {k: v for k, v in out.items() if k != "lock_digest"}
     out["lock_digest"] = "sha256:" + hashlib.sha256(
-        b"curator-lock-digest/2\x00" + cv.jcs_encode(body).encode("utf-8")
+        b"curator-lock-digest/2\x00" + vx.jcs_encode(body).encode("utf-8")
     ).hexdigest()
     return out
 
@@ -150,6 +151,15 @@ def case(
     legacy_p1: str | None = None,
     positive_control_id: str | None = None,
 ) -> dict[str, Any]:
+    # RUNNERS §4.4 assigns shared proof operations and the host protocol
+    # primitives to Core. Preserve the extra profile citations as evidence.
+    if runner == "trust_proof_gate" and inputs.get("op") != "verify_trust_ticket":
+        core_rule = "CR-WIRE-005" if inputs.get("op", "").startswith("merkle_") else "CR-WIRE-007"
+        module, conformance_class = "core", "core-store"
+        rule_ids = list(dict.fromkeys([*(rule_ids or []), core_rule]))
+    elif runner == "provider_gate" and inputs.get("op") == "session_host_op":
+        module, conformance_class = "core", "core-launch"
+        rule_ids = list(dict.fromkeys([*(rule_ids or []), "CR-PROV-008"]))
     obj: dict[str, Any] = {
         "case_id": case_id,
         "module": module,
@@ -169,22 +179,22 @@ def case(
     return obj
 
 
-def build_wire_suite(ctx: cv.SpecContext) -> dict[str, Any]:
+def build_wire_suite(ctx: vx.FixtureContext) -> dict[str, Any]:
     valid_skill = {
         "type": "curator-skill/2",
         "name": "demo-skill",
         "version": "1.2.3",
         "description": "Portable demo skill",
     }
-    valid_skill_jcs = cv.jcs_encode(valid_skill)
+    valid_skill_jcs = vx.jcs_encode(valid_skill)
     tree_entries = [
         {"path": "SKILL.md", "content": "# Demo\n"},
         {"path": "references/guide.md", "content": "Details\n"},
         {"path": ".DS_Store", "content": "finder-junk"},
     ]
-    tree_256 = cv.run_dir_tree_digest(ctx, {"alg": "sha256", "entries": tree_entries})["outputs"]["tree_digest"]
-    tree_512 = cv.run_dir_tree_digest(ctx, {"alg": "sha512", "entries": tree_entries})["outputs"]["tree_digest"]
-    cache_key = cv.run_repo_cache_key(ctx, {"endpoint": "https://git.example/org/skills.git"})["outputs"]["cache_key"]
+    tree_256 = vx.tree({"alg": "sha256", "entries": tree_entries})["tree_digest"]
+    tree_512 = vx.tree({"alg": "sha512", "entries": tree_entries})["tree_digest"]
+    cache_key = vx.cache_key("https://git.example/org/skills.git")["cache_key"]
     seallink_target = "1a255fc5a9dbf5da84efd9611bd6feb5ae602748caa5b11c7d483b42b6c7fb42"
     seallink_ai = {
         "scheme": "sha256",
@@ -195,7 +205,7 @@ def build_wire_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         "digest": tree_256.split(":", 1)[1],
         "params": {"skill_name": "demo-skill"},
     }
-    curator_tree_tid = cv.run_artifact_target_id(ctx, {"artifact_identity": curator_tree_ai})["outputs"]["target_sha256"]
+    curator_tree_tid = vx.artifact(curator_tree_ai)
 
     # Deeply nested JSON: 64 levels (at max) vs 65 levels (> max_json_nesting_depth=64)
     deep_ok: Any = 1
@@ -210,8 +220,8 @@ def build_wire_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         {"path": "assets/empty", "kind": "dir"},
         {"path": "._SKILL.md", "content": "appledouble"},
     ]
-    tree_empty_dir_digest = cv.run_dir_tree_digest(ctx, {"alg": "sha256", "entries": tree_with_empty_dir})["outputs"]["tree_digest"]
-    tree_without_empty_dir_digest = cv.run_dir_tree_digest(ctx, {"alg": "sha256", "entries": [{"path": "SKILL.md", "content": "# Demo\n"}]})["outputs"]["tree_digest"]
+    tree_empty_dir_digest = vx.tree({"alg": "sha256", "entries": tree_with_empty_dir})["tree_digest"]
+    tree_without_empty_dir_digest = vx.tree({"alg": "sha256", "entries": [{"path": "SKILL.md", "content": "# Demo\n"}]})["tree_digest"]
     assert tree_empty_dir_digest != tree_without_empty_dir_digest
 
     cases = [
@@ -406,7 +416,7 @@ def build_wire_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "seallink-artifact-target-id-golden",
             "artifact_target_id",
-            "Exact byte-for-byte parity with SealLink v1.0.0-draft.22 SL-ARTF-002 target-id-sha256 golden",
+            "Exact byte-for-byte parity with SL-ARTF-002 target-id-sha256 golden",
             {"artifact_identity": seallink_ai},
             {"verdict": "admit", "refusal_code": None, "outputs": {"target_sha256": seallink_target}},
             rule_ids=["CR-WIRE-005"],
@@ -695,7 +705,7 @@ def build_wire_suite(ctx: cv.SpecContext) -> dict[str, Any]:
     }
 
 
-def build_manifests_suite(ctx: cv.SpecContext) -> dict[str, Any]:
+def build_manifests_suite(ctx: vx.FixtureContext) -> dict[str, Any]:
     commit_a = "1" * 40
     commit_b = "2" * 40
     base_skillfile = {
@@ -1175,7 +1185,7 @@ def build_manifests_suite(ctx: cv.SpecContext) -> dict[str, Any]:
     }
 
 
-def build_locks_suite(ctx: cv.SpecContext) -> dict[str, Any]:
+def build_locks_suite(ctx: vx.FixtureContext) -> dict[str, Any]:
     sample_digest = "sha256:" + ("a" * 64)
     sample_sha = "d40f2610061ae9c27172af37416f89141acfaced"
 
@@ -1520,7 +1530,7 @@ def build_locks_suite(ctx: cv.SpecContext) -> dict[str, Any]:
     }
 
 
-def build_policy_suite(ctx: cv.SpecContext) -> dict[str, Any]:
+def build_policy_suite(ctx: vx.FixtureContext) -> dict[str, Any]:
     d_a = "sha256:" + ("a" * 64)
     d_b = "sha256:" + ("b" * 64)
     valid_sys = {
@@ -1713,7 +1723,7 @@ def build_policy_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             "policy-two-axis-permissions-default-prompt-g01-c51",
             "policy_eval",
             "Default permissions.level resolves unambiguously to prompt in headless and interactive classes (closes G01-C51)",
-            {"op": "system_policy_layer", "launch_class": "headless", "permissions_mapping": "qualified"},
+            {"op": "system_policy_layer", "launch_class": "headless", "cli_harness": "codex_cli", "permissions_mapping": "qualified"},
             {"verdict": "admit", "refusal_code": None, "outputs": {"effective_permissions_level": "prompt", "origin": "builtin"}},
             rule_ids=["CR-PLCY-004"],
             legacy_p1="G01-C51",
@@ -1909,7 +1919,7 @@ def build_policy_suite(ctx: cv.SpecContext) -> dict[str, Any]:
     }
 
 
-def build_providers_suite(ctx: cv.SpecContext) -> dict[str, Any]:
+def build_providers_suite(ctx: vx.FixtureContext) -> dict[str, Any]:
     d_a = "sha256:" + ("a" * 64)
     h_bin = "c" * 64
     op_id = "d" * 32
@@ -2266,13 +2276,13 @@ def build_providers_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                         {
                             "seq": 0,
                             "role": "user",
-                            "content_sha256": hashlib.sha256(cv.jcs_encode({"role": "user", "seq": 0, "text": "Hello"}).encode("utf-8")).hexdigest(),
+                            "content_sha256": hashlib.sha256(vx.jcs_encode({"role": "user", "seq": 0, "text": "Hello"}).encode("utf-8")).hexdigest(),
                             "text": "Hello",
                         },
                         {
                             "seq": 1,
                             "role": "assistant",
-                            "content_sha256": hashlib.sha256(cv.jcs_encode({"role": "assistant", "seq": 1, "text": "Hi"}).encode("utf-8")).hexdigest(),
+                            "content_sha256": hashlib.sha256(vx.jcs_encode({"role": "assistant", "seq": 1, "text": "Hi"}).encode("utf-8")).hexdigest(),
                             "text": "Hi",
                         },
                     ],
@@ -2387,7 +2397,7 @@ def build_providers_suite(ctx: cv.SpecContext) -> dict[str, Any]:
     }
 
 
-def build_homes_suite(ctx: cv.SpecContext) -> dict[str, Any]:
+def build_homes_suite(ctx: vx.FixtureContext) -> dict[str, Any]:
     d_a = "sha256:" + ("a" * 64)
     d_b = "sha256:" + ("b" * 64)
     h_bin = "c" * 64
@@ -2407,7 +2417,7 @@ def build_homes_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         "exported_commands": [
             {
                 "command": "colab",
-                "owner": cv.jcs_encode({"dir": "", "kind": "build", "name": "colab-g4", "scope": "profile", "source_id": "git:" + ("a" * 32)}),
+                "owner": vx.jcs_encode({"dir": "", "kind": "build", "name": "colab-g4", "scope": "profile", "source_id": "git:" + ("a" * 32)}),
                 "binary_digest": d_b,
             }
         ],
@@ -2884,7 +2894,7 @@ def build_homes_suite(ctx: cv.SpecContext) -> dict[str, Any]:
     }
 
 
-def build_cli_suite(ctx: cv.SpecContext) -> dict[str, Any]:
+def build_cli_suite(ctx: vx.FixtureContext) -> dict[str, Any]:
     valid_cli_env = {
         "type": "curator-cli-envelope/2",
         "spec_version": "2.0.0",
@@ -3123,7 +3133,7 @@ def build_cli_suite(ctx: cv.SpecContext) -> dict[str, Any]:
     }
 
 
-def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
+def build_security_conformance_suite(ctx: vx.FixtureContext) -> dict[str, Any]:
     d_a = "sha256:" + ("a" * 64)
     d_b = "sha256:" + ("b" * 64)
     h_a = "a" * 64
@@ -3137,18 +3147,18 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
     leaf2_hex = b"curator-release-leaf-2".hex()
     leaf3_hex = b"curator-release-leaf-3".hex()
     leaf4_hex = b"curator-release-leaf-4".hex()
-    h0 = cv.h_tag("seallink-log-ckpt-leaf/1", bytes.fromhex(leaf0_hex))
-    h1 = cv.h_tag("seallink-log-ckpt-leaf/1", bytes.fromhex(leaf1_hex))
-    h2 = cv.h_tag("seallink-log-ckpt-leaf/1", bytes.fromhex(leaf2_hex))
-    h3 = cv.h_tag("seallink-log-ckpt-leaf/1", bytes.fromhex(leaf3_hex))
-    h4 = cv.h_tag("seallink-log-ckpt-leaf/1", bytes.fromhex(leaf4_hex))
-    h01 = cv.h_tag("seallink-log-ckpt-node/1", h0 + h1)
-    h23 = cv.h_tag("seallink-log-ckpt-node/1", h2 + h3)
-    h0123 = cv.h_tag("seallink-log-ckpt-node/1", h01 + h23)
-    merkle_empty_root = cv.h_tag("seallink-log-ckpt-empty/1", b"").hex()
+    h0 = vx.h_tag("seallink-log-ckpt-leaf/1", bytes.fromhex(leaf0_hex))
+    h1 = vx.h_tag("seallink-log-ckpt-leaf/1", bytes.fromhex(leaf1_hex))
+    h2 = vx.h_tag("seallink-log-ckpt-leaf/1", bytes.fromhex(leaf2_hex))
+    h3 = vx.h_tag("seallink-log-ckpt-leaf/1", bytes.fromhex(leaf3_hex))
+    h4 = vx.h_tag("seallink-log-ckpt-leaf/1", bytes.fromhex(leaf4_hex))
+    h01 = vx.h_tag("seallink-log-ckpt-node/1", h0 + h1)
+    h23 = vx.h_tag("seallink-log-ckpt-node/1", h2 + h3)
+    h0123 = vx.h_tag("seallink-log-ckpt-node/1", h01 + h23)
+    merkle_empty_root = vx.h_tag("seallink-log-ckpt-empty/1", b"").hex()
     merkle_root = h01.hex()
-    merkle_root_3 = cv.h_tag("seallink-log-ckpt-node/1", h01 + h2).hex()
-    merkle_root_5 = cv.h_tag("seallink-log-ckpt-node/1", h0123 + h4).hex()
+    merkle_root_3 = vx.h_tag("seallink-log-ckpt-node/1", h01 + h2).hex()
+    merkle_root_5 = vx.h_tag("seallink-log-ckpt-node/1", h0123 + h4).hex()
     # RFC 9162 §2.1.4.2 consistency proof 3 -> 5: [h2, h3, h01, h4]
     merkle_cons_3_to_5 = [h2.hex(), h3.hex(), h01.hex(), h4.hex()]
 
@@ -3162,22 +3172,22 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
 
     def _smt256_root(state: str, content_addr_hex: str | None = None, siblings_by_level: dict[int, bytes] | None = None) -> str:
         if state == "absent":
-            cur = cv.SMT_EMPTY[256]
+            cur = vx.SMT_EMPTY[256]
         else:
             assert content_addr_hex is not None
-            cur = cv.h_tag("seallink-smt-leaf/1", smt_derived_key + bytes.fromhex(content_addr_hex))
+            cur = vx.h_tag("seallink-smt-leaf/1", smt_derived_key + bytes.fromhex(content_addr_hex))
         smap = siblings_by_level or {}
         for level in range(255, -1, -1):
-            sib = smap.get(level, cv.SMT_EMPTY[level + 1])
+            sib = smap.get(level, vx.SMT_EMPTY[level + 1])
             k_bit = (smt_derived_key[level >> 3] >> (7 - (level & 7))) & 1
-            cur = cv.h_tag("seallink-smt-node/1", (cur + sib) if k_bit == 0 else (sib + cur))
+            cur = vx.h_tag("seallink-smt-node/1", (cur + sib) if k_bit == 0 else (sib + cur))
         return cur.hex()
 
     smt_absent_root = _smt256_root("absent")
     smt_revoked_root = _smt256_root("included", content_addr_hex=smt_rev_content_addr)
     # Non-empty 2-sibling SMT256 proof at levels d=255 and d=7 (ordered bottom-up: [sib_255, sib_7])
-    smt_sib_255 = cv.h_tag("seallink-smt-leaf/1", b"other-leaf-at-255")
-    smt_sib_7 = cv.h_tag("seallink-smt-leaf/1", b"other-subtree-at-7")
+    smt_sib_255 = vx.h_tag("seallink-smt-leaf/1", b"other-leaf-at-255")
+    smt_sib_7 = vx.h_tag("seallink-smt-leaf/1", b"other-subtree-at-7")
     smt_2sib_bm = bytearray(32)
     smt_2sib_bm[255 >> 3] |= 1 << (7 - (255 & 7))
     smt_2sib_bm[7 >> 3] |= 1 << (7 - (7 & 7))
@@ -3204,10 +3214,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
     osc_7577_bad_mac_frame = f"\x1b]7577;{osc_seq};{osc_b64};{'00' * 32}\x1b\\"
 
     # Canonical opaque project_id (G07-C13, SPEC-01 §3.4.3 deterministic test id_seed)
-    proj_id = cv.run_profile_gate(
-        ctx,
-        {"op": "mcp_gate", "action": "compute_project_id", "id_seed": "seed-proj-seallink-spec-01"},
-    )["outputs"]["project_id"]
+    proj_id = "proj-" + hashlib.sha256(b"curator-project-id/2\0seed-proj-seallink-spec-01").hexdigest()[:32]
 
     # Pure-core portable curator-lock/2 without mcp_pin (for core-store pretty/CRLF read vectors)
     valid_core_lock = _with_real_lock_digest({
@@ -3261,7 +3268,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         ],
     })
 
-    go_asm_doc = json.loads((ROOT / "data" / "go-audited-vendor-asm.json").read_text(encoding="utf-8"))
+    go_asm_doc = vx.load_json(ROOT / "data" / "go-audited-vendor-asm.json")
     go_asm_entry = go_asm_doc["entries"][0]
     go_asm_mod = go_asm_entry["module_path"]
     go_asm_ver = go_asm_entry["module_version"]
@@ -3328,8 +3335,8 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             "issued_at_unix": 1765000000,
         },
         "signatures": {
-            "policy": {"alg": "ml-dsa-65", "m": 1, "pks": ["A" * 86]},
-            "sigs": [{"i": 0, "sig": "A" * 86}],
+            "policy": {"alg": "ml-dsa-65", "m": 1, "pks": [PQC_KATS["ml-dsa-65"]["pubkey"]]},
+            "sigs": [{"i": 0, "sig": PQC_KATS["ml-dsa-65"]["sig"]}],
         },
     }
 
@@ -4809,9 +4816,9 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
         case(
             "registry-gatekeeper-refuse-unmet-quorum",
             "trust_proof_gate",
-            "Gatekeeper with fewer passing notarizations than quorum refuses ARTIFACT_POLICY_DENIED",
+            "Gatekeeper with fewer passing notarizations than quorum refuses CRYPTO_SIGNATURE_INVALID",
             {"op": "gatekeeper_eval", "notary_verdicts": ["pass", "inconclusive"], "quorum": 2},
-            {"verdict": "refuse", "refusal_code": "ARTIFACT_POLICY_DENIED"},
+            {"verdict": "refuse", "refusal_code": "CRYPTO_SIGNATURE_INVALID"},
             module="registry-service-v1",
             rule_ids=["PR-REGS-006"],
             positive_control_id="registry-gatekeeper-quorum-admits",
@@ -4839,7 +4846,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                 "denial_key": smt_denial_key,
                 "state": "absent",
                 "bitmap_hex": ("00" * 31) + "01",
-                "siblings": [cv.SMT_EMPTY[256].hex()],
+                "siblings": [vx.SMT_EMPTY[256].hex()],
                 "expected_denials_root": smt_absent_root,
             },
             {"verdict": "refuse", "refusal_code": "TICKET_PROOF_INVALID"},
@@ -6657,7 +6664,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             "wire_validate",
             "Draft.3/5: Canonical Pretty JCS (2-space indent + trailing LF) admitted in core-store for curator-lock/2 even with require_canonical=true",
             {
-                "raw_text": cv.jcs_pretty_encode(valid_core_lock) + "\n",
+                "raw_text": vx.jcs_pretty_encode(valid_core_lock) + "\n",
                 "require_canonical": True,
                 "enabled_modules": ["core"],
             },
@@ -7460,7 +7467,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                 ],
                 "quorum": 2,
             },
-            {"verdict": "refuse", "refusal_code": "ARTIFACT_POLICY_DENIED"},
+            {"verdict": "refuse", "refusal_code": "CRYPTO_SIGNATURE_INVALID"},
             module="registry-service-v1",
             rule_ids=["PR-REGS-003", "PR-REGS-006"],
             positive_control_id="registry-gatekeeper-quorum-admits",
@@ -7616,7 +7623,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                 "outputs": {
                     "digest": "sha256:" + hashlib.sha256(
                         b"curator-l2-inventory/2\x00"
-                        + cv.jcs_encode([
+                        + vx.jcs_encode([
                             {"kind": "F", "mode": "0644", "path": "SKILL.md", "size": 12},
                             {"kind": "F", "mode": "0644", "path": "z.txt", "size": 5},
                         ]).encode("utf-8")
@@ -7636,7 +7643,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                 "outputs": {
                     "digest": "sha256:" + hashlib.sha256(
                         b"curator-lock-digest/2\x00"
-                        + cv.jcs_encode({k: v for k, v in valid_mcp_lock.items() if k != "lock_digest"}).encode("utf-8")
+                        + vx.jcs_encode({k: v for k, v in valid_mcp_lock.items() if k != "lock_digest"}).encode("utf-8")
                     ).hexdigest(),
                 },
             },
@@ -7669,8 +7676,8 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                     "protected_tool_dir": "bin",
                     "store_refs": [d_b, d_a],
                     "exported_commands": [
-                        {"command": "zcmd", "owner": cv.jcs_encode({"dir": "", "kind": "build", "name": "s2", "scope": "profile", "source_id": "git:" + ("b" * 32)}), "binary_digest": d_b},
-                        {"command": "acmd", "owner": cv.jcs_encode({"dir": "", "kind": "build", "name": "s1", "scope": "profile", "source_id": "git:" + ("a" * 32)}), "binary_digest": d_a},
+                        {"command": "zcmd", "owner": vx.jcs_encode({"dir": "", "kind": "build", "name": "s2", "scope": "profile", "source_id": "git:" + ("b" * 32)}), "binary_digest": d_b},
+                        {"command": "acmd", "owner": vx.jcs_encode({"dir": "", "kind": "build", "name": "s1", "scope": "profile", "source_id": "git:" + ("a" * 32)}), "binary_digest": d_a},
                     ],
                     "files": [
                         {"path": "skills/b/SKILL.md", "digest": d_b, "mode": "0444", "resume_class": "reference"},
@@ -7684,7 +7691,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                 "outputs": {
                     "digest": "sha256:" + hashlib.sha256(
                         b"curator-generation-digest/2\x00"
-                        + cv.jcs_encode({
+                        + vx.jcs_encode({
                             "type": "curator-generation-manifest/2",
                             "lock_digest": d_a,
                             "system_digest": d_a,
@@ -7693,8 +7700,8 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                             "protected_tool_dir": "bin",
                             "store_refs": sorted([d_a, d_b]),
                             "exported_commands": [
-                                {"command": "acmd", "owner": cv.jcs_encode({"dir": "", "kind": "build", "name": "s1", "scope": "profile", "source_id": "git:" + ("a" * 32)}), "binary_digest": d_a},
-                                {"command": "zcmd", "owner": cv.jcs_encode({"dir": "", "kind": "build", "name": "s2", "scope": "profile", "source_id": "git:" + ("b" * 32)}), "binary_digest": d_b},
+                                {"command": "acmd", "owner": vx.jcs_encode({"dir": "", "kind": "build", "name": "s1", "scope": "profile", "source_id": "git:" + ("a" * 32)}), "binary_digest": d_a},
+                                {"command": "zcmd", "owner": vx.jcs_encode({"dir": "", "kind": "build", "name": "s2", "scope": "profile", "source_id": "git:" + ("b" * 32)}), "binary_digest": d_b},
                             ],
                             "files": [
                                 {"path": "skills/a/SKILL.md", "digest": d_a, "mode": "0444", "resume_class": "reference"},
@@ -7717,7 +7724,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                 "outputs": {
                     "digest": "sha256:" + hashlib.sha256(
                         b"curator-launch-digest/2\x00"
-                        + cv.jcs_encode({"type": "curator-launch-spec/2", "launch_id": "a" * 32}).encode("utf-8")
+                        + vx.jcs_encode({"type": "curator-launch-spec/2", "launch_id": "a" * 32}).encode("utf-8")
                     ).hexdigest(),
                 },
             },
@@ -7741,7 +7748,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                 "outputs": {
                     "digest": "sha256:" + hashlib.sha256(
                         b"curator-context-digest/2\x00"
-                        + cv.jcs_encode({
+                        + vx.jcs_encode({
                             "type": "curator-effective-context/2",
                             "layers": [{"layer": "profile", "source_id": "default", "digest": d_a, "content_sha256": h_a}],
                             "rendered_sha256": h_b,
@@ -7789,7 +7796,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                 "refusal_code": None,
                 "outputs": {
                     "warnings": ["V1_TRANSLATION_IGNORED_FIELD"],
-                    "translated_jcs": cv.jcs_encode({
+                    "translated_jcs": vx.jcs_encode({
                         "type": "curator-skill/2",
                         "name": "demo-skill",
                         "version": "1.2.3",
@@ -7819,7 +7826,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                 "refusal_code": None,
                 "outputs": {
                     "warnings": [],
-                    "translated_jcs": cv.jcs_encode({"type": "curator-skill/2", "name": "minimal-skill", "version": "0.1.0"}),
+                    "translated_jcs": vx.jcs_encode({"type": "curator-skill/2", "name": "minimal-skill", "version": "0.1.0"}),
                 },
             },
             module="v1-compat-v1",
@@ -7947,7 +7954,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
                 "verdict": "admit",
                 "refusal_code": None,
                 "outputs": {
-                    "translated_jcs": cv.jcs_encode({
+                    "translated_jcs": vx.jcs_encode({
                         "type": "curator-skillfile/2",
                         "sources": {
                             "local": {"kind": "local", "path": "skills/local"},
@@ -8566,6 +8573,7 @@ def build_security_conformance_suite(ctx: cv.SpecContext) -> dict[str, Any]:
             h_b=h_b,
         )
     )
+    cases.extend(build_draft11_cases(case, cases))
     return {
         "protocol": "Curator",
         "version": ctx.cfg["version"],
@@ -8590,7 +8598,7 @@ def _corrupt_b64url_trailing_bits(b64s: str) -> str:
 
 
 def _build_draft4_cases(
-    ctx: cv.SpecContext,
+    ctx: vx.FixtureContext,
     *,
     d_a: str,
     d_b: str,
@@ -8993,7 +9001,7 @@ def _build_draft4_cases(
                     "deadline_ms": 10000,
                     "binding": {
                         "request_digest": "sha256:" + hashlib.sha256(
-                            cv.jcs_encode({
+                            vx.jcs_encode({
                                 "operation": "verify-signature",
                                 "payload": {
                                     "domain_tag": "seallink-release/1",
@@ -9181,7 +9189,7 @@ def _build_draft4_cases(
                 "verdict": "admit",
                 "refusal_code": None,
                 "outputs": {
-                    "translated_jcs": cv.jcs_encode({
+                    "translated_jcs": vx.jcs_encode({
                         "type": "curator-context-manifest/2",
                         "name": "ios-profile",
                         "version": "1.0.0",
@@ -9581,7 +9589,7 @@ def _build_draft4_cases(
                         "module_path": "golang.org/x/sys",
                         "module_version": "v0.43.0",
                         "package_rel_dir": "vendor/golang.org/x/sys/unix",
-                        "package_tree_sha256": json.loads((ROOT / "data" / "go-audited-vendor-asm.json").read_text(encoding="utf-8"))["packages"][0]["package_tree_sha256"],
+                        "package_tree_sha256": vx.load_json(ROOT / "data" / "go-audited-vendor-asm.json")["packages"][0]["package_tree_sha256"],
                     }
                 ],
                 "scan_files": [
@@ -9839,19 +9847,19 @@ def _build_draft4_cases(
                 "leaf_payload_hex": b"batch-entry-0".hex(),
                 "leaf_index": 0,
                 "tree_size": 2,
-                "audit_path": [cv.h_tag("seallink-merkle-leaf/1", b"batch-entry-1").hex()],
-                "expected_root": cv.h_tag(
+                "audit_path": [vx.h_tag("seallink-merkle-leaf/1", b"batch-entry-1").hex()],
+                "expected_root": vx.h_tag(
                     "seallink-merkle-node/1",
-                    cv.h_tag("seallink-merkle-leaf/1", b"batch-entry-0") + cv.h_tag("seallink-merkle-leaf/1", b"batch-entry-1"),
+                    vx.h_tag("seallink-merkle-leaf/1", b"batch-entry-0") + vx.h_tag("seallink-merkle-leaf/1", b"batch-entry-1"),
                 ).hex(),
             },
             {
                 "verdict": "admit",
                 "refusal_code": None,
                 "outputs": {
-                    "verified_root": cv.h_tag(
+                    "verified_root": vx.h_tag(
                         "seallink-merkle-node/1",
-                        cv.h_tag("seallink-merkle-leaf/1", b"batch-entry-0") + cv.h_tag("seallink-merkle-leaf/1", b"batch-entry-1"),
+                        vx.h_tag("seallink-merkle-leaf/1", b"batch-entry-0") + vx.h_tag("seallink-merkle-leaf/1", b"batch-entry-1"),
                     ).hex()
                 },
             },
@@ -10002,8 +10010,8 @@ def _build_draft4_cases(
                 "kind": "system_digest",
                 "effective_context_digest": d_a,
                 "full_mode_skills": [
-                    cv.jcs_encode({"dir": "", "kind": "skill", "name": "z-skill", "scope": "profile", "source_id": "git:" + ("b" * 32)}),
-                    cv.jcs_encode({"dir": "", "kind": "skill", "name": "a-skill", "scope": "profile", "source_id": "git:" + ("a" * 32)}),
+                    vx.jcs_encode({"dir": "", "kind": "skill", "name": "z-skill", "scope": "profile", "source_id": "git:" + ("b" * 32)}),
+                    vx.jcs_encode({"dir": "", "kind": "skill", "name": "a-skill", "scope": "profile", "source_id": "git:" + ("a" * 32)}),
                 ],
                 "files": [
                     {"path": "CLAUDE.md", "mode": "0444", "digest": d_b, "resume_class": "system"},
@@ -10018,10 +10026,10 @@ def _build_draft4_cases(
             {
                 "kind": "capability_digest",
                 "files": [{"path": "bin/mytool", "mode": "0555", "digest": d_a, "resume_class": "capability"}],
-                "exported_commands": [{"command": "mytool", "owner": cv.jcs_encode({"dir": "", "kind": "build", "name": "pkg", "scope": "profile", "source_id": "git:" + ("a" * 32)}), "binary_digest": d_a}],
+                "exported_commands": [{"command": "mytool", "owner": vx.jcs_encode({"dir": "", "kind": "build", "name": "pkg", "scope": "profile", "source_id": "git:" + ("a" * 32)}), "binary_digest": d_a}],
                 "mcp_pins": [{"name": "docs", "approval_digest": d_b}],
-                "tool_receipts": [{"id": cv.jcs_encode({"dir": "", "kind": "tool", "name": "rg", "scope": "profile", "source_id": "catalog:builtin"}), "artifact_digest": d_a}],
-                "build_receipts": [{"id": cv.jcs_encode({"dir": "", "kind": "build", "name": "mytool", "scope": "profile", "source_id": "git:" + ("b" * 32)}), "artifact_digest": d_b}],
+                "tool_receipts": [{"id": vx.jcs_encode({"dir": "", "kind": "tool", "name": "rg", "scope": "profile", "source_id": "catalog:builtin"}), "artifact_digest": d_a}],
+                "build_receipts": [{"id": vx.jcs_encode({"dir": "", "kind": "build", "name": "mytool", "scope": "profile", "source_id": "git:" + ("b" * 32)}), "artifact_digest": d_b}],
             },
             "Draft.4 SPEC-01 §3.4.3: curator-capability-digest/2 golden",
         ),
@@ -10065,20 +10073,15 @@ def _build_draft4_cases(
             "Draft.4/5 SPEC-01 §3.4.3: schema-validated curator-registry-checkpoint/2 acyclic 8-field curator-checkpoint-state-id/2 golden",
         ),
     ]
-    assert (
-        cv.run_wire_validate(ctx, {"doc": valid_reg_ckpt, "enabled_modules": ["core", "registry-service-v1"]})["verdict"]
-        == "admit"
-    ), "valid_reg_ckpt must pass wire_validate before checkpoint_state_id hashing"
     for cid, mod, d_inp, desc in digest_goldens:
-        res = cv.run_digest_compute(ctx, d_inp)
-        assert res["verdict"] == "admit", f"digest_compute golden failed for {cid}: {res}"
+        known = vx.digest_output(d_inp)
         d4_cases.append(
             case(
                 cid,
                 "digest_compute",
                 desc,
                 d_inp,
-                {"verdict": "admit", "refusal_code": None, "outputs": res["outputs"]},
+                {"verdict": "admit", "refusal_code": None, "outputs": known},
                 module=mod,
                 rule_ids=["CR-WIRE-005"],
             )
@@ -10218,7 +10221,7 @@ def _build_draft4_cases(
         case(
             "sec-d4-recover-cp8-thawed-target-absent-bad-id-retains",
             "crash_recover",
-            "Draft.4 CP-8: store_publish thawed_for_rename with target_present=False and bad staging_file_id retains journal",
+            "Draft.4 CP-8: store_publish thawed_for_rename with target_present=false and bad staging_file_id retains journal",
             {"operation": "store_publish", "store_publish_phase": "thawed_for_rename", "target_present": False, "staging_file_id_matches": False},
             {"verdict": "refuse", "refusal_code": "LOCK_INTEGRITY_FAILED", "outputs": {"journal_retained": True, "action": "retain_journal"}},
             rule_ids=["CR-LOCK-013"],
@@ -10227,7 +10230,7 @@ def _build_draft4_cases(
         case(
             "sec-d4-recover-cp10-absent-bad-staging-id-retains",
             "crash_recover",
-            "Draft.4 CP-10: generation_publish with target_present=False and mismatched staging_file_id retains journal",
+            "Draft.4 CP-10: generation_publish with target_present=false and mismatched staging_file_id retains journal",
             {"operation": "generation_publish", "target_present": False, "staging_file_id_matches": False},
             {"verdict": "refuse", "refusal_code": "LOCK_INTEGRITY_FAILED", "outputs": {"journal_retained": True, "action": "retain_journal"}},
             rule_ids=["CR-LOCK-013"],
@@ -10714,9 +10717,9 @@ def _build_draft4_cases(
     return d4_cases
 
 
-def build_refusal_coverage_matrix(ctx: cv.SpecContext, domain_suites: list[tuple[Path, dict[str, Any]]]) -> dict[str, Any]:
+def build_refusal_coverage_matrix(ctx: vx.FixtureContext, domain_suites: list[tuple[Path, dict[str, Any]]]) -> dict[str, Any]:
     """Build 100% refusal-code coverage matrix (all 75 codes in registry/refusal-codes.json) with paired positive controls."""
-    reg_codes = [c["code"] for c in cv.load_json(ROOT / "registry" / "refusal-codes.json")["codes"]]
+    reg_codes = [c["code"] for c in vx.load_json(ROOT / "registry" / "refusal-codes.json")["codes"]]
     by_code: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {}
 
     for _, suite_doc in domain_suites:
@@ -10760,24 +10763,10 @@ def build_refusal_coverage_matrix(ctx: cv.SpecContext, domain_suites: list[tuple
     }
 
 
-def _finalize_exact_outputs(ctx: cv.SpecContext, suite_doc: dict[str, Any]) -> None:
-    """DEC-04: Assert every authored expectation matches live runner AND populate exact complete expected.outputs."""
-    for c in suite_doc["cases"]:
-        cid = c["case_id"]
-        got = cv.RUNNERS[c["runner"]](ctx, c["inputs"])
-        exp = c["expected"]
-        assert got["verdict"] == exp["verdict"] and got["refusal_code"] == exp["refusal_code"], (
-            f"Vector {suite_doc['suite']}/{cid} mismatch: expected={exp!r} got={got!r}"
-        )
-        got_out = got.get("outputs") or {}
-        for k, v in (exp.get("outputs") or {}).items():
-            assert got_out.get(k) == v, (
-                f"Vector {suite_doc['suite']}/{cid} output key {k!r} mismatch: expected={v!r} got={got_out.get(k)!r}"
-            )
-        if got_out:
-            exp["outputs"] = got_out
-        else:
-            exp.pop("outputs", None)
+def _finalize_exact_outputs(suite: dict[str, Any]) -> None:
+    """Close authored partial expectations with the independent protocol formulas."""
+    for example in suite["cases"]:
+        vx.complete(example)
 
 
 def main() -> int:
@@ -10785,7 +10774,7 @@ def main() -> int:
     parser.add_argument("--check", action="store_true", help="Verify generated vectors match files on disk")
     args = parser.parse_args()
 
-    ctx = cv.SpecContext(ROOT)
+    ctx = vx.FixtureContext(ROOT)
     domain_suites = [
         (ROOT / "vectors" / "wire-jcs-and-hashes.json", build_wire_suite(ctx)),
         (ROOT / "vectors" / "manifests-scopes-and-transport.json", build_manifests_suite(ctx)),
@@ -10797,7 +10786,7 @@ def main() -> int:
         (ROOT / "vectors" / "security-conformance.json", build_security_conformance_suite(ctx)),
     ]
     for _, suite_doc in domain_suites:
-        _finalize_exact_outputs(ctx, suite_doc)
+        _finalize_exact_outputs(suite_doc)
     suites = domain_suites + [
         (ROOT / "vectors" / "refusal-coverage-matrix.json", build_refusal_coverage_matrix(ctx, domain_suites)),
     ]

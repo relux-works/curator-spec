@@ -2,7 +2,7 @@
 """Curator v2 Differential NDJSON Parity, Field Masking & Cross-Over Relay Gate (CONFORMANCE.md §3, SPEC-07 §6).
 
 Normative schemas, field masks, and scenario definitions are loaded directly from:
-  - `schemas/curator-cli-envelope.schema.json#/$defs/CliData*` (10 closed verb `data` schemas)
+  - `schemas/curator-cli-envelope.schema.json#/$defs/CliData*` (13 closed verb `data` schemas)
   - `conformance/differential-scenarios.json` (field mask, state surface, snapshot key conventions, and 18 scenarios)
   - `conformance/floor.json` (`min_differential_scenarios` floor)
 
@@ -891,7 +891,7 @@ def _make_cli_envelope(
 ) -> dict[str, Any]:
     env: dict[str, Any] = {
         "type": "curator-cli-envelope/2",
-        "spec_version": str(_CATALOG.get("version", "2.0.0-draft.10")),
+        "spec_version": str(_CATALOG.get("version", "2.0.0-draft.11")),
         "verb": verb,
         "verdict": verdict,
         "exit_code": exit_code,

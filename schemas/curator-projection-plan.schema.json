@@ -34,7 +34,7 @@
           "interaction": { "type": "string", "enum": ["none", "shadows", "merges"] },
           "rewrites_live": {
             "type": "boolean",
-            "description": "True if the harness rewrites this native surface file while running; Core refuses concurrent entry-owned writes to live-rewritten surfaces unless an exclusive lease is held."
+            "description": "Set to true if the harness rewrites this native surface file while running; Core refuses concurrent entry-owned writes to live-rewritten surfaces unless an exclusive lease is held."
           }
         }
       }

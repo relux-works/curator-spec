@@ -19,7 +19,10 @@
       "type": "object",
       "maxProperties": 256,
       "propertyNames": {
-        "pattern": "^(proj-[0-9a-f]{32,64}|[a-z0-9]([a-z0-9._-]{0,126}[a-z0-9_-])?)$"
+        "oneOf": [
+          { "$ref": "curator-common.schema.json#/$defs/ProjectID" },
+          { "$ref": "curator-common.schema.json#/$defs/SafeName", "not": { "$ref": "curator-common.schema.json#/$defs/ProjectID" } }
+        ]
       },
       "additionalProperties": { "$ref": "#/$defs/AdapterDefaultsMap" }
     },
@@ -29,9 +32,7 @@
     "AdapterDefaultsMap": {
       "type": "object",
       "maxProperties": 16,
-      "propertyNames": {
-        "enum": ["claude_code", "codex_cli", "opencode", "pi", "muse", "antigravity"]
-      },
+      "propertyNames": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
       "additionalProperties": { "$ref": "#/$defs/HarnessLaunchDefaults" }
     },
     "HarnessLaunchDefaults": {
@@ -42,6 +43,10 @@
         "permissions": {
           "type": "object",
           "additionalProperties": false,
+          "not": {
+            "required": ["level", "allow_destructive_bypass"],
+            "properties": { "level": { "const": "prompt" }, "allow_destructive_bypass": { "const": true } }
+          },
           "properties": {
             "level": { "type": "string", "enum": ["prompt", "bypass"] },
             "allow_destructive_bypass": { "type": "boolean" }

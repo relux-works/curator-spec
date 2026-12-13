@@ -1,6 +1,6 @@
 # PROFILE-mcp-v1: Unified Profile & Project MCP Server Provisioning and Ownership
 
-- **Version:** `2.0.0-draft.10`
+- **Version:** `2.0.0-draft.11`
 - **Status:** `decided`
 - **Module ID:** `mcp-v1` (registered in [`registry/modules.json`](../registry/modules.json))
 - **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-02`](../spec/SPEC-02-manifests-and-scopes.md), [`SPEC-03`](../spec/SPEC-03-state-locks-and-store.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md), [`SPEC-06`](../spec/SPEC-06-homes-generations-and-run.md)
@@ -56,9 +56,9 @@ This profile specifies unified, digest-bound MCP server governance across both p
 
 1. `MODULE_UNSUPPORTED` — `mcp-v1` disabled.
 2. `QUALIFICATION_REQUIRED` — harness lacks `mcp_suppression_qualified` when safe absence is required in `hardened`.
-3. `WIRE_MEMBER` / `MANIFEST_INVALID` — exact split: **`WIRE_MEMBER`** on wire schema/structural validation failures (`curator-lock/2` `mcp_pin`, `curator-skillfile/2` / `curator-context-manifest/2` `McpDecl`, `curator-ownership/2`), invalid `SafeName` or case-fold-duplicate MCP server names, missing/non-object `server` (when no inline `command` key is present), unknown `server.kind` outside `{"endpoint", "package", "inline"}` (taking strict precedence over inline `command`!), stray keys outside closed per-`server.kind` key sets (e.g., `kind: "package"` carrying `endpoint`), or non-`https://` MCP endpoints; **`MANIFEST_INVALID`** on invalid/unpinned/URL-scheme `package_ref` or missing/invalid `runtime_pin` on `package` servers during `v1_translate` and `mcp_gate` evaluation.
+3. `WIRE_MEMBER` / `MANIFEST_INVALID` — exact split: **`WIRE_MEMBER`** on wire schema/structural validation failures (`curator-lock/2` `mcp_pin`, `curator-skillfile/2` / `curator-context-manifest/2` `McpDecl`, `curator-ownership/2`), invalid `SafeName` or case-fold-duplicate MCP server names, missing/non-object `server` (when no inline `command` key is present), unknown `server.kind` outside `{"endpoint", "package", "inline"}` (taking strict precedence over inline `command`!), stray keys outside the closed per-kind sets (endpoint has only `kind, endpoint`, package only `kind, package_ref, runtime_pin`, inline only `kind, command?, args?` with a nonempty command string and a string array when present). Inspect every entry before any ownership refusal. Report structural errors (e.g., `kind: "package"` carrying `endpoint`), or non-`https://` MCP endpoints; **`MANIFEST_INVALID`** on invalid/unpinned/URL-scheme `package_ref` or missing/invalid `runtime_pin` on `package` servers during `v1_translate` and `mcp_gate` evaluation.
 4. `TRANSPORT_ENDPOINT_DENIED` — MCP `endpoint` / `endpoint_url` blocked by SSRF, private/loopback IP, or host allowlist policy (`PR-MCPV-003`).
-5. `OWNERSHIP_CONFLICT` (`inline_project_mcp_forbidden`) — inline project MCP server attempted (`inline_project_server: true`, `server.kind == "inline"`, or inline `command` key on entry/server after Step 3–4 checks).
+5. `OWNERSHIP_CONFLICT` (`inline_project_mcp_forbidden`) — inline project MCP server attempted (`inline_project_server: true`, `server.kind == "inline"`, or inline `command` key at entry level after Steps 3–4. A command inside an endpoint or package is a Step 3 structural defect).
 6. `SECRET_CARRIER_FORBIDDEN` — raw credential in MCP declaration or projected file.
 7. `TRUST_BIND_REQUIRED` / `INTERACTION_REQUIRED` — missing workspace trust or unapproved subject-scoped `cumulative_approval_digest`.
 8. `OWNERSHIP_CONFLICT` (`entry_ownership_conflict` / `duplicate_key_in_coowned_file` / `owned_entry_drifted` / `approval_digest_mismatch`) — foreign same-name MCP entry, unpreservable syntax, or out-of-band edit (`G07-C05`).

@@ -22,10 +22,6 @@
       "type": "string",
       "pattern": "^[0-9a-f]{64}$"
     },
-    "Hex96": {
-      "type": "string",
-      "pattern": "^[0-9a-f]{96}$"
-    },
     "Hex128": {
       "type": "string",
       "pattern": "^[0-9a-f]{128}$"
@@ -60,7 +56,7 @@
     "Semver": {
       "type": "string",
       "minLength": 5,
-      "maxLength": 64,
+      "maxLength": 256,
       "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-((0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?(\\+[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$",
       "description": "Strict RE2-safe SemVer 2.0.0 grammar forbidding leading-zero numeric prerelease identifiers (e.g. '2.0.0-01') and empty dot segments (e.g. '2.0.0-.', '2.0.0-..a')."
     },
@@ -279,16 +275,6 @@
         }
       }
     },
-    "PublicKey": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["alg", "key_id", "pubkey"],
-      "properties": {
-        "alg": { "$ref": "#/$defs/SignatureAlgorithm" },
-        "key_id": { "$ref": "#/$defs/SafeName" },
-        "pubkey": { "$ref": "#/$defs/EncodedKeyOrSig" }
-      }
-    },
     "TrustAnchor": {
       "description": "Role-scoped, rotatable cryptographic trust anchor supporting strictly mutually exclusive (XOR) single-key (alg + pubkey) OR SealLink threshold-policy (policy_sha256 + optional PQRoleAlgorithm alg) forms, with role separation forbidding both git_maintainer + git_commit_signer (D-06) AND any combination of two or more trust-log roles from {release_issuer, notary, registry_witness, revocation_authority} on the same anchor (WIRE_MEMBER on wire schema validation; CRYPTO_KEY_INVALID on runtime anchor evaluation).",
       "type": "object",
@@ -300,7 +286,7 @@
         "pubkey": { "$ref": "#/$defs/EncodedKeyOrSig" },
         "policy_sha256": {
           "$ref": "#/$defs/Hex64",
-          "description": "Pinned SHA256(JCS(SealLinkThresholdPolicy)).hex() matching Namecoin L1 {'p': '<sha256>'} for threshold-policy anchors (mutually exclusive with pubkey)."
+          "description": "Pinned hex(SHA256(JCS(SealLinkThresholdPolicy))) matching Namecoin L1 {'p': '<sha256>'} for threshold-policy anchors (mutually exclusive with pubkey)."
         },
         "roles": {
           "type": "array",
@@ -345,12 +331,6 @@
           "not": { "required": ["pubkey"] }
         }
       ]
-    },
-    "TrustAnchorList": {
-      "description": "Combined effective trust_anchors[] list bounded at 96 entries (up to 64 System Policy + 32 Machine Config anchors).",
-      "type": "array",
-      "maxItems": 96,
-      "items": { "$ref": "#/$defs/TrustAnchor" }
     },
     "SignatureEntry": {
       "type": "object",

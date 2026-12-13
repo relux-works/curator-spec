@@ -1240,7 +1240,6 @@ _GIT_COMMIT_PARENT_SHA1_RE = re.compile(rb"^parent [0-9a-f]{40}\Z")
 _GIT_COMMIT_PARENT_SHA256_RE = re.compile(rb"^parent [0-9a-f]{64}\Z")
 _GIT_TAG_OBJECT_RE = re.compile(rb"^object (?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
 _GIT_TAG_TYPE_RE = re.compile(rb"^type (?:commit|tree|blob|tag)\Z")
-_GIT_COMMIT_FORBIDDEN_HDRS = frozenset({b"object", b"type", b"tag", b"tagger", b"gpgsig", b"gpgsig-sha256"})
 
 
 def extract_git_armored_sshsig(raw_object: bytes, kind: str) -> tuple[bytes, str] | None:
@@ -1263,65 +1262,30 @@ def extract_git_armored_sshsig(raw_object: bytes, kind: str) -> tuple[bytes, str
         tree_hex_len = len(hlines[0]) - 5  # 40 (SHA-1) or 64 (SHA-256)
         if tree_hex_len == 40:
             expected_sig_hdr = b"gpgsig "
-            forbidden_sig_hdr = b"gpgsig-sha256 "
             parent_re = _GIT_COMMIT_PARENT_SHA1_RE
         elif tree_hex_len == 64:
             expected_sig_hdr = b"gpgsig-sha256 "
-            forbidden_sig_hdr = b"gpgsig "
             parent_re = _GIT_COMMIT_PARENT_SHA256_RE
         else:
             return None
-        kept: list[bytes] = []
-        armor_lines: list[bytes] | None = None
-        i = 0
-        while i < len(hlines):
-            ln = hlines[i]
-            if ln.startswith(expected_sig_hdr):
-                if armor_lines is not None:
-                    return None
-                armor_lines = [ln[len(expected_sig_hdr) :]]
-                i += 1
-                while i < len(hlines) and hlines[i].startswith(b" "):
-                    armor_lines.append(hlines[i][1:])
-                    i += 1
-                continue
-            if ln.startswith(forbidden_sig_hdr) or ln in (b"gpgsig", b"gpgsig-sha256"):
-                return None
-            kept.append(ln)
+        # Parse before removing the signature. Otherwise a relocated header
+        # produces the same signed byte stream as a canonical commit.
+        i = 1
+        while i < len(hlines) and parent_re.fullmatch(hlines[i]):
             i += 1
-        # Reject missing armor or empty continuation lines (e.g., trailing " \n" after -----END SSH SIGNATURE-----)
-        if not armor_lines or any(al == b"" for al in armor_lines):
-            return None
-        # Validate canonical Git commit header structure (blocks tag-as-commit replay & arbitrary non-Git blobs)
-        if not kept or not _GIT_COMMIT_TREE_RE.match(kept[0]):
-            return None
-        tree_count = 0
-        author_count = 0
-        committer_count = 0
-        for ln in kept:
-            if not ln:
+        for header in (b"author ", b"committer "):
+            if i >= len(hlines) or not hlines[i].startswith(header) or len(hlines[i]) == len(header):
                 return None
-            if ln.startswith(b" "):
-                continue
-            hdr = ln.split(b" ", 1)[0]
-            if hdr in _GIT_COMMIT_FORBIDDEN_HDRS:
+            i += 1
+        if i >= len(hlines) or not hlines[i].startswith(expected_sig_hdr):
+            return None
+        kept = hlines[:i]
+        armor_lines = [hlines[i][len(expected_sig_hdr):]]
+        for continuation in hlines[i + 1:]:
+            if not continuation.startswith(b" ") or len(continuation) == 1:
                 return None
-            if hdr == b"tree":
-                if not _GIT_COMMIT_TREE_RE.match(ln):
-                    return None
-                tree_count += 1
-            elif hdr == b"parent":
-                if not parent_re.match(ln):
-                    return None
-            elif hdr == b"author":
-                if not ln.startswith(b"author ") or len(ln) <= 7:
-                    return None
-                author_count += 1
-            elif hdr == b"committer":
-                if not ln.startswith(b"committer ") or len(ln) <= 10:
-                    return None
-                committer_count += 1
-        if tree_count != 1 or author_count != 1 or committer_count != 1:
+            armor_lines.append(continuation[1:])
+        if not armor_lines[0]:
             return None
         try:
             armor_text = b"\n".join(armor_lines).decode("utf-8")

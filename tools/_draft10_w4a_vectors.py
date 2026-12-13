@@ -25,11 +25,11 @@ from __future__ import annotations
 import hashlib
 from typing import Any, Callable
 
-import curator_verifier as cv
+import _vector_expectations as vx
 
 
 def build_draft10_w4a_security_cases(
-    ctx: cv.SpecContext,
+    ctx: vx.FixtureContext,
     case_fn: Callable[..., dict[str, Any]],
     *,
     d_a: str,
@@ -82,7 +82,7 @@ def build_draft10_w4a_security_cases(
 
     def _run_result_digest(env: dict[str, Any]) -> str:
         return "sha256:" + hashlib.sha256(
-            b"curator-run-result-digest/2\x00" + cv.jcs_encode(env, allow_lf=True).encode("utf-8")
+            b"curator-run-result-digest/2\x00" + vx.jcs_encode(env).encode("utf-8")
         ).hexdigest()
 
     run_op_key = "run-" + hashlib.sha256(
@@ -621,7 +621,7 @@ def build_draft10_w4a_security_cases(
         case_fn(
             "sec-d10-w4a-consumed-force-prune-zero-evictable-refused",
             "home_launch_gate",
-            "Draft.10 W4A (G9-4): force_prune=True with len < capacity and zero evictable (< now_utc) entries executes Step 2 and refuses RESOURCE_LIMIT_EXCEEDED",
+            "Draft.10 W4A (G9-4): force_prune=true with len < capacity and zero evictable (< now_utc) entries executes Step 2 and refuses RESOURCE_LIMIT_EXCEEDED",
             {
                 "op": "lease_and_exec",
                 "now_utc": 2000,
@@ -641,7 +641,7 @@ def build_draft10_w4a_security_cases(
         case_fn(
             "sec-d10-w4a-consumed-force-prune-unexpired-oldest-admit",
             "home_launch_gate",
-            "Draft.10 W4A (G9-4): force_prune=True with 0 expired entries executes Step 2 evicting oldest unexpired bucket < now_utc",
+            "Draft.10 W4A (G9-4): force_prune=true with 0 expired entries executes Step 2 evicting oldest unexpired bucket < now_utc",
             {
                 "op": "lease_and_exec",
                 "now_utc": 2000,
@@ -675,7 +675,7 @@ def build_draft10_w4a_security_cases(
         case_fn(
             "sec-d10-w4a-sh-reconcile-not-started-tombstoned-refused",
             "provider_gate",
-            "Draft.10 W4A (F-C3-04): reconcile(session_exists=False) checks operation_tombstoned_or_expired BEFORE returning not_started",
+            "Draft.10 W4A (F-C3-04): reconcile(session_exists=false) checks operation_tombstoned_or_expired BEFORE returning not_started",
             {
                 "op": "session_host_op",
                 "host_op": "reconcile",
@@ -693,7 +693,7 @@ def build_draft10_w4a_security_cases(
         case_fn(
             "sec-d10-w4a-sh-reconcile-not-started-digest-mismatch-refused",
             "provider_gate",
-            "Draft.10 W4A (F-C3-04): reconcile(session_exists=False) checks previous_digest != request_digest BEFORE returning not_started",
+            "Draft.10 W4A (F-C3-04): reconcile(session_exists=false) checks previous_digest != request_digest BEFORE returning not_started",
             {
                 "op": "session_host_op",
                 "host_op": "reconcile",
@@ -712,7 +712,7 @@ def build_draft10_w4a_security_cases(
         case_fn(
             "sec-d10-w4a-sh-reconcile-not-started-hat-eq-ct-refused",
             "provider_gate",
-            "Draft.10 W4A (F-C3-04): reconcile(session_exists=False) enforces host_admin_token != control_capability_token (PROVIDER_PROTOCOL_ERROR) BEFORE not_started",
+            "Draft.10 W4A (F-C3-04): reconcile(session_exists=false) enforces host_admin_token != control_capability_token (PROVIDER_PROTOCOL_ERROR) BEFORE not_started",
             {
                 "op": "session_host_op",
                 "host_op": "reconcile",
@@ -769,7 +769,7 @@ def build_draft10_w4a_security_cases(
         case_fn(
             "sec-d10-w4a-sh-deliver-scm-num-fds-nonint-refused",
             "provider_gate",
-            "Draft.10 W4A (F-C3-05): session_host_op deliver refuses boolean scm_num_fds=True with WIRE_MEMBER",
+            "Draft.10 W4A (F-C3-05): session_host_op deliver refuses boolean scm_num_fds=true with WIRE_MEMBER",
             {
                 "op": "session_host_op",
                 "host_op": "deliver",
@@ -865,7 +865,7 @@ def build_draft10_w4a_security_cases(
         case_fn(
             "sec-d10-w4a-recover-wt-committed-top-staging-mismatch-retains",
             "crash_recover",
-            "Draft.10 W4A (F-C3-06): worktree_create phase='committed' with staging_file_id_matches=False retains journal (LOCK_INTEGRITY_FAILED)",
+            "Draft.10 W4A (F-C3-06): worktree_create phase='committed' with staging_file_id_matches=false retains journal (LOCK_INTEGRITY_FAILED)",
             {
                 "operation": "worktree_create",
                 "phase": "committed",
@@ -882,7 +882,7 @@ def build_draft10_w4a_security_cases(
         case_fn(
             "sec-d10-w4a-recover-wt-committed-step-staging-mismatch-retains",
             "crash_recover",
-            "Draft.10 W4A (F-C3-06): worktree_create phase='committed' multi-step replace with staging_file_id_matches=False retains journal (LOCK_INTEGRITY_FAILED)",
+            "Draft.10 W4A (F-C3-06): worktree_create phase='committed' multi-step replace with staging_file_id_matches=false retains journal (LOCK_INTEGRITY_FAILED)",
             {
                 "operation": "worktree_create",
                 "phase": "committed",

@@ -1,10 +1,11 @@
 {
   "$comment": "Curator v2 Typed Configuration Knob Registry (SPEC-04, CRIT-04, H-03, HIGH-02). 100% synchronized with schemas/curator-config-system.schema.json#/$defs/SystemKnobs (enforced by tools/speclint.py). Every non-unrestricted knob set in System Policy enforces monotone_direction unconditionally regardless of locks[].",
   "protocol": "Curator",
-  "version": "2.0.0-draft.10",
+  "version": "2.0.0-draft.11",
   "knobs": [
     {"address": ["security", "posture"], "type": "enum", "values": ["standard", "hardened"], "default": "standard", "hardened_default": "hardened", "monotone_direction": "ascending", "module": "core", "description": "Overall security posture (standard < hardened)."},
     {"address": ["crypto", "min_suite"], "type": "enum", "values": ["transitional", "pqc-or-hybrid", "pqc-only"], "default": "pqc-or-hybrid", "hardened_default": "pqc-or-hybrid", "monotone_direction": "ascending", "module": "core", "description": "Minimum signature suite tier scoped strictly to artifact and registry authenticity."},
+    {"address": ["crypto", "allowed_crypto_families"], "type": "string_set", "default": ["classical", "hash", "hybrid", "lattice"], "hardened_default": ["classical", "hash", "hybrid", "lattice"], "empty_list_meaning": "admits_nothing", "monotone_direction": "subset_of_system_patterns", "module": "core", "description": "Nonempty family allowlist. Lower layers may only remove families. Suite and module gates still apply."},
     {"address": ["crypto", "denied_algorithms"], "type": "string_set", "default": [], "hardened_default": [], "empty_list_meaning": "denies_nothing", "monotone_direction": "superset_only", "module": "core", "description": "Emergency algorithm deny-list unioned monotonically across layers."},
     {"address": ["permissions", "level"], "type": "enum", "values": ["bypass", "prompt"], "default": "prompt", "hardened_default": "prompt", "monotone_direction": "ascending", "module": "core", "description": "Effective harness permission level (bypass < prompt)."},
     {"address": ["permissions", "mapping"], "type": "enum", "values": ["native", "qualified"], "default": "qualified", "hardened_default": "qualified", "monotone_direction": "ascending", "module": "core", "description": "Source of permission flag mapping (native < qualified)."},

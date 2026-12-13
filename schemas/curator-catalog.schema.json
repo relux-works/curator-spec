@@ -182,35 +182,42 @@
       "additionalProperties": false,
       "required": ["fetcher"],
       "properties": {
-        "fetcher": { "type": "string", "enum": ["https", "huggingface", "local_file", "bittorrent"] },
+        "fetcher": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,63}$" },
         "url": { "type": "string", "minLength": 10, "maxLength": 2048 },
         "repo": { "type": "string", "pattern": "^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$", "maxLength": 256 },
         "revision": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
         "file": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
         "path": { "type": "string", "minLength": 1, "maxLength": 1024 },
-        "magnet": { "type": "string", "pattern": "^magnet:\\?xt=urn:btih:[0-9a-fA-F]{40}(&[A-Za-z0-9._~%+=:/-]+)*$", "maxLength": 2048 },
+        "magnet": { "type": "string", "pattern": "^magnet:\\?xt=urn:(btih:([0-9a-fA-F]{40}|[a-zA-Z2-7]{32})|btmh:1220[0-9a-fA-F]{64})(&[A-Za-z0-9._~-]+=[A-Za-z0-9._~%+=:/-]+)*$", "maxLength": 2048 },
         "torrent_url": { "type": "string", "minLength": 10, "maxLength": 2048 }
       },
       "allOf": [
         {
-          "if": { "required": ["fetcher"], "properties": { "fetcher": { "const": "https" } } },
-          "then": { "required": ["url"] }
-        },
-        {
-          "if": { "required": ["fetcher"], "properties": { "fetcher": { "const": "huggingface" } } },
-          "then": { "required": ["repo", "revision", "file"] }
-        },
-        {
-          "if": { "required": ["fetcher"], "properties": { "fetcher": { "const": "local_file" } } },
-          "then": { "required": ["path"] }
-        },
-        {
-          "if": { "required": ["fetcher"], "properties": { "fetcher": { "const": "bittorrent" } } },
+          "if": { "properties": { "fetcher": { "const": "https" } } },
           "then": {
-            "oneOf": [
-              { "required": ["magnet"] },
-              { "required": ["torrent_url"] }
-            ]
+            "required": ["url"],
+            "not": { "anyOf": [{"required": ["repo"]}, {"required": ["revision"]}, {"required": ["file"]}, {"required": ["path"]}, {"required": ["magnet"]}, {"required": ["torrent_url"]}] }
+          }
+        },
+        {
+          "if": { "properties": { "fetcher": { "const": "huggingface" } } },
+          "then": {
+            "required": ["repo", "revision", "file"],
+            "not": { "anyOf": [{"required": ["url"]}, {"required": ["path"]}, {"required": ["magnet"]}, {"required": ["torrent_url"]}] }
+          }
+        },
+        {
+          "if": { "properties": { "fetcher": { "const": "local_file" } } },
+          "then": {
+            "required": ["path"],
+            "not": { "anyOf": [{"required": ["url"]}, {"required": ["repo"]}, {"required": ["revision"]}, {"required": ["file"]}, {"required": ["magnet"]}, {"required": ["torrent_url"]}] }
+          }
+        },
+        {
+          "if": { "properties": { "fetcher": { "const": "bittorrent" } } },
+          "then": {
+            "oneOf": [{"required": ["magnet"]}, {"required": ["torrent_url"]}],
+            "not": { "anyOf": [{"required": ["url"]}, {"required": ["repo"]}, {"required": ["revision"]}, {"required": ["file"]}, {"required": ["path"]}] }
           }
         }
       ]
@@ -292,7 +299,7 @@
           "minItems": 1,
           "maxItems": 8,
           "uniqueItems": true,
-          "items": { "type": "string", "enum": ["llama.cpp", "strata", "mlx-lm", "vllm", "ollama"] }
+          "items": { "type": "string", "enum": ["llama.cpp", "strata", "mlx-lm", "vllm", "ollama", "custom"] }
         },
         "artifacts": {
           "type": "object",

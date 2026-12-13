@@ -53,7 +53,7 @@ import hmac
 import struct
 from typing import Any, Callable
 
-import curator_verifier as cv
+import _vector_expectations as vx
 from _pqc_kats import DRAFT6_KATS, DRAFT7_TRUST_TICKET_KATS, GIT_SSHSIG_KATS, PQC_KATS
 
 
@@ -61,7 +61,7 @@ def _with_lock_digest(lock_doc: dict[str, Any]) -> dict[str, Any]:
     out = copy.deepcopy(lock_doc)
     out.pop("lock_digest", None)
     out["lock_digest"] = "sha256:" + hashlib.sha256(
-        b"curator-lock-digest/2\x00" + cv.jcs_encode(out).encode("utf-8")
+        b"curator-lock-digest/2\x00" + vx.jcs_encode(out).encode("utf-8")
     ).hexdigest()
     return out
 
@@ -70,7 +70,7 @@ def _with_binding_req_digest(env_doc: dict[str, Any]) -> dict[str, Any]:
     out = copy.deepcopy(env_doc)
     if isinstance(out.get("binding"), dict) and "payload" in out and "operation" in out:
         out["binding"]["request_digest"] = "sha256:" + hashlib.sha256(
-            cv.jcs_encode({"operation": out["operation"], "payload": out["payload"]}).encode("utf-8")
+            vx.jcs_encode({"operation": out["operation"], "payload": out["payload"]}).encode("utf-8")
         ).hexdigest()
     return out
 
@@ -105,7 +105,7 @@ def _win_pipe_hs(nonce_hex: str, terminator: bytes = b"\n") -> str:
 
 
 def build_draft8_security_cases(
-    ctx: cv.SpecContext,
+    ctx: vx.FixtureContext,
     case_fn: Callable[..., dict[str, Any]],
     *,
     d_a: str,
@@ -122,7 +122,7 @@ def build_draft8_security_cases(
     d7 = DRAFT7_TRUST_TICKET_KATS
     ta = d7["trust_anchors"]
     tf = d7["ticket_fresh"]
-    smt_empty_root = cv.SMT_EMPTY[0].hex()
+    smt_empty_root = vx.SMT_EMPTY[0].hex()
 
     base_fid = {"platform": "linux", "boot_id": "boot-01", "volume_id": "2049", "file_id": "100"}
     base_kfid_win = {"platform": "windows", "boot_id": "boot-01", "volume_id": "2049", "file_id": "100"}
@@ -208,7 +208,7 @@ def build_draft8_security_cases(
             "exported_commands": [
                 {
                     "command": "mytool",
-                    "owner": cv.jcs_encode({"dir": "", "kind": "tool", "name": "a" * 128, "scope": "profile", "source_id": "git:" + ("a" * 32)}),
+                    "owner": vx.jcs_encode({"dir": "", "kind": "tool", "name": "a" * 128, "scope": "profile", "source_id": "git:" + ("a" * 32)}),
                     "binary_digest": d_a,
                 }
             ],
@@ -586,7 +586,7 @@ def build_draft8_security_cases(
         case_fn(
             "sec-d8-wire-trust-verifier-witness-verified-empty-keys-refused",
             "wire_validate",
-            "Draft.8 W1.4 (W-03): TrustVerifierResultBody witness_verified=True with empty witness_key_ids=[] refuses WIRE_MEMBER",
+            "Draft.8 W1.4 (W-03): TrustVerifierResultBody witness_verified=true with empty witness_key_ids=[] refuses WIRE_MEMBER",
             {
                 "doc": {
                     "type": "curator-provider-envelope/2",
@@ -782,7 +782,7 @@ def build_draft8_security_cases(
         case_fn(
             "sec-d8-rollback-bool-checkpoint-seq-refused",
             "policy_eval",
-            "Draft.8 W1.1: revocation_rollback rejects boolean checkpoint_seq=True with TICKET_PROOF_INVALID",
+            "Draft.8 W1.1: revocation_rollback rejects boolean checkpoint_seq=true with TICKET_PROOF_INVALID",
             {
                 "op": "revocation_rollback",
                 "persisted_checkpoint_seq": True,
@@ -801,7 +801,7 @@ def build_draft8_security_cases(
         case_fn(
             "sec-d8-merkle-consistency-bool-size-refused",
             "trust_proof_gate",
-            "Draft.8 W1.1: merkle_consistency rejects boolean first_size=True with TICKET_PROOF_INVALID",
+            "Draft.8 W1.1: merkle_consistency rejects boolean first_size=true with TICKET_PROOF_INVALID",
             {
                 "op": "merkle_consistency",
                 "first_size": True,
@@ -824,7 +824,7 @@ def build_draft8_security_cases(
                 "notary_verdicts": [{"key_id": "pub-1", "verdict": "pass"}],
                 "quorum": 1,
             },
-            {"verdict": "refuse", "refusal_code": "ARTIFACT_POLICY_DENIED"},
+            {"verdict": "refuse", "refusal_code": "CRYPTO_SIGNATURE_INVALID"},
             module="registry-service-v1",
             rule_ids=["PR-REGS-006"],
             positive_control_id="sec-d7-gatekeeper-inconclusive-plus-pass-admit",
@@ -1017,7 +1017,7 @@ def build_draft8_security_cases(
         case_fn(
             "sec-d8-verdict-compose-null-observation-refused",
             "verdict_compose",
-            "Draft.8 W1.4 (CT-H7): verdict_compose observation=None refuses WIRE_MEMBER",
+            "Draft.8 W1.4 (CT-H7): verdict_compose observation=null refuses WIRE_MEMBER",
             {"checks": [{"observation": None, "verdict": "admit"}]},
             {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
             rule_ids=["CR-WIRE-008"],
@@ -1116,7 +1116,7 @@ def build_draft8_security_cases(
         case_fn(
             "sec-d8-cli-incomplete-missing-truncation-bound-refused",
             "wire_validate",
-            "Draft.8 W1.4 (SCH-H1): curator-cli-envelope/2 complete=False without truncation_bound refuses WIRE_MEMBER",
+            "Draft.8 W1.4 (SCH-H1): curator-cli-envelope/2 complete=false without truncation_bound refuses WIRE_MEMBER",
             {"doc": _cli_env("session reconcile", {"session_id": "ses-0123456789abcdef", "state": "running"}, complete=False)},
             {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
             rule_ids=["CR-CLI-002"],
@@ -1989,7 +1989,7 @@ def build_draft8_security_cases(
         case_fn(
             "sec-d8-script-worker-unsealed-store-refused",
             "profile_gate",
-            "Draft.8 W4.3 (PR-SCRP-003): script_worker refuses script_in_sealed_store=False with STORE_INTEGRITY_FAILED",
+            "Draft.8 W4.3 (PR-SCRP-003): script_worker refuses script_in_sealed_store=false with STORE_INTEGRITY_FAILED",
             {
                 "op": "script_worker",
                 "python_flags": ["-E", "-s", "-S", "-B", "-P", "-X", "utf8", "-X", "pycache_prefix=/srv/curator/tmp/pyc", "--"],
@@ -2106,7 +2106,7 @@ def build_draft8_security_cases(
             conformance_class="core-store",
             platforms=["windows"],
             rule_ids=["CR-LOCK-006"],
-            positive_control_id="sec-d7-launcher-project-bin-windows-percent-escape-golden",
+            positive_control_id="sec-d7-launcher-project-bin-windows-verbatim-golden",
         ),
         case_fn(
             "sec-d8-launcher-windows-ads-colon-refused",
@@ -2117,7 +2117,7 @@ def build_draft8_security_cases(
             conformance_class="core-store",
             platforms=["windows"],
             rule_ids=["CR-LOCK-006"],
-            positive_control_id="sec-d7-launcher-project-bin-windows-percent-escape-golden",
+            positive_control_id="sec-d7-launcher-project-bin-windows-verbatim-golden",
         ),
         case_fn(
             "sec-d8-launcher-windows-ctrl-z-refused",
@@ -2128,7 +2128,7 @@ def build_draft8_security_cases(
             conformance_class="core-store",
             platforms=["windows"],
             rule_ids=["CR-LOCK-006"],
-            positive_control_id="sec-d7-launcher-project-bin-windows-percent-escape-golden",
+            positive_control_id="sec-d7-launcher-project-bin-windows-verbatim-golden",
         ),
         case_fn(
             "sec-d8-launcher-windows-drive-rel-temp-refused",
@@ -2139,7 +2139,7 @@ def build_draft8_security_cases(
             conformance_class="core-store",
             platforms=["windows"],
             rule_ids=["CR-LOCK-006"],
-            positive_control_id="sec-d7-launcher-project-bin-windows-percent-escape-golden",
+            positive_control_id="sec-d7-launcher-project-bin-windows-verbatim-golden",
         ),
         case_fn(
             "sec-d8-launcher-windows-83-tilde-refused",
@@ -2150,7 +2150,7 @@ def build_draft8_security_cases(
             conformance_class="core-store",
             platforms=["windows"],
             rule_ids=["CR-LOCK-006"],
-            positive_control_id="sec-d7-launcher-project-bin-windows-percent-escape-golden",
+            positive_control_id="sec-d7-launcher-project-bin-windows-verbatim-golden",
         ),
         case_fn(
             "sec-d8-launcher-windows-windir-token-refused",
@@ -2161,7 +2161,7 @@ def build_draft8_security_cases(
             conformance_class="core-store",
             platforms=["windows"],
             rule_ids=["CR-LOCK-006"],
-            positive_control_id="sec-d7-launcher-project-bin-windows-percent-escape-golden",
+            positive_control_id="sec-d7-launcher-project-bin-windows-verbatim-golden",
         ),
         case_fn(
             "sec-d8-launcher-posix-manager-home-bidi-refused",
@@ -2261,7 +2261,7 @@ def build_draft8_security_cases(
         case_fn(
             "sec-d8-recover-worktree-substituted-dir-prepared-retains",
             "crash_recover",
-            "Draft.8 W3.2 (ST-C1): worktree_create with target_present=True and file_id_matches=False retains journal in prepared phase",
+            "Draft.8 W3.2 (ST-C1): worktree_create with target_present=true and file_id_matches=false retains journal in prepared phase",
             {
                 "operation": "worktree_create",
                 "phase": "prepared",
@@ -2277,7 +2277,7 @@ def build_draft8_security_cases(
         case_fn(
             "sec-d8-recover-worktree-prepared-no-branch-delete-admit",
             "crash_recover",
-            "Draft.8 W3.2 (ST-C1): worktree_create in prepared phase NEVER sets delete_branch=True",
+            "Draft.8 W3.2 (ST-C1): worktree_create in prepared phase NEVER sets delete_branch=true",
             {
                 "operation": "worktree_create",
                 "phase": "prepared",
@@ -2515,7 +2515,7 @@ def build_draft8_security_cases(
         case_fn(
             "sec-d8-wire-gc-readonly-import-receipt-admit",
             "wire_validate",
-            "Draft.8 W3.3 (PR-SIMP-001): gc_readonly_root_traversal=True admits curator-import-receipt/2 even when session-import-v1 disabled",
+            "Draft.8 W3.3 (PR-SIMP-001): gc_readonly_root_traversal=true admits curator-import-receipt/2 even when session-import-v1 disabled",
             {
                 "doc": {
                     "type": "curator-import-receipt/2",
@@ -2564,7 +2564,7 @@ def build_draft8_security_cases(
                             "role": "user",
                             "text": "hi",
                             "content_sha256": hashlib.sha256(
-                                cv.jcs_encode({"role": "user", "seq": 1, "text": "hi"}, allow_lf=True, allow_tab=True).encode("utf-8")
+                                vx.jcs_encode({"role": "user", "seq": 1, "text": "hi"}).encode("utf-8")
                             ).hexdigest(),
                         }
                     ],
@@ -2643,7 +2643,7 @@ def build_draft8_security_cases(
                     "exported_commands": [
                         {
                             "command": "mytool",
-                            "owner": cv.jcs_encode({"dir": "", "kind": "tool", "name": "a" * 129, "scope": "profile", "source_id": "git:" + ("a" * 32)}),
+                            "owner": vx.jcs_encode({"dir": "", "kind": "tool", "name": "a" * 129, "scope": "profile", "source_id": "git:" + ("a" * 32)}),
                             "binary_digest": d_a,
                         }
                     ]
@@ -2662,7 +2662,7 @@ def build_draft8_security_cases(
         case_fn(
             "sec-d8-session-host-attach-rw-operator-keys1-admit",
             "provider_gate",
-            "Draft.8 W3.4 (ST-H3): session_host_op attach[read_only=False] admits operator with keys/1 capability",
+            "Draft.8 W3.4 (ST-H3): session_host_op attach[read_only=false] admits operator with keys/1 capability",
             {
                 "op": "session_host_op",
                 "host_op": "attach",
@@ -2676,7 +2676,7 @@ def build_draft8_security_cases(
         case_fn(
             "sec-d8-session-host-attach-rw-non-operator-refused",
             "provider_gate",
-            "Draft.8 W3.4 (ST-H3): session_host_op attach[read_only=False] rejects non-operator with POLICY_WIDENING_FORBIDDEN",
+            "Draft.8 W3.4 (ST-H3): session_host_op attach[read_only=false] rejects non-operator with POLICY_WIDENING_FORBIDDEN",
             {
                 "op": "session_host_op",
                 "host_op": "attach",
@@ -2691,7 +2691,7 @@ def build_draft8_security_cases(
         case_fn(
             "sec-d8-session-host-attach-rw-missing-keys1-refused",
             "provider_gate",
-            "Draft.8 W3.4 (ST-H3): session_host_op attach[read_only=False] missing keys/1 refuses SESSION_CAPABILITY_MISSING",
+            "Draft.8 W3.4 (ST-H3): session_host_op attach[read_only=false] missing keys/1 refuses SESSION_CAPABILITY_MISSING",
             {
                 "op": "session_host_op",
                 "host_op": "attach",
@@ -2706,7 +2706,7 @@ def build_draft8_security_cases(
         case_fn(
             "sec-d8-wire-attach-rw-missing-binding-refused",
             "wire_validate",
-            "Draft.8 W3.4 (ST-H3): session-host/1 attach[read_only=False] omitting binding refuses WIRE_MEMBER",
+            "Draft.8 W3.4 (ST-H3): session-host/1 attach[read_only=false] omitting binding refuses WIRE_MEMBER",
             {
                 "doc": {
                     "type": "curator-provider-envelope/2",
@@ -2734,7 +2734,7 @@ def build_draft8_security_cases(
         case_fn(
             "sec-d8-session-host-reconcile-no-admin-token-oracle-closed",
             "provider_gate",
-            "Draft.8 W3.4 (ST-H4): reconcile(session_exists=False) with enforce_auth=True without host_admin_token refuses SESSION_OPERATION_CONFLICT (closes existence oracle)",
+            "Draft.8 W3.4 (ST-H4): reconcile(session_exists=false) with enforce_auth=true without host_admin_token refuses SESSION_OPERATION_CONFLICT (closes existence oracle)",
             {
                 "op": "session_host_op",
                 "host_op": "reconcile",
@@ -2885,7 +2885,7 @@ def build_draft8_security_cases(
         case_fn(
             "sec-d8-digest-op-id-hex-passthrough-golden",
             "digest_compute",
-            "Draft.8 W3.4 (SCH-H3): curator-op-id/2 passes lowercase 32..64-hex CLI operation_id through unchanged (derived=False)",
+            "Draft.8 W3.4 (SCH-H3): curator-op-id/2 passes lowercase 32..64-hex CLI operation_id through unchanged (derived=false)",
             {"kind": "op_id", "cli_operation_id": "0123456789abcdef0123456789abcdef"},
             {"verdict": "admit", "refusal_code": None, "outputs": {"digest": "0123456789abcdef0123456789abcdef", "derived": False}},
             rule_ids=["CR-WIRE-005", "CR-CLI-006"],
@@ -2893,7 +2893,7 @@ def build_draft8_security_cases(
         case_fn(
             "sec-d8-digest-op-id-nonhex-derived-golden",
             "digest_compute",
-            "Draft.8 W3.4 (SCH-H3): curator-op-id/2 deterministically derives 32-hex ID from non-hex CLI --operation-id (derived=True)",
+            "Draft.8 W3.4 (SCH-H3): curator-op-id/2 deterministically derives 32-hex ID from non-hex CLI --operation-id (derived=true)",
             {"kind": "op_id", "cli_operation_id": "op.my-cli-request-0001"},
             {"verdict": "admit", "refusal_code": None},
             rule_ids=["CR-WIRE-005", "CR-CLI-006"],
@@ -2910,7 +2910,7 @@ def build_draft8_security_cases(
         case_fn(
             "sec-d8-digest-request-digest-spawn-idempotency-mode-golden",
             "digest_compute",
-            "Draft.8 W3.4 (S-3r): request_digest idempotency_mode=True on spawn strips ephemeral pipe name & nonce",
+            "Draft.8 W3.4 (S-3r): request_digest idempotency_mode=true on spawn strips ephemeral pipe name & nonce",
             {
                 "kind": "request_digest",
                 "operation": "spawn",
@@ -2958,7 +2958,7 @@ def build_draft8_security_cases(
                     "state": "completed",
                     "session_id": "ses-0123456789abcdef",
                     "launch_id": "b" * 32,
-                    "result_digest": "sha256:" + hashlib.sha256(b"curator-run-result-digest/2\x00" + cv.jcs_encode(_re).encode("utf-8")).hexdigest(),
+                    "result_digest": "sha256:" + hashlib.sha256(b"curator-run-result-digest/2\x00" + vx.jcs_encode(_re).encode("utf-8")).hexdigest(),
                     "result_envelope": _re,
                     "created_at_unix": 1765000000,
                     "updated_at_unix": 1765000010,
@@ -3316,29 +3316,29 @@ def build_draft8_security_cases(
                 {"verdict": "refuse", "refusal_code": "ARTIFACT_POLICY_DENIED"}, module="script-worker-v1", platforms=["windows"], rule_ids=["PR-SCRP-002"], positive_control_id="sec-d7-launcher-generation-script-worker-windows-golden"),
         case_fn("sec-d8-launcher-windows-hardened-project-bin-refused", "profile_gate", "Draft.8/10 W3.1 (DEC-27): Windows project_bin in hardened posture without pinned trampoline_sha256 refuses ARTIFACT_POLICY_DENIED",
                 {"op": "launcher_render", "kind": "project_bin", "platform": "windows", "posture": "hardened", "manager_home": "C:\\Curator\\home", "alg": "sha256", "hex": h_a, "rel_posix_path": "bin/tool.exe"},
-                {"verdict": "refuse", "refusal_code": "ARTIFACT_POLICY_DENIED"}, conformance_class="core-store", platforms=["windows"], rule_ids=["CR-LOCK-006"], positive_control_id="sec-d7-launcher-project-bin-windows-percent-escape-golden"),
+                {"verdict": "refuse", "refusal_code": "ARTIFACT_POLICY_DENIED"}, conformance_class="core-store", platforms=["windows"], rule_ids=["CR-LOCK-006"], positive_control_id="sec-d7-launcher-project-bin-windows-verbatim-golden"),
         case_fn("sec-d8-launcher-windows-wildcard-star-refused", "profile_gate", "Draft.8 W3.1 (EB-C1): Windows manager_home with glob '*' refuses TREE_UNSAFE",
                 {"op": "launcher_render", "kind": "project_bin", "platform": "windows", "manager_home": "C:\\Curator\\*\\home", "alg": "sha256", "hex": h_a, "rel_posix_path": "bin/tool.exe"},
-                {"verdict": "refuse", "refusal_code": "TREE_UNSAFE"}, conformance_class="core-store", platforms=["windows"], rule_ids=["CR-LOCK-006"], positive_control_id="sec-d7-launcher-project-bin-windows-percent-escape-golden"),
+                {"verdict": "refuse", "refusal_code": "TREE_UNSAFE"}, conformance_class="core-store", platforms=["windows"], rule_ids=["CR-LOCK-006"], positive_control_id="sec-d7-launcher-project-bin-windows-verbatim-golden"),
         case_fn("sec-d8-launcher-windows-nt-device-refused", "profile_gate", "Draft.8 W3.1 (EB-C1): Windows manager_home starting with \\??\\ refuses TREE_UNSAFE",
                 {"op": "launcher_render", "kind": "project_bin", "platform": "windows", "manager_home": "\\??\\C:\\Curator\\home", "alg": "sha256", "hex": h_a, "rel_posix_path": "bin/tool.exe"},
-                {"verdict": "refuse", "refusal_code": "TREE_UNSAFE"}, conformance_class="core-store", platforms=["windows"], rule_ids=["CR-LOCK-006"], positive_control_id="sec-d7-launcher-project-bin-windows-percent-escape-golden"),
+                {"verdict": "refuse", "refusal_code": "TREE_UNSAFE"}, conformance_class="core-store", platforms=["windows"], rule_ids=["CR-LOCK-006"], positive_control_id="sec-d7-launcher-project-bin-windows-verbatim-golden"),
         case_fn("sec-d8-launcher-windows-unc-extended-refused", "profile_gate", "Draft.8 W3.1 (EB-C1): Windows manager_home \\\\?\\UNC\\srv\\share refuses TREE_UNSAFE",
                 {"op": "launcher_render", "kind": "project_bin", "platform": "windows", "manager_home": "\\\\?\\UNC\\srv\\share", "alg": "sha256", "hex": h_a, "rel_posix_path": "bin/tool.exe"},
-                {"verdict": "refuse", "refusal_code": "TREE_UNSAFE"}, conformance_class="core-store", platforms=["windows"], rule_ids=["CR-LOCK-006"], positive_control_id="sec-d7-launcher-project-bin-windows-percent-escape-golden"),
+                {"verdict": "refuse", "refusal_code": "TREE_UNSAFE"}, conformance_class="core-store", platforms=["windows"], rule_ids=["CR-LOCK-006"], positive_control_id="sec-d7-launcher-project-bin-windows-verbatim-golden"),
         case_fn("sec-d8-launcher-windows-trailing-backslash-refused", "profile_gate", "Draft.8 W3.1 (EB-C1): Windows manager_home with trailing backslash refuses TREE_UNSAFE",
                 {"op": "launcher_render", "kind": "project_bin", "platform": "windows", "manager_home": "C:\\Curator\\home\\", "alg": "sha256", "hex": h_a, "rel_posix_path": "bin/tool.exe"},
-                {"verdict": "refuse", "refusal_code": "TREE_UNSAFE"}, conformance_class="core-store", platforms=["windows"], rule_ids=["CR-LOCK-006"], positive_control_id="sec-d7-launcher-project-bin-windows-percent-escape-golden"),
+                {"verdict": "refuse", "refusal_code": "TREE_UNSAFE"}, conformance_class="core-store", platforms=["windows"], rule_ids=["CR-LOCK-006"], positive_control_id="sec-d7-launcher-project-bin-windows-verbatim-golden"),
         case_fn("sec-d8-launcher-posix-trailing-slash-refused", "profile_gate", "Draft.8 W3.1 (EB-C1): POSIX manager_home with trailing slash refuses TREE_UNSAFE",
                 {"op": "launcher_render", "kind": "project_bin", "platform": "linux", "manager_home": "/srv/curator/", "alg": "sha256", "hex": h_a, "rel_posix_path": "bin/tool"},
                 {"verdict": "refuse", "refusal_code": "TREE_UNSAFE"}, conformance_class="core-store", rule_ids=["CR-LOCK-006"], positive_control_id="sec-d7-launcher-project-bin-posix-quote-escape-golden"),
         case_fn("sec-d8-launcher-wheel-entrypoint-attr-keyword-refused", "profile_gate", "Draft.8 W3.1 (PR-TOOL-004): wheel_entrypoint rejects Python keyword 'class' as attr_name",
                 {"op": "launcher_render", "kind": "wheel_entrypoint", "module_name": "ruff.cli", "attr_name": "class"},
                 {"verdict": "refuse", "refusal_code": "TREE_UNSAFE"}, module="tool-provisioning-v1", rule_ids=["PR-TOOL-004"], positive_control_id="sec-d10-w5b-launcher-wheel-entrypoint-admit"),
-        case_fn("sec-d8-recover-worktree-substituted-dir-committing-retains", "crash_recover", "Draft.8 W3.2 (ST-C1): worktree_create with file_id_matches=False in committing phase retains journal",
+        case_fn("sec-d8-recover-worktree-substituted-dir-committing-retains", "crash_recover", "Draft.8 W3.2 (ST-C1): worktree_create with file_id_matches=false in committing phase retains journal",
                 {"operation": "worktree_create", "phase": "committing", "target_present": True, "file_id_matches": False, "created_by_core": True, "branch_at_base_commit": True},
                 {"verdict": "refuse", "refusal_code": "LOCK_INTEGRITY_FAILED", "outputs": {"journal_retained": True, "action": "retain_journal"}}, conformance_class="core-launch", rule_ids=["CR-LOCK-013"], positive_control_id="sec-d8-recover-multistep-worktree-create-dispatches-wt-admit"),
-        case_fn("sec-d8-recover-worktree-uncreated-no-delete-branch-admit", "crash_recover", "Draft.8 W3.2 (ST-C1): worktree_create with target_present=False and worktree_admin_present=False sets unlock_before_remove=False, delete_branch=False",
+        case_fn("sec-d8-recover-worktree-uncreated-no-delete-branch-admit", "crash_recover", "Draft.8 W3.2 (ST-C1): worktree_create with target_present=false and worktree_admin_present=false sets unlock_before_remove=false, delete_branch=false",
                 {"operation": "worktree_create", "phase": "committing", "target_present": False, "worktree_admin_present": False, "created_by_core": True, "branch_at_base_commit": True},
                 {"verdict": "admit", "refusal_code": None, "outputs": {"journal_retained": False, "action": "rollback_staging", "unlock_before_remove": False, "delete_branch": False, "delete_session_ref": True, "clear_claim_kind": "parent_leaf"}}, conformance_class="core-launch", rule_ids=["CR-LOCK-013"]),
         case_fn("sec-d8-wire-lock-non-skill-mode-refused", "wire_validate", "Draft.8 W3.3 (ST-H1): curator-lock/2 tool entry carrying skill-only mode='full' refuses WIRE_MEMBER",
@@ -3364,19 +3364,19 @@ def build_draft8_security_cases(
                 {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"}, rule_ids=["CR-CLI-005"], positive_control_id="sec-d6-claims-two-shared-total-sort-by-lease-id-admit"),
 
         # More Wave 3B session_host_op, lease_and_exec, wire, OSC, RunRequest, LaunchSpec checks
-        case_fn("sec-d8-session-host-reconcile-enforce-auth-missing-ctrl-tok-refused", "provider_gate", "Draft.8 W3.4 (#44): reconcile(session_exists=False) with enforce_auth=True & omitted control_capability_token refuses SESSION_OPERATION_CONFLICT",
+        case_fn("sec-d8-session-host-reconcile-enforce-auth-missing-ctrl-tok-refused", "provider_gate", "Draft.8 W3.4 (#44): reconcile(session_exists=false) with enforce_auth=true & omitted control_capability_token refuses SESSION_OPERATION_CONFLICT",
                 {"op": "session_host_op", "host_op": "reconcile", "enforce_auth": True, "expected_host_admin_token": "9" * 64, "observed_host_admin_token": "9" * 64, "session_exists": False},
                 {"verdict": "refuse", "refusal_code": "SESSION_OPERATION_CONFLICT"}, rule_ids=["CR-PROV-008"], positive_control_id="sec-d7-session-host-reconcile-missing-session-not-started-admit"),
         case_fn("sec-d8-session-host-equal-admin-control-tokens-refused", "provider_gate", "Draft.8 W3.4: session_host_op spawn rejects host_admin_token == control_capability_token with PROVIDER_PROTOCOL_ERROR",
                 {"op": "session_host_op", "host_op": "spawn", "session_exists": False, "host_admin_token": "2" * 64, "read_capability_token": "1" * 64, "control_capability_token": "2" * 64},
                 {"verdict": "refuse", "refusal_code": "PROVIDER_PROTOCOL_ERROR"}, rule_ids=["CR-PROV-008"], positive_control_id="sec-d8-session-host-win65b-pipe-handshake-admit"),
-        case_fn("sec-d8-session-host-float-payload-bytes-refused", "provider_gate", "Draft.8 W3.4: session_host_op rejects float payload_bytes=1.5 with WIRE_MEMBER",
-                {"op": "session_host_op", "host_op": "status", "payload_bytes": 1.5},
-                {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"}, rule_ids=["CR-PROV-008"], positive_control_id="sec-d8-session-host-attach-rw-operator-keys1-admit"),
+        case_fn("sec-d8-session-host-numeric-string-payload-bytes-refused", "provider_gate", "Draft.8 W3.4: session_host_op rejects string payload_bytes=1.5 with WIRE_MEMBER",
+                {"op": "session_host_op", "host_op": "status", "payload_bytes": "1.5"},
+                {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"}, rule_ids=["CR-PROV-008"], positive_control_id="d11-host-status"),
         case_fn("sec-d8-lease-reconcile-unknown-refused", "home_launch_gate", "Draft.8 W3.4 (ST-H4): lease_and_exec reconcile_state='unknown' refuses SESSION_LIVENESS_UNKNOWN",
                 {"op": "lease_and_exec", "existing_lease_phase": "start_requested", "reconcile_state": "unknown", "host_admin_authenticated": True},
                 {"verdict": "refuse", "refusal_code": "SESSION_LIVENESS_UNKNOWN", "outputs": {"lease_retained": True}}, rule_ids=["CR-HOME-006"], positive_control_id="sec-d8-lease-reconcile-not-started-releases-admit"),
-        case_fn("sec-d8-lease-bool-issued-at-refused", "home_launch_gate", "Draft.8 W3.4: lease_and_exec rejects boolean issued_at_unix=True with WIRE_MEMBER",
+        case_fn("sec-d8-lease-bool-issued-at-refused", "home_launch_gate", "Draft.8 W3.4: lease_and_exec rejects boolean issued_at_unix=true with WIRE_MEMBER",
                 {"op": "lease_and_exec", "issued_at_unix": True, "expires_at_unix": 1765000200, "now_utc": 1765000050},
                 {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"}, rule_ids=["CR-HOME-006"], positive_control_id="sec-d8-lease-reconcile-not-started-releases-admit"),
         case_fn("sec-d8-digest-run-request-ttl-over-300-refused", "digest_compute", "Draft.8 W3.4 (SCH-H3): run_request_digest rejects expires_at_unix > issued_at_unix + 300 with WIRE_MEMBER",
@@ -3409,16 +3409,16 @@ def build_draft8_security_cases(
         case_fn("sec-d8-wire-spawn-pipe-nonce-equals-read-token-refused", "wire_validate", "Draft.8 W3.4: SessionHostSpawnRequest env_secret_pipe_nonce colliding with read_capability_token refuses WIRE_MEMBER",
                 {"doc": _with_binding_req_digest({"type": "curator-provider-envelope/2", "direction": "request", "role": "session-host/1", "provider_id": "win-host", "operation": "spawn", "operation_id": "a" * 32, "deadline_ms": 15000, "binding": {"session_id": "ses-0123456789abcdef", "launch_id": "b" * 32, "fencing_token": 1, "request_digest": d_a}, "payload": {"operation_id": "a" * 32, "session_id": "ses-0123456789abcdef", "launch_id": "b" * 32, "fencing_token": 1, "host_admin_token": "8" * 64, "read_capability_token": "3" * 64, "control_capability_token": "4" * 64, "env_secret_channel": "ephemeral_named_pipe", "env_secret_pipe_name": "\\\\.\\pipe\\curator-sec-" + ("a" * 64), "env_secret_pipe_nonce": "3" * 64, "launch_spec": _base_launch_spec({"workspace_file_id": base_kfid_win, "workspace_path": "C:/work/demo"})}}), "enabled_modules": ["core", "session-host-v1"]},
                 {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"}, module="session-host-v1", platforms=["windows"], rule_ids=["CR-PROV-008"], positive_control_id="sec-d5-wire-session-host-spawn-ephemeral-named-pipe-admit"),
-        case_fn("sec-d8-session-import-sensitive-egress-gateway-admit", "policy_eval", "Draft.8 W3.4 (B-17): session_import_policy network_sensitive_egress=True with target_route='gateway' admits cleanly",
+        case_fn("sec-d8-session-import-sensitive-egress-gateway-admit", "policy_eval", "Draft.8 W3.4 (B-17): session_import_policy network_sensitive_egress=true with target_route='gateway' admits cleanly",
                 {"op": "session_import_policy", "posture": "standard", "system_cross_vendor": "allow", "cross_vendor": True, "network_sensitive_egress": True, "target_route": "gateway", "operator_confirmed": True},
                 {"verdict": "admit", "refusal_code": None}, module="session-import-v1", rule_ids=["PR-SIMP-004"]),
-        case_fn("sec-d8-session-import-sensitive-egress-direct-unambiguous-refused", "policy_eval", "Draft.8 W3.4 (B-17): session_import_policy network_sensitive_egress=True with target_route='direct' refuses SESSION_IMPORT_EGRESS_DENIED",
+        case_fn("sec-d8-session-import-sensitive-egress-direct-unambiguous-refused", "policy_eval", "Draft.8 W3.4 (B-17): session_import_policy network_sensitive_egress=true with target_route='direct' refuses SESSION_IMPORT_EGRESS_DENIED",
                 {"op": "session_import_policy", "posture": "standard", "system_cross_vendor": "allow", "cross_vendor": True, "network_sensitive_egress": True, "target_route": "direct", "operator_confirmed": True},
                 {"verdict": "refuse", "refusal_code": "SESSION_IMPORT_EGRESS_DENIED"}, module="session-import-v1", rule_ids=["PR-SIMP-004"], positive_control_id="sec-d8-session-import-sensitive-egress-gateway-admit"),
-        case_fn("sec-d8-wire-attach-ro-omits-binding-admit", "wire_validate", "Draft.8 W3.4 (ST-H3): session-host/1 attach[read_only=True] legally omits binding",
+        case_fn("sec-d8-wire-attach-ro-omits-binding-admit", "wire_validate", "Draft.8 W3.4 (ST-H3): session-host/1 attach[read_only=true] legally omits binding",
                 {"doc": {"type": "curator-provider-envelope/2", "direction": "request", "role": "session-host/1", "provider_id": "rex-host", "operation": "attach", "operation_id": "a" * 32, "deadline_ms": 10000, "payload": {"session_id": "ses-0123456789abcdef", "launch_id": "b" * 32, "read_only": True, "read_capability_token": "1" * 64}}, "enabled_modules": ["core", "session-host-v1"]},
                 {"verdict": "admit", "refusal_code": None, "outputs": {"type": "curator-provider-envelope/2"}}, module="session-host-v1", rule_ids=["CR-PROV-008", "PR-SESS-002"]),
-        case_fn("sec-d8-wire-attach-rw-mismatched-binding-sid-refused", "wire_validate", "Draft.8 W3.4 (ST-H3): session-host/1 attach[read_only=False] with binding.session_id != payload.session_id refuses WIRE_MEMBER",
+        case_fn("sec-d8-wire-attach-rw-mismatched-binding-sid-refused", "wire_validate", "Draft.8 W3.4 (ST-H3): session-host/1 attach[read_only=false] with binding.session_id != payload.session_id refuses WIRE_MEMBER",
                 {"doc": _with_binding_req_digest({"type": "curator-provider-envelope/2", "direction": "request", "role": "session-host/1", "provider_id": "rex-host", "operation": "attach", "operation_id": "a" * 32, "deadline_ms": 10000, "binding": {"session_id": "ses-fedcba9876543210", "launch_id": "b" * 32, "fencing_token": 1, "request_digest": d_a}, "payload": {"session_id": "ses-0123456789abcdef", "launch_id": "b" * 32, "read_only": False, "control_capability_token": "2" * 64, "fencing_token": 1}}), "enabled_modules": ["core", "session-host-v1"]},
                 {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"}, module="session-host-v1", rule_ids=["CR-PROV-008", "PR-SESS-002"], positive_control_id="sec-d8-wire-attach-ro-omits-binding-admit"),
         case_fn("sec-d8-gateway-env-secret-bad-syntax-refused", "home_launch_gate", "Draft.8 W2.4 (EB-M1): gateway_and_passthrough env_secret_vars failing SAFE_ENV_PASSTHROUGH_RE refuses ENV_RESERVED_NAME",
@@ -3487,7 +3487,7 @@ def build_draft8_security_cases(
         {"session_id": "ses-0123456789abcdef", "launch_id": "b" * 32, "lease_state": "bound", "fencing_token": 1, "operation_id": "op-mc-completed-0001"},
     )
     _completed_res_dig = "sha256:" + hashlib.sha256(
-        b"curator-run-result-digest/2\x00" + cv.jcs_encode(_completed_res_env, allow_lf=True).encode("utf-8")
+        b"curator-run-result-digest/2\x00" + vx.jcs_encode(_completed_res_env).encode("utf-8")
     ).hexdigest()
 
     _git_kat = GIT_SSHSIG_KATS["commit_mldsa44_ed25519"]
@@ -3524,7 +3524,7 @@ def build_draft8_security_cases(
         case_fn("sec-d8-mc-wire-reconcile-equal-admin-control-tokens", "wire_validate", "Draft.8 MC: reconcile host_admin_token == control_capability_token refuses WIRE_MEMBER",
                 {"doc": _with_binding_req_digest({"type": "curator-provider-envelope/2", "direction": "request", "role": "session-host/1", "provider_id": "rex-host", "operation": "reconcile", "operation_id": "a" * 32, "deadline_ms": 10000, "binding": {"session_id": "ses-0123456789abcdef", "fencing_token": 1, "request_digest": d_a}, "payload": {"session_id": "ses-0123456789abcdef", "operation_id": "a" * 32, "fencing_token": 1, "host_admin_token": "2" * 64, "control_capability_token": "2" * 64}}), "enabled_modules": ["core", "session-host-v1"]},
                 {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"}, module="session-host-v1", rule_ids=["CR-PROV-008"], positive_control_id="sec-d8-wire-attach-ro-omits-binding-admit"),
-        case_fn("sec-d8-mc-wire-attach-ro-binding-mismatch", "wire_validate", "Draft.8 MC: attach[read_only=True] with optional binding.session_id mismatch refuses WIRE_MEMBER",
+        case_fn("sec-d8-mc-wire-attach-ro-binding-mismatch", "wire_validate", "Draft.8 MC: attach[read_only=true] with optional binding.session_id mismatch refuses WIRE_MEMBER",
                 {"doc": _with_binding_req_digest({"type": "curator-provider-envelope/2", "direction": "request", "role": "session-host/1", "provider_id": "rex-host", "operation": "attach", "operation_id": "a" * 32, "deadline_ms": 10000, "binding": {"session_id": "ses-fedcba9876543210", "request_digest": d_a}, "payload": {"session_id": "ses-0123456789abcdef", "launch_id": "b" * 32, "read_only": True, "read_capability_token": "1" * 64}}), "enabled_modules": ["core", "session-host-v1"]},
                 {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"}, module="session-host-v1", rule_ids=["CR-PROV-008"], positive_control_id="sec-d8-wire-attach-ro-omits-binding-admit"),
         case_fn("sec-d8-mc-wire-status-binding-mismatch", "wire_validate", "Draft.8 MC: status read op with optional binding.session_id mismatch refuses WIRE_MEMBER",
@@ -3539,7 +3539,7 @@ def build_draft8_security_cases(
         case_fn("sec-d8-mc-wire-resp-close-nonclosing-code", "wire_validate", "Draft.8 MC: Provider response verdict='close' carrying non-closing code WIRE_MEMBER refuses WIRE_MEMBER",
                 {"doc": {"type": "curator-provider-envelope/2", "direction": "response", "role": "trust-verifier/1", "provider_id": "tv-1", "operation": "verify-artifact", "operation_id": "a" * 32, "verdict": "close", "refusal_code": "WIRE_MEMBER", "payload": {"observation": "absent", "admission": "refuse", "anchor_type": "https-witness", "algorithms_used": ["ml-dsa-65"], "witness_key_ids": [], "notary_key_ids": [], "obligations": [{"kind": "durable_close", "closure_scope": "target:" + ("a" * 64), "refusal_code": "TRUST_REVOKED_PERMANENT", "reason": "rev"}], "witness_verified": False}}},
                 {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"}, rule_ids=["CR-PROV-003"], positive_control_id="sec-d8-wire-trust-verifier-absent-close-omits-9-log-fields-admit"),
-        case_fn("sec-d8-mc-wire-verify-sig-resp-bad-refusal-code", "wire_validate", "Draft.8 MC: TrustVerifierVerifySignatureResponse valid=False with unregistered refusal_code refuses WIRE_MEMBER",
+        case_fn("sec-d8-mc-wire-verify-sig-resp-bad-refusal-code", "wire_validate", "Draft.8 MC: TrustVerifierVerifySignatureResponse valid=false with unregistered refusal_code refuses WIRE_MEMBER",
                 {"doc": {"type": "curator-provider-envelope/2", "direction": "response", "role": "trust-verifier/1", "provider_id": "tv-1", "operation": "verify-signature", "operation_id": "a" * 32, "verdict": "admit", "payload": {"valid": False, "alg": "ml-dsa-65", "key_id": "k1", "refusal_code": "BOGUS_CODE"}}},
                 {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"}, rule_ids=["CR-PROV-003"], positive_control_id="sec-d8-wire-provider-response-echo-request-digest-admit"),
         case_fn("sec-d8-mc-wire-verify-art-close-mismatched-obl-code", "wire_validate", "Draft.8 MC: TrustVerifierResultBody verdict='close' with obligation refusal_code != envelope refusal_code refuses WIRE_MEMBER",
@@ -3889,16 +3889,16 @@ def build_draft8_security_cases(
         case_fn("sec-d8-mc-provider-reconcile-wrong-hat", "provider_gate", "Draft.8 MC: session_host_op reconcile wrong observed_host_admin_token refuses SESSION_OPERATION_CONFLICT",
                 {"op": "session_host_op", "host_op": "reconcile", "expected_host_admin_token": "9" * 64, "observed_host_admin_token": "8" * 64, "observed_control_capability_token": "2" * 64, "session_exists": False},
                 {"verdict": "refuse", "refusal_code": "SESSION_OPERATION_CONFLICT"}, rule_ids=["CR-PROV-008"], positive_control_id="sec-d8-session-host-reconcile-in-flight-returns-unknown"),
-        case_fn("sec-d8-mc-provider-reconcile-wrong-ct", "provider_gate", "Draft.8 MC: session_host_op reconcile(session_exists=False) mismatched control_capability_token refuses SESSION_OPERATION_CONFLICT",
+        case_fn("sec-d8-mc-provider-reconcile-wrong-ct", "provider_gate", "Draft.8 MC: session_host_op reconcile(session_exists=false) mismatched control_capability_token refuses SESSION_OPERATION_CONFLICT",
                 {"op": "session_host_op", "host_op": "reconcile", "expected_host_admin_token": "9" * 64, "observed_host_admin_token": "9" * 64, "expected_control_capability_token": "2" * 64, "observed_control_capability_token": "3" * 64, "session_exists": False},
                 {"verdict": "refuse", "refusal_code": "SESSION_OPERATION_CONFLICT"}, rule_ids=["CR-PROV-008"], positive_control_id="sec-d8-session-host-reconcile-in-flight-returns-unknown"),
         case_fn("sec-d8-mc-provider-zero-expected-fencing", "provider_gate", "Draft.8 MC: session_host_op expected_fencing_token=0 refuses WIRE_MEMBER",
                 {"op": "session_host_op", "host_op": "status", "expected_fencing_token": 0, "observed_fencing_token": 0},
-                {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"}, rule_ids=["CR-PROV-008"], positive_control_id="sec-d8-session-host-attach-rw-operator-keys1-admit"),
+                {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"}, rule_ids=["CR-PROV-008"], positive_control_id="d11-host-status"),
         case_fn("sec-d8-mc-provider-win65b-peek-unread", "provider_gate", "Draft.8 MC: Windows 65B pipe handshake with peek_unread_bytes=1 refuses PROVIDER_PROTOCOL_ERROR",
                 {"op": "session_host_op", "host_op": "spawn", "session_exists": False, "env_secret_channel": "ephemeral_named_pipe", "env_secret_pipe_nonce": "ab" * 32, "ephemeral_pipe_handshake_hex": _win_pipe_hs("ab" * 32), "peek_unread_bytes": 1},
                 {"verdict": "refuse", "refusal_code": "PROVIDER_PROTOCOL_ERROR"}, platforms=["windows"], rule_ids=["CR-PROV-008"], positive_control_id="sec-d8-session-host-win65b-pipe-handshake-admit"),
-        case_fn("sec-d8-mc-provider-win65b-client-pid-mismatch", "provider_gate", "Draft.8 MC: Windows 65B pipe handshake with client_pid_matches=False refuses PROVIDER_PROTOCOL_ERROR",
+        case_fn("sec-d8-mc-provider-win65b-client-pid-mismatch", "provider_gate", "Draft.8 MC: Windows 65B pipe handshake with client_pid_matches=false refuses PROVIDER_PROTOCOL_ERROR",
                 {"op": "session_host_op", "host_op": "spawn", "session_exists": False, "env_secret_channel": "ephemeral_named_pipe", "env_secret_pipe_nonce": "ab" * 32, "ephemeral_pipe_handshake_hex": _win_pipe_hs("ab" * 32), "client_pid_matches": False},
                 {"verdict": "refuse", "refusal_code": "PROVIDER_PROTOCOL_ERROR"}, platforms=["windows"], rule_ids=["CR-PROV-008"], positive_control_id="sec-d8-session-host-win65b-pipe-handshake-admit"),
         case_fn("sec-d8-mc-provider-env-bad-syntax-var", "provider_gate", "Draft.8 MC: env_and_secret_check rejects invalid env var syntax '1BAD' with ENV_RESERVED_NAME",
@@ -3937,7 +3937,7 @@ def build_draft8_security_cases(
         case_fn("sec-d8-mc-lease-pruned-before-strict-lt-now-admit", "home_launch_gate", "Draft.8 MC: lease_and_exec pruned_before_unix == now_utc - 1 (strict < boundary) admits",
                 {"op": "lease_and_exec", "issued_at_unix": 1765000049, "expires_at_unix": 1765000200, "now_utc": 1765000050, "pruned_before_unix": 1765000048},
                 {"verdict": "admit", "refusal_code": None}, rule_ids=["CR-HOME-006"]),
-        case_fn("sec-d8-mc-http-hop-plain-http-refused", "http_redirects", "Draft.8 MC: http_redirects rejects plain http:// redirect hop when allow_http=False",
+        case_fn("sec-d8-mc-http-hop-plain-http-refused", "http_redirects", "Draft.8 MC: http_redirects rejects plain http:// redirect hop when allow_http=false",
                 {"initial_url": "https://api.example/a", "initial_resolved_ips": ["93.184.216.34"], "hops": [{"status": 302, "location": "http://api.example/b", "resolved_ips": ["93.184.216.34"]}]},
                 {"verdict": "refuse", "refusal_code": "TRANSPORT_ENDPOINT_DENIED"}, rule_ids=["CR-MNFT-010"], positive_control_id="http-redirect-admit-exact-9-hops-boundary"),
         case_fn("sec-d8-mc-idna-rtl-en-and-an-mixed-refused", "repo_cache_key", "Draft.8 MC: RFC 5893 Bidi rule 4 rejects RTL label mixing EN ('1') and AN (U+0660)",
@@ -3964,8 +3964,8 @@ def build_draft8_security_cases(
         case_fn("sec-d8-mc2-v1-depth65-list-refused", "v1_translate", "Draft.8 MC2: Depth-65 nested list in raw_doc refuses WIRE_SIZE",
                 {"legacy_kind": "skillfile", "enabled_modules": ["core", "v1-compat-v1"], "raw_doc": {"schema_version": 3, "extensions": {"x": _deep_list}, "sources": {}, "skills": []}},
                 {"verdict": "refuse", "refusal_code": "WIRE_SIZE"}, module="v1-compat-v1", rule_ids=["CR-WIRE-002"], positive_control_id="sec-d8-v1-skillfile-v3-project-object-golden"),
-        case_fn("sec-d8-mc2-v1-raw-doc-float-refused", "v1_translate", "Draft.8 MC2: Float inside raw_doc refuses WIRE_NUMBER",
-                {"legacy_kind": "skillfile", "enabled_modules": ["core", "v1-compat-v1"], "raw_doc": {"schema_version": 3, "extensions": {"x": 1.5}, "sources": {}, "skills": []}},
+        case_fn("sec-d8-mc2-v1-raw-text-float-refused", "v1_translate", "Draft.8 MC2: Float inside raw_doc refuses WIRE_NUMBER",
+                {"legacy_kind": "skillfile", "enabled_modules": ["core", "v1-compat-v1"], "raw_text": '{"schema_version":3,"extensions":{"x":1.5},"sources":{},"skills":[]}'},
                 {"verdict": "refuse", "refusal_code": "WIRE_NUMBER"}, module="v1-compat-v1", rule_ids=["CR-WIRE-002"], positive_control_id="sec-d8-v1-skillfile-v3-project-object-golden"),
         # _check_launch_spec_w3 duplicate FD (credential_ref.fd == env_secret_fd == 5)
         case_fn("sec-d8-mc2-wire-spawn-dup-env-secret-fd", "wire_validate", "Draft.8 MC2: spawn env_secret_fd colliding with credential_ref.fd refuses WIRE_MEMBER",
@@ -4010,7 +4010,7 @@ def build_draft8_security_cases(
                 {"alg": "ml-dsa-65", "threshold_policy": {"alg": "ml-dsa-65", "m": 1, "pks": [kat_m65["pubkey"]], "extra": 1}, "sigs": [{"i": 0, "sig": kat_m65["sig"]}], "digest_hex": kat_m65["digest_hex"]},
                 {"verdict": "refuse", "refusal_code": "CRYPTO_KEY_INVALID"}, rule_ids=["CR-WIRE-007"], positive_control_id="sec-d8-clock-skew-zero-admit"),
         case_fn("sec-d8-mc2-crypto-threshold-bad-sig-keys", "crypto_policy", "Draft.8 MC2: threshold_policy sig entry missing 'sig' key refuses CRYPTO_SIGNATURE_INVALID",
-                {"alg": "ml-dsa-65", "threshold_policy": {"alg": "ml-dsa-65", "m": 1, "pks": [kat_m65["pubkey"]]}, "pinned_policy_sha256": hashlib.sha256(cv.jcs_encode({"alg": "ml-dsa-65", "m": 1, "pks": [kat_m65["pubkey"]]}).encode("utf-8")).hexdigest(), "sigs": [{"i": 0}], "digest_hex": kat_m65["digest_hex"]},
+                {"alg": "ml-dsa-65", "threshold_policy": {"alg": "ml-dsa-65", "m": 1, "pks": [kat_m65["pubkey"]]}, "pinned_policy_sha256": hashlib.sha256(vx.jcs_encode({"alg": "ml-dsa-65", "m": 1, "pks": [kat_m65["pubkey"]]}).encode("utf-8")).hexdigest(), "sigs": [{"i": 0}], "digest_hex": kat_m65["digest_hex"]},
                 {"verdict": "refuse", "refusal_code": "CRYPTO_SIGNATURE_INVALID"}, rule_ids=["CR-WIRE-007"], positive_control_id="sec-d8-clock-skew-zero-admit"),
         case_fn("sec-d8-mc2-crypto-empty-alg-refused", "crypto_policy", "Draft.8 MC2: empty alg='' refuses CRYPTO_ALG_UNSUPPORTED",
                 {"alg": ""},
@@ -4025,7 +4025,7 @@ def build_draft8_security_cases(
         case_fn("sec-d8-mc2-gateway-valid-provider-argv-admit", "home_launch_gate", "Draft.8 MC2: gateway_and_passthrough valid binary_path and provider_argv admits cleanly",
                 {"op": "gateway_and_passthrough", "binary_path": "/usr/local/bin/claude", "provider_argv": ["/usr/local/bin/claude"]},
                 {"verdict": "admit", "refusal_code": None}, rule_ids=["CR-HOME-005"]),
-        case_fn("sec-d8-mc2-credential-domain-unattended-configured-admit", "home_launch_gate", "Draft.8 MC2: credential_domain_check unattended=True with configured_domain admits cleanly",
+        case_fn("sec-d8-mc2-credential-domain-unattended-configured-admit", "home_launch_gate", "Draft.8 MC2: credential_domain_check unattended=true with configured_domain admits cleanly",
                 {"op": "credential_domain_check", "unattended": True, "configured_domain": "api.anthropic.com"},
                 {"verdict": "admit", "refusal_code": None}, rule_ids=["CR-HOME-003"]),
         case_fn("sec-d8-mc2-lease-refusal-fd-stderr-refused", "home_launch_gate", "Draft.8 MC2: lease_and_exec refusal_fd=2 (<3) refuses WIRE_MEMBER",
@@ -4039,7 +4039,7 @@ def build_draft8_security_cases(
                 {"op": "env_and_secret_check", "explicit_integration_vars": ["CUSTOM_API_KEY"], "integration_env_allowlist": ["CUSTOM_*"]},
                 {"verdict": "refuse", "refusal_code": "ENV_RESERVED_NAME"}, rule_ids=["CR-PROV-009"], positive_control_id="sec-d4-env-explicit-integration-a2a-admit"),
         # run_cli_contract_gate (L9517, L9580, L9584, L9622, L9640, L9644, L9648, L9666, L9692, L9788, L9861-9862, L9871, L9888)
-        case_fn("sec-d8-mc2-headless-confirm-digest-no-yes-admit", "cli_contract_gate", "Draft.8 MC2: headless_and_confirm non-digest-bound requires_confirm=True with confirm_digest_matches=True and no yes_flag admits",
+        case_fn("sec-d8-mc2-headless-confirm-digest-no-yes-admit", "cli_contract_gate", "Draft.8 MC2: headless_and_confirm non-digest-bound requires_confirm=true with confirm_digest_matches=true and no yes_flag admits",
                 {"op": "headless_and_confirm", "tty_all_three": False, "requires_confirm": True, "confirm_digest_matches": True},
                 {"verdict": "admit", "refusal_code": None}, rule_ids=["CR-CLI-003"]),
         case_fn("sec-d8-mc2-claims-empty-boot-id", "cli_contract_gate", "Draft.8 MC2: claims_check empty boot_id='' refuses WIRE_MEMBER",
@@ -4063,7 +4063,7 @@ def build_draft8_security_cases(
         case_fn("sec-d8-mc2-claims-created-root-vol-mismatch", "cli_contract_gate", "Draft.8 MC2: claims_check parent_leaf created_root_key on different volume_id refuses WIRE_MEMBER",
                 {"op": "claims_check", "action": "check_conflict", "existing_claims": [], "incoming": {"key_kind": "parent_leaf", "key": "parent_leaf:linux:1:2:" + ("a" * 16), "created_root_key": "file_id:linux:9:99", "mode": "exclusive", "lease_id": "l1"}},
                 {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"}, rule_ids=["CR-CLI-005"], positive_control_id="sec-d6-claims-two-shared-total-sort-by-lease-id-admit"),
-        case_fn("sec-d8-mc2-claims-rekey-after-start-requested-refused", "cli_contract_gate", "Draft.8 MC2: claims_check rekey_parent_leaf with already_start_requested=True refuses LEASE_CONFLICT",
+        case_fn("sec-d8-mc2-claims-rekey-after-start-requested-refused", "cli_contract_gate", "Draft.8 MC2: claims_check rekey_parent_leaf with already_start_requested=true refuses LEASE_CONFLICT",
                 {"op": "claims_check", "action": "rekey_parent_leaf", "claims_lock_held": True, "already_start_requested": True, "lease_id": "l1", "fencing_token": 1, "parent_leaf_key": "parent_leaf:linux:2049:2:" + ("a" * 16), "workspace_file_id": base_fid, "existing_claims": []},
                 {"verdict": "refuse", "refusal_code": "LEASE_CONFLICT"}, rule_ids=["CR-CLI-005"], positive_control_id="sec-d5-claims-rekey-parent-leaf-atomic-admit"),
         case_fn("sec-d8-mc2-claims-rekey-ex-pf-platform-mismatch", "cli_contract_gate", "Draft.8 MC2: claims_check rekey_parent_leaf existing parent_leaf platform mismatch refuses WIRE_MEMBER",
@@ -4072,36 +4072,36 @@ def build_draft8_security_cases(
         case_fn("sec-d8-mc2-claims-rekey-existing-file-id-conflict", "cli_contract_gate", "Draft.8 MC2: claims_check rekey_parent_leaf colliding with another lease's file_id refuses LEASE_CONFLICT",
                 {"op": "claims_check", "action": "rekey_parent_leaf", "lease_id": "l1", "fencing_token": 1, "parent_leaf_key": "parent_leaf:linux:2049:2:" + ("a" * 16), "workspace_file_id": base_fid, "existing_claims": [{"key_kind": "parent_leaf", "key": "parent_leaf:linux:2049:2:" + ("a" * 16), "mode": "exclusive", "lease_id": "l1", "fencing_token": 1}, {"key_kind": "file_id", "key": "file_id:linux:2049:100", "mode": "shared", "lease_id": "l2", "fencing_token": 1}]},
                 {"verdict": "refuse", "refusal_code": "LEASE_CONFLICT"}, rule_ids=["CR-CLI-005"], positive_control_id="sec-d5-claims-rekey-parent-leaf-atomic-admit"),
-        case_fn("sec-d8-mc2-claims-isolated-different-user-admit", "cli_contract_gate", "Draft.8 MC2: claims_check claim='isolated_from_other_homes' with same_user=False admits",
+        case_fn("sec-d8-mc2-claims-isolated-different-user-admit", "cli_contract_gate", "Draft.8 MC2: claims_check claim='isolated_from_other_homes' with same_user=false admits",
                 {"op": "claims_check", "claim": "isolated_from_other_homes", "same_user": False},
                 {"verdict": "admit", "refusal_code": None}, rule_ids=["CR-CLI-005"]),
         # run_crash_recover (L7197, L7199, L7274, L7276-7280, L7294, L7325, L7331)
-        case_fn("sec-d8-mc2-recover-wt-multistep-parent-mismatch", "crash_recover", "Draft.8 MC2: multi-step worktree_create parent_dir_file_id_matches=False retains journal",
+        case_fn("sec-d8-mc2-recover-wt-multistep-parent-mismatch", "crash_recover", "Draft.8 MC2: multi-step worktree_create parent_dir_file_id_matches=false retains journal",
                 {"operation": "worktree_create", "phase": "committing", "steps": [{"op": "create", "parent_dir_file_id_matches": False}, {"op": "replace"}], "linearization_step_index": 0},
                 {"verdict": "refuse", "refusal_code": "LOCK_INTEGRITY_FAILED"}, conformance_class="core-launch", rule_ids=["CR-LOCK-013"], positive_control_id="sec-d8-recover-multistep-worktree-create-dispatches-wt-admit"),
-        case_fn("sec-d8-mc2-recover-wt-multistep-step-fid-mismatch", "crash_recover", "Draft.8 MC2: multi-step worktree_create step target_present=True & file_id_matches=False retains journal",
+        case_fn("sec-d8-mc2-recover-wt-multistep-step-fid-mismatch", "crash_recover", "Draft.8 MC2: multi-step worktree_create step target_present=true & file_id_matches=false retains journal",
                 {"operation": "worktree_create", "phase": "committing", "steps": [{"op": "create", "target_present": True, "file_id_matches": False}, {"op": "replace"}], "linearization_step_index": 0},
                 {"verdict": "refuse", "refusal_code": "LOCK_INTEGRITY_FAILED"}, conformance_class="core-launch", rule_ids=["CR-LOCK-013"], positive_control_id="sec-d8-recover-multistep-worktree-create-dispatches-wt-admit"),
-        case_fn("sec-d8-mc2-recover-ms-staging-fid-mismatch", "crash_recover", "Draft.8 MC2: multi-step staging_written with staging_file_id_matches=False retains journal",
+        case_fn("sec-d8-mc2-recover-ms-staging-fid-mismatch", "crash_recover", "Draft.8 MC2: multi-step staging_written with staging_file_id_matches=false retains journal",
                 {"operation": "scope_commit", "phase": "staging_written", "linearization_step_index": 0, "steps": [{"op": "replace", "staging_file_id_matches": False}, {"op": "replace"}]},
                 {"verdict": "refuse", "refusal_code": "LOCK_INTEGRITY_FAILED"}, rule_ids=["CR-LOCK-008"], positive_control_id="sec-d8-mc-recover-wt-1step-no-lin-admit"),
-        case_fn("sec-d8-mc2-recover-ms-create-target-present-staging", "crash_recover", "Draft.8 MC2: multi-step staging_written create with target_present=True retains journal",
+        case_fn("sec-d8-mc2-recover-ms-create-target-present-staging", "crash_recover", "Draft.8 MC2: multi-step staging_written create with target_present=true retains journal",
                 {"operation": "scope_commit", "phase": "staging_written", "linearization_step_index": 0, "steps": [{"op": "create", "target_present": True}, {"op": "replace"}]},
                 {"verdict": "refuse", "refusal_code": "LOCK_INTEGRITY_FAILED"}, rule_ids=["CR-LOCK-008"], positive_control_id="sec-d8-mc-recover-wt-1step-no-lin-admit"),
-        case_fn("sec-d8-mc2-recover-ms-replace-staging-corrupt", "crash_recover", "Draft.8 MC2: multi-step staging_written replace with staging_intact=False retains journal",
+        case_fn("sec-d8-mc2-recover-ms-replace-staging-corrupt", "crash_recover", "Draft.8 MC2: multi-step staging_written replace with staging_intact=false retains journal",
                 {"operation": "scope_commit", "phase": "staging_written", "linearization_step_index": 0, "steps": [{"op": "replace", "staging_intact": False}, {"op": "replace"}]},
                 {"verdict": "refuse", "refusal_code": "LOCK_INTEGRITY_FAILED"}, rule_ids=["CR-LOCK-008"], positive_control_id="sec-d8-mc-recover-wt-1step-no-lin-admit"),
         case_fn("sec-d8-mc2-recover-ms-delete-file-committing-admit", "crash_recover", "Draft.8 MC2: multi-step committing delete_file rolls forward cleanly",
                 {"operation": "scope_commit", "phase": "committing", "linearization_step_index": 0, "steps": [{"op": "delete_file", "target_present": False}, {"op": "replace"}]},
                 {"verdict": "admit", "refusal_code": None}, rule_ids=["CR-LOCK-008"]),
-        case_fn("sec-d8-mc2-recover-ms-committed-fid-mismatch", "crash_recover", "Draft.8 MC2: multi-step committed step target_present=True & file_id_matches=False retains journal",
+        case_fn("sec-d8-mc2-recover-ms-committed-fid-mismatch", "crash_recover", "Draft.8 MC2: multi-step committed step target_present=true & file_id_matches=false retains journal",
                 {"operation": "scope_commit", "phase": "committed", "linearization_step_index": 0, "steps": [{"op": "replace", "target_present": True, "file_id_matches": False}, {"op": "replace"}]},
                 {"verdict": "refuse", "refusal_code": "LOCK_INTEGRITY_FAILED"}, rule_ids=["CR-LOCK-008"], positive_control_id="sec-d8-mc2-recover-ms-delete-file-committing-admit"),
-        case_fn("sec-d8-mc2-recover-ms-preimage-create-target-present", "crash_recover", "Draft.8 MC2: multi-step preimage_verified create with target_present=True retains journal",
+        case_fn("sec-d8-mc2-recover-ms-preimage-create-target-present", "crash_recover", "Draft.8 MC2: multi-step preimage_verified create with target_present=true retains journal",
                 {"operation": "scope_commit", "phase": "preimage_verified", "linearization_step_index": 0, "steps": [{"op": "create", "target_present": True}, {"op": "replace"}]},
                 {"verdict": "refuse", "refusal_code": "LOCK_INTEGRITY_FAILED"}, rule_ids=["CR-LOCK-008"], positive_control_id="sec-d8-mc2-recover-ms-delete-file-committing-admit"),
         # run_policy_eval (L7765, L7814, L7845, L7859, L7861, L7882, L7888, L7961, L7996, L8019, L8021, L8090)
-        case_fn("sec-d8-mc2-policy-forbid-overlays-with-base-refused", "policy_eval", "Draft.8 MC2: system_policy_layer forbid_overlays=True with machine_base_context refuses CONFIG_KNOB_UNKNOWN",
+        case_fn("sec-d8-mc2-policy-forbid-overlays-with-base-refused", "policy_eval", "Draft.8 MC2: system_policy_layer forbid_overlays=true with machine_base_context refuses CONFIG_KNOB_UNKNOWN",
                 {"op": "system_policy_layer", "forbid_overlays": True, "machine_base_context": "base"},
                 {"verdict": "refuse", "refusal_code": "CONFIG_KNOB_UNKNOWN"}, rule_ids=["CR-PLCY-002"], positive_control_id="sec-crit04-policy-unconditional-monotone-machine-overridden"),
         case_fn("sec-d8-mc2-policy-standard-sensitive-optimistic-refused", "policy_eval", "Draft.8 MC2: system_policy_layer standard+sensitive+optimistic refuses NETWORK_ROUTE_CONFLICT",
@@ -4137,7 +4137,7 @@ def build_draft8_security_cases(
         # run_profile_gate (L10190, L10255, L10559, L10615, L10887, L10962, L10996, L11014, L11094, L11127, L11255, L11274, L11367, L11373, L11380)
         case_fn("sec-d8-mc2-launcher-win-trailing-fwd-slash", "profile_gate", "Draft.8 MC2: Windows manager_home ending in '/' refuses TREE_UNSAFE",
                 {"op": "launcher_render", "kind": "project_bin", "platform": "windows", "manager_home": "C:\\Curator\\home/", "alg": "sha256", "hex": h_a, "rel_posix_path": "bin/tool.exe"},
-                {"verdict": "refuse", "refusal_code": "TREE_UNSAFE"}, platforms=["windows"], rule_ids=["CR-LOCK-006"], positive_control_id="sec-d7-launcher-project-bin-windows-percent-escape-golden"),
+                {"verdict": "refuse", "refusal_code": "TREE_UNSAFE"}, platforms=["windows"], rule_ids=["CR-LOCK-006"], positive_control_id="sec-d7-launcher-project-bin-windows-verbatim-golden"),
         case_fn("sec-d8-mc2-launcher-wheel-nonstr-mod", "profile_gate", "Draft.8 MC2: wheel_entrypoint non-str module_name refuses WIRE_MEMBER",
                 {"op": "launcher_render", "kind": "wheel_entrypoint", "module_name": 123, "attr_name": "main"},
                 {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"}, module="tool-provisioning-v1", rule_ids=["PR-TOOL-004"], positive_control_id="sec-d10-w5b-launcher-wheel-entrypoint-admit"),
@@ -4168,7 +4168,7 @@ def build_draft8_security_cases(
         case_fn("sec-d8-mc2-osc-7501-utf8-bom-refused", "profile_gate", "Draft.8 MC2: osc_frame 7501 base64 decoding to UTF-8 BOM refuses OSC_FRAME_INVALID",
                 {"op": "osc_frame", "osc_kind": "7501", "frame": "\x1b]7501;" + base64.b64encode(b"\xef\xbb\xbf{}").decode("ascii") + "\x1b\\"},
                 {"verdict": "refuse", "refusal_code": "OSC_FRAME_INVALID"}, module="session-host-v1", rule_ids=["PR-SESS-005"], positive_control_id="osc-7501-admit-exact-4096-byte-boundary"),
-        case_fn("sec-d8-mc2-attended-ssh-no-tty-refused", "profile_gate", "Draft.8 MC2: attended_ssh tty_available=False refuses QUALIFICATION_REQUIRED",
+        case_fn("sec-d8-mc2-attended-ssh-no-tty-refused", "profile_gate", "Draft.8 MC2: attended_ssh tty_available=false refuses QUALIFICATION_REQUIRED",
                 {"op": "attended_ssh", "policy_enabled": True, "tty_available": False, "builtin_fido_provider": True, "openssh_version": "10.6"},
                 {"verdict": "refuse", "refusal_code": "QUALIFICATION_REQUIRED"}, module="attended-ssh-v1", rule_ids=["PR-ASSH-001"], positive_control_id="attended-ssh-admit-qualified-interactive-tty"),
         case_fn("sec-d8-mc2-attended-ssh-empty-ver-refused", "profile_gate", "Draft.8 MC2: attended_ssh empty openssh_version='' refuses QUALIFICATION_REQUIRED",
@@ -4178,7 +4178,7 @@ def build_draft8_security_cases(
                 {"op": "attended_ssh", "policy_enabled": True, "tty_available": True, "builtin_fido_provider": True, "openssh_version": "10.06"},
                 {"verdict": "refuse", "refusal_code": "QUALIFICATION_REQUIRED"}, module="attended-ssh-v1", rule_ids=["PR-ASSH-002"], positive_control_id="attended-ssh-admit-qualified-interactive-tty"),
         # run_trust_proof_gate (L11482, L11486, L11514, L11522, L11568, L11572, L11721, L12126, L12132)
-        case_fn("sec-d8-mc2-merkle-inc-nonint-idx", "trust_proof_gate", "Draft.8 MC2: merkle_inclusion boolean leaf_index=True refuses TICKET_PROOF_INVALID",
+        case_fn("sec-d8-mc2-merkle-inc-nonint-idx", "trust_proof_gate", "Draft.8 MC2: merkle_inclusion boolean leaf_index=true refuses TICKET_PROOF_INVALID",
                 {"op": "merkle_inclusion", "leaf_index": True, "tree_size": 1, "leaf_payload_hex": "00", "audit_path": [], "expected_root": "00" * 32},
                 {"verdict": "refuse", "refusal_code": "TICKET_PROOF_INVALID"}, module="registry-service-v1", rule_ids=["PR-REGS-002"], positive_control_id="registry-merkle-inclusion-admit"),
         case_fn("sec-d8-mc2-merkle-inc-idx-ge-size", "trust_proof_gate", "Draft.8 MC2: merkle_inclusion negative leaf_index=-1 refuses TICKET_PROOF_INVALID",
@@ -4215,7 +4215,7 @@ def build_draft8_security_cases(
         case_fn("sec-d8-mc2-noproxy-subdomain-match-admit", "no_proxy_match", "Draft.8 MC2: no_proxy_match leading-dot rule .example.com matches subdomain sub.example.com",
                 {"no_proxy": ".example.com", "target_host": "sub.example.com", "target_port": 443},
                 {"verdict": "admit", "refusal_code": None, "outputs": {"bypass_proxy": True, "matched_rule": ".example.com"}}, rule_ids=["CR-MNFT-010"]),
-        case_fn("sec-d8-mc2-http-307-cred-body-refused", "http_redirects", "Draft.8 MC2: http_redirects cross-origin 307 redirect with credential_bearing_body=True refuses TRANSPORT_ENDPOINT_DENIED",
+        case_fn("sec-d8-mc2-http-307-cred-body-refused", "http_redirects", "Draft.8 MC2: http_redirects cross-origin 307 redirect with credential_bearing_body=true refuses TRANSPORT_ENDPOINT_DENIED",
                 {"initial_url": "https://api.example/a", "initial_resolved_ips": ["93.184.216.34"], "credential_bearing_body": True, "hops": [{"status": 307, "location": "https://other.example/b", "resolved_ips": ["93.184.216.34"]}]},
                 {"verdict": "refuse", "refusal_code": "TRANSPORT_ENDPOINT_DENIED"}, rule_ids=["CR-MNFT-010"], positive_control_id="http-redirect-admit-exact-9-hops-boundary"),
         case_fn("sec-d8-mc2-idna-leading-combining-mark-refused", "repo_cache_key", "Draft.8 MC2: IDNA2008 label starting with combining mark (U+0301) refuses SCOPE_SOURCE_INVALID",
@@ -4233,7 +4233,7 @@ def build_draft8_security_cases(
         case_fn("sec-d8-mc2-host-stray-bracket-refused", "repo_cache_key", "Draft.8 MC2: Host with stray ']' refuses SCOPE_SOURCE_INVALID",
                 {"endpoint": "https://git].example/org/repo.git"},
                 {"verdict": "refuse", "refusal_code": "SCOPE_SOURCE_INVALID"}, rule_ids=["CR-MNFT-009"], positive_control_id="sec-d8-idna-u3007-pvalid-admit"),
-        case_fn("sec-d8-mc2-ownership-marker-corrupt-admit", "ownership_and_commands", "Draft.8 MC2: ownership_and_commands currentness marker_corrupt=True reports currentness='corrupt'",
+        case_fn("sec-d8-mc2-ownership-marker-corrupt-admit", "ownership_and_commands", "Draft.8 MC2: ownership_and_commands currentness marker_corrupt=true reports currentness='corrupt'",
                 {"op": "currentness", "marker_corrupt": True},
                 {"verdict": "admit", "refusal_code": None, "outputs": {"currentness": "corrupt"}}, rule_ids=["CR-LOCK-004"]),
         case_fn("sec-d8-mc2-ownership-win-dotted-cmd-refused", "ownership_and_commands", "Draft.8 MC2: ownership_and_commands Windows exported command containing '.' refuses PROTECTED_CMD_COLLISION",
@@ -4305,13 +4305,13 @@ def build_draft8_security_cases(
                 {"verdict": "refuse", "refusal_code": "OSC_FRAME_INVALID"}, module="session-host-v1", rule_ids=["PR-SESS-005"], positive_control_id="sec-d8-osc-7577-core-to-host-direction-admit"),
         case_fn("sec-d8-mc3-launcher-win-trailing-backslash-refused", "profile_gate", "Draft.8 MC3: Windows manager_home ending in backslash refuses TREE_UNSAFE",
                 {"op": "launcher_render", "kind": "project_bin", "platform": "windows", "manager_home": "C:\\Curator\\home\\", "alg": "sha256", "hex": h_a, "rel_posix_path": "bin/tool.exe"},
-                {"verdict": "refuse", "refusal_code": "TREE_UNSAFE"}, platforms=["windows"], rule_ids=["CR-LOCK-006"], positive_control_id="sec-d7-launcher-project-bin-windows-percent-escape-golden"),
+                {"verdict": "refuse", "refusal_code": "TREE_UNSAFE"}, platforms=["windows"], rule_ids=["CR-LOCK-006"], positive_control_id="sec-d7-launcher-project-bin-windows-verbatim-golden"),
         case_fn("sec-d8-mc3-launcher-win-unc-path-refused", "profile_gate", "Draft.8 MC3: Windows manager_home UNC path \\\\server\\share refuses TREE_UNSAFE",
                 {"op": "launcher_render", "kind": "project_bin", "platform": "windows", "manager_home": "\\\\server\\share", "alg": "sha256", "hex": h_a, "rel_posix_path": "bin/tool.exe"},
-                {"verdict": "refuse", "refusal_code": "TREE_UNSAFE"}, platforms=["windows"], rule_ids=["CR-LOCK-006"], positive_control_id="sec-d7-launcher-project-bin-windows-percent-escape-golden"),
+                {"verdict": "refuse", "refusal_code": "TREE_UNSAFE"}, platforms=["windows"], rule_ids=["CR-LOCK-006"], positive_control_id="sec-d7-launcher-project-bin-windows-verbatim-golden"),
         case_fn("sec-d8-mc3-launcher-nonstr-rel-posix-path", "profile_gate", "Draft.8 MC3: launcher_render project_bin non-str rel_posix_path=123 refuses WIRE_MEMBER",
                 {"op": "launcher_render", "kind": "project_bin", "platform": "linux", "manager_home": "/srv/curator", "alg": "sha256", "hex": h_a, "rel_posix_path": 123},
-                {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"}, rule_ids=["CR-LOCK-006"], positive_control_id="sec-d7-launcher-project-bin-windows-percent-escape-golden"),
+                {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"}, rule_ids=["CR-LOCK-006"], positive_control_id="sec-d7-launcher-project-bin-windows-verbatim-golden"),
         case_fn("sec-d8-mc3-script-worker-int-pycache-prefix", "profile_gate", "Draft.8 MC3: script_worker empty -X pycache_prefix= refuses PROVIDER_PROTOCOL_ERROR",
                 {"op": "script_worker", "script_path": f"/srv/curator/store/sha256/{h_a}/scripts/run.py", "python_flags": ["-E", "-s", "-B", "-P", "-S", "-X", "utf8", "-X", "pycache_prefix=", "--"], "script_in_sealed_store": True},
                 {"verdict": "refuse", "refusal_code": "PROVIDER_PROTOCOL_ERROR"}, module="script-worker-v1", rule_ids=["PR-SCRP-002"], positive_control_id="script-worker-admit-isolated-flags"),
@@ -4330,7 +4330,7 @@ def build_draft8_security_cases(
         case_fn("sec-d8-mc3-build-go-int-scan-path", "profile_gate", "Draft.8 MC3: build_go scan_files[0].path=123 refuses TREE_UNSAFE",
                 {"op": "build_go", "package_target": "./cmd/demo", "scan_files": [{"path": 123, "sha256": h_a}], "build_env": _base_go_env()},
                 {"verdict": "refuse", "refusal_code": "TREE_UNSAFE"}, module="build-go-v1", rule_ids=["PR-BLDG-001"], positive_control_id="build-go-scan-surface-admit-closed-dir-g12-c17"),
-        case_fn("sec-d8-mc3-mcp-gate-unknown-kind-null-endpoint-refused", "profile_gate", "Draft.8 MC3 (W2.3): mcp_gate server with unknown kind & endpoint=None fails closed with WIRE_MEMBER",
+        case_fn("sec-d8-mc3-mcp-gate-unknown-kind-null-endpoint-refused", "profile_gate", "Draft.8 MC3 (W2.3): mcp_gate server with unknown kind & endpoint=null fails closed with WIRE_MEMBER",
                 {"op": "mcp_gate", "action": "validate_entries", "mcp_entries": [{"name": "m1", "server": {"kind": "other", "endpoint": None}}]},
                 {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"}, module="mcp-v1", rule_ids=["PR-MCPV-001"], positive_control_id="sec-d7-mcp-gate-validate-entries-admit"),
         case_fn("sec-d8-mc3-project-ctx-bad-approved-copy-mods", "profile_gate", "Draft.8 MC3: project_context_gate approved_copy.modules=123 refuses WIRE_MEMBER",
@@ -4349,7 +4349,7 @@ def build_draft8_security_cases(
                 {"op": "build_go", "package_target": "./cmd/demo", "go_embeds": ["?git/config"], "scan_files": [{"path": "go.mod", "sha256": h_a}, {"path": "cmd/demo/main.go", "sha256": h_b}], "build_env": _base_go_env()},
                 {"verdict": "refuse", "refusal_code": "SCOPE_SOURCE_INVALID"}, module="build-go-v1", rule_ids=["PR-BLDG-001"], positive_control_id="sec-d8-mc3-go-embed-dot-prefix-safe-admit"),
         # --- run_policy_eval ---
-        case_fn("sec-d8-mc3-policy-forbid-overlays-no-base-admit", "policy_eval", "Draft.8 MC3: system_policy_layer forbid_overlays=True without machine_base_context admits",
+        case_fn("sec-d8-mc3-policy-forbid-overlays-no-base-admit", "policy_eval", "Draft.8 MC3: system_policy_layer forbid_overlays=true without machine_base_context admits",
                 {"op": "system_policy_layer", "forbid_overlays": True},
                 {"verdict": "admit", "refusal_code": None}, rule_ids=["CR-PLCY-002"]),
         case_fn("sec-d8-mc3-policy-standard-sensitive-strict-admit", "policy_eval", "Draft.8 MC3: system_policy_layer standard + sensitive + strict admits cleanly",
@@ -4383,7 +4383,7 @@ def build_draft8_security_cases(
                 {"op": "session_import_policy", "posture": "standard", "system_cross_vendor": "deny", "system_locked": False, "cli_cross_vendor": "allow"},
                 {"verdict": "refuse", "refusal_code": "POLICY_WIDENING_FORBIDDEN"}, module="session-import-v1", rule_ids=["PR-SIMP-004"], positive_control_id="sec-d8-session-import-sensitive-egress-gateway-admit"),
         # --- run_cli_contract_gate ---
-        case_fn("sec-d8-mc3-headless-confirm-digest-req-true-admit", "cli_contract_gate", "Draft.8 MC3: headless_and_confirm digest_bound_consent=True with requires_confirm=True and confirm_digest_matches=True admits",
+        case_fn("sec-d8-mc3-headless-confirm-digest-req-true-admit", "cli_contract_gate", "Draft.8 MC3: headless_and_confirm digest_bound_consent=true with requires_confirm=true and confirm_digest_matches=true admits",
                 {"op": "headless_and_confirm", "requires_confirm": True, "digest_bound_consent": True, "tty_all_three": False, "confirm_digest_matches": True},
                 {"verdict": "admit", "refusal_code": None}, rule_ids=["CR-CLI-003"]),
         case_fn("sec-d8-mc3-claims-empty-volume-uuid", "cli_contract_gate", "Draft.8 MC3: claims_check workspace_file_id empty volume_uuid='' refuses WIRE_MEMBER",
@@ -4392,7 +4392,7 @@ def build_draft8_security_cases(
         case_fn("sec-d8-mc3-claims-nonlist-existing", "cli_contract_gate", "Draft.8 MC3: claims_check check_conflict non-list existing_claims=123 refuses WIRE_MEMBER",
                 {"op": "claims_check", "action": "check_conflict", "existing_claims": 123, "incoming": {}},
                 {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"}, rule_ids=["CR-CLI-005"], positive_control_id="sec-d6-claims-two-shared-total-sort-by-lease-id-admit"),
-        case_fn("sec-d8-mc3-claims-rekey-no-lock-held", "cli_contract_gate", "Draft.8 MC3: claims_check rekey_parent_leaf claims_lock_held=False refuses LEASE_CONFLICT",
+        case_fn("sec-d8-mc3-claims-rekey-no-lock-held", "cli_contract_gate", "Draft.8 MC3: claims_check rekey_parent_leaf claims_lock_held=false refuses LEASE_CONFLICT",
                 {"op": "claims_check", "action": "rekey_parent_leaf", "claims_lock_held": False, "already_start_requested": False, "lease_id": "l1", "fencing_token": 1, "parent_leaf_key": "parent_leaf:linux:2049:2:" + ("a" * 16), "workspace_file_id": base_fid, "existing_claims": []},
                 {"verdict": "refuse", "refusal_code": "LEASE_CONFLICT"}, rule_ids=["CR-CLI-005"], positive_control_id="sec-d5-claims-rekey-parent-leaf-atomic-admit"),
         case_fn("sec-d8-mc3-claims-rekey-int-lease-id", "cli_contract_gate", "Draft.8 MC3: claims_check rekey_parent_leaf non-str lease_id=123 refuses WIRE_MEMBER",
@@ -4441,7 +4441,7 @@ def build_draft8_security_cases(
                 {"alg": 123, "threshold_policy": {"alg": "ml-dsa-65", "m": 1, "pks": [kat_m65["pubkey"]]}, "sigs": [], "digest_hex": kat_m65["digest_hex"]},
                 {"verdict": "refuse", "refusal_code": "CRYPTO_ALG_UNSUPPORTED"}, rule_ids=["CR-WIRE-007"], positive_control_id="sec-d8-clock-skew-zero-admit"),
         case_fn("sec-d8-mc3-crypto-threshold-int-sig-entry", "crypto_policy", "Draft.8 MC3: threshold_policy sigs=[123] refuses CRYPTO_SIGNATURE_INVALID",
-                {"alg": "ml-dsa-65", "threshold_policy": {"alg": "ml-dsa-65", "m": 1, "pks": [kat_m65["pubkey"]]}, "pinned_policy_sha256": hashlib.sha256(cv.jcs_encode({"alg": "ml-dsa-65", "m": 1, "pks": [kat_m65["pubkey"]]}).encode("utf-8")).hexdigest(), "sigs": [123], "digest_hex": kat_m65["digest_hex"]},
+                {"alg": "ml-dsa-65", "threshold_policy": {"alg": "ml-dsa-65", "m": 1, "pks": [kat_m65["pubkey"]]}, "pinned_policy_sha256": hashlib.sha256(vx.jcs_encode({"alg": "ml-dsa-65", "m": 1, "pks": [kat_m65["pubkey"]]}).encode("utf-8")).hexdigest(), "sigs": [123], "digest_hex": kat_m65["digest_hex"]},
                 {"verdict": "refuse", "refusal_code": "CRYPTO_SIGNATURE_INVALID"}, rule_ids=["CR-WIRE-007"], positive_control_id="sec-d8-clock-skew-zero-admit"),
         case_fn("sec-d8-mc3-crypto-int-alg-refused", "crypto_policy", "Draft.8 MC3: bare alg=123 refuses CRYPTO_ALG_UNSUPPORTED",
                 {"alg": 123},
@@ -4465,39 +4465,39 @@ def build_draft8_security_cases(
         case_fn("sec-d8-mc3-wire-cli-env-close-mismatched-obl-rc", "wire_validate", "Draft.8 MC3: curator-cli-envelope/2 verdict='close' with obligation refusal_code differing from envelope refusal_code refuses WIRE_MEMBER",
                 {"doc": {"type": "curator-cli-envelope/2", "spec_version": "2.0.0-draft.8", "verb": "doctor", "verdict": "close", "exit_code": 2, "refusal_code": "TRUST_REVOKED_PERMANENT", "evidence_class": "observed_runtime", "complete": True, "obligations": [{"kind": "durable_close", "closure_scope": f"log:{h_a}", "refusal_code": "TRUST_LOG_COMPROMISED", "status": "committed"}], "warnings": [], "data": None}},
                 {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"}, rule_ids=["CR-CLI-001"], positive_control_id="sec-d8-wire-provider-refuse-payload-admit"),
-        case_fn("sec-d8-mc3-wire-attach-ro-matching-binding-admit", "wire_validate", "Draft.8 MC3: session-host/1 attach[read_only=True] with matching optional binding admits cleanly",
+        case_fn("sec-d8-mc3-wire-attach-ro-matching-binding-admit", "wire_validate", "Draft.8 MC3: session-host/1 attach[read_only=true] with matching optional binding admits cleanly",
                 {"doc": {"type": "curator-provider-envelope/2", "direction": "request", "role": "session-host/1", "provider_id": "rex-host", "operation": "attach", "operation_id": "a" * 32, "deadline_ms": 10000, "binding": {"session_id": "ses-0123456789abcdef", "launch_id": "b" * 32}, "payload": {"session_id": "ses-0123456789abcdef", "launch_id": "b" * 32, "read_only": True, "read_capability_token": "2" * 64}}, "enabled_modules": ["core", "session-host-v1"]},
                 {"verdict": "admit", "refusal_code": None, "outputs": {"type": "curator-provider-envelope/2"}}, module="session-host-v1", rule_ids=["CR-PROV-008"]),
         case_fn("sec-d8-mc3-wire-status-matching-binding-admit", "wire_validate", "Draft.8 MC3: session-host/1 status with matching optional binding admits cleanly",
                 {"doc": {"type": "curator-provider-envelope/2", "direction": "request", "role": "session-host/1", "provider_id": "rex-host", "operation": "status", "operation_id": "a" * 32, "deadline_ms": 10000, "binding": {"session_id": "ses-0123456789abcdef", "launch_id": "b" * 32}, "payload": {"session_id": "ses-0123456789abcdef", "launch_id": "b" * 32, "read_capability_token": "2" * 64}}, "enabled_modules": ["core", "session-host-v1"]},
                 {"verdict": "admit", "refusal_code": None, "outputs": {"type": "curator-provider-envelope/2"}}, module="session-host-v1", rule_ids=["CR-PROV-008"]),
         # --- run_crash_recover ---
-        case_fn("sec-d8-mc3-recover-wt-committed-missing-target", "crash_recover", "Draft.8 MC3: worktree_create committed with target_present=False retains journal",
+        case_fn("sec-d8-mc3-recover-wt-committed-missing-target", "crash_recover", "Draft.8 MC3: worktree_create committed with target_present=false retains journal",
                 {"operation": "worktree_create", "phase": "committed", "target_present": False, "file_id_matches": True},
                 {"verdict": "refuse", "refusal_code": "LOCK_INTEGRITY_FAILED"}, conformance_class="core-launch", rule_ids=["CR-LOCK-013"], positive_control_id="sec-d8-recover-multistep-worktree-create-dispatches-wt-admit"),
-        case_fn("sec-d8-mc3-recover-wt-step-not-present-fid-false-admit", "crash_recover", "Draft.8 MC3: worktree_create step target_present=False & file_id_matches=False rolls back cleanly",
+        case_fn("sec-d8-mc3-recover-wt-step-not-present-fid-false-admit", "crash_recover", "Draft.8 MC3: worktree_create step target_present=false & file_id_matches=false rolls back cleanly",
                 {"operation": "worktree_create", "phase": "prepared", "steps": [{"op": "create", "target_present": False, "file_id_matches": False}, {"op": "replace"}], "linearization_step_index": 0},
                 {"verdict": "admit", "refusal_code": None}, conformance_class="core-launch", rule_ids=["CR-LOCK-013"]),
-        case_fn("sec-d8-mc3-recover-ms-prepared-parent-mismatch", "crash_recover", "Draft.8 MC3: multi-step prepared parent_dir_file_id_matches=False retains journal",
+        case_fn("sec-d8-mc3-recover-ms-prepared-parent-mismatch", "crash_recover", "Draft.8 MC3: multi-step prepared parent_dir_file_id_matches=false retains journal",
                 {"operation": "scope_commit", "phase": "prepared", "linearization_step_index": 0, "steps": [{"op": "replace", "parent_dir_file_id_matches": False}, {"op": "replace"}]},
                 {"verdict": "refuse", "refusal_code": "LOCK_INTEGRITY_FAILED"}, rule_ids=["CR-LOCK-008"], positive_control_id="sec-d8-mc2-recover-ms-delete-file-committing-admit"),
-        case_fn("sec-d8-mc3-recover-ms-prepared-staging-fid-false-admit", "crash_recover", "Draft.8 MC3: multi-step prepared (not staging_written) ignores staging_file_id_matches=False and rolls back cleanly",
+        case_fn("sec-d8-mc3-recover-ms-prepared-staging-fid-false-admit", "crash_recover", "Draft.8 MC3: multi-step prepared (not staging_written) ignores staging_file_id_matches=false and rolls back cleanly",
                 {"operation": "scope_commit", "phase": "prepared", "linearization_step_index": 0, "steps": [{"op": "replace", "staging_file_id_matches": False}, {"op": "replace"}]},
                 {"verdict": "admit", "refusal_code": None}, rule_ids=["CR-LOCK-008"]),
-        case_fn("sec-d8-mc3-recover-ms-committed-delete-admit", "crash_recover", "Draft.8 MC3: multi-step committed delete_file (target_present=False) cleans committed journal",
+        case_fn("sec-d8-mc3-recover-ms-committed-delete-admit", "crash_recover", "Draft.8 MC3: multi-step committed delete_file (target_present=false) cleans committed journal",
                 {"operation": "scope_commit", "phase": "committed", "linearization_step_index": 0, "steps": [{"op": "delete_file", "committed": True, "target_present": False}, {"op": "replace", "committed": True, "target_present": True}]},
                 {"verdict": "admit", "refusal_code": None}, rule_ids=["CR-LOCK-008"]),
-        case_fn("sec-d8-mc3-recover-ms-committed-replace-missing-target", "crash_recover", "Draft.8 MC3: multi-step committed replace target_present=False retains journal",
+        case_fn("sec-d8-mc3-recover-ms-committed-replace-missing-target", "crash_recover", "Draft.8 MC3: multi-step committed replace target_present=false retains journal",
                 {"operation": "scope_commit", "phase": "committed", "linearization_step_index": 0, "steps": [{"op": "replace", "committed": True, "target_present": False}, {"op": "replace", "committed": True}]},
                 {"verdict": "refuse", "refusal_code": "LOCK_INTEGRITY_FAILED"}, rule_ids=["CR-LOCK-008"], positive_control_id="sec-d8-mc3-recover-ms-committed-delete-admit"),
-        case_fn("sec-d8-mc3-recover-ms-preimage-parent-mismatch", "crash_recover", "Draft.8 MC3: multi-step preimage_verified parent_dir_file_id_matches=False retains journal",
+        case_fn("sec-d8-mc3-recover-ms-preimage-parent-mismatch", "crash_recover", "Draft.8 MC3: multi-step preimage_verified parent_dir_file_id_matches=false retains journal",
                 {"operation": "scope_commit", "phase": "preimage_verified", "linearization_step_index": 0, "steps": [{"op": "replace", "parent_dir_file_id_matches": False}, {"op": "replace"}]},
                 {"verdict": "refuse", "refusal_code": "LOCK_INTEGRITY_FAILED"}, rule_ids=["CR-LOCK-008"], positive_control_id="sec-d8-mc3-recover-ms-committed-delete-admit"),
-        case_fn("sec-d8-mc3-recover-ms-preimage-del-absent-fid-false-admit", "crash_recover", "Draft.8 MC3: multi-step preimage_verified delete_file target_present=False & file_id_matches=False rolls back cleanly",
+        case_fn("sec-d8-mc3-recover-ms-preimage-del-absent-fid-false-admit", "crash_recover", "Draft.8 MC3: multi-step preimage_verified delete_file target_present=false & file_id_matches=false rolls back cleanly",
                 {"operation": "scope_commit", "phase": "preimage_verified", "linearization_step_index": 0, "steps": [{"op": "delete_file", "target_present": False, "file_id_matches": False}, {"op": "replace"}]},
                 {"verdict": "admit", "refusal_code": None}, rule_ids=["CR-LOCK-008"]),
         # --- run_home_launch_gate ---
-        case_fn("sec-d8-mc3-home-bind-unattended-configured-admit", "home_launch_gate", "Draft.8 MC3: credential_domain_check unattended=True with configured_domain admits cleanly",
+        case_fn("sec-d8-mc3-home-bind-unattended-configured-admit", "home_launch_gate", "Draft.8 MC3: credential_domain_check unattended=true with configured_domain admits cleanly",
                 {"op": "credential_domain_check", "unattended": True, "configured_domain": "native_per_home"},
                 {"verdict": "admit", "refusal_code": None}, rule_ids=["CR-HOME-003"]),
         case_fn("sec-d8-mc3-lease-refusal-fd-neg1-refused", "home_launch_gate", "Draft.8 MC3: lease_and_exec refusal_fd=-1 (<3 and not in reserved_fds) refuses WIRE_MEMBER",
@@ -4519,13 +4519,13 @@ def build_draft8_security_cases(
         case_fn("sec-d8-mc3-marker-owned-file-vs-dir-prefix-refused", "ownership_and_commands", "Draft.8 MC3: marker_check owned_paths ['a', 'A/b'] casefold prefix collision refuses TREE_UNSAFE",
                 {"op": "marker_check", "owned_paths": ["a", "A/b"], "actual_entries": []},
                 {"verdict": "refuse", "refusal_code": "TREE_UNSAFE"}, rule_ids=["CR-LOCK-004"], positive_control_id="sec-d9-pos-marker-check-admit"),
-        case_fn("sec-d8-mc3-marker-owned-dir-then-file-refused", "ownership_and_commands", "Draft.8 MC3: marker_check owned_paths ['A/b', 'a'] dir-then-file collision refuses TREE_UNSAFE",
+        case_fn("sec-d8-mc3-marker-owned-dir-then-file-refused", "ownership_and_commands", "Draft.8 MC3: marker_check owned_paths with paths A/b and a, dir-then-file collision refuses TREE_UNSAFE",
                 {"op": "marker_check", "owned_paths": ["A/b", "a"], "actual_entries": []},
                 {"verdict": "refuse", "refusal_code": "TREE_UNSAFE"}, rule_ids=["CR-LOCK-004"], positive_control_id="sec-d9-pos-marker-check-admit"),
         case_fn("sec-d8-mc3-marker-actual-file-vs-dir-prefix-refused", "ownership_and_commands", "Draft.8 MC3: marker_check actual_entries ['a', 'A/b'] collision refuses TREE_UNSAFE",
                 {"op": "marker_check", "owned_paths": ["a"], "actual_entries": [{"path": "a"}, {"path": "A/b"}]},
                 {"verdict": "refuse", "refusal_code": "TREE_UNSAFE"}, rule_ids=["CR-LOCK-004"], positive_control_id="sec-d9-pos-marker-check-admit"),
-        case_fn("sec-d8-mc3-marker-actual-dir-then-file-refused", "ownership_and_commands", "Draft.8 MC3: marker_check actual_entries ['A/b', 'a'] dir-then-file collision refuses TREE_UNSAFE",
+        case_fn("sec-d8-mc3-marker-actual-dir-then-file-refused", "ownership_and_commands", "Draft.8 MC3: marker_check actual_entries with paths A/b and a, dir-then-file collision refuses TREE_UNSAFE",
                 {"op": "marker_check", "owned_paths": ["A/b"], "actual_entries": [{"path": "A/b"}, {"path": "a"}]},
                 {"verdict": "refuse", "refusal_code": "TREE_UNSAFE"}, rule_ids=["CR-LOCK-004"], positive_control_id="sec-d9-pos-marker-check-admit"),
         case_fn("sec-d8-mc3-command-linux-dotted-cmd-admit", "ownership_and_commands", "Draft.8 MC3: command_check on linux allows non-Windows-suffix dotted command 'my.tool'",
@@ -4538,13 +4538,13 @@ def build_draft8_security_cases(
         case_fn("sec-d8-mc3-noproxy-int-target-refused", "no_proxy_match", "Draft.8 MC3: no_proxy_match non-str target_host=123 refuses SCOPE_SOURCE_INVALID",
                 {"no_proxy": "example.com", "target_host": 123, "target_port": 443},
                 {"verdict": "refuse", "refusal_code": "SCOPE_SOURCE_INVALID"}, rule_ids=["CR-MNFT-010"], positive_control_id="sec-d8-mc2-noproxy-subdomain-match-admit"),
-        case_fn("sec-d8-mc3-noproxy-leading-dot-does-not-match-apex", "no_proxy_match", "Draft.8 MC3: no_proxy_match '.example.com' does NOT match apex 'example.com' (bypass_proxy=False)",
+        case_fn("sec-d8-mc3-noproxy-leading-dot-does-not-match-apex", "no_proxy_match", "Draft.8 MC3: no_proxy_match '.example.com' does NOT match apex 'example.com' (bypass_proxy=false)",
                 {"no_proxy": ".example.com", "target_host": "example.com", "target_port": 443},
                 {"verdict": "admit", "refusal_code": None, "outputs": {"bypass_proxy": False, "matched_rule": None}}, rule_ids=["CR-MNFT-010"]),
-        case_fn("sec-d8-mc3-http-307-cross-origin-no-cred-body-admit", "http_redirects", "Draft.8 MC3: http_redirects cross-origin 307 with credential_bearing_body=False admits cleanly",
+        case_fn("sec-d8-mc3-http-307-cross-origin-no-cred-body-admit", "http_redirects", "Draft.8 MC3: http_redirects cross-origin 307 with credential_bearing_body=false admits cleanly",
                 {"initial_url": "https://api.example/a", "initial_resolved_ips": ["93.184.216.34"], "credential_bearing_body": False, "hops": [{"status": 307, "location": "https://other.example/b", "resolved_ips": ["93.184.216.34"]}]},
                 {"verdict": "admit", "refusal_code": None}, rule_ids=["CR-MNFT-010"]),
-        case_fn("sec-d8-mc3-http-plain-allowlist-rejects-http-scheme", "http_redirects", "Draft.8 MC3: http_redirects bare hostname allowlist 'api.example' refuses http://api.example:80/a even with allow_http=True",
+        case_fn("sec-d8-mc3-http-plain-allowlist-rejects-http-scheme", "http_redirects", "Draft.8 MC3: http_redirects bare hostname allowlist 'api.example' refuses http://api.example:80/a even with allow_http=true",
                 {"initial_url": "http://api.example:80/a", "initial_resolved_ips": ["93.184.216.34"], "allow_http": True, "allowed_endpoints": ["api.example"], "hops": []},
                 {"verdict": "refuse", "refusal_code": "TRANSPORT_ENDPOINT_DENIED"}, rule_ids=["CR-MNFT-010"], positive_control_id="sec-d8-mc3-http-307-cross-origin-no-cred-body-admit"),
         # --- IDNA2008 / host / v1_translate ---
@@ -4601,10 +4601,10 @@ def build_draft8_security_cases(
                 {"op": "compose_knobs", "address": ["profile", "min_instruction_version"], "higher": "1.0.0-1", "lower": "1.0.0-alpha"},
                 {"verdict": "admit", "refusal_code": None, "outputs": {"effective": "1.0.0-alpha", "overridden": False}}, rule_ids=["CR-PLCY-003"]),
         # run_policy_eval L7948, L7955, L7957
-        case_fn("sec-d8-mc4-policy-compose-superset-only-noncli-weaker-admit", "policy_eval", "Draft.8 MC4: compose_knobs crypto.denied_algorithms non-CLI weaker lower merges monotonically (overridden=True)",
+        case_fn("sec-d8-mc4-policy-compose-superset-only-noncli-weaker-admit", "policy_eval", "Draft.8 MC4: compose_knobs crypto.denied_algorithms non-CLI weaker lower merges monotonically (overridden=true)",
                 {"op": "compose_knobs", "address": ["crypto", "denied_algorithms"], "higher": ["rsa-pss-3072"], "lower": [], "lower_is_cli": False},
                 {"verdict": "admit", "refusal_code": None, "outputs": {"effective": ["rsa-pss-3072"], "overridden": True}}, rule_ids=["CR-PLCY-003"]),
-        case_fn("sec-d8-mc4-policy-compose-disposable-midstar-narrow-admit", "policy_eval", "Draft.8 MC4: compose_knobs workspace.disposable_patterns 'tmp/a*b' subsumes literal 'tmp/axb'",
+        case_fn("sec-d8-mc4-policy-compose-disposable-midstar-narrow-admit", "policy_eval", "Draft.8 MC4: compose_knobs workspace.disposable_patterns pattern tmp/a*b subsumes literal tmp/axb",
                 {"op": "compose_knobs", "address": ["workspace", "disposable_patterns"], "higher": ["tmp/a*b"], "lower": ["tmp/axb"], "lower_is_cli": False},
                 {"verdict": "admit", "refusal_code": None, "outputs": {"effective": ["tmp/axb"], "overridden": False}}, rule_ids=["CR-PLCY-003"]),
         case_fn("sec-d8-mc4-policy-compose-disposable-twostar-eq-admit", "policy_eval", "Draft.8 MC4: compose_knobs workspace.disposable_patterns identical 2-star segment 'tmp/a*b*c' subsumes itself",
@@ -4627,10 +4627,10 @@ def build_draft8_security_cases(
                 {"op": "gateway_and_passthrough", "passthrough_args": ["--x-y"], "denied_permission_selectors": ["--xy"]},
                 {"verdict": "refuse", "refusal_code": "PASSTHROUGH_ARG_DENIED"}, rule_ids=["CR-HOME-005"], positive_control_id="sec-d8-mc4-denied-sel-rhs-safe-dash-admit"),
         # run_cli_contract_gate L9502, L9776
-        case_fn("sec-d8-mc4-headless-explicit-true-confirm-digest-admit", "cli_contract_gate", "Draft.8 MC4: headless_and_confirm non_interactive_flag=True + requires_confirm=True + confirm_digest_matches=True admits",
+        case_fn("sec-d8-mc4-headless-explicit-true-confirm-digest-admit", "cli_contract_gate", "Draft.8 MC4: headless_and_confirm non_interactive_flag=true + requires_confirm=true + confirm_digest_matches=true admits",
                 {"op": "headless_and_confirm", "non_interactive_flag": True, "requires_confirm": True, "confirm_digest_matches": True},
                 {"verdict": "admit", "refusal_code": None, "outputs": {"headless": True, "confirmed": True}}, rule_ids=["CR-CLI-003"]),
-        case_fn("sec-d8-mc4-claims-rekey-no-lock-with-matching-claim", "cli_contract_gate", "Draft.8 MC4: claims_check rekey_parent_leaf claims_lock_held=False (with valid matching claim) refuses LEASE_CONFLICT",
+        case_fn("sec-d8-mc4-claims-rekey-no-lock-with-matching-claim", "cli_contract_gate", "Draft.8 MC4: claims_check rekey_parent_leaf claims_lock_held=false (with valid matching claim) refuses LEASE_CONFLICT",
                 {"op": "claims_check", "action": "rekey_parent_leaf", "claims_lock_held": False, "already_start_requested": False, "lease_id": "l1", "fencing_token": 1, "parent_leaf_key": "parent_leaf:linux:2049:2:" + ("a" * 16), "workspace_file_id": base_fid, "existing_claims": [{"key_kind": "parent_leaf", "key": "parent_leaf:linux:2049:2:" + ("a" * 16), "mode": "exclusive", "lease_id": "l1", "fencing_token": 1}]},
                 {"verdict": "refuse", "refusal_code": "LEASE_CONFLICT"}, rule_ids=["CR-CLI-005"], positive_control_id="sec-d8-mc3-claims-rekey-matching-boot-and-unrelated-claims-admit"),
         # run_ownership_and_commands L7067, L7075
@@ -4641,7 +4641,7 @@ def build_draft8_security_cases(
                 {"op": "marker_check", "owned_paths": ["x"], "actual_entries": [{"path": "x"}, {"path": "sub/.DS_Store"}, {"path": "SUB/.DS_Store"}]},
                 {"verdict": "refuse", "refusal_code": "TREE_UNSAFE"}, rule_ids=["CR-LOCK-004"], positive_control_id="sec-d9-pos-marker-check-admit"),
         # run_no_proxy_match L6217
-        case_fn("sec-d8-mc4-noproxy-leading-dot-unrelated-host-false", "no_proxy_match", "Draft.8 MC4: no_proxy_match '.example.com' does NOT match unrelated 'other.org' (bypass_proxy=False)",
+        case_fn("sec-d8-mc4-noproxy-leading-dot-unrelated-host-false", "no_proxy_match", "Draft.8 MC4: no_proxy_match '.example.com' does NOT match unrelated 'other.org' (bypass_proxy=false)",
                 {"no_proxy": ".example.com", "target_host": "other.org", "target_port": 443},
                 {"verdict": "admit", "refusal_code": None, "outputs": {"bypass_proxy": False, "matched_rule": None}}, rule_ids=["CR-MNFT-010"]),
         # run_http_redirects L6127 + _endpoint_in_allowlist L6021
@@ -4681,7 +4681,7 @@ def build_draft8_security_cases(
         case_fn("sec-d8-mc5-dep-resolve-diamond-same-best-admit", "dependency_resolve", "Draft.8 MC5: dependency_resolve diamond re-evaluating identical best selection (cmp_res==0) admits cleanly",
                 {"roots": [{"name": "a", "source_id": "git:s1", "dir": "a", "range": ">=1.0.0"}], "sources": {"git:s1": {"tags": {"v1.0.0": "1" * 40}, "commits": {"1" * 40: {"a": {"name": "a", "dependencies": [{"name": "b", "source": "git:s1", "dir": "b", "range": ">=1.0.0"}, {"name": "c", "source": "git:s1", "dir": "c", "range": ">=1.0.0"}]}, "b": {"name": "b", "dependencies": []}, "c": {"name": "c", "dependencies": [{"name": "b", "source": "git:s1", "dir": "b", "range": ">=1.0.0"}]}}}}}},
                 {"verdict": "admit", "refusal_code": None}, rule_ids=["CR-MNFT-008"]),
-        case_fn("sec-d8-mc5-recover-ms-committing-publish-dir-staging-fid-mismatch", "crash_recover", "Draft.8 MC5: multi-step committing publish_dir step with staging_file_id_matches=False (other flags True) retains journal",
+        case_fn("sec-d8-mc5-recover-ms-committing-publish-dir-staging-fid-mismatch", "crash_recover", "Draft.8 MC5: multi-step committing publish_dir step with staging_file_id_matches=false (other flags true) retains journal",
                 {"operation": "scope_commit", "phase": "committing", "linearization_step_index": 0, "steps": [{"op": "replace", "committed": True}, {"op": "publish_dir", "committed": False, "staging_file_id_matches": False, "sealed_before_verify": True, "generation_manifest_matches": True, "all_files_and_binaries_match": True}]},
                 {"verdict": "refuse", "refusal_code": "LOCK_INTEGRITY_FAILED"}, rule_ids=["CR-LOCK-008"], positive_control_id="sec-d8-mc3-recover-ms-committed-delete-admit"),
         case_fn("sec-d8-mc5-build-go-gocache-backslash-refused", "profile_gate", "Draft.8 MC5: build_go POSIX GOCACHE containing backslash refuses CONTAINMENT_UNAVAILABLE",

@@ -12,16 +12,16 @@ import copy
 import hashlib
 from typing import Any, Callable
 
-import curator_verifier as cv
+import _vector_expectations as vx
 
 
 def _req_digest(operation: str, payload: dict[str, Any]) -> str:
-    canon = cv.jcs_encode({"operation": operation, "payload": payload}, allow_signed_int=True, allow_lf=True, allow_tab=True).encode("utf-8")
+    canon = vx.jcs_encode({"operation": operation, "payload": payload}).encode("utf-8")
     return "sha256:" + hashlib.sha256(canon).hexdigest()
 
 
 def build_draft10_w4b_security_cases(
-    ctx: cv.SpecContext,
+    ctx: vx.FixtureContext,
     case_fn: Callable[..., dict[str, Any]],
     *,
     d_a: str,
@@ -217,7 +217,7 @@ def build_draft10_w4b_security_cases(
         "expires_at_unix": now_t + 86400,
     }
     witness_digest_val = "sha256:" + hashlib.sha256(
-        b"curator-route-witness-digest/2\x00" + cv.jcs_encode(witness_body).encode("utf-8")
+        b"curator-route-witness-digest/2\x00" + vx.jcs_encode(witness_body).encode("utf-8")
     ).hexdigest()
     valid_witness = dict(witness_body)
     valid_witness["witness_digest"] = witness_digest_val
@@ -317,7 +317,7 @@ def build_draft10_w4b_security_cases(
             "protocol": "https_connect",
             "auth_mode": "proxy_authorization_basic_token",
             "auth_username": "curator-gw",
-            "zone_header": "X-Egress-Zone",
+            "zone_header": "X-Relay-Zone",
             "require_zone_echo": True,
             "tls_min_version": "1.2",
             "ca_bundle_path": None,
@@ -1038,7 +1038,7 @@ def build_draft10_w4b_security_cases(
     wit_eq = {
         **wit_eq_body,
         "witness_digest": "sha256:" + hashlib.sha256(
-            b"curator-route-witness-digest/2\x00" + cv.jcs_encode(wit_eq_body).encode("utf-8")
+            b"curator-route-witness-digest/2\x00" + vx.jcs_encode(wit_eq_body).encode("utf-8")
         ).hexdigest(),
         "signatures": [{"alg": "ml-dsa-65", "key_id": "qual-key-1", "sig": "A" * 4412}],
     }
@@ -1665,25 +1665,25 @@ def build_draft10_w4b_security_cases(
             rule_ids=["CR-CLI-001", "CR-CLI-002"],
         ),
         case_fn(
-            "w4b-wire-min-spec-ver-exact-draft10-admit",
+            "w4b-wire-min-spec-ver-exact-draft11-admit",
             "wire_validate",
-            "wire_validate min_spec_version='2.0.0-draft.10' matches default supported_spec_version and admits",
-            {"doc": {"type": "curator-skill/2", "name": "s", "version": "1.0.0", "min_spec_version": "2.0.0-draft.10"}},
+            "wire_validate min_spec_version='2.0.0-draft.11' matches default supported_spec_version and admits",
+            {"doc": {"type": "curator-skill/2", "name": "s", "version": "1.0.0", "min_spec_version": "2.0.0-draft.11"}},
             {"verdict": "admit", "refusal_code": None},
             module="core",
             conformance_class="core-store",
             rule_ids=["CR-MNFT-003"],
         ),
         case_fn(
-            "w4b-wire-min-spec-ver-future-draft11-refused",
+            "w4b-wire-min-spec-ver-future-draft12-refused",
             "wire_validate",
-            "wire_validate min_spec_version='2.0.0-draft.11' > default 2.0.0-draft.10 refuses MANIFEST_INVALID",
-            {"doc": {"type": "curator-skill/2", "name": "s", "version": "1.0.0", "min_spec_version": "2.0.0-draft.11"}},
+            "wire_validate min_spec_version='2.0.0-draft.12' > default 2.0.0-draft.11 refuses MANIFEST_INVALID",
+            {"doc": {"type": "curator-skill/2", "name": "s", "version": "1.0.0", "min_spec_version": "2.0.0-draft.12"}},
             {"verdict": "refuse", "refusal_code": "MANIFEST_INVALID"},
             module="core",
             conformance_class="core-store",
             rule_ids=["CR-MNFT-003"],
-            positive_control_id="w4b-wire-min-spec-ver-exact-draft10-admit",
+            positive_control_id="w4b-wire-min-spec-ver-exact-draft11-admit",
         ),
     ])
 
@@ -2887,7 +2887,7 @@ def build_draft10_w4b_security_cases(
                 "system_enabled_local_models": True,
                 "system_allow_attached_local_model": True,
                 "lifecycle_mode": "attached",
-                "attached_endpoint": "http://[::1]:8080/v1",
+                "attached_endpoint": "http://[::1]:8080",
             },
             {"verdict": "admit", "refusal_code": None},
             module="network-gateway-v1",
@@ -3244,7 +3244,7 @@ def build_draft10_w4b_security_cases(
             {"verdict": "refuse", "refusal_code": "POLICY_WIDENING_FORBIDDEN"},
             module="model-fetcher-v1",
             rule_ids=["PR-MFET-002"],
-            positive_control_id="w4b-mfet-https-admit",
+            positive_control_id="w4b-mfet-bittorrent-opt-in-admit",
         ),
         case_fn(
             "w4b-mfet-bittorrent-opt-in-admit",

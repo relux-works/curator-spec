@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Unified 2-Scope Registry & Canonical Shared <manager-home> Layout (SPEC-02, SPEC-03, SPEC-06). Legacy 'global' scope collapses into reserved profile 'default'. Project locks live strictly under <manager-home>/locks/scope-project-<root_hash32>.lock (never inside mutable .agents/) and machine-local per-root project ownership lives at <manager-home>/projects/<project_id>/roots/<root_hash32>/ownership.json so .agents/ is 100% portable Git-tracked state.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.10",
+  "version": "2.0.0-draft.11",
   "resource_id_tuple": ["scope", "kind", "source_id", "dir", "name"],
   "reserved_default_profile": "default",
   "scopes": [
@@ -28,7 +28,34 @@
       "description": "Named machine scope (with reserved profile 'default' acting as the machine-wide default scope) supporting layered overlays, immutable generation-digest generations, managed homes, and explicit --profile / CURATOR_PROFILE selection."
     }
   ],
+  "lock_ranks": {
+    "trust.lock": 0,
+    "home-<home_id>.lock": 1,
+    "claims.lock": 2,
+    "scope-project-<root_hash32>.lock": 3,
+    "scope-profile-<name>.lock": 3,
+    "catalogs/<id>.lock": 3,
+    "gateways/<id>.lock": 3,
+    "local-model.lock": 4,
+    "store.lock": 4,
+    "generation.lock": 5
+  },
+  "model_journal_operations": ["model_install", "model_remove", "model_gc"],
   "canonical_layout": {
+    "launch_defaults": "<manager-home>/launch-defaults.json",
+    "gateway_profile": "<manager-home>/gateways/<id>.json",
+    "gateway_lock": "<manager-home>/locks/gateways/<id>.lock",
+    "gateway_epoch": "<manager-home>/state/gateways/<id>.epoch",
+    "gateway_slot_bindings": "<manager-home>/state/gateways/slots.json",
+    "route_witness": "<manager-home>/trust/route-witnesses/<witness_digest_hex>.json",
+    "catalog_index": "<manager-home>/catalogs/<id>/catalog.json",
+    "catalog_lock": "<manager-home>/locks/catalogs/<id>.lock",
+    "local_model_profile": "<manager-home>/models/profiles/<id>.json",
+    "local_model_lock": "<manager-home>/locks/local-model.lock",
+    "model_blob": "<manager-home>/models/blobs/sha256/<hex64>",
+    "model_staging": "<manager-home>/models/.staging/<tx_id>",
+    "model_holders": "<manager-home>/state/models/<id>/holders.json",
+    "local_socket": "<manager-home>/r/<12hex>.sock",
     "machine_config": "<manager-home>/config.json",
     "providers_dir": "<manager-home>/providers/<provider_id>",
     "workspace_trust": "<manager-home>/trust/workspace-trust.json",

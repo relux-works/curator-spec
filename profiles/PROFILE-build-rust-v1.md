@@ -1,6 +1,6 @@
 # PROFILE-build-rust-v1: Offline Contained Cargo Source Builds (`rust-v1`)
 
-- **Version:** `2.0.0-draft.10`
+- **Version:** `2.0.0-draft.11`
 - **Status:** `decided`
 - **Module ID:** `build-rust-v1` (registered in [`registry/modules.json`](../registry/modules.json))
 - **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-02`](../spec/SPEC-02-manifests-and-scopes.md), [`SPEC-03`](../spec/SPEC-03-state-locks-and-store.md), [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md)
@@ -44,8 +44,8 @@ This profile specifies reproducible, offline Rust (`cargo`) CLI tool builds over
 ## 5. Exact Refusal Precedence Order
 
 1. `MODULE_UNSUPPORTED` — `build-rust-v1` disabled.
-2. `WIRE_MEMBER` — malformed or non-list Cargo manifest/target/workspace input fields.
-3. `TREE_UNSAFE` / `MANIFEST_INVALID` — missing `Cargo.lock`, symlink, `.cargo/config*` or `rust-toolchain*` present, or escaping path dependency / workspace member / build script.
+2. `TREE_UNSAFE` / `RESOURCE_LIMIT_EXCEEDED` — malformed or unsafe source inventory, CR-LOCK-005 failure, Cargo configuration, toolchain overrides, patch or replace directives.
+3. `WIRE_MEMBER` for non-array Cargo list fields, then `TREE_UNSAFE` for unsafe referenced paths, then `MANIFEST_INVALID` for missing Cargo.toml or Cargo.lock.
 4. `ARTIFACT_POLICY_DENIED` — unapproved source in `hardened`, or non-object, non-string, or non-allowlisted `build_env` entries (`DEC-26`).
 5. `BOUNDARY_VERSION_BELOW_FLOOR` — `rustc`/`cargo` below floor.
 6. `CONTAINMENT_UNAVAILABLE` — OS containment unavailable or unsafe/shared temp path for Cargo / `build.rs`.

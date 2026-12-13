@@ -152,7 +152,7 @@
     },
     "pending_recovery": {
       "type": "boolean",
-      "description": "True when an unrecovered crash journal or unreconciled start_requested lease was observed."
+      "description": "Set to true when an unrecovered crash journal or unreconciled start_requested lease was observed."
     },
     "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
     "evidence_class": { "type": "string", "enum": ["observed", "declared"] },
@@ -449,9 +449,180 @@
         }
       },
       "then": { "properties": { "data": { "$ref": "#/$defs/CliDataSessionConvert" } } }
+    },
+    {
+      "if": {
+        "required": ["verdict", "verb"],
+        "properties": {"verdict": {"const": "admit"}, "verb": {"enum": ["catalog list"]}}
+      },
+      "then": {"required": ["data"], "properties": {"data": {"$ref": "#/$defs/CliDataCatalog", "required": ["items"]}}}
+    },
+    {
+      "if": {
+        "required": ["verdict", "verb"],
+        "properties": {
+          "verdict": {"const": "admit"},
+          "verb": {"enum": ["catalog add", "catalog update", "catalog install", "catalog status", "catalog remove"]}
+        }
+      },
+      "then": {
+        "required": ["data"],
+        "properties": {"data": {"$ref": "#/$defs/CliDataCatalog", "required": ["catalog_id"]}}
+      }
+    },
+    {
+      "if": {
+        "required": ["verdict", "verb"],
+        "properties": {"verdict": {"const": "admit"}, "verb": {"enum": ["gateway list"]}}
+      },
+      "then": {"required": ["data"], "properties": {"data": {"$ref": "#/$defs/CliDataGateway", "required": ["items"]}}}
+    },
+    {
+      "if": {
+        "required": ["verdict", "verb"],
+        "properties": {
+          "verdict": {"const": "admit"},
+          "verb": {
+            "enum": [
+              "gateway add",
+              "gateway status",
+              "gateway login",
+              "gateway logout",
+              "gateway sync",
+              "gateway alias",
+              "gateway remove"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": ["data"],
+        "properties": {"data": {"$ref": "#/$defs/CliDataGateway", "required": ["gateway_id"]}}
+      }
+    },
+    {
+      "if": {
+        "required": ["verdict", "verb"],
+        "properties": {"verdict": {"const": "admit"}, "verb": {"enum": ["local-model list", "local-model recommend"]}}
+      },
+      "then": {"required": ["data"], "properties": {"data": {"$ref": "#/$defs/CliDataLocalModel", "required": ["items"]}}}
+    },
+    {
+      "if": {
+        "required": ["verdict", "verb"],
+        "properties": {
+          "verdict": {"const": "admit"},
+          "verb": {
+            "enum": [
+              "local-model status",
+              "local-model pull",
+              "local-model install",
+              "local-model start",
+              "local-model stop",
+              "local-model remove"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": ["data"],
+        "properties": {"data": {"$ref": "#/$defs/CliDataLocalModel", "required": ["model_profile_id"]}}
+      }
     }
   ],
   "$defs": {
+    "CliDataCatalog": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "catalog_id": {"$ref": "curator-common.schema.json#/$defs/SafeName"},
+        "catalog_digest": {"$ref": "curator-common.schema.json#/$defs/TaggedDigest"},
+        "currentness": {"enum": ["current", "stale", "drifted", "unavailable"]},
+        "profile_name": {"$ref": "curator-common.schema.json#/$defs/SafeName"},
+        "gateway_id": {"$ref": "curator-common.schema.json#/$defs/SafeName"},
+        "changed": {"type": "boolean"},
+        "items": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["catalog_id"],
+            "properties": {
+              "catalog_id": {"$ref": "curator-common.schema.json#/$defs/SafeName"},
+              "catalog_digest": {"$ref": "curator-common.schema.json#/$defs/TaggedDigest"},
+              "currentness": {"enum": ["current", "stale", "drifted", "unavailable"]},
+              "profile_name": {"$ref": "curator-common.schema.json#/$defs/SafeName"},
+              "gateway_id": {"$ref": "curator-common.schema.json#/$defs/SafeName"},
+              "changed": {"type": "boolean"}
+            }
+          }
+        }
+      },
+      "oneOf": [{"required": ["catalog_id"]}, {"required": ["items"], "maxProperties": 1}]
+    },
+    "CliDataGateway": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "gateway_id": {"$ref": "curator-common.schema.json#/$defs/SafeName"},
+        "ready": {"type": "boolean"},
+        "auth_state": {"enum": ["not_required", "authenticated", "login_required", "expired", "revoked", "unavailable"]},
+        "revocation_epoch": {"$ref": "curator-common.schema.json#/$defs/Uint53"},
+        "alias": {"$ref": "curator-common.schema.json#/$defs/SafeName"},
+        "changed": {"type": "boolean"},
+        "items": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["gateway_id"],
+            "properties": {
+              "gateway_id": {"$ref": "curator-common.schema.json#/$defs/SafeName"},
+              "ready": {"type": "boolean"},
+              "auth_state": {"enum": ["not_required", "authenticated", "login_required", "expired", "revoked", "unavailable"]},
+              "revocation_epoch": {"$ref": "curator-common.schema.json#/$defs/Uint53"},
+              "alias": {"$ref": "curator-common.schema.json#/$defs/SafeName"},
+              "changed": {"type": "boolean"}
+            }
+          }
+        }
+      },
+      "oneOf": [{"required": ["gateway_id"]}, {"required": ["items"], "maxProperties": 1}]
+    },
+    "CliDataLocalModel": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "model_profile_id": {"$ref": "curator-common.schema.json#/$defs/SafeName"},
+        "engine": {"$ref": "curator-common.schema.json#/$defs/SafeName"},
+        "running": {"type": "boolean"},
+        "active_holders": {"$ref": "curator-common.schema.json#/$defs/Uint53"},
+        "bundle_sha256": {"$ref": "curator-common.schema.json#/$defs/TaggedDigest"},
+        "total_bytes": {"$ref": "curator-common.schema.json#/$defs/Uint53"},
+        "changed": {"type": "boolean"},
+        "items": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["model_profile_id"],
+            "properties": {
+              "model_profile_id": {"$ref": "curator-common.schema.json#/$defs/SafeName"},
+              "engine": {"$ref": "curator-common.schema.json#/$defs/SafeName"},
+              "running": {"type": "boolean"},
+              "active_holders": {"$ref": "curator-common.schema.json#/$defs/Uint53"},
+              "bundle_sha256": {"$ref": "curator-common.schema.json#/$defs/TaggedDigest"},
+              "total_bytes": {"$ref": "curator-common.schema.json#/$defs/Uint53"},
+              "changed": {"type": "boolean"}
+            }
+          }
+        }
+      },
+      "oneOf": [{"required": ["model_profile_id"]}, {"required": ["items"], "maxProperties": 1}]
+    },
     "CliRefusalData": {
       "description": "Closed structured diagnostic data payload permitted on non-admit CLI verdicts (refuse, close, pending_close) alongside null (SPEC-07 CR-CLI-002, DEC-10).",
       "type": "object",

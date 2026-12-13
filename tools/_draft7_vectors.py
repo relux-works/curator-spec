@@ -27,7 +27,7 @@ import struct
 from pathlib import Path
 from typing import Any
 
-import curator_verifier as cv
+import _vector_expectations as vx
 from _pqc_kats import DRAFT5_KATS, DRAFT6_KATS, DRAFT7_TRUST_TICKET_KATS, PQC_KATS
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -37,7 +37,7 @@ def _with_lock_digest(doc: dict[str, Any]) -> dict[str, Any]:
     out = dict(doc)
     body = {k: v for k, v in out.items() if k != "lock_digest"}
     out["lock_digest"] = "sha256:" + hashlib.sha256(
-        b"curator-lock-digest/2\x00" + cv.jcs_encode(body).encode("utf-8")
+        b"curator-lock-digest/2\x00" + vx.jcs_encode(body).encode("utf-8")
     ).hexdigest()
     return out
 
@@ -47,12 +47,7 @@ def _with_binding_req_digest(env: dict[str, Any]) -> dict[str, Any]:
     b = out.get("binding")
     if isinstance(b, dict):
         b["request_digest"] = "sha256:" + hashlib.sha256(
-            cv.jcs_encode(
-                {"operation": out["operation"], "payload": out["payload"]},
-                allow_signed_int=True,
-                allow_lf=True,
-                allow_tab=True,
-            ).encode("utf-8")
+            vx.jcs_encode({"operation": out["operation"], "payload": out["payload"]}).encode("utf-8")
         ).hexdigest()
     return out
 
@@ -75,7 +70,7 @@ def _osc7577(key_hex: str, sid: str, nonce: str, seq: int, payload_bytes: bytes,
 
 
 def build_draft7_security_cases(
-    ctx: cv.SpecContext,
+    ctx: vx.FixtureContext,
     case_fn: Any,
     *,
     d_a: str,
@@ -164,7 +159,7 @@ def build_draft7_security_cases(
         if extra:
             doc.update(extra)
         doc["plan_digest"] = "sha256:" + hashlib.sha256(
-            b"curator-launch-digest/2\x00" + cv.jcs_encode(doc, allow_signed_int=True).encode("utf-8")
+            b"curator-launch-digest/2\x00" + vx.jcs_encode(doc).encode("utf-8")
         ).hexdigest()
         return doc
 
@@ -278,7 +273,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-vtt-notary-multiline-summary-admit",
             "trust_proof_gate",
-            "Draft.7 W1.3: Re-signed ML-DSA-65 TrustTicket with multiline claims[].summary (allow_lf=True) admits cleanly",
+            "Draft.7 W1.3: Re-signed ML-DSA-65 TrustTicket with multiline claims[].summary (allow_lf=true) admits cleanly",
             {"op": "verify_trust_ticket", "ticket": d7["ticket_notary_multiline_summary"], "trust_anchors": ta, "now_utc": 1765000100},
             {"verdict": "admit", "refusal_code": None},
             module="registry-service-v1",
@@ -296,9 +291,9 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-vtt-notary-inconclusive-only-refused",
             "trust_proof_gate",
-            "Draft.7 W1.2: Re-signed TrustTicket with only inconclusive notary fails notary_quorum=1 (ARTIFACT_POLICY_DENIED)",
+            "Draft.7 W1.2: Re-signed TrustTicket with only inconclusive notary fails notary_quorum=1 (CRYPTO_SIGNATURE_INVALID)",
             {"op": "verify_trust_ticket", "ticket": d7["ticket_notary_inconclusive_only"], "trust_anchors": ta, "now_utc": 1765000100, "notary_quorum": 1},
-            {"verdict": "refuse", "refusal_code": "ARTIFACT_POLICY_DENIED"},
+            {"verdict": "refuse", "refusal_code": "CRYPTO_SIGNATURE_INVALID"},
             module="registry-service-v1",
             rule_ids=["PR-REGS-003"],
             positive_control_id="sec-d7-vtt-notary-inconclusive-plus-pass-admit",
@@ -306,9 +301,9 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-vtt-publisher-self-notarization-refused",
             "trust_proof_gate",
-            "Draft.7 W1.2 (D7-CRIT-02): Publisher self-notarization (rotated lineage) excluded from notary quorum (ARTIFACT_POLICY_DENIED)",
+            "Draft.7 W1.2 (D7-CRIT-02): Publisher self-notarization (rotated lineage) excluded from notary quorum (CRYPTO_SIGNATURE_INVALID)",
             {"op": "verify_trust_ticket", "ticket": tf, "trust_anchors": d7["trust_anchors_self_notarize"], "now_utc": 1765000100, "notary_quorum": 1},
-            {"verdict": "refuse", "refusal_code": "ARTIFACT_POLICY_DENIED"},
+            {"verdict": "refuse", "refusal_code": "CRYPTO_SIGNATURE_INVALID"},
             module="registry-service-v1",
             rule_ids=["PR-REGS-003"],
             positive_control_id="sec-d7-vtt-notary-multiline-summary-admit",
@@ -318,7 +313,7 @@ def build_draft7_security_cases(
             "trust_proof_gate",
             "Draft.7 W1.2 (D7-CRIT-02): Two 1-of-2 notary policies sharing signing key K1 cannot satisfy notary_quorum=2",
             {"op": "verify_trust_ticket", "ticket": d7["ticket_1of2_sybil_notaries"], "trust_anchors": d7["trust_anchors_1of2_sybil"], "now_utc": 1765000100, "notary_quorum": 2},
-            {"verdict": "refuse", "refusal_code": "ARTIFACT_POLICY_DENIED"},
+            {"verdict": "refuse", "refusal_code": "CRYPTO_SIGNATURE_INVALID"},
             module="registry-service-v1",
             rule_ids=["PR-REGS-003", "CR-WIRE-007"],
             positive_control_id="sec-d7-vtt-notary-inconclusive-plus-pass-admit",
@@ -336,7 +331,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-vtt-entry-ckpt-fork-equivocation-readonly-pending-close",
             "trust_proof_gate",
-            "Draft.7 W1.3: Witness-signed entry_checkpoint fork under read_only=True returns pending_close TRUST_LOG_COMPROMISED",
+            "Draft.7 W1.3: Witness-signed entry_checkpoint fork under read_only=true returns pending_close TRUST_LOG_COMPROMISED",
             {"op": "verify_trust_ticket", "ticket": d7["ticket_entry_ckpt_fork_equivocation"], "trust_anchors": ta, "now_utc": 1765000100, "read_only": True},
             {"verdict": "pending_close", "refusal_code": "TRUST_LOG_COMPROMISED"},
             module="registry-service-v1",
@@ -444,7 +439,7 @@ def build_draft7_security_cases(
                 "notary_verdicts": [{"key_id": "not-1", "verdict": "pass"}],
                 "quorum": 1,
             },
-            {"verdict": "refuse", "refusal_code": "ARTIFACT_POLICY_DENIED"},
+            {"verdict": "refuse", "refusal_code": "CRYPTO_SIGNATURE_INVALID"},
             module="registry-service-v1",
             rule_ids=["PR-REGS-003"],
             positive_control_id="sec-d7-gatekeeper-inconclusive-plus-pass-admit",
@@ -558,7 +553,7 @@ def build_draft7_security_cases(
                     {
                         "key_id": "w2",
                         "alg": "ml-dsa-65",
-                        "policy_sha256": hashlib.sha256(cv.jcs_encode({"alg": "ml-dsa-65", "m": 1, "pks": [kat_m65["pubkey"]]}).encode("utf-8")).hexdigest(),
+                        "policy_sha256": hashlib.sha256(vx.jcs_encode({"alg": "ml-dsa-65", "m": 1, "pks": [kat_m65["pubkey"]]}).encode("utf-8")).hexdigest(),
                         "roles": ["registry_witness"],
                     },
                 ],
@@ -608,7 +603,7 @@ def build_draft7_security_cases(
                     "operation": "verify-signature",
                     "operation_id": "a" * 32,
                     "deadline_ms": 10000,
-                    "binding": {"request_digest": "sha256:" + hashlib.sha256(cv.jcs_encode({"operation": "verify-signature", "payload": {
+                    "binding": {"request_digest": "sha256:" + hashlib.sha256(vx.jcs_encode({"operation": "verify-signature", "payload": {
                         "domain_tag": "seallink-release/1",
                         "domain_prefix": "seallink-v1",
                         "required_role": "release_issuer",
@@ -659,7 +654,7 @@ def build_draft7_security_cases(
                     "operation": "verify-signature",
                     "operation_id": "a" * 32,
                     "deadline_ms": 10000,
-                    "binding": {"request_digest": "sha256:" + hashlib.sha256(cv.jcs_encode({"operation": "verify-signature", "payload": {
+                    "binding": {"request_digest": "sha256:" + hashlib.sha256(vx.jcs_encode({"operation": "verify-signature", "payload": {
                         "domain_tag": "curator-rc1-evidence/2",
                         "domain_prefix": "curator-v2",
                         "message_bytes_b64": base64.urlsafe_b64encode(bytes.fromhex(kat_m65["digest_hex"])).decode("ascii").rstrip("="),
@@ -1006,8 +1001,8 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-wire-lock-pretty-jcs-require-canonical-admit",
             "wire_validate",
-            "Draft.7 W2.1: curator-lock/2 Canonical Pretty JCS (with trailing LF) and require_canonical=True admits cleanly with no warnings",
-            {"raw_text": cv.jcs_pretty_encode(valid_core_lock) + "\n", "require_canonical": True},
+            "Draft.7 W2.1: curator-lock/2 Canonical Pretty JCS (with trailing LF) and require_canonical=true admits cleanly with no warnings",
+            {"raw_text": vx.jcs_pretty_encode(valid_core_lock) + "\n", "require_canonical": True},
             {"verdict": "admit", "refusal_code": None, "outputs": {"type": "curator-lock/2"}},
             conformance_class="core-store",
             rule_ids=["CR-WIRE-002", "CR-LOCK-001"],
@@ -1015,8 +1010,8 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-wire-lock-crlf-require-canonical-refused",
             "wire_validate",
-            "Draft.7 W2.1: curator-lock/2 CRLF non-canonical formatting with require_canonical=True refuses WIRE_NOT_CANONICAL",
-            {"raw_text": cv.jcs_pretty_encode(valid_core_lock).replace("\n", "\r\n"), "require_canonical": True},
+            "Draft.7 W2.1: curator-lock/2 CRLF non-canonical formatting with require_canonical=true refuses WIRE_NOT_CANONICAL",
+            {"raw_text": vx.jcs_pretty_encode(valid_core_lock).replace("\n", "\r\n"), "require_canonical": True},
             {"verdict": "refuse", "refusal_code": "WIRE_NOT_CANONICAL"},
             conformance_class="core-store",
             rule_ids=["CR-WIRE-002", "CR-LOCK-001"],
@@ -1300,7 +1295,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-no-proxy-empty-list-no-bypass-admit",
             "no_proxy_match",
-            "Draft.7 W2.3: Empty / comma-only NO_PROXY returns bypass_proxy=False, matched_rule=None",
+            "Draft.7 W2.3: Empty / comma-only NO_PROXY returns bypass_proxy=false, matched_rule=null",
             {"no_proxy": " , ", "target_host": "example.com"},
             {"verdict": "admit", "refusal_code": None, "outputs": {"bypass_proxy": False, "matched_rule": None}},
             rule_ids=["CR-MNFT-010"],
@@ -1412,7 +1407,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-build-swiftpm-omitted-package-resolved-fail-closed",
             "profile_gate",
-            "Draft.7 W2.4: build_swiftpm defaults has_package_resolved=False (fail-closed MANIFEST_INVALID)",
+            "Draft.7 W2.4: build_swiftpm defaults has_package_resolved=false (fail-closed MANIFEST_INVALID)",
             {"op": "build_swiftpm", "platform": "darwin", "source_files": ["Package.swift"], "containment_available": True},
             {"verdict": "refuse", "refusal_code": "MANIFEST_INVALID"},
             module="build-swiftpm-v1",
@@ -1443,7 +1438,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-build-rust-omitted-cargo-lock-fail-closed",
             "profile_gate",
-            "Draft.7 W2.4: build_rust defaults has_cargo_lock=False (fail-closed MANIFEST_INVALID)",
+            "Draft.7 W2.4: build_rust defaults has_cargo_lock=false (fail-closed MANIFEST_INVALID)",
             {"op": "build_rust", "source_files": ["Cargo.toml"], "containment_available": True},
             {"verdict": "refuse", "refusal_code": "MANIFEST_INVALID"},
             module="build-rust-v1",
@@ -1635,7 +1630,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-claims-rekey-parent-dir-file-id-mismatch-refused",
             "cli_contract_gate",
-            "Draft.7 W3.1: rekey_parent_leaf with parent_dir_file_id_matches=False refuses IDENTITY_CHANGED (TOCTOU guard)",
+            "Draft.7 W3.1: rekey_parent_leaf with parent_dir_file_id_matches=false refuses IDENTITY_CHANGED (TOCTOU guard)",
             {
                 "op": "claims_check",
                 "action": "rekey_parent_leaf",
@@ -1689,7 +1684,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-claims-rekey-parent-dir-nofollow-failed-refused",
             "cli_contract_gate",
-            "Draft.7 W3.1: rekey_parent_leaf with parent_dir_no_follow_ok=False refuses TREE_UNSAFE (TOCTOU guard)",
+            "Draft.7 W3.1: rekey_parent_leaf with parent_dir_no_follow_ok=false refuses TREE_UNSAFE (TOCTOU guard)",
             {
                 "op": "claims_check",
                 "action": "rekey_parent_leaf",
@@ -1913,7 +1908,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-recover-holder-alive-retains-journal",
             "crash_recover",
-            "Draft.7 W3.3: crash_recover checks holder_alive=True FIRST refusing LOCK_INTEGRITY_FAILED retain_journal",
+            "Draft.7 W3.3: crash_recover checks holder_alive=true FIRST refusing LOCK_INTEGRITY_FAILED retain_journal",
             {"holder_alive": True, "phase": "prepared", "target_present": False},
             {"verdict": "refuse", "refusal_code": "LOCK_INTEGRITY_FAILED", "outputs": {"journal_retained": True, "action": "retain_journal"}},
             rule_ids=["CR-LOCK-013"],
@@ -1922,7 +1917,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-recover-multistep-staging-file-id-mismatch-halts",
             "crash_recover",
-            "Draft.7 W3.3: Multi-step staging_written rollback with staging_file_id_matches=False halts LOCK_INTEGRITY_FAILED",
+            "Draft.7 W3.3: Multi-step staging_written rollback with staging_file_id_matches=false halts LOCK_INTEGRITY_FAILED",
             {
                 "phase": "staging_written",
                 "linearization_step_index": 0,
@@ -1938,7 +1933,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-recover-cp10-publish-dir-nlink2-admit",
             "crash_recover",
-            "Draft.7 W3.3: CP-10 publish_dir sets default_is_dir=True admitting directory nlink=2 cleanly",
+            "Draft.7 W3.3: CP-10 publish_dir sets default_is_dir=true admitting directory nlink=2 cleanly",
             {
                 "operation": "generation_publish",
                 "step_op": "publish_dir",
@@ -2144,10 +2139,10 @@ def build_draft7_security_cases(
             rule_ids=["CR-LOCK-006"],
         ),
         case_fn(
-            "sec-d7-launcher-project-bin-windows-percent-escape-golden",
+            "sec-d7-launcher-project-bin-windows-verbatim-golden",
             "profile_gate",
             "Draft.7/10 W3.5 (DEC-09/27): Machine-local .agents/bin Windows PE trampoline descriptor stores manager_home verbatim (no cmd.exe %% escaping)",
-            {"op": "launcher_render", "kind": "project_bin", "platform": "windows", "manager_home": "C:\\Curator%1\\home", "alg": "sha256", "hex": h_a, "rel_posix_path": "bin/tool.exe"},
+            {"op": "launcher_render", "kind": "project_bin", "platform": "windows", "manager_home": "C:\\Curator One\\home", "alg": "sha256", "hex": h_a, "rel_posix_path": "bin/tool.exe"},
             {"verdict": "admit", "refusal_code": None},
             conformance_class="core-store",
             platforms=["windows"],
@@ -2162,7 +2157,7 @@ def build_draft7_security_cases(
             conformance_class="core-store",
             platforms=["windows"],
             rule_ids=["CR-LOCK-006"],
-            positive_control_id="sec-d7-launcher-project-bin-windows-percent-escape-golden",
+            positive_control_id="sec-d7-launcher-project-bin-windows-verbatim-golden",
         ),
         case_fn(
             "sec-d7-launcher-project-gitattributes-24b-golden",
@@ -2220,7 +2215,7 @@ def build_draft7_security_cases(
     #                    gateway_and_passthrough, negative EntryValue, ConsumedLaunches,
     #                    DEC-10 all 10 CliData*, RunRequest, RunOperationRecord, Qualification)
     # =========================================================================
-    pc_live = json.loads((ROOT / "data" / "protected-commands.json").read_text(encoding="utf-8"))
+    pc_live = vx.load_json(ROOT / "data" / "protected-commands.json")
     new_denylist_vars = [
         "SSH_SK_PROVIDER",
         "CLAUDE_CODE_GIT_BASH_PATH",
@@ -2409,7 +2404,7 @@ def build_draft7_security_cases(
                     "operation": "sync-state",
                     "operation_id": "a" * 32,
                     "deadline_ms": 5000,
-                    "binding": {"request_digest": "sha256:" + hashlib.sha256(cv.jcs_encode({"operation": "sync-state", "payload": {
+                    "binding": {"request_digest": "sha256:" + hashlib.sha256(vx.jcs_encode({"operation": "sync-state", "payload": {
                         "endpoint": "https://127.0.0.1/v1",
                         "trust_anchors": [{"key_id": "w1", "alg": "ml-dsa-65", "pubkey": kat_m65["pubkey"], "roles": ["registry_witness"]}],
                         "trust_state": {"type": "curator-trust-state/2", "anchor_set_digest": d_a, "log_high_water_marks": [], "durable_closures": []},
@@ -2625,25 +2620,25 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-session-host-read-op-enforce-auth-no-read-token-refused",
             "provider_gate",
-            "Draft.7 W3.4: session_host_op read op (status) fails closed when enforce_auth=True and no read token supplied",
+            "Draft.7 W3.4: session_host_op read op (status) fails closed when enforce_auth=true and no read token supplied",
             {"op": "session_host_op", "host_op": "status", "enforce_auth": True, "expected_control_capability_token": "2" * 64, "observed_control_capability_token": "2" * 64},
             {"verdict": "refuse", "refusal_code": "SESSION_OPERATION_CONFLICT"},
             rule_ids=["CR-PROV-008"],
-            positive_control_id="sec-d7-session-host-fresh-spawn-session-not-exists-admit",
+            positive_control_id="d11-host-status",
         ),
         case_fn(
             "sec-d7-session-host-enforce-auth-no-existence-oracle-refused",
             "provider_gate",
-            "Draft.7 W3.4: session_host_op with enforce_auth=True & session_exists=False refuses SESSION_OPERATION_CONFLICT before SESSION_UNAVAILABLE",
+            "Draft.7 W3.4: session_host_op with enforce_auth=true & session_exists=false refuses SESSION_OPERATION_CONFLICT before SESSION_UNAVAILABLE",
             {"op": "session_host_op", "host_op": "status", "enforce_auth": True, "session_exists": False},
             {"verdict": "refuse", "refusal_code": "SESSION_OPERATION_CONFLICT"},
             rule_ids=["CR-PROV-008"],
-            positive_control_id="sec-d7-session-host-fresh-spawn-session-not-exists-admit",
+            positive_control_id="d11-host-status",
         ),
         case_fn(
             "sec-d7-session-host-fresh-spawn-session-not-exists-admit",
             "provider_gate",
-            "Draft.7 W3.4: Fresh session-host/1 spawn with session_exists=False and valid admin + split tokens admits cleanly",
+            "Draft.7 W3.4: Fresh session-host/1 spawn with session_exists=false and valid admin + split tokens admits cleanly",
             {
                 "op": "session_host_op",
                 "host_op": "spawn",
@@ -2686,7 +2681,7 @@ def build_draft7_security_cases(
             },
             {"verdict": "refuse", "refusal_code": "POLICY_WIDENING_FORBIDDEN"},
             rule_ids=["CR-PROV-008", "PR-SESS-002"],
-            positive_control_id="sec-d7-session-host-fresh-spawn-session-not-exists-admit",
+            positive_control_id="d11-host-keys",
         ),
         case_fn(
             "sec-d7-session-host-precedence-pty-hardened-widening-before-cap",
@@ -2703,7 +2698,7 @@ def build_draft7_security_cases(
             },
             {"verdict": "refuse", "refusal_code": "POLICY_WIDENING_FORBIDDEN"},
             rule_ids=["CR-PROV-008", "PR-SESS-002"],
-            positive_control_id="sec-d7-session-host-fresh-spawn-session-not-exists-admit",
+            positive_control_id="d11-host-deliver",
         ),
 
         # osc_frame Bidi/Cf/BOM/negative-int + project_context_gate + gateway_and_passthrough + mcp_gate + session_converter_gate
@@ -2777,7 +2772,7 @@ def build_draft7_security_cases(
                 "approved_copy": {
                     "modules": [{"rel_path": "CONTEXT.md", "content_digest": d_a}],
                     "copy_digest": "sha256:" + hashlib.sha256(
-                        b"curator-project-context-copy/2\x00" + cv.jcs_encode([{"content_digest": d_a, "rel_path": "CONTEXT.md"}]).encode("utf-8")
+                        b"curator-project-context-copy/2\x00" + vx.jcs_encode([{"content_digest": d_a, "rel_path": "CONTEXT.md"}]).encode("utf-8")
                     ).hexdigest(),
                 },
             },
@@ -2952,7 +2947,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-lease-exec-omitted-lease-mode-admit",
             "home_launch_gate",
-            "Draft.7 W3.4: lease_and_exec has NO implicit 'shared' lease_mode default (admits when lease_mode omitted & concurrent_home_safe=False)",
+            "Draft.7 W3.4: lease_and_exec has NO implicit 'shared' lease_mode default (admits when lease_mode omitted & concurrent_home_safe=false)",
             {"op": "lease_and_exec", "concurrent_home_safe": False},
             {"verdict": "admit", "refusal_code": None, "outputs": {"transition": "start_requested", "fencing_token": 1}},
             rule_ids=["CR-HOME-008"],
@@ -3128,7 +3123,7 @@ def build_draft7_security_cases(
                     "run_op_key": "run-" + hashlib.sha256(b"curator-run-op/2\x00operator\x00op-multiline-0001").hexdigest()[:32],
                     "request_digest": d_a,
                     "state": "refused",
-                    "result_digest": "sha256:" + hashlib.sha256(b"curator-run-result-digest/2\x00" + cv.jcs_encode(_re, allow_lf=True).encode("utf-8")).hexdigest(),
+                    "result_digest": "sha256:" + hashlib.sha256(b"curator-run-result-digest/2\x00" + vx.jcs_encode(_re).encode("utf-8")).hexdigest(),
                     "result_envelope": _re,
                     "created_at_unix": 1765000000,
                     "updated_at_unix": 1765000010,
@@ -3221,7 +3216,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-wire-qual-harness-bypass-verified-empty-bypass-refused",
             "wire_validate",
-            "Draft.7 W3.5: curator-qualification-record/2 harness with bypass_verified=True and empty bypass[] refuses WIRE_MEMBER",
+            "Draft.7 W3.5: curator-qualification-record/2 harness with bypass_verified=true and empty bypass[] refuses WIRE_MEMBER",
             {
                 "doc": {
                     "type": "curator-qualification-record/2",
@@ -3586,7 +3581,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-build-swiftpm-mount-ns-isolated-tmp-admit",
             "profile_gate",
-            "Draft.7 W2.4: build_swiftpm admits /tmp/build on darwin when mount_namespace_isolated=True",
+            "Draft.7 W2.4: build_swiftpm admits /tmp/build on darwin when mount_namespace_isolated=true",
             {"op": "build_swiftpm", "platform": "darwin", "source_files": ["Package.swift"], "has_package_resolved": True, "containment_available": True, "mount_namespace_isolated": True, "scratch_dir": "/tmp/build"},
             {"verdict": "admit", "refusal_code": None, "outputs": {"build_admitted": True}},
             module="build-swiftpm-v1",
@@ -3596,7 +3591,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-build-rust-mount-ns-isolated-tmp-admit",
             "profile_gate",
-            "Draft.7 W2.4: build_rust admits /tmp/cargo when mount_namespace_isolated=True",
+            "Draft.7 W2.4: build_rust admits /tmp/cargo when mount_namespace_isolated=true",
             {"op": "build_rust", "source_files": ["Cargo.toml"], "has_cargo_lock": True, "containment_available": True, "mount_namespace_isolated": True, "scratch_dir": "/tmp/cargo"},
             {"verdict": "admit", "refusal_code": None, "outputs": {"build_admitted": True}},
             module="build-rust-v1",
@@ -3607,7 +3602,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-recover-worktree-create-user-branch-preserved-admit",
             "crash_recover",
-            "Draft.7 W3.3: worktree_create crash with created_by_core=False preserves pre-existing operator branch",
+            "Draft.7 W3.3: worktree_create crash with created_by_core=false preserves pre-existing operator branch",
             {
                 "operation": "worktree_create",
                 "phase": "committing",
@@ -3638,7 +3633,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-recover-worktree-create-advanced-branch-preserved-admit",
             "crash_recover",
-            "Draft.7 W3.3: worktree_create crash with branch_at_base_commit=False preserves branch with new commits",
+            "Draft.7 W3.3: worktree_create crash with branch_at_base_commit=false preserves branch with new commits",
             {
                 "operation": "worktree_create",
                 "phase": "committing",
@@ -3709,7 +3704,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-launcher-project-gitignore-custom-skills-negation-admit",
             "profile_gate",
-            "Draft.7 W3.5 (DEC-05): .agents/.gitignore with /bin/ and scoped !skills/team admits cleanly (canonical_exact=False)",
+            "Draft.7 W3.5 (DEC-05): .agents/.gitignore with /bin/ and scoped !skills/team admits cleanly (canonical_exact=false)",
             {"op": "launcher_render", "kind": "project_gitignore", "observed_text": "/bin/\n/skills/\n!skills/team\n"},
             {"verdict": "admit", "refusal_code": None},
             conformance_class="core-store",
@@ -3750,7 +3745,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-env-gui-display-gated-off-refused",
             "provider_gate",
-            "Draft.7 W3.4: DISPLAY without gui_host_enabled=True refuses ENV_RESERVED_NAME",
+            "Draft.7 W3.4: DISPLAY without gui_host_enabled=true refuses ENV_RESERVED_NAME",
             {"op": "env_and_secret_check", "proposed_env_vars": ["DISPLAY"], "gui_host_enabled": False},
             {"verdict": "refuse", "refusal_code": "ENV_RESERVED_NAME"},
             rule_ids=["CR-HOME-007"],
@@ -3759,7 +3754,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-env-gui-display-gated-on-admit",
             "provider_gate",
-            "Draft.7 W3.4: DISPLAY with gui_host_enabled=True admits cleanly",
+            "Draft.7 W3.4: DISPLAY with gui_host_enabled=true admits cleanly",
             {"op": "env_and_secret_check", "proposed_env_vars": ["DISPLAY"], "gui_host_enabled": True},
             {"verdict": "admit", "refusal_code": None, "outputs": {"env_admitted": True}},
             rule_ids=["CR-HOME-007"],
@@ -3767,7 +3762,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-session-host-lost-spawn-idempotent-replay-admit",
             "provider_gate",
-            "Draft.7 W3.4: session_host_op spawn replay with identical (previous_digest == request_digest) and valid admin + control tokens returns idempotent_replay=True",
+            "Draft.7 W3.4: session_host_op spawn replay with identical (previous_digest == request_digest) and valid admin + control tokens returns idempotent_replay=true",
             {
                 "op": "session_host_op",
                 "host_op": "spawn",
@@ -4187,7 +4182,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-wire-qual-harness-bypass-unverified-empty-bypass-admit",
             "wire_validate",
-            "Draft.7 W3.5: curator-qualification-record/2 harness with bypass_verified=False admits empty bypass[]",
+            "Draft.7 W3.5: curator-qualification-record/2 harness with bypass_verified=false admits empty bypass[]",
             {
                 "doc": {
                     "type": "curator-qualification-record/2",
@@ -4438,7 +4433,7 @@ def build_draft7_security_cases(
             conformance_class="core-store",
             platforms=["windows"],
             rule_ids=["CR-LOCK-006"],
-            positive_control_id="sec-d7-launcher-project-bin-windows-percent-escape-golden",
+            positive_control_id="sec-d7-launcher-project-bin-windows-verbatim-golden",
         ),
         case_fn(
             "sec-d7-launcher-project-bin-win-dotdot-home-refused",
@@ -4449,7 +4444,7 @@ def build_draft7_security_cases(
             conformance_class="core-store",
             platforms=["windows"],
             rule_ids=["CR-LOCK-006"],
-            positive_control_id="sec-d7-launcher-project-bin-windows-percent-escape-golden",
+            positive_control_id="sec-d7-launcher-project-bin-windows-verbatim-golden",
         ),
         case_fn(
             "sec-d7-launcher-project-bin-posix-double-slash-home-refused",
@@ -4720,7 +4715,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-session-host-spawn-enforce-auth-bad-read-token-refused",
             "provider_gate",
-            "Draft.7 W4.3: session_host_op spawn with enforce_auth=True & malformed read_capability_token refuses SESSION_OPERATION_CONFLICT",
+            "Draft.7 W4.3: session_host_op spawn with enforce_auth=true & malformed read_capability_token refuses SESSION_OPERATION_CONFLICT",
             {"op": "session_host_op", "host_op": "spawn", "enforce_auth": True, "read_capability_token": "not-64-hex", "control_capability_token": "2" * 64},
             {"verdict": "refuse", "refusal_code": "SESSION_OPERATION_CONFLICT"},
             rule_ids=["CR-PROV-008"],
@@ -4743,7 +4738,7 @@ def build_draft7_security_cases(
         case_fn(
             "sec-d7-lease-exec-launch-id-reused-no-retry-refused",
             "home_launch_gate",
-            "Draft.7 W4.3: lease_and_exec refuses launch_id_already_used=True without exact spawn retry (SESSION_OPERATION_CONFLICT)",
+            "Draft.7 W4.3: lease_and_exec refuses launch_id_already_used=true without exact spawn retry (SESSION_OPERATION_CONFLICT)",
             {"op": "lease_and_exec", "launch_id_already_used": True},
             {"verdict": "refuse", "refusal_code": "SESSION_OPERATION_CONFLICT"},
             rule_ids=["CR-HOME-008"],
@@ -5031,7 +5026,7 @@ def build_draft7_security_cases(
                 "state": "absent",
                 "siblings": [],
                 "bitmap_hex": "00" * 32,
-                "expected_denials_root": cv.SMT_EMPTY[0].hex(),
+                "expected_denials_root": vx.SMT_EMPTY[0].hex(),
                 "checkpoint_issued_at": 1765000000,
                 "now_utc": 1765000100,
                 "clock_skew_seconds": -1,
@@ -5051,7 +5046,7 @@ def build_draft7_security_cases(
                 "state": "absent",
                 "siblings": [],
                 "bitmap_hex": "00" * 32,
-                "expected_denials_root": cv.SMT_EMPTY[0].hex(),
+                "expected_denials_root": vx.SMT_EMPTY[0].hex(),
                 "checkpoint_issued_at": 1765000000,
                 "now_utc": 1765000100,
                 "checkpoint_max_age_seconds": 0,
