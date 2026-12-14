@@ -68,7 +68,7 @@
         "consent_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
         "subject_kind": { "type": "string", "enum": ["project", "profile", "machine"] },
         "subject_id": { "type": "string", "minLength": 1, "maxLength": 128 },
-        "scope_kind": { "type": "string", "enum": ["system_context", "machine_base", "project_context", "mcp_delta", "source_build", "dir_move"] },
+        "scope_kind": { "type": "string", "enum": ["system_context", "machine_base", "project_context", "mcp_delta", "source_build", "dir_move", "auth_delta"] },
         "target_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
         "granted_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
         "revoked_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" }

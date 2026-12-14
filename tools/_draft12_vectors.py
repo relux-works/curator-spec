@@ -1093,7 +1093,7 @@ def _d12_09_pqc_sshsig_and_boundaries(c: _Cases) -> None:
         hdr = header_override or (
             "object 0123456789abcdef0123456789abcdef01234567\n"
             "type commit\n"
-            "tag v2.0.0-draft.12\n"
+            "tag v2.0.0-draft.13\n"
             "tagger Curator Spec <spec@curator.example> 1767225600 +0000\n\n"
             "signed tag\n"
         )

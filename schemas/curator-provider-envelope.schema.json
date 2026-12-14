@@ -280,6 +280,95 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "required": ["direction", "role", "operation"],
+        "properties": {
+          "direction": { "const": "request" },
+          "role": { "const": "sandbox-runtime/1" },
+          "operation": { "const": "plan-sandbox" }
+        }
+      },
+      "then": {
+        "required": ["binding"],
+        "properties": {
+          "binding": {
+            "required": ["request_digest"]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["direction", "role", "operation"],
+        "properties": {
+          "direction": { "const": "request" },
+          "role": { "const": "sandbox-runtime/1" },
+          "operation": { "const": "wrap-exec" }
+        }
+      },
+      "then": {
+        "required": ["binding"],
+        "properties": {
+          "binding": {
+            "required": ["session_id", "launch_id", "fencing_token", "request_digest"]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["direction", "role", "operation"],
+        "properties": {
+          "direction": { "const": "request" },
+          "role": { "const": "custody-signer/1" },
+          "operation": { "const": "sign" }
+        }
+      },
+      "then": {
+        "required": ["binding"],
+        "properties": {
+          "binding": {
+            "required": ["request_digest"]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["direction", "role", "operation"],
+        "properties": {
+          "direction": { "const": "request" },
+          "role": { "const": "service-broker/1" },
+          "operation": { "enum": ["register-session", "acquire-endpoint", "revoke-session"] }
+        }
+      },
+      "then": {
+        "required": ["binding"],
+        "properties": {
+          "binding": {
+            "required": ["session_id", "fencing_token", "request_digest"]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["direction", "role", "operation"],
+        "properties": {
+          "direction": { "const": "request" },
+          "role": { "const": "service-broker/1" },
+          "operation": { "enum": ["register-session", "acquire-endpoint"] }
+        }
+      },
+      "then": {
+        "properties": {
+          "binding": {
+            "required": ["launch_id"]
+          }
+        }
+      }
     }
   ]
 }

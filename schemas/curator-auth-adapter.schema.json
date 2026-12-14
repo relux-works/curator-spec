@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://curator.example/spec/v2/schemas/curator-auth-adapter.schema.json",
+  "title": "Curator v2 Declarative Tool-Auth Adapter Descriptor (curator-auth-adapter/2, PROFILE-service-broker-v1)",
+  "description": "Closed declarative service-broker/1 tool-auth adapter manifest binding service_id, supported CLI mediation modes, base URL env var, Rung 2 dummy_carrier, decoupled allowed_methods and allowed_path_prefixes, and optional template_vars (semantic validation refuses foreign absolute URLs and unapproved template variables with AUTH_ADAPTER_ORIGIN_FORBIDDEN).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "service_id",
+    "cli_modes",
+    "base_url_env",
+    "dummy_carrier",
+    "allowed_methods",
+    "allowed_path_prefixes"
+  ],
+  "properties": {
+    "type": { "const": "curator-auth-adapter/2" },
+    "service_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+    "cli_modes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": ["mode_a1", "mode_a2", "mode_b", "mcp_bridge"]
+      },
+      "description": "Supported outbound CLI/MCP mediation modes hosted by service-broker/1 tool_auth_gateway."
+    },
+    "base_url_env": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]{0,63}$",
+      "description": "Target CLI base URL environment variable name rewritten by Core to the brokered per-session endpoint."
+    },
+    "dummy_carrier": {
+      "type": "string",
+      "pattern": "^(bearer|basic_password|header:[A-Za-z][A-Za-z0-9-]{0,63})$",
+      "description": "Rung 2 synthetic 256-bit capability carrier format ('bearer', 'basic_password', or 'header:<name>') verified in constant time and swapped for the real upstream credential strictly outside the sandbox."
+    },
+    "allowed_methods": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 7,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+      },
+      "description": "Closed allowlist of permitted HTTP methods (CONNECT and TRACE forbidden)."
+    },
+    "allowed_path_prefixes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^(/[A-Za-z0-9._~-]+)+$",
+        "maxLength": 256
+      },
+      "description": "Full-segment relative path prefixes permitted against the operator-configured upstream service origin (semantic validation rejects '.' and '..' path segments)."
+    },
+    "template_vars": {
+      "type": "object",
+      "maxProperties": 32,
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z_][A-Za-z0-9_.-]{0,63}$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 512
+      },
+      "description": "Optional declarative template bindings restricted semantically to approved Curator endpoint/carrier variables; foreign absolute URLs and unapproved template variables refuse AUTH_ADAPTER_ORIGIN_FORBIDDEN."
+    },
+    "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+  }
+}

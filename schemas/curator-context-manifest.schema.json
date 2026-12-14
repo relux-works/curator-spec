@@ -65,6 +65,17 @@
           "maxItems": 64,
           "description": "Module-gated by mcp-v1.",
           "items": { "$ref": "curator-skillfile.schema.json#/$defs/McpDecl" }
+        },
+        "auth": {
+          "type": "array",
+          "maxItems": 32,
+          "description": "Module-gated by service-broker-v1; declarative auth adapter references or inline curator-auth-adapter/2 descriptors resolved into LaunchSpec dependency_pins (PROFILE-service-broker-v1).",
+          "items": {
+            "oneOf": [
+              { "$ref": "curator-skill.schema.json#/$defs/AuthDep" },
+              { "$ref": "curator-auth-adapter.schema.json" }
+            ]
+          }
         }
       }
     },

@@ -1,6 +1,8 @@
 # Curator v2 Closed JSON Schemas (`schemas/`)
 
-All 32 schemas in this directory follow **JSON Schema Draft 2020-12** with strict `additionalProperties: false`, RE2-safe regex patterns, pure ASCII keys, reverse-DNS recursive `extensions`, and registry-backed open grammar for evolution axes (verified mechanically by [`tools/speclint.py`](../tools/speclint.py)). Every canonical object type in [`registry/object-types.json`](../registry/object-types.json) (53/53 types) maps to an exact closed schema or `#/$defs/<Type>` fragment here, and every registered operation in [`registry/provider-roles.json`](../registry/provider-roles.json) (55/55 operations) maps 1-to-1 into [`curator-provider-ops.schema.json`](curator-provider-ops.schema.json).
+- **Specification Version:** `2.0.0-draft.13`
+
+All 33 schemas in this directory follow **JSON Schema Draft 2020-12** with strict `additionalProperties: false`, RE2-safe regex patterns, pure ASCII keys, reverse-DNS recursive `extensions`, and registry-backed open grammar for evolution axes (verified mechanically by [`tools/speclint.py`](../tools/speclint.py)). Every canonical object type in [`registry/object-types.json`](../registry/object-types.json) (54/54 types) maps to an exact closed schema or `#/$defs/<Type>` fragment here, and every registered operation in [`registry/provider-roles.json`](../registry/provider-roles.json) (70/70 operations) maps 1-to-1 into [`curator-provider-ops.schema.json`](curator-provider-ops.schema.json).
 
 | Schema | Owning Spec / Profile | Canonical Object Types |
 | --- | --- | --- |
@@ -18,7 +20,7 @@ All 32 schemas in this directory follow **JSON Schema Draft 2020-12** with stric
 | [`curator-config-machine.schema.json`](curator-config-machine.schema.json) | `SPEC-04` | `curator-config-machine/2`, `curator-config-profile/2` |
 | [`curator-workspace-trust.schema.json`](curator-workspace-trust.schema.json) | `SPEC-04` | `curator-workspace-trust/2` (subject-scoped `DigestConsent`, two-way `worktree_derived`) |
 | [`curator-provider-envelope.schema.json`](curator-provider-envelope.schema.json) | `SPEC-05` | `curator-provider-envelope/2` |
-| [`curator-provider-ops.schema.json`](curator-provider-ops.schema.json) | `SPEC-05` | `curator-env-secret-frame/2` + closed per-operation request/response `$defs` for all 55/55 operations across all 9 provider roles (1-to-1 with [`registry/provider-roles.json`](../registry/provider-roles.json)) |
+| [`curator-provider-ops.schema.json`](curator-provider-ops.schema.json) | `SPEC-05` | `curator-env-secret-frame/2` + closed per-operation request/response `$defs` for all 70/70 operations across all 12 provider roles (1-to-1 with [`registry/provider-roles.json`](../registry/provider-roles.json)) |
 | [`curator-projection-plan.schema.json`](curator-projection-plan.schema.json) | `SPEC-05` | `curator-projection-plan/2` (with explicit content carriers) |
 | [`curator-launch-spec.schema.json`](curator-launch-spec.schema.json) | `SPEC-05` / `SPEC-06` | `curator-launch-spec/2` |
 | [`curator-generation-manifest.schema.json`](curator-generation-manifest.schema.json) | `SPEC-06` | `curator-generation-manifest/2` |
@@ -35,4 +37,5 @@ All 32 schemas in this directory follow **JSON Schema Draft 2020-12** with stric
 | [`curator-local-model-profile.schema.json`](curator-local-model-profile.schema.json) | `PROFILE-network-gateway-v1` | `curator-local-model-profile/2` |
 | [`curator-catalog.schema.json`](curator-catalog.schema.json) | `PROFILE-network-gateway-v1` / `PROFILE-model-fetcher-v1` | `curator-catalog/2` (`catalog.json`) |
 | [`curator-launch-defaults.schema.json`](curator-launch-defaults.schema.json) | `SPEC-04` | `curator-launch-defaults/2` |
+| [`curator-auth-adapter.schema.json`](curator-auth-adapter.schema.json) | `PROFILE-service-broker-v1` | `curator-auth-adapter/2` |
 | [`runner-contract.schema.json`](runner-contract.schema.json) | `CONFORMANCE.md` | Executable conformance vector suite contract |

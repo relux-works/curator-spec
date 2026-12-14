@@ -37,6 +37,9 @@
         "profile status",
         "profile remove",
         "profile exec",
+        "profile fork",
+        "profile slots",
+        "profile prune-slots",
         "project init",
         "project add",
         "project set",
@@ -109,6 +112,10 @@
         "gateway sync",
         "gateway alias",
         "gateway remove",
+        "gateway set-secret",
+        "gateway start",
+        "gateway stop",
+        "gateway usage",
         "local-model list",
         "local-model status",
         "local-model pull",
@@ -490,7 +497,10 @@
               "gateway logout",
               "gateway sync",
               "gateway alias",
-              "gateway remove"
+              "gateway remove",
+              "gateway set-secret",
+              "gateway start",
+              "gateway stop"
             ]
           }
         }
@@ -498,6 +508,16 @@
       "then": {
         "required": ["data"],
         "properties": {"data": {"$ref": "#/$defs/CliDataGateway", "required": ["gateway_id"]}}
+      }
+    },
+    {
+      "if": {
+        "required": ["verdict", "verb"],
+        "properties": {"verdict": {"const": "admit"}, "verb": {"const": "gateway usage"}}
+      },
+      "then": {
+        "required": ["data"],
+        "properties": {"data": {"$ref": "#/$defs/CliDataGateway"}}
       }
     },
     {
@@ -567,8 +587,14 @@
       "properties": {
         "gateway_id": {"$ref": "curator-common.schema.json#/$defs/SafeName"},
         "ready": {"type": "boolean"},
+        "running": {"type": "boolean"},
+        "active_holders": {"$ref": "curator-common.schema.json#/$defs/Uint53"},
         "auth_state": {"enum": ["not_required", "authenticated", "login_required", "expired", "revoked", "unavailable"]},
         "revocation_epoch": {"$ref": "curator-common.schema.json#/$defs/Uint53"},
+        "custody_tier": {"type": "string", "enum": ["tier0_ephemeral_memory", "tier1_same_uid_scripting", "tier1_5_vault_proxy_no_export", "tier2_app_bound_keychain", "tier3_hardware_non_exportable"]},
+        "request_count": {"$ref": "curator-common.schema.json#/$defs/Uint53"},
+        "total_input_tokens": {"$ref": "curator-common.schema.json#/$defs/Uint53"},
+        "total_output_tokens": {"$ref": "curator-common.schema.json#/$defs/Uint53"},
         "alias": {"$ref": "curator-common.schema.json#/$defs/SafeName"},
         "changed": {"type": "boolean"},
         "items": {
@@ -581,8 +607,14 @@
             "properties": {
               "gateway_id": {"$ref": "curator-common.schema.json#/$defs/SafeName"},
               "ready": {"type": "boolean"},
+              "running": {"type": "boolean"},
+              "active_holders": {"$ref": "curator-common.schema.json#/$defs/Uint53"},
               "auth_state": {"enum": ["not_required", "authenticated", "login_required", "expired", "revoked", "unavailable"]},
               "revocation_epoch": {"$ref": "curator-common.schema.json#/$defs/Uint53"},
+              "custody_tier": {"type": "string", "enum": ["tier0_ephemeral_memory", "tier1_same_uid_scripting", "tier1_5_vault_proxy_no_export", "tier2_app_bound_keychain", "tier3_hardware_non_exportable"]},
+              "request_count": {"$ref": "curator-common.schema.json#/$defs/Uint53"},
+              "total_input_tokens": {"$ref": "curator-common.schema.json#/$defs/Uint53"},
+              "total_output_tokens": {"$ref": "curator-common.schema.json#/$defs/Uint53"},
               "alias": {"$ref": "curator-common.schema.json#/$defs/SafeName"},
               "changed": {"type": "boolean"}
             }
@@ -635,7 +667,9 @@
           "type": "array",
           "maxItems": 256,
           "items": { "$ref": "curator-common.schema.json#/$defs/RecoveryAction" }
-        }
+        },
+        "custody_tier": { "type": "string", "enum": ["tier0_ephemeral_memory", "tier1_same_uid_scripting", "tier1_5_vault_proxy_no_export", "tier2_app_bound_keychain", "tier3_hardware_non_exportable"] },
+        "containment_tier": { "type": "string", "enum": ["tier0_uncontained", "tier1_cooperative", "tier2_os_sandbox", "tier3_microvm"] }
       }
     },
     "CliDataStatus": {
@@ -645,12 +679,15 @@
       "properties": {
         "scope": { "type": "string", "enum": ["project", "profile", "home"] },
         "profile_name": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "slot_tag": { "allOf": [{ "$ref": "curator-common.schema.json#/$defs/SafeName" }, { "maxLength": 48 }] },
         "project_id": { "$ref": "curator-common.schema.json#/$defs/ProjectID" },
         "currentness": { "type": "string", "enum": ["current", "stale", "drifted", "corrupt", "unavailable"] },
         "lock_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
         "generation_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
         "pending_recovery": { "type": "boolean" },
-        "home_bytes_written": { "$ref": "curator-common.schema.json#/$defs/Uint53" }
+        "home_bytes_written": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
+        "custody_tier": { "type": "string", "enum": ["tier0_ephemeral_memory", "tier1_same_uid_scripting", "tier1_5_vault_proxy_no_export", "tier2_app_bound_keychain", "tier3_hardware_non_exportable"] },
+        "containment_tier": { "type": "string", "enum": ["tier0_uncontained", "tier1_cooperative", "tier2_os_sandbox", "tier3_microvm"] }
       }
     },
     "CliDataDoctor": {
@@ -672,7 +709,9 @@
             }
           }
         },
-        "pending_recovery": { "type": "boolean" }
+        "pending_recovery": { "type": "boolean" },
+        "custody_tier": { "type": "string", "enum": ["tier0_ephemeral_memory", "tier1_same_uid_scripting", "tier1_5_vault_proxy_no_export", "tier2_app_bound_keychain", "tier3_hardware_non_exportable"] },
+        "containment_tier": { "type": "string", "enum": ["tier0_uncontained", "tier1_cooperative", "tier2_os_sandbox", "tier3_microvm"] }
       }
     },
     "CliDataInstallOrUpdate": {
@@ -703,7 +742,10 @@
         "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
         "generation_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
         "lock_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
-        "worktree_mode": { "type": "string", "enum": ["in-place", "worktree"] }
+        "worktree_mode": { "type": "string", "enum": ["in-place", "worktree"] },
+        "slot_tag": { "allOf": [{ "$ref": "curator-common.schema.json#/$defs/SafeName" }, { "maxLength": 48 }] },
+        "custody_tier": { "type": "string", "enum": ["tier0_ephemeral_memory", "tier1_same_uid_scripting", "tier1_5_vault_proxy_no_export", "tier2_app_bound_keychain", "tier3_hardware_non_exportable"] },
+        "containment_tier": { "type": "string", "enum": ["tier0_uncontained", "tier1_cooperative", "tier2_os_sandbox", "tier3_microvm"] }
       }
     },
     "CliDataExecOrRun": {
@@ -721,7 +763,10 @@
           "enum": ["prepared", "start_requested", "bound_pending_native_id", "bound", "releasing", "released"]
         },
         "child_exit_code": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
-        "classified_as": { "const": "child_exit" }
+        "classified_as": { "const": "child_exit" },
+        "slot_tag": { "allOf": [{ "$ref": "curator-common.schema.json#/$defs/SafeName" }, { "maxLength": 48 }] },
+        "custody_tier": { "type": "string", "enum": ["tier0_ephemeral_memory", "tier1_same_uid_scripting", "tier1_5_vault_proxy_no_export", "tier2_app_bound_keychain", "tier3_hardware_non_exportable"] },
+        "containment_tier": { "type": "string", "enum": ["tier0_uncontained", "tier1_cooperative", "tier2_os_sandbox", "tier3_microvm"] }
       }
     },
     "CliDataGc": {
@@ -767,7 +812,10 @@
         "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
         "state": { "type": "string", "enum": ["not_started", "running", "exited", "unknown"] },
         "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
-        "exit_code": { "type": "integer", "minimum": 0, "maximum": 4294967295 }
+        "exit_code": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "slot_tag": { "allOf": [{ "$ref": "curator-common.schema.json#/$defs/SafeName" }, { "maxLength": 48 }] },
+        "custody_tier": { "type": "string", "enum": ["tier0_ephemeral_memory", "tier1_same_uid_scripting", "tier1_5_vault_proxy_no_export", "tier2_app_bound_keychain", "tier3_hardware_non_exportable"] },
+        "containment_tier": { "type": "string", "enum": ["tier0_uncontained", "tier1_cooperative", "tier2_os_sandbox", "tier3_microvm"] }
       }
     },
     "CliDataSessionDeliver": {

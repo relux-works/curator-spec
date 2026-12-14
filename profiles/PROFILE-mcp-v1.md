@@ -1,9 +1,9 @@
 # PROFILE-mcp-v1: Unified Profile & Project MCP Server Provisioning and Ownership
 
-- **Version:** `2.0.0-draft.12`
+- **Version:** `2.0.0-draft.13`
 - **Status:** `decided`
 - **Module ID:** `mcp-v1` (registered in [`registry/modules.json`](../registry/modules.json))
-- **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-02`](../spec/SPEC-02-manifests-and-scopes.md), [`SPEC-03`](../spec/SPEC-03-state-locks-and-store.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md), [`SPEC-06`](../spec/SPEC-06-homes-generations-and-run.md)
+- **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-02`](../spec/SPEC-02-manifests-and-scopes.md), [`SPEC-03`](../spec/SPEC-03-state-locks-and-store.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md), [`SPEC-06`](../spec/SPEC-06-homes-generations-and-run.md), [`PROFILE-sandbox-runtime-v1`](PROFILE-sandbox-runtime-v1.md), [`PROFILE-service-broker-v1`](PROFILE-service-broker-v1.md)
 - **Legacy P1 Closure:** Closes `G07-C05` (undefined project MCP owned-entry lifecycle: drift/removal/restore) and `G07-C13` (undefined canonical `project_id` and MCP carrier location).
 
 ---
@@ -49,6 +49,10 @@ This profile specifies unified, digest-bound MCP server governance across both p
   2. **Drift Detection (Fail-Closed):** Before update, launch, or removal, Core hashes the live projected entry at `entry_path[]` and compares the non-empty `observed_entry_digest` against the non-empty `recorded_entry_digest` (`curator-ownership/2#last_written_digest`). Any mismatch OR omitted/missing digest transitions the observed state to `drifted` and refuses **`OWNERSHIP_CONFLICT`** (`reason: "owned_entry_drifted"`) without overwriting user edits (NEVER admitting omitted digests!).
   3. **Removal:** Removing an MCP server from `Skillfile.json` deletes ONLY Curator-owned entries whose live digest matches `last_written_digest`, removes their ownership record atomically, and leaves all foreign entries untouched.
   4. **Explicit Restore:** Only explicit `curator mcp restore --force` (with operator confirmation or `--yes`) re-projects a `drifted` entry from the locked `definition_digest` and refreshes `curator-ownership/2` atomically via `curator-journal/2`.
+- `PR-MCPV-006` (`decided`) **Tier 2 Sandbox Compatibility: Mode C `curator-mcp-exec` Refusal & Out-of-Sandbox `curator-mcp-bridge`:**
+  1. **Mode C `curator-mcp-exec` Refusal in Tier 2 `hardened`:** Legacy Mode C `curator-mcp-exec` (which injects scoped upstream secrets into an MCP child process environment via `credential-broker/1` launch-time leases) MUST refuse **`AUTH_SCOPED_ENV_REFUSED`** (`reason: "mode_c_refused_in_tier2_hardened"`, exit `3`) inside Tier 2 `hardened` posture unless an explicit per-server waiver is active.
+  2. **Unconditional Incompatibility with `sandboxed_bypass`:** Even with an explicit per-server waiver in `standard` posture, Mode C `curator-mcp-exec` places real upstream secrets inside the sandbox boundary and is therefore **unconditionally incompatible** with `permissions.level == "sandboxed_bypass"`, refusing **`SANDBOX_REQUIRED_FOR_BYPASS`** (`reason: "real_secret_in_sandbox"`, exit `3`). Across forbidden credential modes, evaluation executes strictly in the deterministic `SPEC-06` order: `SLOT_AUTH_MODE_UNSUPPORTED` -> `AUTH_SCOPED_ENV_REFUSED` -> `SANDBOX_REQUIRED_FOR_BYPASS` (`real_secret_in_sandbox`).
+  3. **Out-of-Sandbox `curator-mcp-bridge` Hosting (`service-broker/1`):** Tier 2 sandboxed MCP deployments MUST host **`curator-mcp-bridge`** out-of-sandbox on **`service-broker/1`** (`mcp_bridge` / `tool_auth_gateway` Rung 2 `dummy_carrier` with dedicated per-`(session, service)` listener per `PROFILE-service-broker-v1`), keeping all real MCP credentials strictly outside Tier 2.
 
 ---
 
@@ -60,8 +64,10 @@ This profile specifies unified, digest-bound MCP server governance across both p
 4. `TRANSPORT_ENDPOINT_DENIED` — MCP `endpoint` / `endpoint_url` blocked by SSRF, private/loopback IP, or host allowlist policy (`PR-MCPV-003`).
 5. `OWNERSHIP_CONFLICT` (`inline_project_mcp_forbidden`) — inline project MCP server attempted (`inline_project_server: true`, `server.kind == "inline"`, or inline `command` key at entry level after Steps 3–4. A command inside an endpoint or package is a Step 3 structural defect).
 6. `SECRET_CARRIER_FORBIDDEN` — raw credential in MCP declaration or projected file.
-7. `TRUST_BIND_REQUIRED` / `INTERACTION_REQUIRED` — missing workspace trust or unapproved subject-scoped `cumulative_approval_digest`.
-8. `OWNERSHIP_CONFLICT` (`entry_ownership_conflict` / `duplicate_key_in_coowned_file` / `owned_entry_drifted` / `approval_digest_mismatch`) — foreign same-name MCP entry, unpreservable syntax, or out-of-band edit (`G07-C05`).
+7. `AUTH_SCOPED_ENV_REFUSED` (`mode_c_refused_in_tier2_hardened`) — Mode C `curator-mcp-exec` attempted in Tier 2 `hardened` without per-server waiver (evaluated after `SLOT_AUTH_MODE_UNSUPPORTED` and before `SANDBOX_REQUIRED_FOR_BYPASS`).
+8. `SANDBOX_REQUIRED_FOR_BYPASS` (`real_secret_in_sandbox`) — waived Mode C `curator-mcp-exec` combined with `sandboxed_bypass`.
+9. `TRUST_BIND_REQUIRED` / `INTERACTION_REQUIRED` — missing workspace trust or unapproved subject-scoped `cumulative_approval_digest`.
+10. `OWNERSHIP_CONFLICT` (`entry_ownership_conflict` / `duplicate_key_in_coowned_file` / `owned_entry_drifted` / `approval_digest_mismatch`) — foreign same-name MCP entry, unpreservable syntax, or out-of-band edit (`G07-C05`).
 
 ---
 
@@ -71,3 +77,4 @@ This profile specifies unified, digest-bound MCP server governance across both p
 - **Legacy P1 Vector Coverage:**
   - `G07-C05`: `mcp-owned-entry-drift-refuses-g07-c05`, `mcp-owned-entry-clean-removal-admits-g07-c05`, and `mcp-owned-entry-explicit-restore-admits-g07-c05` in `vectors/security-conformance.json`.
   - `G07-C13`: `mcp-canonical-project-id-and-carrier-valid-g07-c13` and `mcp-refuse-inline-project-server-g07-c13` in `vectors/security-conformance.json`.
+  - Tier 2 Mode C / `curator-mcp-bridge` alignment: `d13-mcp-*` in `vectors/security-conformance.json`.

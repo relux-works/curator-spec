@@ -44,12 +44,21 @@
           "type": "object",
           "additionalProperties": false,
           "not": {
-            "required": ["level", "allow_destructive_bypass"],
-            "properties": { "level": { "const": "prompt" }, "allow_destructive_bypass": { "const": true } }
+            "anyOf": [
+              {
+                "required": ["level", "allow_destructive_bypass"],
+                "properties": { "level": { "const": "prompt" }, "allow_destructive_bypass": { "const": true } }
+              },
+              {
+                "required": ["level", "allow_destructive_bypass_in_sandbox"],
+                "properties": { "level": { "const": "prompt" }, "allow_destructive_bypass_in_sandbox": { "const": true } }
+              }
+            ]
           },
           "properties": {
-            "level": { "type": "string", "enum": ["prompt", "bypass"] },
-            "allow_destructive_bypass": { "type": "boolean" }
+            "level": { "type": "string", "enum": ["prompt", "sandboxed_bypass", "bypass"] },
+            "allow_destructive_bypass": { "type": "boolean" },
+            "allow_destructive_bypass_in_sandbox": { "type": "boolean" }
           }
         },
         "model": {

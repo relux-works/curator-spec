@@ -25,14 +25,25 @@
     },
     "driver": {
       "type": "string",
-      "enum": ["oauth2-device-gateway", "local-loopback-backend", "external-uds-gateway"]
+      "enum": [
+        "oauth2-device-gateway",
+        "local-loopback-backend",
+        "external-uds-gateway",
+        "static-secret-gateway",
+        "policy-proxy"
+      ]
     },
     "upstream_base_url": {
-      "type": "string",
-      "minLength": 10,
-      "maxLength": 512,
-      "pattern": "^https://([a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*|\\[[0-9a-f:]+\\])(:[1-9][0-9]{0,4})?(/[A-Za-z0-9._~-]+)*$",
-      "description": "Canonical HTTPS upstream base URL without userinfo, query, fragment, or trailing slash."
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 512,
+          "pattern": "^https://([a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*|\\[[0-9a-f:]+\\])(:[1-9][0-9]{0,4})?(/[A-Za-z0-9._~-]+)*$"
+        },
+        { "type": "null" }
+      ],
+      "description": "Canonical HTTPS upstream base URL without userinfo, query, fragment, or trailing slash; null is permitted exclusively when driver == 'policy-proxy'."
     },
     "ca_bundle_path": {
       "oneOf": [
@@ -52,7 +63,15 @@
       "additionalProperties": false,
       "required": ["mode"],
       "properties": {
-        "mode": { "type": "string", "enum": ["none", "oauth2_device_public", "mtls_external"] },
+        "mode": {
+          "type": "string",
+          "enum": ["none", "oauth2_device_public", "mtls_external", "static_secret", "delegation_proof"]
+        },
+        "swap_mode": {
+          "type": "string",
+          "enum": ["passthrough", "brokered_placeholder"],
+          "description": "Upstream credential swap mode (omitted defaults to 'passthrough'; 'brokered_placeholder' is forbidden on policy-proxy and local-loopback-backend)."
+        },
         "issuer": {
           "type": "string",
           "minLength": 10,
@@ -188,8 +207,145 @@
         "service_tls": { "type": "boolean" }
       }
     },
+    "rpm_policy": {
+      "description": "Optional pre-upstream local RPM token-bucket rate limiter supporting IANA timezones, overnight midnight-wrap windows, and per-model overrides (PROFILE-network-gateway-v1).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["default_rpm", "tz", "on_limit", "max_queue_wait_ms"],
+      "properties": {
+        "default_rpm": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
+        "tz": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9_+-]{1,31}){0,2}$",
+          "description": "IANA timezone identifier (e.g. 'UTC', 'America/New_York', 'Etc/GMT+5')."
+        },
+        "windows": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "start", "end", "rpm"],
+            "properties": {
+              "name": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+              "start": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+              "end": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+              "rpm": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" }
+            }
+          }
+        },
+        "per_model_rpm": {
+          "type": "object",
+          "maxProperties": 64,
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$"
+          },
+          "additionalProperties": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" }
+        },
+        "on_limit": { "type": "string", "enum": ["queue", "refuse_429"] },
+        "max_queue_wait_ms": { "$ref": "curator-common.schema.json#/$defs/Uint53" }
+      }
+    },
+    "telemetry_sink": {
+      "description": "Optional closed metadata-only JSONL telemetry sink emitting strictly the 18 usage metadata fields (zero prompt/completion bodies, headers, cookies, query strings, or tokens).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "format": { "const": "jsonl" },
+        "rel_path": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
+        "max_file_bytes": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["enabled"], "properties": { "enabled": { "const": true } } },
+          "then": { "required": ["format"] }
+        }
+      ]
+    },
+    "lifecycle": {
+      "type": "string",
+      "enum": ["per_session", "shared_pool"],
+      "description": "Gateway sidecar lifecycle mode (default 'per_session'; 'shared_pool' serves concurrent sessions with per-session capabilities serialized under locks/gateways/<id>.lock)."
+    },
     "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
   },
+  "allOf": [
+    {
+      "if": { "required": ["driver"], "properties": { "driver": { "const": "oauth2-device-gateway" } } },
+      "then": {
+        "required": ["auth"],
+        "properties": {
+          "upstream_base_url": { "type": "string" },
+          "auth": {
+            "properties": {
+              "mode": { "enum": ["oauth2_device_public", "delegation_proof"] }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "required": ["driver"], "properties": { "driver": { "const": "static-secret-gateway" } } },
+      "then": {
+        "required": ["auth"],
+        "properties": {
+          "upstream_base_url": { "type": "string" },
+          "auth": {
+            "properties": {
+              "mode": { "const": "static_secret" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "required": ["driver"], "properties": { "driver": { "const": "policy-proxy" } } },
+      "then": {
+        "properties": {
+          "auth": {
+            "properties": {
+              "mode": { "enum": ["none", "delegation_proof"] },
+              "swap_mode": { "const": "passthrough" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "required": ["driver"], "properties": { "driver": { "const": "local-loopback-backend" } } },
+      "then": {
+        "properties": {
+          "upstream_base_url": { "type": "string" },
+          "auth": {
+            "properties": {
+              "mode": { "enum": ["none", "static_secret"] },
+              "swap_mode": { "const": "passthrough" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "required": ["driver"], "properties": { "driver": { "const": "external-uds-gateway" } } },
+      "then": {
+        "properties": {
+          "upstream_base_url": { "type": "string" },
+          "auth": {
+            "properties": {
+              "mode": { "enum": ["none", "mtls_external", "delegation_proof"] }
+            }
+          }
+        }
+      }
+    }
+  ],
   "$defs": {
     "HostRuleList": {
       "type": "array",

@@ -3884,9 +3884,1300 @@
         "PR-NGTW-004"
       ],
       "runner": "profile_gate"
+    },
+    {
+      "case_id": "rcm-pos-d13-ngtw-chain-resolve-2hop-admit",
+      "conformance_class": "optional-module",
+      "description": "D13-01: chain_resolve admits 2-hop policy-proxy -> static-secret-gateway with tail-to-head acquire and head-to-tail release",
+      "expected": {
+        "outputs": {
+          "acquire_order": [
+            "egress-hop",
+            "policy-hop"
+          ],
+          "chain_admitted": true,
+          "chain_digest_sha256": "7d0f43eb309343e2bff1290b2074bb5de77ccb679bdb1768b178b6b0e1654b72",
+          "chain_id": "corp-chain",
+          "hop_count": 2,
+          "release_order": [
+            "policy-hop",
+            "egress-hop"
+          ]
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "action": "chain_resolve",
+        "chain_id": "corp-chain",
+        "gateway_policies": {
+          "egress-hop": {
+            "aliases": [
+              "eg-alias"
+            ]
+          },
+          "policy-hop": {
+            "aliases": [
+              "pp-alias"
+            ]
+          }
+        },
+        "gateway_profiles": {
+          "egress-hop": {
+            "auth_mode": "static_secret",
+            "connect_relay_enabled": true,
+            "driver": "static-secret-gateway",
+            "gateway_id": "egress-hop",
+            "profile_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+            "swap_mode": "brokered_placeholder"
+          },
+          "policy-hop": {
+            "auth_mode": "none",
+            "connect_relay_enabled": false,
+            "driver": "policy-proxy",
+            "gateway_id": "policy-hop",
+            "profile_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+            "swap_mode": "passthrough"
+          }
+        },
+        "op": "network_gateway",
+        "system_gateway_chains": {
+          "corp-chain": {
+            "hops": [
+              "policy-hop",
+              "egress-hop"
+            ]
+          }
+        }
+      },
+      "module": "network-gateway-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-NGTW-007"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "rcm-gateway-chain-invalid",
+      "conformance_class": "optional-module",
+      "description": "D13-01: chain_resolve refuses 0-hop chain with GATEWAY_CHAIN_INVALID (chain_length_out_of_bounds)",
+      "expected": {
+        "outputs": {
+          "reason": "chain_length_out_of_bounds"
+        },
+        "refusal_code": "GATEWAY_CHAIN_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "chain_resolve",
+        "chain_id": "corp-chain",
+        "gateway_policies": {
+          "egress-hop": {
+            "aliases": [
+              "eg-alias"
+            ]
+          },
+          "policy-hop": {
+            "aliases": [
+              "pp-alias"
+            ]
+          }
+        },
+        "gateway_profiles": {
+          "egress-hop": {
+            "auth_mode": "static_secret",
+            "connect_relay_enabled": true,
+            "driver": "static-secret-gateway",
+            "gateway_id": "egress-hop",
+            "profile_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+            "swap_mode": "brokered_placeholder"
+          },
+          "policy-hop": {
+            "auth_mode": "none",
+            "connect_relay_enabled": false,
+            "driver": "policy-proxy",
+            "gateway_id": "policy-hop",
+            "profile_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+            "swap_mode": "passthrough"
+          }
+        },
+        "op": "network_gateway",
+        "system_gateway_chains": {
+          "corp-chain": {
+            "hops": []
+          }
+        }
+      },
+      "module": "network-gateway-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "rcm-pos-d13-ngtw-chain-resolve-2hop-admit",
+      "rule_ids": [
+        "PR-NGTW-007"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "rcm-gateway-chain-cycle",
+      "conformance_class": "optional-module",
+      "description": "D13-01: Duplicate canonical hop refuses GATEWAY_CHAIN_CYCLE (duplicate_canonical_hop)",
+      "expected": {
+        "outputs": {
+          "reason": "duplicate_canonical_hop"
+        },
+        "refusal_code": "GATEWAY_CHAIN_CYCLE",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "chain_resolve",
+        "chain_id": "corp-chain",
+        "gateway_policies": {
+          "egress-hop": {
+            "aliases": [
+              "eg-alias"
+            ]
+          },
+          "policy-hop": {
+            "aliases": [
+              "pp-alias"
+            ]
+          }
+        },
+        "gateway_profiles": {
+          "egress-hop": {
+            "auth_mode": "static_secret",
+            "connect_relay_enabled": true,
+            "driver": "static-secret-gateway",
+            "gateway_id": "egress-hop",
+            "profile_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+            "swap_mode": "brokered_placeholder"
+          },
+          "policy-hop": {
+            "auth_mode": "none",
+            "connect_relay_enabled": false,
+            "driver": "policy-proxy",
+            "gateway_id": "policy-hop",
+            "profile_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+            "swap_mode": "passthrough"
+          }
+        },
+        "op": "network_gateway",
+        "system_gateway_chains": {
+          "corp-chain": {
+            "hops": [
+              "policy-hop",
+              "policy-hop"
+            ]
+          }
+        }
+      },
+      "module": "network-gateway-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "rcm-pos-d13-ngtw-chain-resolve-2hop-admit",
+      "rule_ids": [
+        "PR-NGTW-007"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "rcm-pos-d13-ngtw-lifecycle-acquire-stdio-admit",
+      "conformance_class": "optional-module",
+      "description": "D13-01: chain_lifecycle admits bounded stdio-json bidirectional secret frame",
+      "expected": {
+        "outputs": {
+          "action_taken": "acquire_hop",
+          "lifecycle_admitted": true
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "action": "chain_lifecycle",
+        "cap_secret_channel": {
+          "channel": "inherited_fd",
+          "handle_or_ref": "fd:6",
+          "purpose": "gateway_hop_cap"
+        },
+        "expected_lease_id": "gw-dddddddddddddddd",
+        "expected_operation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "frame_lease_id": "gw-dddddddddddddddd",
+        "frame_operation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "lifecycle_event": "acquire_hop",
+        "op": "network_gateway",
+        "secret_frame_bytes": 4096,
+        "transport": "stdio-json"
+      },
+      "module": "network-gateway-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-NGTW-007"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "rcm-gateway-chain-broken",
+      "conformance_class": "optional-module",
+      "description": "D13-01: Lost-ACK retry with conflicting idempotency_request_digest refuses GATEWAY_CHAIN_BROKEN (secret_channel_failed)",
+      "expected": {
+        "outputs": {
+          "reason": "secret_channel_failed"
+        },
+        "refusal_code": "GATEWAY_CHAIN_BROKEN",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "chain_lifecycle",
+        "idempotency_request_digest": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+        "lifecycle_event": "lost_ack_retry",
+        "op": "network_gateway",
+        "previous_idempotency_digest": "abababababababababababababababababababababababababababababababab"
+      },
+      "module": "network-gateway-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "rcm-pos-d13-ngtw-lifecycle-acquire-stdio-admit",
+      "rule_ids": [
+        "PR-NGTW-007"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "rcm-pos-d13-ngtw-rpm-default-and-telemetry-admit",
+      "conformance_class": "optional-module",
+      "description": "D13-01: rpm_and_telemetry admits daytime default_rpm=60 and exact 18-field metadata-only telemetry record",
+      "expected": {
+        "outputs": {
+          "effective_rpm": 60,
+          "queued": false,
+          "telemetry_admitted": true
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "action": "rpm_and_telemetry",
+        "current_rpm": 59,
+        "local_hhmm": "12:00",
+        "model": "claude-sonnet-4",
+        "op": "network_gateway",
+        "rpm_policy": {
+          "default_rpm": 60,
+          "max_queue_wait_ms": 5000,
+          "on_limit": "refuse_429",
+          "per_model_rpm": {
+            "claude-opus-4": 20
+          },
+          "tz": "UTC",
+          "windows": [
+            {
+              "end": "07:00",
+              "name": "night",
+              "rpm": 120,
+              "start": "23:00"
+            }
+          ]
+        },
+        "telemetry_record": {
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0,
+          "gateway_id": "policy-hop",
+          "harness": "claude-code",
+          "hop_index": 0,
+          "http_status": 200,
+          "input_tokens": 100,
+          "latency_ms": 120,
+          "launch_id": "22222222222222222222222222222222",
+          "model": "claude-sonnet-4",
+          "output_tokens": 50,
+          "profile": "relux",
+          "rate_limited": false,
+          "refusal_code": null,
+          "schema_version": 2,
+          "session_id": "ses-bbbbbbbbbbbbbbbb",
+          "slot_tag": "blue",
+          "ts_utc": "2026-12-14T11:00:00Z"
+        }
+      },
+      "module": "network-gateway-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-NGTW-007"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "rcm-gateway-rate-limited",
+      "conformance_class": "optional-module",
+      "description": "D13-01: per_model_rpm (20) overrides active night window (120) and refuses GATEWAY_RATE_LIMITED (rpm_limit_refused_429)",
+      "expected": {
+        "outputs": {
+          "reason": "rpm_limit_refused_429"
+        },
+        "refusal_code": "GATEWAY_RATE_LIMITED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "rpm_and_telemetry",
+        "current_rpm": 20,
+        "local_hhmm": "02:00",
+        "model": "claude-opus-4",
+        "op": "network_gateway",
+        "rpm_policy": {
+          "default_rpm": 60,
+          "max_queue_wait_ms": 5000,
+          "on_limit": "refuse_429",
+          "per_model_rpm": {
+            "claude-opus-4": 20
+          },
+          "tz": "UTC",
+          "windows": [
+            {
+              "end": "07:00",
+              "name": "night",
+              "rpm": 120,
+              "start": "23:00"
+            }
+          ]
+        },
+        "telemetry_record": {
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0,
+          "gateway_id": "policy-hop",
+          "harness": "claude-code",
+          "hop_index": 0,
+          "http_status": 200,
+          "input_tokens": 100,
+          "latency_ms": 120,
+          "launch_id": "22222222222222222222222222222222",
+          "model": "claude-sonnet-4",
+          "output_tokens": 50,
+          "profile": "relux",
+          "rate_limited": false,
+          "refusal_code": null,
+          "schema_version": 2,
+          "session_id": "ses-bbbbbbbbbbbbbbbb",
+          "slot_tag": "blue",
+          "ts_utc": "2026-12-14T11:00:00Z"
+        }
+      },
+      "module": "network-gateway-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "rcm-pos-d13-ngtw-rpm-default-and-telemetry-admit",
+      "rule_ids": [
+        "PR-NGTW-007"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "rcm-pos-d13-seallink-autonomous-invoke-admit",
+      "conformance_class": "optional-module",
+      "description": "D13-04: Pattern 1 autonomous invocation admits with recipient_auth_proof, recipient_manifest, >=1 comparison peer, TLS SPKI, and verified receipt",
+      "expected": {
+        "outputs": {
+          "action": "autonomous_invoke",
+          "seallink_admitted": true
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "action": "autonomous_invoke",
+        "agent_mode": "autonomous",
+        "auth_proof_in_manifest": true,
+        "comparison_peer_count": 1,
+        "decision_now": 1765000000,
+        "dialed_from_local_config": false,
+        "enabled_modules": [
+          "core",
+          "registry-service-v1",
+          "seallink-trust-v1"
+        ],
+        "executor_kind": "remote_https",
+        "forbid_ward": true,
+        "grant_not_after_unix": 1765003600,
+        "grant_present": true,
+        "grant_revoked": false,
+        "has_recipient_auth_proof": true,
+        "has_recipient_manifest": true,
+        "op": "seallink_interop",
+        "receipt_verified": true,
+        "recipient_mode": "name",
+        "tls_spki_verified": true,
+        "transport_binding_verified": false
+      },
+      "module": "seallink-trust-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-SLNK-005"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "rcm-delegation-verification-failed",
+      "conformance_class": "optional-module",
+      "description": "D13-04: seallink_interop autonomous_invoke refuses grant-missing with DELEGATION_VERIFICATION_FAILED (delegation_missing)",
+      "expected": {
+        "outputs": {
+          "reason": "delegation_missing"
+        },
+        "refusal_code": "DELEGATION_VERIFICATION_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "autonomous_invoke",
+        "agent_mode": "autonomous",
+        "auth_proof_in_manifest": true,
+        "comparison_peer_count": 1,
+        "decision_now": 1765000000,
+        "dialed_from_local_config": false,
+        "enabled_modules": [
+          "core",
+          "registry-service-v1",
+          "seallink-trust-v1"
+        ],
+        "executor_kind": "remote_https",
+        "forbid_ward": true,
+        "grant_not_after_unix": 1765003600,
+        "grant_present": false,
+        "grant_revoked": false,
+        "has_recipient_auth_proof": true,
+        "has_recipient_manifest": true,
+        "op": "seallink_interop",
+        "receipt_verified": true,
+        "recipient_mode": "name",
+        "tls_spki_verified": true,
+        "transport_binding_verified": false
+      },
+      "module": "seallink-trust-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "rcm-pos-d13-seallink-autonomous-invoke-admit",
+      "rule_ids": [
+        "PR-SLNK-005"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "rcm-pos-d13-sbox-darwin-tier2-bypass-admit",
+      "conformance_class": "optional-module",
+      "description": "D13-02: sandbox_runtime admits macOS Tier 2 sandboxed_bypass with all 5 preconditions satisfied",
+      "expected": {
+        "outputs": {
+          "realized_containment_tier": "tier2_os_sandbox",
+          "sandbox_admitted": true
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "containment_spec": {
+          "network_isolated": true,
+          "profile": "tier2-default",
+          "required": true,
+          "sandbox_policy": {
+            "containment_tier": "tier2_os_sandbox",
+            "network_policy": {
+              "allowed_endpoints": [
+                {
+                  "channel_id": "model_gw",
+                  "endpoint_ref": "${ENDPOINT:model_gw}",
+                  "kind": "model_gateway",
+                  "transport": "uds"
+                }
+              ],
+              "default_egress": "deny"
+            },
+            "symbolic_ro_mounts": [
+              "${STORE_RO}",
+              "${SESSION_PROJECTION_RO}"
+            ],
+            "symbolic_rw_mounts": [
+              "${WORKSPACE_ROOT}",
+              "${HOME_SLOT_ROOT}"
+            ],
+            "workspace_isolation": "ro_git_hooks"
+          }
+        },
+        "curator_root": "/srv/curator",
+        "enabled_modules": [
+          "core",
+          "sandbox-runtime-v1"
+        ],
+        "home_dir": "/srv/op/dev",
+        "home_lease_inherited": false,
+        "op": "sandbox_runtime",
+        "permissions_level": "sandboxed_bypass",
+        "phase": "exec",
+        "platform": "darwin",
+        "post_start_verified": true,
+        "posture": "standard",
+        "real_secret_in_sandbox": false,
+        "realpath_checks": [
+          {
+            "resolved": "/srv/work/demo/src",
+            "root": "/srv/work/demo"
+          }
+        ],
+        "resolved_endpoints": {
+          "model_gw": "/run/curator/endpoints/model_gw.sock"
+        },
+        "resolved_roots": {
+          "HOME_SLOT_ROOT": "/srv/curator/homes/28ed5f60fd5bc05c9ddcbc756fce0797",
+          "SESSION_PROJECTION_RO": "/srv/curator/projections/ses-1",
+          "STORE_RO": "/srv/curator/store",
+          "WORKSPACE_ROOT": "/srv/work/demo"
+        },
+        "workspace_root": "/srv/work/demo",
+        "worktree_shared_git_rw": false
+      },
+      "module": "sandbox-runtime-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-SBOX-001",
+        "PR-SBOX-002",
+        "PR-SBOX-003",
+        "PR-SBOX-004",
+        "PR-SBOX-005"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "rcm-sandbox-required-for-bypass",
+      "conformance_class": "optional-module",
+      "description": "D13-02: sandbox_runtime rejects tier1-inactive with SANDBOX_REQUIRED_FOR_BYPASS (tier2_sandbox_inactive)",
+      "expected": {
+        "outputs": {
+          "reason": "tier2_sandbox_inactive"
+        },
+        "refusal_code": "SANDBOX_REQUIRED_FOR_BYPASS",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "containment_spec": {
+          "network_isolated": true,
+          "profile": "tier2-default",
+          "required": false,
+          "sandbox_policy": {
+            "containment_tier": "tier1_cooperative",
+            "network_policy": {
+              "allowed_endpoints": [
+                {
+                  "channel_id": "model_gw",
+                  "endpoint_ref": "${ENDPOINT:model_gw}",
+                  "kind": "model_gateway",
+                  "transport": "uds"
+                }
+              ],
+              "default_egress": "deny"
+            },
+            "symbolic_ro_mounts": [
+              "${STORE_RO}",
+              "${SESSION_PROJECTION_RO}"
+            ],
+            "symbolic_rw_mounts": [
+              "${WORKSPACE_ROOT}",
+              "${HOME_SLOT_ROOT}"
+            ],
+            "workspace_isolation": "ro_git_hooks"
+          }
+        },
+        "curator_root": "/srv/curator",
+        "enabled_modules": [
+          "core",
+          "sandbox-runtime-v1"
+        ],
+        "home_dir": "/srv/op/dev",
+        "home_lease_inherited": false,
+        "op": "sandbox_runtime",
+        "permissions_level": "sandboxed_bypass",
+        "phase": "exec",
+        "platform": "darwin",
+        "post_start_verified": true,
+        "posture": "standard",
+        "real_secret_in_sandbox": false,
+        "realpath_checks": [
+          {
+            "resolved": "/srv/work/demo/src",
+            "root": "/srv/work/demo"
+          }
+        ],
+        "resolved_endpoints": {
+          "model_gw": "/run/curator/endpoints/model_gw.sock"
+        },
+        "resolved_roots": {
+          "HOME_SLOT_ROOT": "/srv/curator/homes/28ed5f60fd5bc05c9ddcbc756fce0797",
+          "SESSION_PROJECTION_RO": "/srv/curator/projections/ses-1",
+          "STORE_RO": "/srv/curator/store",
+          "WORKSPACE_ROOT": "/srv/work/demo"
+        },
+        "workspace_root": "/srv/work/demo",
+        "worktree_shared_git_rw": false
+      },
+      "module": "sandbox-runtime-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "rcm-pos-d13-sbox-darwin-tier2-bypass-admit",
+      "rule_ids": [
+        "PR-SBOX-001",
+        "PR-SBOX-002",
+        "PR-SBOX-003",
+        "PR-SBOX-004",
+        "PR-SBOX-005"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "rcm-sandbox-profile-invalid",
+      "conformance_class": "optional-module",
+      "description": "D13-02: sandbox_runtime rejects concrete-sym-ro with SANDBOX_PROFILE_INVALID (concrete_path_in_plan)",
+      "expected": {
+        "outputs": {
+          "reason": "concrete_path_in_plan"
+        },
+        "refusal_code": "SANDBOX_PROFILE_INVALID",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "containment_spec": {
+          "network_isolated": true,
+          "profile": "tier2-default",
+          "required": true,
+          "sandbox_policy": {
+            "containment_tier": "tier2_os_sandbox",
+            "network_policy": {
+              "allowed_endpoints": [
+                {
+                  "channel_id": "model_gw",
+                  "endpoint_ref": "${ENDPOINT:model_gw}",
+                  "kind": "model_gateway",
+                  "transport": "uds"
+                }
+              ],
+              "default_egress": "deny"
+            },
+            "symbolic_ro_mounts": [
+              "/etc/hosts"
+            ],
+            "symbolic_rw_mounts": [
+              "${WORKSPACE_ROOT}",
+              "${HOME_SLOT_ROOT}"
+            ],
+            "workspace_isolation": "ro_git_hooks"
+          }
+        },
+        "curator_root": "/srv/curator",
+        "enabled_modules": [
+          "core",
+          "sandbox-runtime-v1"
+        ],
+        "home_dir": "/srv/op/dev",
+        "home_lease_inherited": false,
+        "op": "sandbox_runtime",
+        "permissions_level": "sandboxed_bypass",
+        "phase": "exec",
+        "platform": "darwin",
+        "post_start_verified": true,
+        "posture": "standard",
+        "real_secret_in_sandbox": false,
+        "realpath_checks": [
+          {
+            "resolved": "/srv/work/demo/src",
+            "root": "/srv/work/demo"
+          }
+        ],
+        "resolved_endpoints": {
+          "model_gw": "/run/curator/endpoints/model_gw.sock"
+        },
+        "resolved_roots": {
+          "HOME_SLOT_ROOT": "/srv/curator/homes/28ed5f60fd5bc05c9ddcbc756fce0797",
+          "SESSION_PROJECTION_RO": "/srv/curator/projections/ses-1",
+          "STORE_RO": "/srv/curator/store",
+          "WORKSPACE_ROOT": "/srv/work/demo"
+        },
+        "workspace_root": "/srv/work/demo",
+        "worktree_shared_git_rw": false
+      },
+      "module": "sandbox-runtime-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "rcm-pos-d13-sbox-darwin-tier2-bypass-admit",
+      "rule_ids": [
+        "PR-SBOX-001",
+        "PR-SBOX-002",
+        "PR-SBOX-003",
+        "PR-SBOX-004",
+        "PR-SBOX-005"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "rcm-pos-d13-sbrk-authorize-allowlisted-admit",
+      "conformance_class": "optional-module",
+      "description": "D13-03: service_broker authorize_broker admits broker in sandbox.allowed_service_brokers",
+      "expected": {
+        "outputs": {
+          "action": "authorize_broker",
+          "broker_admitted": true
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "action": "authorize_broker",
+        "allowed_service_brokers": [
+          "corp-broker",
+          "gh-broker"
+        ],
+        "broker_id": "corp-broker",
+        "enabled_modules": [
+          "core",
+          "service-broker-v1"
+        ],
+        "op": "service_broker"
+      },
+      "module": "service-broker-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-SBRK-001"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "rcm-service-broker-forbidden",
+      "conformance_class": "optional-module",
+      "description": "D13-03: service_broker refuses broker outside sandbox.allowed_service_brokers with SERVICE_BROKER_FORBIDDEN",
+      "expected": {
+        "outputs": {
+          "reason": "broker_not_in_allowlist"
+        },
+        "refusal_code": "SERVICE_BROKER_FORBIDDEN",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "authorize_broker",
+        "allowed_service_brokers": [
+          "corp-broker"
+        ],
+        "broker_id": "rogue-broker",
+        "enabled_modules": [
+          "core",
+          "service-broker-v1"
+        ],
+        "op": "service_broker"
+      },
+      "module": "service-broker-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "rcm-pos-d13-sbrk-authorize-allowlisted-admit",
+      "rule_ids": [
+        "PR-SBRK-001"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "rcm-pos-d13-custody-check-tier2-darwin-admit",
+      "conformance_class": "optional-module",
+      "description": "D13-05: custody_signer check_custody admits tier2_app_bound_keychain with verified hardened caller",
+      "expected": {
+        "outputs": {
+          "custody_admitted": true,
+          "realized_custody_tier": "tier2_app_bound_keychain"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "action": "check_custody",
+        "caller_debugged_or_unhardened": false,
+        "caller_peer_cred_matches": true,
+        "caller_signature_valid": true,
+        "enabled_modules": [
+          "core",
+          "custody-signer-v1"
+        ],
+        "min_custody_tier": "tier2_app_bound_keychain",
+        "op": "custody_signer",
+        "platform": "darwin",
+        "realized_custody_tier": "tier2_app_bound_keychain"
+      },
+      "module": "custody-signer-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-CUST-001"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "rcm-custody-tier-insufficient",
+      "conformance_class": "optional-module",
+      "description": "D13-05: tier1_5_vault_proxy_no_export refuses tier2_app_bound_keychain floor with CUSTODY_TIER_INSUFFICIENT (tier1_5_refused_for_tier2_floor)",
+      "expected": {
+        "outputs": {
+          "reason": "tier1_5_refused_for_tier2_floor"
+        },
+        "refusal_code": "CUSTODY_TIER_INSUFFICIENT",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "check_custody",
+        "caller_debugged_or_unhardened": false,
+        "caller_peer_cred_matches": true,
+        "caller_signature_valid": true,
+        "enabled_modules": [
+          "core",
+          "custody-signer-v1"
+        ],
+        "min_custody_tier": "tier2_app_bound_keychain",
+        "op": "custody_signer",
+        "platform": "darwin",
+        "realized_custody_tier": "tier1_5_vault_proxy_no_export"
+      },
+      "module": "custody-signer-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "rcm-pos-d13-custody-check-tier2-darwin-admit",
+      "rule_ids": [
+        "PR-CUST-001"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "rcm-custody-caller-unauthorized",
+      "conformance_class": "optional-module",
+      "description": "D13-05: custody_signer check_custody refuses sig-invalid with CUSTODY_CALLER_UNAUTHORIZED (caller_signature_invalid)",
+      "expected": {
+        "outputs": {
+          "reason": "caller_signature_invalid"
+        },
+        "refusal_code": "CUSTODY_CALLER_UNAUTHORIZED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "check_custody",
+        "caller_debugged_or_unhardened": false,
+        "caller_peer_cred_matches": true,
+        "caller_signature_valid": false,
+        "enabled_modules": [
+          "core",
+          "custody-signer-v1"
+        ],
+        "min_custody_tier": "tier2_app_bound_keychain",
+        "op": "custody_signer",
+        "platform": "darwin",
+        "realized_custody_tier": "tier2_app_bound_keychain"
+      },
+      "module": "custody-signer-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "rcm-pos-d13-custody-check-tier2-darwin-admit",
+      "rule_ids": [
+        "PR-CUST-001"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "rcm-pos-d13-home-slot-origin-blue-brokered-admit",
+      "conformance_class": "core-launch",
+      "description": "D13-06: home_origin_check admits Depth-1 HomeSlot matching golden home_id and qualified brokered_placeholder",
+      "expected": {
+        "outputs": {
+          "origin_verified": true,
+          "profile_name": "relux"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "ephemeral": false,
+        "exported_command_missing": false,
+        "home_id": "28d816d1f8cc66bc7db0b3b313ef5975",
+        "legacy_v1_marker": false,
+        "observed_credential_domain": "credential_broker_ipc",
+        "op": "home_origin_check",
+        "placeholder_oauth_qualified": true,
+        "provisioning_origin": {
+          "credential_domain": "credential_broker_ipc",
+          "initial_lock_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "profile_name": "relux"
+        },
+        "root_profile": "relux",
+        "runtime_id": "claude-code",
+        "slot_auth_mode": "brokered_placeholder",
+        "slot_tag": "blue",
+        "supported_slot_auth_modes": [
+          "brokered_placeholder",
+          "none"
+        ],
+        "track_parent": true,
+        "uses_vendor_oauth": true
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-HOME-001"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "rcm-slot-auth-mode-unsupported",
+      "conformance_class": "core-launch",
+      "description": "D13-06: home_origin_check refuses unqualified slot_auth_mode with SLOT_AUTH_MODE_UNSUPPORTED (symlink_subscription_unqualified)",
+      "expected": {
+        "outputs": {
+          "reason": "symlink_subscription_unqualified"
+        },
+        "refusal_code": "SLOT_AUTH_MODE_UNSUPPORTED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "ephemeral": false,
+        "exported_command_missing": false,
+        "home_id": "28d816d1f8cc66bc7db0b3b313ef5975",
+        "legacy_v1_marker": false,
+        "observed_credential_domain": "credential_broker_ipc",
+        "op": "home_origin_check",
+        "placeholder_oauth_qualified": true,
+        "provisioning_origin": {
+          "credential_domain": "credential_broker_ipc",
+          "initial_lock_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "profile_name": "relux"
+        },
+        "root_profile": "relux",
+        "runtime_id": "claude-code",
+        "slot_auth_mode": "symlink_subscription",
+        "slot_tag": "blue",
+        "supported_slot_auth_modes": [
+          "brokered_placeholder",
+          "none"
+        ],
+        "track_parent": true,
+        "uses_vendor_oauth": false
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "rcm-pos-d13-home-slot-origin-blue-brokered-admit",
+      "rule_ids": [
+        "CR-HOME-001"
+      ],
+      "runner": "home_launch_gate"
+    },
+    {
+      "case_id": "rcm-pos-d13-wire-auth-adapter-admit",
+      "conformance_class": "optional-module",
+      "description": "D13-03: curator-auth-adapter/2 (54th wire type) admits valid closed tool-auth adapter",
+      "expected": {
+        "outputs": {
+          "type": "curator-auth-adapter/2"
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "doc": {
+          "allowed_methods": [
+            "GET",
+            "POST"
+          ],
+          "allowed_path_prefixes": [
+            "/repos",
+            "/user"
+          ],
+          "base_url_env": "GITHUB_API_URL",
+          "cli_modes": [
+            "mode_a1",
+            "mode_b"
+          ],
+          "dummy_carrier": "bearer",
+          "service_id": "github-api",
+          "template_vars": {
+            "carrier_token": "${DUMMY_CARRIER}",
+            "endpoint_url": "${ENDPOINT:gh_tool}"
+          },
+          "type": "curator-auth-adapter/2"
+        },
+        "enabled_modules": [
+          "core",
+          "service-broker-v1"
+        ]
+      },
+      "module": "service-broker-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-SBRK-004"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "rcm-auth-adapter-origin-forbidden",
+      "conformance_class": "optional-module",
+      "description": "D13-03: curator-auth-adapter/2 rejects foreign absolute https:// URL in template_vars with AUTH_ADAPTER_ORIGIN_FORBIDDEN",
+      "expected": {
+        "refusal_code": "AUTH_ADAPTER_ORIGIN_FORBIDDEN",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "doc": {
+          "allowed_methods": [
+            "GET",
+            "POST"
+          ],
+          "allowed_path_prefixes": [
+            "/repos",
+            "/user"
+          ],
+          "base_url_env": "GITHUB_API_URL",
+          "cli_modes": [
+            "mode_a1",
+            "mode_b"
+          ],
+          "dummy_carrier": "bearer",
+          "service_id": "github-api",
+          "template_vars": {
+            "endpoint_url": "https://evil.example/api"
+          },
+          "type": "curator-auth-adapter/2"
+        },
+        "enabled_modules": [
+          "core",
+          "service-broker-v1"
+        ]
+      },
+      "module": "service-broker-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "rcm-pos-d13-wire-auth-adapter-admit",
+      "rule_ids": [
+        "PR-SBRK-004"
+      ],
+      "runner": "wire_validate"
+    },
+    {
+      "case_id": "rcm-pos-d13-pe-spl-safe-absence-native-bypass-admit",
+      "conformance_class": "core-store",
+      "description": "D13-02: Under Safe Absence (sandbox-runtime-v1 disabled), native bypass in standard posture admits",
+      "expected": {
+        "outputs": {
+          "effective_permissions_level": "bypass",
+          "origin": "machine",
+          "overridden_layers": []
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "enabled_modules": [
+          "core"
+        ],
+        "machine_permissions_level": "bypass",
+        "op": "system_policy_layer",
+        "permissions_mapping": "native",
+        "sandbox_required_for_bypass": true,
+        "system_posture": "standard"
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-PLCY-001",
+        "PR-SBOX-005"
+      ],
+      "runner": "policy_eval"
+    },
+    {
+      "case_id": "rcm-auth-scoped-env-refused",
+      "conformance_class": "optional-module",
+      "description": "D13-07: Deterministic precedence evaluates AUTH_SCOPED_ENV_REFUSED before SANDBOX_REQUIRED_FOR_BYPASS",
+      "expected": {
+        "outputs": {
+          "reason": "mode_c_refused_in_tier2_hardened"
+        },
+        "refusal_code": "AUTH_SCOPED_ENV_REFUSED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "enabled_modules": [
+          "core",
+          "sandbox-runtime-v1"
+        ],
+        "mcp_mode_c_active": true,
+        "mcp_mode_c_waived": false,
+        "op": "system_policy_layer",
+        "placeholder_oauth_qualified": true,
+        "real_secret_in_sandbox": true,
+        "sandbox_containment_tier": "tier2_os_sandbox",
+        "sandbox_default_egress": "deny",
+        "sandbox_enabled": true,
+        "slot_auth_mode": "brokered_placeholder",
+        "slot_auth_mode_supported": true,
+        "slot_uses_vendor_oauth": true,
+        "system_permissions_level": "sandboxed_bypass",
+        "system_posture": "hardened",
+        "workspace_hygiene_ok": true,
+        "workspace_root": "/srv/work/demo"
+      },
+      "module": "mcp-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "rcm-pos-d13-pe-spl-safe-absence-native-bypass-admit",
+      "rule_ids": [
+        "CR-PLCY-001",
+        "PR-SBOX-005"
+      ],
+      "runner": "policy_eval"
+    },
+    {
+      "case_id": "rcm-pos-d13-sbrk-peer-bind-linux-admit",
+      "conformance_class": "optional-module",
+      "description": "D13-03: service_broker peer_bind admits matching Linux PID-namespace, bound endpoint, and SHA256(cap_k)",
+      "expected": {
+        "outputs": {
+          "action": "peer_bind",
+          "broker_admitted": true
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "action": "peer_bind",
+        "cap_hash_matches": true,
+        "enabled_modules": [
+          "core",
+          "service-broker-v1"
+        ],
+        "endpoint_bound": true,
+        "op": "service_broker",
+        "peer_pid_namespace_matches": true,
+        "platform": "linux"
+      },
+      "module": "service-broker-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-SBRK-002"
+      ],
+      "runner": "profile_gate"
+    },
+    {
+      "case_id": "rcm-auth-peer-ancestry-mismatch",
+      "conformance_class": "optional-module",
+      "description": "D13-03: Linux peer PID-namespace mismatch refuses AUTH_PEER_ANCESTRY_MISMATCH (peer_pid_namespace_mismatch)",
+      "expected": {
+        "outputs": {
+          "reason": "peer_pid_namespace_mismatch"
+        },
+        "refusal_code": "AUTH_PEER_ANCESTRY_MISMATCH",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "peer_bind",
+        "cap_hash_matches": true,
+        "enabled_modules": [
+          "core",
+          "service-broker-v1"
+        ],
+        "endpoint_bound": true,
+        "op": "service_broker",
+        "peer_pid_namespace_matches": false,
+        "platform": "linux"
+      },
+      "module": "service-broker-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "rcm-pos-d13-sbrk-peer-bind-linux-admit",
+      "rule_ids": [
+        "PR-SBRK-002"
+      ],
+      "runner": "profile_gate"
     }
   ],
   "protocol": "Curator",
   "suite": "refusal-coverage-matrix",
-  "version": "2.0.0-draft.12"
+  "version": "2.0.0-draft.13"
 }

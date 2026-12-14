@@ -1,7 +1,7 @@
 {
-  "$comment": "Curator v2 Unified Out-of-Process Provider Role Registry (SPEC-05). Every single operation across all 9 roles declares explicit request_schema and response_schema $ref pointers into schemas/curator-provider-ops.schema.json (enforced 100% by tools/speclint.py).",
+  "$comment": "Curator v2 Unified Out-of-Process Provider Role Registry (SPEC-05). Every single operation across all 12 roles (70 operations) declares explicit request_schema and response_schema $ref pointers into schemas/curator-provider-ops.schema.json (enforced 100% by tools/speclint.py).",
   "protocol": "Curator",
-  "version": "2.0.0-draft.12",
+  "version": "2.0.0-draft.13",
   "envelope_type": "curator-provider-envelope/2",
   "ops_schema": "schemas/curator-provider-ops.schema.json",
   "max_payload_bytes": 4194304,
@@ -111,7 +111,7 @@
         "health": {"request": "ProviderHealthRequest", "response": "ProviderHealthResponse"}
       },
       "default_timeout_ms": 15000,
-      "description": "Local-IPC-only (0700 Unix socket / ACL-pinned named pipe) + per-session capability token secret custody, ephemeral exec env_secret_bindings resolution, attended FIDO SSH signing, and scoped HTTP/CLI mediation."
+      "description": "Local-IPC-only (0700 Unix socket / ACL-pinned named pipe) + per-session capability token Core-mediated launch-time secret leases and ephemeral exec env_secret_bindings resolution (curator-env-secret-frame/2, including legacy Mode C curator-mcp-exec); signing and outbound service mediation are owned separately by custody-signer/1 and service-broker/1."
     },
     {
       "id": "session-converter",
@@ -144,7 +144,7 @@
         "health": {"request": "ProviderHealthRequest", "response": "ProviderHealthResponse"}
       },
       "default_timeout_ms": 15000,
-      "description": "Managed egress network gateway and local loopback model backend orthogonal to credential-broker/1 (never triggering dual_credential_domains_present); supports drivers oauth2-device-gateway, local-loopback-backend, and external-uds-gateway with plan-safe read-only status, fenced per-session acquire/inspect/release, zero-argv-leak caller capabilities, and phase-split authenticated CONNECT relay."
+      "description": "Managed egress network gateway and local loopback model backend orthogonal to credential-broker/1 (never triggering dual_credential_domains_present); supports drivers oauth2-device-gateway, local-loopback-backend, external-uds-gateway, static-secret-gateway, and policy-proxy with multi-hop gateway_chains, bidirectional secret channels, brokered_placeholder swap, rpm_policy, telemetry_sink, shared_pool lifecycle, plan-safe read-only status, fenced per-session acquire/inspect/release, zero-argv-leak caller capabilities, and phase-split authenticated CONNECT relay."
     },
     {
       "id": "model-fetcher",
@@ -160,6 +160,54 @@
       },
       "default_timeout_ms": 30000,
       "description": "Zero-trust model weight acquisition provider (https, huggingface, local_file, opt-in hardened bittorrent forbidden under sensitive_egress, and external plugins) separate from model serving; authority is bounded before I/O and Core independently enforces staging containment, quotas, RelPosixPath, O_NOFOLLOW, st_nlink==1, exact bytes, and SHA-256 verification before CAS promotion."
+    },
+    {
+      "id": "sandbox-runtime",
+      "protocol": "sandbox-runtime/1",
+      "module": "sandbox-runtime-v1",
+      "transports": ["stdio-json", "uds-ndjson"],
+      "operations": ["describe", "probe", "plan-sandbox", "wrap-exec", "health"],
+      "operation_schemas": {
+        "describe": {"request": "ProviderDescribeRequest", "response": "ProviderDescribeResponse"},
+        "probe": {"request": "SandboxRuntimeProbeRequest", "response": "SandboxRuntimeProbeResponse"},
+        "plan-sandbox": {"request": "SandboxRuntimePlanSandboxRequest", "response": "SandboxRuntimePlanSandboxResponse"},
+        "wrap-exec": {"request": "SandboxRuntimeWrapExecRequest", "response": "SandboxRuntimeWrapExecResponse"},
+        "health": {"request": "ProviderHealthRequest", "response": "ProviderHealthResponse"}
+      },
+      "default_timeout_ms": 30000,
+      "description": "Orthogonal Tier 2 OS sandbox containment provider (macOS sandbox-exec and Linux bwrap; Windows fails closed with CONTAINMENT_UNAVAILABLE) probing host capabilities, realizing symbolic ContainmentSpec.sandbox_policy profiles against SESSION_PROJECTION_RO and allowed_endpoints[], and wrapping harness execution with outside-sandbox leases."
+    },
+    {
+      "id": "custody-signer",
+      "protocol": "custody-signer/1",
+      "module": "custody-signer-v1",
+      "transports": ["uds-ndjson", "named-pipe-ndjson"],
+      "operations": ["describe", "list-keys", "get-public-key", "sign", "health"],
+      "operation_schemas": {
+        "describe": {"request": "ProviderDescribeRequest", "response": "ProviderDescribeResponse"},
+        "list-keys": {"request": "CustodySignerListKeysRequest", "response": "CustodySignerListKeysResponse"},
+        "get-public-key": {"request": "CustodySignerGetPublicKeyRequest", "response": "CustodySignerGetPublicKeyResponse"},
+        "sign": {"request": "CustodySignerSignRequest", "response": "CustodySignerSignResponse"},
+        "health": {"request": "ProviderHealthRequest", "response": "ProviderHealthResponse"}
+      },
+      "default_timeout_ms": 15000,
+      "description": "Local-IPC-only non-exportable key custody and structured signing provider (no private-key export, no raw untagged hash signing) enforcing strict profile separation (curator_v2 PQC artifact/git trust vs seallink_v1 invocation interop), five-tier custody assurance, and trusted IPC caller/policy authorization."
+    },
+    {
+      "id": "service-broker",
+      "protocol": "service-broker/1",
+      "module": "service-broker-v1",
+      "transports": ["uds-ndjson", "named-pipe-ndjson"],
+      "operations": ["describe", "register-session", "acquire-endpoint", "revoke-session", "health"],
+      "operation_schemas": {
+        "describe": {"request": "ProviderDescribeRequest", "response": "ProviderDescribeResponse"},
+        "register-session": {"request": "ServiceBrokerRegisterSessionRequest", "response": "ServiceBrokerRegisterSessionResponse"},
+        "acquire-endpoint": {"request": "ServiceBrokerAcquireEndpointRequest", "response": "ServiceBrokerAcquireEndpointResponse"},
+        "revoke-session": {"request": "ServiceBrokerRevokeSessionRequest", "response": "ServiceBrokerRevokeSessionResponse"},
+        "health": {"request": "ProviderHealthRequest", "response": "ProviderHealthResponse"}
+      },
+      "default_timeout_ms": 15000,
+      "description": "Local-IPC-only scoped outbound service broker hosting tool_auth_gateway (curator-auth-adapter/2 Modes A1/A2/B and curator-mcp-bridge), seallink_invocation_broker, signing_broker, mcp_bridge, and external station profiles with per-session endpoint registration, platform peer binding, and fenced session revocation."
     }
   ]
 }

@@ -8,6 +8,13 @@
   "properties": {
     "type": { "const": "curator-config-machine/2" },
     "knobs": { "$ref": "curator-config-system.schema.json#/$defs/SystemKnobs" },
+    "gateway_chains": {
+      "description": "Operator-declared ordered multi-hop gateway chains (1..4 unique SafeName hops; System Policy gateway_chains takes strict precedence and cannot be redefined or narrowed by Machine Config).",
+      "type": "object",
+      "maxProperties": 64,
+      "propertyNames": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+      "additionalProperties": { "$ref": "curator-config-system.schema.json#/$defs/GatewayChainDecl" }
+    },
     "defaults": {
       "type": "object",
       "additionalProperties": false,
@@ -150,7 +157,11 @@
         "default_host": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
         "default_workspace": { "type": "string", "enum": ["in-place", "worktree"] },
         "gateway": { "oneOf": [{ "$ref": "curator-common.schema.json#/$defs/SafeName" }, { "type": "null" }] },
-        "route": { "type": "string", "enum": ["direct", "proxy", "gateway"] }
+        "route": { "type": "string", "enum": ["direct", "proxy", "gateway"] },
+        "knobs": {
+          "$ref": "curator-config-system.schema.json#/$defs/SystemKnobs",
+          "description": "Optional narrow-only per-project policy knobs monotonically clamped under System, Machine, and Profile policy layers (SPEC-04)."
+        }
       }
     },
     "OverlayRef": {

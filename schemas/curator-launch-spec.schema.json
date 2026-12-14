@@ -180,7 +180,7 @@
       "required": ["posture", "permissions_level", "permissions_mapping", "network_route", "network_policy", "network_sensitive_egress", "sources"],
       "properties": {
         "posture": { "type": "string", "enum": ["standard", "hardened"] },
-        "permissions_level": { "type": "string", "enum": ["bypass", "prompt"] },
+        "permissions_level": { "type": "string", "enum": ["bypass", "sandboxed_bypass", "prompt"] },
         "permissions_mapping": { "type": "string", "enum": ["native", "qualified"] },
         "network_route": { "type": "string", "enum": ["direct", "proxy", "gateway"] },
         "network_gateway": { "oneOf": [{ "$ref": "curator-common.schema.json#/$defs/SafeName" }, { "type": "null" }] },
@@ -188,7 +188,19 @@
         "network_sensitive_egress": { "type": "boolean" },
         "network_allow_local_models": { "type": "boolean" },
         "permissions_allow_destructive_bypass": { "type": "boolean" },
-        "sources": { "type": "object", "maxProperties": 32, "propertyNames": { "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$" }, "additionalProperties": { "type": "string", "enum": ["builtin", "system", "system-locked", "machine", "profile", "cli"] } }
+        "permissions_allow_destructive_bypass_in_sandbox": { "type": "boolean" },
+        "sandbox_enabled": { "type": "boolean" },
+        "security_min_custody_tier": {
+          "type": "string",
+          "enum": [
+            "tier0_ephemeral_memory",
+            "tier1_same_uid_scripting",
+            "tier1_5_vault_proxy_no_export",
+            "tier2_app_bound_keychain",
+            "tier3_hardware_non_exportable"
+          ]
+        },
+        "sources": { "type": "object", "maxProperties": 32, "propertyNames": { "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$" }, "additionalProperties": { "type": "string", "enum": ["builtin", "system", "system-locked", "machine", "profile", "project", "cli"] } }
       }
     },
     "credential_ref": {
@@ -243,12 +255,75 @@
         "properties": {
           "slot_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
           "gateway_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
-          "driver": { "type": "string", "enum": ["oauth2-device-gateway", "local-loopback-backend", "external-uds-gateway"] },
+          "driver": { "type": "string", "enum": ["oauth2-device-gateway", "local-loopback-backend", "external-uds-gateway", "static-secret-gateway", "policy-proxy"] },
           "data_plane_mode": { "type": "string", "enum": ["loopback-http-header-cap", "loopback-https-ephemeral", "uds-http", "vsock-http"] },
-          "placeholder_url": { "type": "string", "enum": ["${GATEWAY_LOOPBACK_URL}"] },
+          "placeholder_url": {
+            "type": "string",
+            "oneOf": [
+              { "const": "${GATEWAY_LOOPBACK_URL}" },
+              { "pattern": "^\\$\\{ENDPOINT:[a-z][a-z0-9_-]{0,47}\\}$" }
+            ]
+          },
           "placeholder_settings_file": { "type": "string", "enum": ["${GATEWAY_SETTINGS_FILE}"] },
           "local_model_profile_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" }
         }
+      }
+    },
+    "gateway_chain_binding": {
+      "description": "Resolved 1..4 hop network-gateway/1 chain digest binding verified against live policy at exec --plan-fd (forbidden when network_route == 'direct'; optional for legacy single-gateway fixtures lacking route bindings).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["chain_id", "chain_digest_sha256", "connect_hop_index", "hops"],
+      "properties": {
+        "chain_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "chain_digest_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+        "connect_hop_index": { "type": ["integer", "null"], "minimum": 0, "maximum": 3 },
+        "hops": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["hop_index", "gateway_id", "gateway_profile_sha256", "driver", "auth_mode"],
+            "properties": {
+              "hop_index": { "type": "integer", "minimum": 0, "maximum": 3 },
+              "gateway_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+              "gateway_profile_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+              "driver": { "type": "string", "enum": ["oauth2-device-gateway", "local-loopback-backend", "external-uds-gateway", "static-secret-gateway", "policy-proxy"] },
+              "auth_mode": { "type": "string", "enum": ["none", "oauth2_device_public", "mtls_external", "static_secret", "delegation_proof"] }
+            }
+          }
+        }
+      }
+    },
+    "gateway_placeholder_bindings": {
+      "description": "Secret-free plan-time brokered_placeholder delivery declarations delivered at exec time over the single multiplexed curator-env-secret-frame/2 channel (zero raw placeholder tokens in LaunchSpec; forbidden when network_route == 'direct').",
+      "type": "array",
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["provider_prefix", "expected_wire_header", "channel", "delivery_kind"],
+        "properties": {
+          "provider_prefix": { "type": "string", "pattern": "^(/[A-Za-z0-9._~-]+)+$", "maxLength": 256 },
+          "expected_wire_header": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9-]{0,63}$" },
+          "channel": { "const": "gateway_placeholder" },
+          "delivery_kind": { "type": "string", "enum": ["env_var", "ro_projection_file"] },
+          "env_var": { "type": "string", "enum": ["ANTHROPIC_AUTH_TOKEN", "CURATOR_GATEWAY_PLACEHOLDER_KEY", "OPENCODE_CONFIG_CONTENT"] },
+          "target_relpath": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" }
+        },
+        "allOf": [
+          {
+            "if": { "required": ["delivery_kind"], "properties": { "delivery_kind": { "const": "env_var" } } },
+            "then": { "required": ["env_var"], "not": { "required": ["target_relpath"] } }
+          },
+          {
+            "if": { "required": ["delivery_kind"], "properties": { "delivery_kind": { "const": "ro_projection_file" } } },
+            "then": { "required": ["target_relpath"], "not": { "required": ["env_var"] } }
+          }
+        ]
       }
     },
     "gateway_proxy_auth_binding": {
@@ -309,7 +384,7 @@
         "additionalProperties": false,
         "required": ["kind", "id", "digest"],
         "properties": {
-          "kind": { "type": "string", "enum": ["approval", "qualification", "system_policy", "workspace_trust", "hook_inventory", "revocation_hwm", "mcp_consent", "project_context", "lock", "gateway_profile", "local_model_profile"] },
+          "kind": { "type": "string", "enum": ["approval", "qualification", "system_policy", "workspace_trust", "hook_inventory", "revocation_hwm", "mcp_consent", "project_context", "lock", "gateway_profile", "local_model_profile", "auth_adapter"] },
           "id": { "type": "string", "minLength": 1, "maxLength": 128 },
           "digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" }
         }
@@ -352,6 +427,41 @@
       },
       "then": {
         "required": ["session_id"]
+      }
+    },
+    {
+      "if": {
+        "required": ["effective_policy"],
+        "properties": {
+          "effective_policy": {
+            "required": ["network_route"],
+            "properties": { "network_route": { "const": "direct" } }
+          }
+        }
+      },
+      "then": {
+        "not": {
+          "anyOf": [
+            { "required": ["gateway_route_bindings"] },
+            { "required": ["gateway_proxy_auth_binding"] },
+            { "required": ["gateway_chain_binding"] },
+            { "required": ["gateway_placeholder_bindings"] }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["gateway_chain_binding"],
+        "properties": {
+          "gateway_chain_binding": {
+            "required": ["connect_hop_index"],
+            "properties": { "connect_hop_index": { "type": "null" } }
+          }
+        }
+      },
+      "then": {
+        "not": { "required": ["gateway_proxy_auth_binding"] }
       }
     }
   ]

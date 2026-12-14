@@ -361,6 +361,40 @@
           "maxItems": 64,
           "items": { "type": "string", "minLength": 1, "maxLength": 1024 }
         },
+        "sandbox_policy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["containment_tier", "network_policy", "workspace_isolation"],
+          "properties": {
+            "containment_tier": { "type": "string", "enum": ["tier0_uncontained", "tier1_cooperative", "tier2_os_sandbox", "tier3_microvm"] },
+            "workspace_isolation": { "type": "string", "enum": ["ro_git_hooks", "clone_or_cow"] },
+            "symbolic_ro_mounts": { "type": "array", "maxItems": 32, "items": { "type": "string", "pattern": "^\\$\\{(STORE_RO|SESSION_PROJECTION_RO|HOME_SLOT_ROOT|WORKSPACE_ROOT)\\}(/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*|\\.[A-Za-z0-9_-][A-Za-z0-9._-]*))*$" } },
+            "symbolic_rw_mounts": { "type": "array", "maxItems": 16, "items": { "type": "string", "pattern": "^\\$\\{(WORKSPACE_ROOT|HOME_SLOT_ROOT|TEMP_ROOT)\\}(/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*|\\.[A-Za-z0-9_-][A-Za-z0-9._-]*))*$" } },
+            "network_policy": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["default_egress", "allowed_endpoints"],
+              "properties": {
+                "default_egress": { "type": "string", "enum": ["deny", "allow"] },
+                "allowed_endpoints": {
+                  "type": "array",
+                  "maxItems": 32,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["channel_id", "kind", "transport", "endpoint_ref"],
+                    "properties": {
+                      "channel_id": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,47}$" },
+                      "kind": { "type": "string", "enum": ["model_gateway", "tool_auth_gateway", "seallink_invocation_broker", "signing_broker", "mcp_bridge", "external_broker"] },
+                      "transport": { "type": "string", "enum": ["uds", "loopback_http", "vsock"] },
+                      "endpoint_ref": { "type": "string", "pattern": "^\\$\\{ENDPOINT:[a-z][a-z0-9_-]{0,47}\\}$" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
         "extensions": { "$ref": "#/$defs/Extensions" }
       }
     },

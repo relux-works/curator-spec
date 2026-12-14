@@ -1,6 +1,6 @@
 # PROFILE-harness-qualification-v1: Harness Qualification Registry, Capability Drift & `D-RESUME`
 
-- **Version:** `2.0.0-draft.12`
+- **Version:** `2.0.0-draft.13`
 - **Status:** `decided`
 - **Module ID:** `harness-qualification-v1` (registered in [`registry/modules.json`](../registry/modules.json))
 - **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md), [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md), [`SPEC-06`](../spec/SPEC-06-homes-generations-and-run.md)
@@ -27,10 +27,10 @@ This profile specifies the signed, exact-build harness qualification registry (`
 
 - **Unified Signed Qualification Record (`S-03`):** `curator-qualification-record/2` in [`schemas/curator-qualification.schema.json`](../schemas/curator-qualification.schema.json) (`signed: true`, zero `null` members, stored at `<manager-home>/trust/qualifications/<subject_kind>-<subject_id>-<platform>-<binary_sha256>.json`), unifying harness builds, network routes, GUI bundles, and attended SSH clients under `subject_kind ∈ {"harness", "gui_bundle", "ssh_client"}` and binding:
   - `subject_id` (e.g. `runtime_id`), `binary_sha256`, `platform`, `subject_semver`, `parser_family` (`posix_getopt | gnu_getopt | getopt_bundled | clap | yargs | commander | cobra | go_flag | argparse_abbrev | custom`),
-  - `permissions_mapping` (`prompt`, `bypass` exact argv tokens + `bypass_verified`),
+  - `permissions_mapping` (`prompt`, `bypass` exact argv tokens + `bypass_verified`, including the env-only bypass qualification branch for harnesses such as `opencode` with `len(cmd) == 1` and empty `bypass[]` via Core-synthesized `OPENCODE_CONFIG_CONTENT`),
   - `denied_permission_selectors[]`, `denied_passthrough_selectors[]`, `allowlisted_native_tail[]` (required for `subject_kind == "harness"`; each item is a zero-arity flag string or `{flag, arity: 0 | 1, value_pattern?}`, mandatory in `hardened` / `gateway`),
   - `network_routes[]` (`route`, `witness_digest`, `required_env_pairs[]`, `forbidden_env_vars[]`, `forbidden_args[]`),
-  - `root_context_canary_passed`, `mcp_suppression_qualified`, `repo_hook_suppression_qualified`, `mcp_child_env_scrubbing_qualified`, `worktree_writable_roots_supported`, `official_import_supported`, `resume_format_version`, `backward_compat_formats[]`,
+  - `root_context_canary_passed`, `mcp_suppression_qualified`, `repo_hook_suppression_qualified`, `mcp_child_env_scrubbing_qualified`, `worktree_writable_roots_supported`, `official_import_supported`, `placeholder_oauth_qualified`, `supported_slot_auth_modes[]` (`brokered_placeholder`, `none`, `copy_api_token`, `symlink_subscription`), `resume_format_version`, `backward_compat_formats[]`,
   - `class_a_watchdog_rules[]` (gated on `phase: "pre_first_turn_startup"`), `gui_bundle`, `ssh_fido`,
   - PQC `signatures[]` verified against `trust_anchors[]` with `role == "qualification_signer"` under `crypto.min_suite`.
 

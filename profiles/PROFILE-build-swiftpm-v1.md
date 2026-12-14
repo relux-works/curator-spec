@@ -1,6 +1,6 @@
 # PROFILE-build-swiftpm-v1: Native macOS SwiftPM Source Builds (`swiftpm-v1`)
 
-- **Version:** `2.0.0-draft.12`
+- **Version:** `2.0.0-draft.13`
 - **Status:** `decided`
 - **Module ID:** `build-swiftpm-v1` (registered in [`registry/modules.json`](../registry/modules.json))
 - **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-02`](../spec/SPEC-02-manifests-and-scopes.md), [`SPEC-03`](../spec/SPEC-03-state-locks-and-store.md), [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md)

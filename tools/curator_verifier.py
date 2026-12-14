@@ -2042,6 +2042,22 @@ def run_wire_validate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
         return _refuse("MODULE_UNSUPPORTED")
 
     # Step 7b: Module-gated optional member slots, provider roles & embedded provider payload objects
+    def _launch_spec_missing_module(ls_doc: dict[str, Any]) -> bool:
+        if ls_doc.get("gui") is not None and not _module_closure_satisfied(ctx, "gui-host-v1", enabled):
+            return True
+        if any(
+            ls_doc.get(k) is not None
+            for k in ("gateway_route_bindings", "gateway_proxy_auth_binding", "gateway_chain_binding", "gateway_placeholder_bindings")
+        ) and not _module_closure_satisfied(ctx, "network-gateway-v1", enabled):
+            return True
+        ls_cont = ls_doc.get("containment")
+        sp = ls_cont.get("sandbox_policy") if isinstance(ls_cont, dict) else None
+        return (
+            isinstance(sp, dict)
+            and sp.get("containment_tier") in ("tier2_os_sandbox", "tier3_microvm")
+            and not _module_closure_satisfied(ctx, "sandbox-runtime-v1", enabled)
+        )
+
     if obj_type == "curator-skill/2":
         deps = obj.get("dependencies")
         if isinstance(deps, dict):
@@ -2050,6 +2066,8 @@ def run_wire_validate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             if deps.get("scripts") and not _module_closure_satisfied(ctx, "script-worker-v1", enabled):
                 return _refuse("MODULE_UNSUPPORTED")
             if deps.get("mcp") and not _module_closure_satisfied(ctx, "mcp-v1", enabled):
+                return _refuse("MODULE_UNSUPPORTED")
+            if deps.get("auth") and not _module_closure_satisfied(ctx, "service-broker-v1", enabled):
                 return _refuse("MODULE_UNSUPPORTED")
             if isinstance(deps.get("builds"), list) and deps["builds"]:
                 for b in deps["builds"]:
@@ -2068,10 +2086,10 @@ def run_wire_validate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
         req = obj.get("requires")
         if isinstance(req, dict) and req.get("mcp") and not _module_closure_satisfied(ctx, "mcp-v1", enabled):
             return _refuse("MODULE_UNSUPPORTED")
-    elif obj_type == "curator-launch-spec/2":
-        if obj.get("gui") is not None and not _module_closure_satisfied(ctx, "gui-host-v1", enabled):
+        if isinstance(req, dict) and req.get("auth") and not _module_closure_satisfied(ctx, "service-broker-v1", enabled):
             return _refuse("MODULE_UNSUPPORTED")
-        if (obj.get("gateway_route_bindings") is not None or obj.get("gateway_proxy_auth_binding") is not None) and not _module_closure_satisfied(ctx, "network-gateway-v1", enabled):
+    elif obj_type == "curator-launch-spec/2":
+        if _launch_spec_missing_module(obj):
             return _refuse("MODULE_UNSUPPORTED")
     elif obj_type == "curator-provider-envelope/2":
         env_role = obj.get("role")
@@ -2083,9 +2101,7 @@ def run_wire_validate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
         env_payload = obj.get("payload")
         if isinstance(env_payload, dict):
             if isinstance(env_payload.get("launch_spec"), dict):
-                if env_payload["launch_spec"].get("gui") is not None and not _module_closure_satisfied(ctx, "gui-host-v1", enabled):
-                    return _refuse("MODULE_UNSUPPORTED")
-                if (env_payload["launch_spec"].get("gateway_route_bindings") is not None or env_payload["launch_spec"].get("gateway_proxy_auth_binding") is not None) and not _module_closure_satisfied(ctx, "network-gateway-v1", enabled):
+                if _launch_spec_missing_module(env_payload["launch_spec"]):
                     return _refuse("MODULE_UNSUPPORTED")
             if env_role == "build-driver/1":
                 for sub_k in ("build_dep", "build_receipt"):
@@ -2796,6 +2812,10 @@ def run_digest_compute(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             obj = {"credential_domain": inp["credential_domain"], "profile": inp["profile"], "runtime_id": inp["runtime_id"]}
             if inp.get("project_id"):
                 obj["project_id"] = inp["project_id"]
+            if "slot_tag" in inp and inp["slot_tag"] is not None:
+                st = inp["slot_tag"]
+                _dreq(isinstance(st, str) and len(st) <= 48 and _is_valid_safe_name(st))
+                obj["slot_tag"] = st
             h = hashlib.sha256(b"curator-home-id/2\x00" + jcs_encode(obj).encode("utf-8")).hexdigest()[:32]
             return _ok({"digest": h})
 
@@ -2954,7 +2974,7 @@ def run_digest_compute(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             _dreq(isinstance(pin_kind, str) and bool(pin_kind) and isinstance(pin_id, str) and bool(pin_id))
             assert isinstance(pin_kind, str) and isinstance(pin_id, str)
             try:
-                if pin_kind in ("approval", "qualification", "system_policy", "workspace_trust", "gateway_profile", "local_model_profile"):
+                if pin_kind in ("approval", "qualification", "system_policy", "workspace_trust", "gateway_profile", "local_model_profile", "auth_adapter"):
                     _dreq(isinstance(target, dict))
                     target_bytes = jcs_encode(target).encode("utf-8")
                 elif pin_kind == "hook_inventory":
@@ -2992,10 +3012,17 @@ def run_digest_compute(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                 "mcp_delta": {"mcp_approval_digest", "scope"},
                 "source_build": {"driver", "package_target", "source_tree_digest"},
                 "dir_move": {"new_canonical_path", "old_canonical_path", "repo_identity"},
+                "auth_delta": {"adapter_digest", "service_id", "skill_id"},
             }
             req_keys = required_keys_map.get(scope_kind)
             _dreq(req_keys is not None and isinstance(subj, dict) and set(subj.keys()) == req_keys)
-            assert isinstance(scope_kind, str)
+            assert isinstance(scope_kind, str) and isinstance(subj, dict)
+            if scope_kind == "auth_delta":
+                _dreq(
+                    _is_valid_tagged_digest(ctx, subj["adapter_digest"])
+                    and _is_valid_safe_name(subj["service_id"])
+                    and _is_valid_safe_name(subj["skill_id"])
+                )
             try:
                 canon_bytes = jcs_encode(subj).encode("utf-8")
             except ValueError as exc:
@@ -3297,6 +3324,61 @@ def run_digest_compute(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                 return _refuse(str(exc))
             h = hashlib.sha256(b"curator-route-witness-digest/2\x00" + canon_bytes).hexdigest()
             return _ok({"digest": f"sha256:{h}"})
+
+        if kind == "gateway_chain_digest":
+            cid = inp.get("chain_id")
+            chi = inp.get("connect_hop_index")
+            hops = inp.get("hops")
+            _dreq(
+                _is_valid_safe_name(cid)
+                and isinstance(hops, list)
+                and 1 <= len(hops) <= 4
+                and (chi is None or (type(chi) is int and 0 <= chi < len(hops)))
+            )
+            assert isinstance(cid, str) and isinstance(hops, list)
+            _hop_req = {"hop_index", "gateway_id", "gateway_profile_sha256", "driver", "auth_mode"}
+            for idx_h, hop in enumerate(hops):
+                _dreq(
+                    isinstance(hop, dict)
+                    and set(hop.keys()) == _hop_req
+                    and type(hop["hop_index"]) is int
+                    and hop["hop_index"] == idx_h
+                    and _is_valid_safe_name(hop["gateway_id"])
+                    and _decode_hex_exact(hop["gateway_profile_sha256"], 32) is not None
+                    and hop["driver"] in _GATEWAY_DRIVERS
+                    and hop["auth_mode"] in _GATEWAY_AUTH_MODES
+                )
+            return _ok({"digest": _compute_gateway_chain_digest(cid, chi, hops)})
+
+        if kind == "vault_entry_aad":
+            svc = inp.get("service")
+            acct = inp.get("account_id")
+            ver = inp.get("version")
+            _dreq(
+                isinstance(svc, str)
+                and bool(svc)
+                and isinstance(acct, str)
+                and bool(acct)
+                and type(ver) is int
+                and 1 <= ver <= MAX_UINT53
+            )
+            assert isinstance(svc, str) and isinstance(acct, str) and isinstance(ver, int)
+            try:
+                aad_bytes = b"curator-vault-entry/2\x00" + jcs_encode(
+                    {"account_id": acct, "service": svc, "version": ver}
+                ).encode("utf-8")
+            except ValueError as exc:
+                return _refuse(str(exc))
+            return _ok({
+                "aad_hex": aad_bytes.hex(),
+                "digest": f"sha256:{hashlib.sha256(aad_bytes).hexdigest()}",
+            })
+
+        if kind == "acquire_idempotency_digest":
+            dig = _compute_acquire_idempotency_digest(inp)
+            _dreq(dig is not None)
+            assert isinstance(dig, str)
+            return _ok({"digest": dig})
     except _DigestMemberError:
         return _refuse("WIRE_MEMBER")
 
@@ -6127,6 +6209,11 @@ _POLICY_EVAL_BOOL_KEYS: dict[str, tuple[str, ...]] = {
         "gateway_locked", "allow_local_models", "system_allow_local_models",
         "allow_destructive_bypass", "system_allow_destructive_bypass_locked",
         "destructive_bypass_qualified", "no_defaults",
+        "sandbox_enabled", "sandbox_required_for_bypass", "workspace_hygiene_ok",
+        "real_secret_in_sandbox", "allow_destructive_bypass_in_sandbox",
+        "machine_allow_destructive_bypass_in_sandbox", "profile_allow_destructive_bypass_in_sandbox",
+        "slot_auth_mode_supported", "placeholder_oauth_qualified", "slot_uses_vendor_oauth",
+        "mcp_mode_c_active", "mcp_mode_c_waived",
     ),
     "compose_knobs": ("lower_is_cli", "locked"),
     "consent_check": ("config_preconfirm_attempted", "requires_consent", "headless", "explicit_digest_flag_matches"),
@@ -6144,11 +6231,15 @@ _PROVIDER_GATE_BOOL_KEYS: dict[str, tuple[str, ...]] = {
         "official_import_supported", "source_session_running", "target_native_session_id_exists",
         "receipt_digest_mismatch", "receipt_missing_core_fields",
     ),
-    "session_host_op": ("enforce_auth",),
+    "session_host_op": ("enforce_auth", "has_gateway_placeholder_bindings"),
 }
 
 _HOME_LAUNCH_BOOL_KEYS: dict[str, tuple[str, ...]] = {
-    "home_origin_check": ("legacy_v1_marker", "exported_command_missing"),
+    "home_origin_check": (
+        "legacy_v1_marker", "exported_command_missing", "placeholder_oauth_qualified",
+        "uses_vendor_oauth", "ephemeral", "track_parent", "exclusive_home_lease_held",
+        "headless", "allow_slot_cloning", "explicit_slot_selected",
+    ),
     "credential_domain_check": ("unattended",),
     "gateway_and_passthrough": (
         "network_route_unavailable", "route_qualified", "witness_present", "hook_setup_invalid",
@@ -6180,6 +6271,7 @@ _HOME_LAUNCH_BOOL_KEYS: dict[str, tuple[str, ...]] = {
         "dependency_pin_changed",
         "plan_digest_mismatch",
         "workspace_file_id_changed",
+        "gateway_chain_binding_mismatch",
         "update_creates_new_generation_under_live_lease",
         "resume_reference_only_changed",
     ),
@@ -6203,7 +6295,7 @@ _PROFILE_GATE_BOOL_KEYS: dict[str, tuple[str, ...]] = {
         "uses_swift_macro", "source_signed", "containment_available",
     ),
     "build_rust": ("has_cargo_patch", "has_cargo_replace", "has_cargo_lock", "source_signed", "mount_namespace_isolated", "containment_available"),
-    "mcp_gate": ("inline_project_server", "explicit_force_confirmed"),
+    "mcp_gate": ("inline_project_server", "explicit_force_confirmed", "mode_c_active", "mode_c_waived", "slot_auth_mode_supported"),
     "project_context_gate": ("workspace_trusted", "explicit_approve"),
     "gui_host": (
         "codesign_valid", "asar_valid", "isolated_instance_ok", "check_project_ok",
@@ -6214,13 +6306,41 @@ _PROFILE_GATE_BOOL_KEYS: dict[str, tuple[str, ...]] = {
         "sensitive_egress", "allow_gateway_templates", "confirm_digest_matches", "headless",
         "harness_build_qualified", "require_zone_echo", "browser_pid_check_supported",
         "allow_local_models", "system_enabled_local_models", "system_allow_attached_local_model",
-        "force", "has_executable_field",
+        "force", "has_executable_field", "live_rederive_mismatch", "request_cap_valid",
     ),
     "model_fetcher": (
         "sensitive_egress", "external_plugin", "binary_trusted", "containment_available", "gc_roots_readable",
     ),
-    "harness_qual": ("qualification_record_present", "live_probe_mismatch", "requested_bypass", "bypass_verified", "backward_compat_certified"),
+    "harness_qual": (
+        "qualification_record_present", "live_probe_mismatch", "requested_bypass",
+        "bypass_verified", "backward_compat_certified", "placeholder_oauth_qualified", "uses_vendor_oauth",
+    ),
     "attended_ssh": ("policy_enabled", "headless", "tty_available", "builtin_fido_provider", "variant_qualified"),
+    "sandbox_runtime": (
+        "post_start_verified", "home_lease_inherited", "worktree_shared_git_rw",
+        "real_secret_in_sandbox", "slot_auth_mode_supported", "mcp_mode_c_active", "mcp_mode_c_waived",
+        "allow_destructive_bypass_in_sandbox", "machine_allow_destructive_bypass_in_sandbox",
+        "profile_allow_destructive_bypass_in_sandbox", "destructive_bypass_qualified",
+    ),
+    "custody_signer": (
+        "caller_signature_valid", "caller_debugged_or_unhardened", "caller_peer_cred_matches",
+        "raw_hash_sign_attempted", "caller_policy_authorized", "headless",
+        "aad_matches", "nonce_derived_from_version",
+    ),
+    "service_broker": (
+        "peer_pid_namespace_matches", "endpoint_bound", "cap_hash_matches",
+        "auth_delta_confirmed", "interactive_login_required", "headless", "raw_secret_in_carrier",
+    ),
+    "seallink_interop": (
+        "forbid_ward", "has_recipient_auth_proof", "has_recipient_manifest", "auth_proof_in_manifest",
+        "tls_spki_verified", "transport_binding_verified", "dialed_from_local_config", "receipt_verified",
+        "grant_present", "grant_revoked", "depth2_preprovisioned", "depth2_member_entry_proof",
+        "depth2_child_seal_key_separated", "has_stop_coin", "slot_binding_matches",
+        "current_session_exists", "current_session_closed", "opener_seals_intact", "member_class_seals_intact",
+        "is_bearer_session", "pinned_ward_origin_matches", "live_revision_matches", "guardian_keys_disjoint",
+        "raw_message_digest_matches", "frame_sha256_matches", "fenced_journal_active", "cas_witness_active",
+        "all_12_steps_local",
+    ),
 }
 
 _TRUST_PROOF_BOOL_KEYS: dict[str, tuple[str, ...]] = {
@@ -8797,13 +8917,17 @@ def run_policy_eval(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             return _refuse("ARTIFACT_POLICY_DENIED")
 
         # CRIT-04: Monotone narrowing against System Policy applies UNCONDITIONALLY regardless of locks[]!
-        perm_rank = {"bypass": 0, "prompt": 1}
+        # D13-02 (§5 Rule 4): Resolve monotone permissions.level (bypass < sandboxed_bypass < prompt) across
+        # system -> machine -> profile -> project -> cli STRICTLY BEFORE runtime sandboxed_bypass checks!
+        perm_rank = {"bypass": 0, "sandboxed_bypass": 1, "prompt": 2}
         sys_perm = inp.get("system_permissions_level")
-        locked = (inp.get("permissions_locked", False) is True) or posture == "hardened"
+        locked = inp.get("permissions_locked", False) is True
         mach_perm = inp.get("machine_permissions_level")
+        prof_perm = inp.get("profile_permissions_level")
+        proj_perm = inp.get("project_permissions_level")
         cli_perm = inp.get("cli_permissions_level")
 
-        for candidate in (sys_perm, mach_perm, cli_perm):
+        for candidate in (sys_perm, mach_perm, prof_perm, proj_perm, cli_perm):
             if candidate is not None and candidate not in perm_rank:
                 return _refuse("CONFIG_KNOB_UNKNOWN")
 
@@ -8812,19 +8936,58 @@ def run_policy_eval(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
         origin = "system-locked" if (sys_perm and locked) else ("system" if sys_perm else "builtin")
         overridden_layers: list[str] = []
 
-        if mach_perm is not None:
-            if sys_floor is not None and perm_rank[mach_perm] < perm_rank[sys_floor]:
-                overridden_layers.append("machine")
-            elif locked and sys_floor is not None and mach_perm != sys_floor:
-                overridden_layers.append("machine")
-            else:
-                eff_perm = mach_perm
-                origin = "machine"
+        for layer_name, layer_val in (("machine", mach_perm), ("profile", prof_perm), ("project", proj_perm)):
+            if layer_val is None:
+                continue
+            if sys_floor is not None and perm_rank[layer_val] < perm_rank[sys_floor]:
+                overridden_layers.append(layer_name)
+            elif locked and sys_floor is not None and layer_val != sys_floor:
+                overridden_layers.append(layer_name)
+            elif origin != "builtin" and perm_rank[layer_val] < perm_rank[eff_perm]:
+                overridden_layers.append(layer_name)
+            elif layer_val != eff_perm:
+                eff_perm = layer_val
+                origin = layer_name
         if cli_perm is not None:
             if (sys_floor is not None and perm_rank[cli_perm] < perm_rank[sys_floor]) or (locked and sys_floor is not None and cli_perm != sys_floor):
                 return _refuse("POLICY_WIDENING_FORBIDDEN")
             eff_perm = cli_perm
             origin = "cli"
+
+        # D13-07 Deterministic Refusal Precedence:
+        # 1) SLOT_AUTH_MODE_UNSUPPORTED > 2) AUTH_SCOPED_ENV_REFUSED > 3) SANDBOX_REQUIRED_FOR_BYPASS
+        slot_mode = inp.get("slot_auth_mode")
+        if slot_mode is not None:
+            sup_modes = [slot_mode] if inp.get("slot_auth_mode_supported", True) else []
+            sm_err, sm_reason = _check_slot_auth_mode_compat(
+                slot_mode,
+                sup_modes,
+                placeholder_oauth_qualified=inp.get("placeholder_oauth_qualified", False),
+                uses_vendor_oauth=inp.get("slot_uses_vendor_oauth", False),
+            )
+            if sm_err is not None:
+                return _refuse(sm_err, outputs={"reason": sm_reason})
+        # Safe Absence (HIGH-03): sandbox.required_for_bypass applies ONLY when sandbox-runtime-v1 is enabled and activates it!
+        enabled_mods = set(inp.get("enabled_modules", ["core"]))
+        if (
+            eff_perm == "bypass"
+            and inp.get("sandbox_required_for_bypass", False)
+            and _module_closure_satisfied(ctx, "sandbox-runtime-v1", enabled_mods)
+        ):
+            return _refuse("SANDBOX_REQUIRED_FOR_BYPASS", outputs={"reason": "tier2_sandbox_inactive"})
+        sb_err, sb_reason = _check_sandbox_bypass_gate(
+            inp,
+            eff_perm=eff_perm,
+            tier=inp.get("sandbox_containment_tier"),
+            posture=posture,
+            default_egress=inp.get("sandbox_default_egress"),
+            slot_mode=slot_mode,
+            mode_c_active=bool(inp.get("mcp_mode_c_active")),
+            mode_c_waived=bool(inp.get("mcp_mode_c_waived")),
+            sandbox_enabled=bool(inp.get("sandbox_enabled", True)),
+        )
+        if sb_err is not None:
+            return _refuse(sb_err, outputs={"reason": sb_reason} if sb_reason else None)
 
         if posture == "hardened" and inp.get("allow_destructive_bypass"):
             return _refuse("POLICY_WIDENING_FORBIDDEN")
@@ -8951,6 +9114,8 @@ def run_policy_eval(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                     return all(_model_path(x) is not None for x in val)
                 if addr == ("network", "allowed_model_fetchers"):
                     return all(_FETCHER_ID.fullmatch(x) for x in val)
+                if addr == ("sandbox", "allowed_service_brokers"):
+                    return all(_is_valid_safe_name(x) for x in val)
                 return all(bool(x) for x in val)
             return False
 
@@ -9038,6 +9203,8 @@ def run_policy_eval(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                     return _psl_host_subsumed(lp, hp)
                 if addr == ("network", "local_file_allowed_roots"):
                     return _model_path(lp) == _model_path(hp) or _under_model_root(lp, [hp])
+                if addr == ("sandbox", "allowed_service_brokers"):
+                    return lp == hp
                 l_segs = lp.split("/")
                 h_segs = hp.split("/")
                 if len(l_segs) != len(h_segs):
@@ -9341,8 +9508,437 @@ def _descriptor_paths_valid(ctx: SpecContext, doc: dict[str, Any]) -> bool:
             and _validate_rel_path_segments(rel) is None and "/" not in relative)
 
 
+_GATEWAY_DRIVERS = frozenset({
+    "oauth2-device-gateway",
+    "local-loopback-backend",
+    "external-uds-gateway",
+    "static-secret-gateway",
+    "policy-proxy",
+})
+_GATEWAY_AUTH_MODES = frozenset({
+    "none",
+    "oauth2_device_public",
+    "mtls_external",
+    "static_secret",
+    "delegation_proof",
+})
+_GATEWAY_PLACEHOLDER_ENV_VARS = frozenset({
+    "ANTHROPIC_AUTH_TOKEN",
+    "CURATOR_GATEWAY_PLACEHOLDER_KEY",
+    "OPENCODE_CONFIG_CONTENT",
+})
+_GATEWAY_NATIVE_AUTH_HEADERS = frozenset({
+    "authorization",
+    "x-api-key",
+    "chatgpt-account-id",
+    "x-goog-api-key",
+})
+_TELEMETRY_SINK_FIELDS = frozenset({
+    "ts_utc", "schema_version", "session_id", "launch_id", "profile", "slot_tag",
+    "harness", "gateway_id", "hop_index", "model", "http_status", "input_tokens",
+    "output_tokens", "cache_read_tokens", "cache_write_tokens", "latency_ms",
+    "rate_limited", "refusal_code",
+})
+_CUSTODY_TIER_ORDER = {
+    "tier0_ephemeral_memory": 0,
+    "tier1_same_uid_scripting": 1,
+    "tier1_5_vault_proxy_no_export": 2,
+    "tier2_app_bound_keychain": 3,
+    "tier3_hardware_non_exportable": 4,
+}
+_SEALLINK_V1_ALGS = frozenset({"bip340", "p256", "ed25519", "ssh-ed25519", "fido2-es256", "fido2-eddsa"})
+_SEALLINK_V1_OBJECT_TYPES = frozenset({
+    "seallink-invocation/1",
+    "seallink-session-open/1",
+    "seallink-grant/1",
+    "seallink-receipt/1",
+    "seallink-guardian-approval/1",
+})
+_SYMBOLIC_RO_MOUNT_RE = re.compile(
+    r"^\$\{(STORE_RO|SESSION_PROJECTION_RO|HOME_SLOT_ROOT|WORKSPACE_ROOT)\}"
+    r"(/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*|\.[A-Za-z0-9_-][A-Za-z0-9._-]*))*\Z"
+)
+_SYMBOLIC_RW_MOUNT_RE = re.compile(
+    r"^\$\{(WORKSPACE_ROOT|HOME_SLOT_ROOT|TEMP_ROOT)\}"
+    r"(/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*|\.[A-Za-z0-9_-][A-Za-z0-9._-]*))*\Z"
+)
+_CURATOR_V2_MTI_ALGS = frozenset({
+    "ml-dsa-44", "ml-dsa-65", "ml-dsa-87",
+    "slh-dsa-sha2-128s", "slh-dsa-sha2-192s",
+    "p256+ml-dsa-65", "ssh-mldsa44-ed25519",
+})
+_APPROVED_ADAPTER_TPL_RE = re.compile(r"\$\{([^}]+)\}")
+_APPROVED_ADAPTER_VAR_RE = re.compile(r"^(ENDPOINT:[a-z][a-z0-9_-]{0,47}|DUMMY_CARRIER|SERVICE_ID|SESSION_ID|BASE_URL)\Z")
+_INTER_HOP_HANDLE_RE = re.compile(r"^(fd:([5-9]|[1-5][0-9]|6[0-4])|scm_rights:1|named_pipe:[^#\x00]+#[0-9a-f]{64})\Z")
+_HHMM_RE = re.compile(r"^([01][0-9]|2[0-3]):([0-5][0-9])\Z")
+
+
+def _compute_gateway_chain_digest(
+    chain_id: str,
+    connect_hop_index: int | None,
+    hops: list[dict[str, Any]],
+) -> str:
+    """Compute pinned curator-gateway-chain/2 SHA-256 hex digest (PROFILE-network-gateway-v1 PR-NGTW-007)."""
+    preimage = jcs_encode({
+        "chain_id": chain_id,
+        "connect_hop_index": connect_hop_index,
+        "hops": hops,
+    }).encode("utf-8")
+    return hashlib.sha256(b"curator-gateway-chain/2\x00" + preimage).hexdigest()
+
+
+def _compute_acquire_idempotency_digest(payload: dict[str, Any]) -> str | None:
+    """Compute curator-acquire-idempotency/2 digest over stable acquire fields excluding ephemeral channel handles."""
+    req_strs = ("session_id", "launch_id", "operation_id", "gateway_id", "driver", "phase", "runtime_id", "data_plane_mode")
+    ft = payload.get("fencing_token")
+    if (
+        type(ft) is not int
+        or ft < 1
+        or ft > MAX_UINT53
+        or payload.get("driver") not in _GATEWAY_DRIVERS
+        or any(not isinstance(payload.get(k), str) or not payload[k] for k in req_strs)
+    ):
+        return None
+    stable: dict[str, Any] = {k: payload[k] for k in req_strs}
+    stable["fencing_token"] = ft
+    for opt_k in ("provider_key", "local_model_profile_id"):
+        if payload.get(opt_k) is not None:
+            stable[opt_k] = payload[opt_k]
+    uo = payload.get("upstream_override")
+    if uo is not None:
+        if (
+            not isinstance(uo, dict)
+            or uo.get("transport") not in ("uds-http", "loopback-http-header-cap")
+            or any(not isinstance(uo.get(uk), str) or not uo[uk] for uk in ("endpoint", "downstream_lease_id", "host_header", "cap_header"))
+        ):
+            return None
+        csc = uo.get("cap_secret_channel")
+        if csc is not None and (not isinstance(csc, dict) or csc.get("purpose") != "gateway_hop_cap"):
+            return None
+        stable["upstream_override_stable"] = {
+            "cap_header": uo["cap_header"],
+            "cap_purpose": "gateway_hop_cap",
+            "downstream_lease_id": uo["downstream_lease_id"],
+            "endpoint": uo["endpoint"],
+            "host_header": uo["host_header"],
+            "transport": uo["transport"],
+        }
+    return hashlib.sha256(b"curator-acquire-idempotency/2\x00" + jcs_encode(stable).encode("utf-8")).hexdigest()
+
+
+def _check_sandbox_policy_w3(
+    cspec: dict[str, Any],
+    *,
+    resolved_roots: dict[str, Any] | None = None,
+    resolved_endpoints: dict[str, Any] | None = None,
+) -> tuple[str | None, str | None]:
+    """Enforce ContainmentSpec.sandbox_policy cross-field invariants, symbolic mount hygiene, endpoint resolution, and session-state isolation."""
+    sp = cspec.get("sandbox_policy")
+    if not isinstance(sp, dict):
+        return None, None
+    tier = sp.get("containment_tier")
+    if tier in ("tier2_os_sandbox", "tier3_microvm") and cspec.get("required") is not True:
+        return "SANDBOX_PROFILE_INVALID", "containment_field_mismatch"
+    net_pol = sp.get("network_policy") or {}
+    if bool(cspec.get("network_isolated")) != (net_pol.get("default_egress") == "deny"):
+        return "SANDBOX_PROFILE_INVALID", "containment_field_mismatch"
+    ro_all = list(sp.get("symbolic_ro_mounts") or []) + list(cspec.get("ro_paths") or [])
+    rw_all = list(sp.get("symbolic_rw_mounts") or []) + list(cspec.get("rw_paths") or [])
+    exposure_paths = ro_all + rw_all
+    if isinstance(resolved_roots, dict):
+        exposure_paths.extend(str(rv) for rv in resolved_roots.values())
+    for p in exposure_paths:
+        low = _ascii_lower(p)
+        if ".caps.json" in low or "sessions" in low.split("/"):
+            return "SANDBOX_PROFILE_INVALID", "session_state_exposed_in_sandbox"
+    if any(not _SYMBOLIC_RO_MOUNT_RE.match(p) for p in ro_all) or any(not _SYMBOLIC_RW_MOUNT_RE.match(p) for p in rw_all):
+        return "SANDBOX_PROFILE_INVALID", "concrete_path_in_plan"
+    seen_cids: set[str] = set()
+    for ep in net_pol.get("allowed_endpoints") or []:
+        cid = ep.get("channel_id") if isinstance(ep, dict) else None
+        if not isinstance(cid, str) or cid in seen_cids:
+            return "SANDBOX_PROFILE_INVALID", "duplicate_endpoint_channel_id"
+        seen_cids.add(cid)
+        if ep.get("endpoint_ref") != f"${{ENDPOINT:{cid}}}" or (
+            resolved_endpoints is not None
+            and (not isinstance(resolved_endpoints.get(cid), str) or "${" in resolved_endpoints[cid])
+        ):
+            return "SANDBOX_PROFILE_INVALID", "unresolved_endpoint_placeholder"
+    return None, None
+
+
+def _check_custody_sign_payload_w3(
+    ctx: SpecContext,
+    *,
+    profile: str,
+    object_type: str,
+    algorithm: str,
+    jcs_payload_b64: Any,
+    domain_separator: str | None = None,
+    preimage_mode: str | None = None,
+) -> tuple[bytes | None, str | None, str | None]:
+    """Validate custody-signer/1 sign payload JCS, registered object_type schema, and unconditional profile separation (HIGH-01)."""
+    ok_b64, raw_pb = _decode_canonical_padded_b64(jcs_payload_b64)
+    if not ok_b64:
+        return None, "WIRE_MEMBER", None
+    parsed_p, p_err = _parse_strict_json(raw_pb, allow_negative=False, max_bytes=262144)
+    if p_err is not None or not isinstance(parsed_p, dict) or parsed_p.get("type") != object_type:
+        return None, (p_err or "WIRE_MEMBER"), None
+    try:
+        if jcs_encode(parsed_p).encode("utf-8") != raw_pb:
+            return None, "WIRE_NOT_CANONICAL", None
+    except ValueError as exc:
+        return None, str(exc), None
+    meta = ctx.object_types.get(object_type)
+    if meta is not None:
+        schema_ref = meta["schema"]
+        schema_path_part, _, frag = schema_ref.partition("#")
+        schema_name = Path(schema_path_part).name
+        if frag:
+            if "payload" in (ctx.schemas[schema_name].get("$defs", {}).get(frag.removeprefix("/$defs/"), {}).get("required") or ()):
+                frag = f"{frag}/properties/payload"
+            target_schema: dict[str, Any] = {
+                "$schema": ctx.cfg["schema_draft"],
+                "$ref": f"{ctx.cfg['spec_base_url'].rstrip('/')}/schemas/{schema_name}#{frag}",
+            }
+        else:
+            target_schema = ctx.schemas[schema_name]
+        if next(ctx.validator_for(f"{schema_name}#{frag}", target_schema).iter_errors(parsed_p), None) is not None:
+            return None, "WIRE_MEMBER", None
+    prof_bad = (
+        (
+            profile == "seallink_v1"
+            and (
+                algorithm not in _SEALLINK_V1_ALGS
+                or object_type not in _SEALLINK_V1_OBJECT_TYPES
+                or (domain_separator is not None and domain_separator != "seallink-v1")
+                or (preimage_mode is not None and preimage_mode not in ("h_tag_32", "guardian_slot_bound"))
+            )
+        )
+        or (
+            profile == "curator_v2"
+            and (
+                algorithm in ("bip340", "fido2-es256", "fido2-eddsa")
+                or object_type in _SEALLINK_V1_OBJECT_TYPES
+                or (preimage_mode is not None and preimage_mode not in ("h_tag512_64", "git_sshsig"))
+            )
+        )
+    )
+    if prof_bad:
+        return None, "CUSTODY_CALLER_UNAUTHORIZED", "signer_profile_role_mismatch"
+    return raw_pb, None, None
+
+
+def _check_auth_adapter_w3(adapter: dict[str, Any]) -> tuple[str | None, str | None]:
+    """Validate curator-auth-adapter/2 path prefix dot-segments, foreign URL ban, and approved template_vars."""
+    for p in adapter.get("allowed_path_prefixes") or []:
+        if not isinstance(p, str) or _has_dot_path_segment(p):
+            return "WIRE_MEMBER", None
+    tvars = adapter.get("template_vars")
+    if isinstance(tvars, dict):
+        for val in tvars.values():
+            if "://" in val or val.startswith("//"):
+                return "AUTH_ADAPTER_ORIGIN_FORBIDDEN", "foreign_absolute_url"
+            for m in _APPROVED_ADAPTER_TPL_RE.finditer(val):
+                if not _APPROVED_ADAPTER_VAR_RE.match(m.group(1)):
+                    return "AUTH_ADAPTER_ORIGIN_FORBIDDEN", "unapproved_template_variable"
+    return None, None
+
+
+def _check_slot_auth_mode_compat(
+    slot_auth_mode: Any,
+    supported_modes: Any,
+    *,
+    placeholder_oauth_qualified: bool = False,
+    uses_vendor_oauth: bool = False,
+) -> tuple[str | None, str | None]:
+    """Validate four-mode HomeSlot slot_auth_mode harness qualification (SPEC-06 D13-06)."""
+    sup = set(supported_modes) if isinstance(supported_modes, (list, set, tuple)) else set()
+    if slot_auth_mode == "symlink_subscription" and "symlink_subscription" not in sup:
+        return "SLOT_AUTH_MODE_UNSUPPORTED", "symlink_subscription_unqualified"
+    if slot_auth_mode == "copy_api_token" and "copy_api_token" not in sup:
+        return "SLOT_AUTH_MODE_UNSUPPORTED", "copy_api_token_unqualified"
+    if slot_auth_mode == "brokered_placeholder" and uses_vendor_oauth and not placeholder_oauth_qualified:
+        return "SLOT_AUTH_MODE_UNSUPPORTED", "placeholder_oauth_unqualified"
+    return None, None
+
+
+def _check_sandbox_bypass_gate(
+    inp: dict[str, Any],
+    *,
+    eff_perm: str,
+    tier: str | None,
+    posture: str,
+    default_egress: str | None,
+    slot_mode: str | None,
+    mode_c_active: bool,
+    mode_c_waived: bool,
+    sandbox_enabled: bool = True,
+    check_bypass_preconditions: bool = True,
+) -> tuple[str | None, str | None]:
+    """Enforce D13-02/D13-07 Mode C, sandboxed_bypass preconditions, and destructive bypass double opt-in."""
+    tier2_active = tier in ("tier2_os_sandbox", "tier3_microvm") and sandbox_enabled
+    if mode_c_active and tier2_active and posture == "hardened" and not mode_c_waived:
+        return "AUTH_SCOPED_ENV_REFUSED", "mode_c_refused_in_tier2_hardened"
+    if not check_bypass_preconditions:
+        return None, None
+    if eff_perm == "sandboxed_bypass":
+        if not tier2_active:
+            return "SANDBOX_REQUIRED_FOR_BYPASS", "tier2_sandbox_inactive"
+        if default_egress != "deny":
+            return "SANDBOX_REQUIRED_FOR_BYPASS", "network_egress_not_denied"
+        ws = inp.get("workspace_root")
+        hdir = inp.get("home_dir")
+        croot = inp.get("curator_root")
+        ws_bad = (
+            inp.get("workspace_hygiene_ok", True) is False
+            or (
+                isinstance(ws, str)
+                and (
+                    ws.rstrip("/") in ("", "$HOME", "~")
+                    or "/.curator" in ws
+                    or (isinstance(hdir, str) and ws.rstrip("/") == hdir.rstrip("/"))
+                    or (isinstance(croot, str) and (ws.rstrip("/") == croot.rstrip("/") or ws.rstrip("/").startswith(croot.rstrip("/") + "/")))
+                )
+            )
+            or inp.get("worktree_shared_git_rw") is True
+        )
+        if ws_bad:
+            return "SANDBOX_REQUIRED_FOR_BYPASS", "workspace_hygiene_failed"
+        if inp.get("real_secret_in_sandbox") is True or slot_mode in ("copy_api_token", "symlink_subscription") or mode_c_active:
+            return "SANDBOX_REQUIRED_FOR_BYPASS", "real_secret_in_sandbox"
+        if inp.get("bypass_qualified") is False:
+            return "QUALIFICATION_REQUIRED", None
+    if inp.get("allow_destructive_bypass_in_sandbox") is True:
+        if posture == "hardened":
+            return "SANDBOX_REQUIRED_FOR_BYPASS", "destructive_bypass_forbidden_in_hardened"
+        if not (inp.get("machine_allow_destructive_bypass_in_sandbox") is True and inp.get("profile_allow_destructive_bypass_in_sandbox") is True):
+            return "SANDBOX_REQUIRED_FOR_BYPASS", "destructive_bypass_double_opt_in_missing"
+        if eff_perm != "sandboxed_bypass":
+            return "SANDBOX_REQUIRED_FOR_BYPASS", "tier2_sandbox_inactive"
+        if inp.get("destructive_bypass_qualified") is not True:
+            return "QUALIFICATION_REQUIRED", None
+    return None, None
+
+
+def _check_env_secret_frame_w3(
+    obj: dict[str, Any],
+    *,
+    expected_op_id: str | None = None,
+    expected_env_vars: set[str] | None = None,
+    expected_ph_env_vars: set[str] | None = None,
+    expected_ph_files: set[str] | None = None,
+) -> str | None:
+    """Validate single-FD multiplexed curator-env-secret-frame/2 (base64, zero NUL, 1-to-1 bindings, disjointness)."""
+    es = obj.get("env_secrets_b64") or {}
+    for b64_val in es.values():
+        ok_b64, raw_b = _decode_canonical_padded_b64(b64_val)
+        if not ok_b64 or b"\x00" in raw_b:
+            return "WIRE_MEMBER"
+    gp = obj.get("gateway_placeholders")
+    ev_keys: set[str] = set()
+    seen_fp: set[str] = set()
+    if gp is not None:
+        op_id = obj.get("operation_id")
+        if not isinstance(op_id, str) or gp.get("operation_id") != op_id or (expected_op_id is not None and op_id != expected_op_id):
+            return "WIRE_MEMBER"
+        ev_map = gp.get("env_vars_b64") or {}
+        for k, b64_val in ev_map.items():
+            if k not in _GATEWAY_PLACEHOLDER_ENV_VARS or k in es:
+                return "WIRE_MEMBER"
+            ok_b64, raw_b = _decode_canonical_padded_b64(b64_val)
+            if not ok_b64 or b"\x00" in raw_b:
+                return "WIRE_MEMBER"
+        ev_keys = set(ev_map.keys())
+        for fp in gp.get("file_projections") or []:
+            rp = fp["target_relpath"]
+            if rp in seen_fp or _validate_rel_path_segments(rp) is not None:
+                return "WIRE_MEMBER"
+            ok_b64, raw_b = _decode_canonical_padded_b64(fp["content_b64"])
+            if not ok_b64 or b"\x00" in raw_b:
+                return "WIRE_MEMBER"
+            seen_fp.add(rp)
+    if (
+        (expected_env_vars is not None and set(es.keys()) != expected_env_vars)
+        or (expected_ph_env_vars is not None and ev_keys != expected_ph_env_vars)
+        or (expected_ph_files is not None and seen_fp != expected_ph_files)
+    ):
+        return "WIRE_MEMBER"
+    return None
+
+
+def _check_rpm_policy(
+    rpm_policy: dict[str, Any],
+    model: str | None,
+    local_hhmm: str,
+    current_rpm: int,
+    estimated_queue_wait_ms: int,
+) -> tuple[dict[str, Any] | None, tuple[str, str] | None]:
+    """Evaluate local pre-upstream rpm_policy with midnight wrap, per_model_rpm > window > default_rpm precedence."""
+    now_h, now_m = local_hhmm.split(":")
+    now_min = int(now_h) * 60 + int(now_m)
+    eff_rpm = int(rpm_policy["default_rpm"])
+    for win in rpm_policy.get("windows") or []:
+        sh, sm = win["start"].split(":")
+        eh, em = win["end"].split(":")
+        s_min = int(sh) * 60 + int(sm)
+        e_min = int(eh) * 60 + int(em)
+        active = (s_min <= now_min < e_min) if s_min <= e_min else (now_min >= s_min or now_min < e_min)
+        if active:
+            eff_rpm = int(win["rpm"])
+            break
+    per_model = rpm_policy.get("per_model_rpm") or {}
+    if isinstance(model, str) and model in per_model:
+        eff_rpm = int(per_model[model])
+    if current_rpm >= eff_rpm:
+        if rpm_policy.get("on_limit") == "refuse_429":
+            return None, ("GATEWAY_RATE_LIMITED", "rpm_limit_refused_429")
+        if estimated_queue_wait_ms > int(rpm_policy["max_queue_wait_ms"]):
+            return None, ("GATEWAY_RATE_LIMITED", "rpm_queue_timeout")
+        return {"effective_rpm": eff_rpm, "queued": True}, None
+    return {"effective_rpm": eff_rpm, "queued": False}, None
+
+
+def _kmp_redact_multi_secret(text: str, secrets: list[str]) -> tuple[str, int]:
+    """Deterministic multi-secret KMP redaction over response streams (PROFILE-network-gateway-v1 PR-NGTW-008)."""
+    total = 0
+    out = text
+    for pat in sorted({s for s in secrets if s}, key=lambda s: (-len(s), s)):
+        m = len(pat)
+        lps = [0] * m
+        j = 0
+        for i in range(1, m):
+            while j > 0 and pat[i] != pat[j]:
+                j = lps[j - 1]
+            if pat[i] == pat[j]:
+                j += 1
+                lps[i] = j
+        pieces: list[str] = []
+        last_copy = 0
+        q = 0
+        i = 0
+        n = len(out)
+        while i < n:
+            while q > 0 and out[i] != pat[q]:
+                q = lps[q - 1]
+            if out[i] == pat[q]:
+                q += 1
+            if q == m:
+                start = i - m + 1
+                pieces.append(out[last_copy:start])
+                pieces.append("[REDACTED]")
+                total += 1
+                last_copy = i + 1
+                q = 0
+            i += 1
+        if pieces:
+            pieces.append(out[last_copy:])
+            out = "".join(pieces)
+    return out, total
+
+
 def _check_launch_spec_w3(ls: dict[str, Any], extra_reserved_fds: set[int] | None = None) -> str | None:
-    """Validate LaunchSpec TTL bounds, unique env_secret_bindings[].env_var (ST-M3), and pairwise FD disjointness (5..64)."""
+    """Validate LaunchSpec TTL bounds, unique env_secret_bindings[].env_var (ST-M3), gateway_chain_binding, gateway_placeholder_bindings, sandbox_policy, and pairwise FD disjointness (5..64)."""
     issued = ls.get("issued_at_unix")
     expires = ls.get("expires_at_unix")
     if not (issued <= expires <= issued + 300):
@@ -9371,10 +9967,6 @@ def _check_launch_spec_w3(ls: dict[str, Any], extra_reserved_fds: set[int] | Non
                 if "fd" in b:
                     fd_candidates.append(b["fd"])
     gpab = ls.get("gateway_proxy_auth_binding")
-    if ls["effective_policy"]["network_route"] == "direct" and (
-        "gateway_proxy_auth_binding" in ls or "gateway_route_bindings" in ls
-    ):
-        return "WIRE_MEMBER"
     if isinstance(gpab, dict):
         proxy_names = {_ascii_upper(name) for name in gpab["proxy_env_vars"]}
         if proxy_names & ({_ascii_upper(k) for k in ls["env"]} | seen_env_vars):
@@ -9383,6 +9975,57 @@ def _check_launch_spec_w3(ls: dict[str, Any], extra_reserved_fds: set[int] | Non
             return "WIRE_MEMBER"
         if "fd" in gpab:
             fd_candidates.append(gpab["fd"])
+    gcb = ls.get("gateway_chain_binding")
+    if isinstance(gcb, dict):
+        hops = gcb["hops"]
+        cid = gcb["chain_id"]
+        chi = gcb["connect_hop_index"]
+        if len(hops) == 1 and cid != hops[0]["gateway_id"]:
+            return "WIRE_MEMBER"
+        if any(h["hop_index"] != idx for idx, h in enumerate(hops)):
+            return "WIRE_MEMBER"
+        if chi is not None and chi >= len(hops):
+            return "WIRE_MEMBER"
+        if hops[-1]["driver"] == "policy-proxy":
+            return "GATEWAY_CHAIN_INVALID"
+        hop_ids = [h["gateway_id"] for h in hops]
+        if len(set(hop_ids)) != len(hop_ids):
+            return "GATEWAY_CHAIN_CYCLE"
+        if gcb["chain_digest_sha256"] != _compute_gateway_chain_digest(cid, chi, hops):
+            return "CRYPTO_DIGEST_MISMATCH"
+        head_id = hops[0]["gateway_id"]
+        if any(rb["gateway_id"] != head_id for rb in ls.get("gateway_route_bindings") or []):
+            return "WIRE_MEMBER"
+        gw_pin_ids = [p["id"] for p in ls.get("dependency_pins") or [] if p.get("kind") == "gateway_profile"]
+        if len(gw_pin_ids) != len(hop_ids) or set(gw_pin_ids) != set(hop_ids):
+            return "WIRE_MEMBER"
+    gpbs = ls.get("gateway_placeholder_bindings")
+    if isinstance(gpbs, list):
+        seen_ph_pairs: set[tuple[str, str]] = set()
+        seen_ph_env: set[str] = set()
+        seen_ph_files: set[str] = set()
+        for pb in gpbs:
+            pfx = pb["provider_prefix"]
+            if _has_dot_path_segment(pfx):
+                return "WIRE_MEMBER"
+            pair = (pfx, _ascii_lower(pb["expected_wire_header"]))
+            if pair in seen_ph_pairs:
+                return "WIRE_MEMBER"
+            seen_ph_pairs.add(pair)
+            if pb["delivery_kind"] == "env_var":
+                ev_u = _ascii_upper(pb["env_var"])
+                if ev_u in seen_ph_env or ev_u in seen_env_vars:
+                    return "WIRE_MEMBER"
+                seen_ph_env.add(ev_u)
+            else:
+                rp = pb["target_relpath"]
+                if rp in seen_ph_files:
+                    return "WIRE_MEMBER"
+                seen_ph_files.add(rp)
+    if isinstance(ls.get("containment"), dict):
+        sp_err, _ = _check_sandbox_policy_w3(ls["containment"])
+        if sp_err:
+            return sp_err
     for fd in fd_candidates:
         if type(fd) is not int or fd < 5 or fd > 64 or fd in seen_fds:
             return "WIRE_MEMBER"
@@ -9661,7 +10304,7 @@ _DEFAULTS_DENIED_ARGS = frozenset({
     "--mcp-server", "--strict-mcp-config", "--allowed-tools", "--disallowed-tools",
 })
 _GATEWAY_FORBIDDEN_HEADERS = frozenset({
-    "authorization", "x-api-key", "cookie", "set-cookie", "host", "connection",
+    "authorization", "x-api-key", "x-goog-api-key", "cookie", "set-cookie", "host", "connection",
     "content-length", "content-encoding", "transfer-encoding", "proxy-authorization",
     "proxy-connection", "te", "trailer", "upgrade", "chatgpt-account-id",
 })
@@ -10100,15 +10743,80 @@ def _validate_w3_wire_semantics(ctx: SpecContext, obj: dict[str, Any], obj_type:
             return None
         elif direction == "request" and role == "trust-verifier/1" and operation == "sync-state":
             return _check_url_ssrf_w3(payload["endpoint"])
-        elif direction == "request" and role == "network-gateway/1" and operation in ("acquire", "release"):
-            if (
-                not isinstance(binding, dict)
-                or payload.get("operation_id") != obj.get("operation_id")
-                or binding.get("session_id") != payload.get("session_id")
-                or binding.get("fencing_token") != payload.get("fencing_token")
-                or (operation == "acquire" and binding.get("launch_id") != payload.get("launch_id"))
-            ):
-                return "WIRE_MEMBER"
+        elif direction == "request" and role in ("network-gateway/1", "sandbox-runtime/1", "custody-signer/1", "service-broker/1"):
+            def _fenced_mismatch(need_launch: bool) -> bool:
+                return (
+                    not isinstance(binding, dict)
+                    or payload.get("operation_id") != obj.get("operation_id")
+                    or binding.get("session_id") != payload.get("session_id")
+                    or binding.get("fencing_token") != payload.get("fencing_token")
+                    or (need_launch and binding.get("launch_id") != payload.get("launch_id"))
+                )
+
+            if role == "network-gateway/1" and operation in ("acquire", "release"):
+                if _fenced_mismatch(operation == "acquire"):
+                    return "WIRE_MEMBER"
+                if operation == "acquire":
+                    uo = payload.get("upstream_override")
+                    src = payload.get("secret_return_channel")
+                    uo_bad = (
+                        (payload["driver"] == "policy-proxy" and not isinstance(uo, dict))
+                        or (isinstance(src, dict) and src.get("channel") == "file_0600" and _is_shared_tmp_path(src["handle_or_ref"]))
+                    )
+                    if isinstance(uo, dict):
+                        ep = uo["endpoint"]
+                        csc = uo["cap_secret_channel"]
+                        if uo["transport"] == "loopback-http-header-cap" and not _loopback_origin(ep, tls=False):
+                            return "TRANSPORT_ENDPOINT_DENIED"
+                        uo_bad = (
+                            uo_bad
+                            or bool(_check_gateway_headers(None, None, uo.get("cap_header")))
+                            or (uo["transport"] == "uds-http" and (not ep.startswith("/") or _is_shared_tmp_path(ep) or len(ep.encode("utf-8")) > ctx.limits["uds_max_bytes"]))
+                            or (uo["transport"] == "loopback-http-header-cap" and uo["host_header"] != ep.split("://", 1)[1])
+                            or (csc["channel"] == "inherited_fd" and not _INTER_HOP_HANDLE_RE.match(csc["handle_or_ref"]))
+                            or (csc["channel"] == "file_0600" and _is_shared_tmp_path(csc["handle_or_ref"]))
+                        )
+                    if uo_bad:
+                        return "WIRE_MEMBER"
+                    if "idempotency_request_digest" in payload:
+                        if _compute_acquire_idempotency_digest(payload) != payload["idempotency_request_digest"]:
+                            return "CRYPTO_DIGEST_MISMATCH"
+            elif role == "sandbox-runtime/1" and operation in ("plan-sandbox", "wrap-exec"):
+                if operation == "wrap-exec" and _fenced_mismatch(True):
+                    return "WIRE_MEMBER"
+                sp_err, _ = _check_sandbox_policy_w3(
+                    payload["containment_spec"],
+                    resolved_roots=payload.get("resolved_roots") if operation == "wrap-exec" else None,
+                    resolved_endpoints=payload.get("resolved_endpoints") if operation == "wrap-exec" else None,
+                )
+                if sp_err:
+                    return sp_err
+            elif role == "custody-signer/1" and operation == "sign":
+                if payload.get("operation_id") != obj.get("operation_id"):
+                    return "WIRE_MEMBER"
+                _, cs_err, _ = _check_custody_sign_payload_w3(
+                    ctx,
+                    profile=payload["profile"],
+                    object_type=payload["object_type"],
+                    algorithm=payload["algorithm"],
+                    jcs_payload_b64=payload["jcs_payload_b64"],
+                    domain_separator=payload.get("domain_separator"),
+                    preimage_mode=payload.get("preimage_mode"),
+                )
+                if cs_err:
+                    return cs_err
+            elif role == "service-broker/1" and operation in ("register-session", "acquire-endpoint", "revoke-session"):
+                src = payload.get("secret_return_channel")
+                bat_bad = operation == "register-session" and (
+                    payload["broker_admin_token"] == payload["session_capability_token_sha256"]
+                    or hashlib.sha256(payload["broker_admin_token"].encode("ascii")).hexdigest() == payload["session_capability_token_sha256"]
+                )
+                if (
+                    _fenced_mismatch(operation != "revoke-session")
+                    or bat_bad
+                    or (isinstance(src, dict) and src.get("channel") == "file_0600" and _is_shared_tmp_path(src["handle_or_ref"]))
+                ):
+                    return "WIRE_MEMBER"
         elif direction == "request" and role == "model-fetcher/1":
             if operation in ("fetch", "cancel") and payload.get("operation_id") != obj.get("operation_id"):
                 return "WIRE_MEMBER"
@@ -10174,14 +10882,17 @@ def _validate_w3_wire_semantics(ctx: SpecContext, obj: dict[str, Any], obj_type:
                         return error
                     if digest != payload["bundle_sha256"] or sum(f["bytes"] for f in staged) != payload["total_bytes"]:
                         return "MODEL_DIGEST_MISMATCH"
+                if (
+                    any(
+                        desc["channel"] == "file_0600" and _is_shared_tmp_path(desc["handle_or_ref"])
+                        for desc in payload.get("secret_channel_descriptors", [])
+                    )
+                    or (role == "custody-signer/1" and operation == "sign" and payload["profile"] == "curator_v2" and "alg" not in payload)
+                ):
+                    return "WIRE_MEMBER"
                 if role == "network-gateway/1" and operation in ("acquire", "status"):
                     uds = payload.get("uds_socket_path")
                     if uds is not None and (_is_shared_tmp_path(uds) or len(uds.encode("utf-8")) > ctx.limits["uds_max_bytes"]):
-                        return "WIRE_MEMBER"
-                    if any(
-                        desc["channel"] == "file_0600" and _is_shared_tmp_path(desc["handle_or_ref"])
-                        for desc in payload.get("secret_channel_descriptors", [])
-                    ):
                         return "WIRE_MEMBER"
                     if _check_gateway_headers(None, None, payload.get("capability_header")):
                         return "WIRE_MEMBER"
@@ -10332,10 +11043,15 @@ def _validate_w3_wire_semantics(ctx: SpecContext, obj: dict[str, Any], obj_type:
         return None
 
     if obj_type == "curator-env-secret-frame/2":
-        for b64_val in obj["env_secrets_b64"].values():
-            ok_b64, raw_b = _decode_canonical_padded_b64(b64_val)
-            if not ok_b64 or b"\x00" in raw_b:
-                return "WIRE_MEMBER"
+        return _check_env_secret_frame_w3(obj)
+
+    if obj_type == "curator-auth-adapter/2":
+        aa_err, _ = _check_auth_adapter_w3(obj)
+        return aa_err
+
+    if obj_type == "curator-home-marker/2":
+        if "root_profile" in obj and obj["root_profile"] != obj["provisioning_origin"]["profile_name"]:
+            return "WIRE_MEMBER"
         return None
 
     if obj_type == "curator-claims-index/2":
@@ -10461,6 +11177,11 @@ def _validate_w3_wire_semantics(ctx: SpecContext, obj: dict[str, Any], obj_type:
                 if "range" in ritem and not _is_valid_range_syntax(ritem["range"]):
                     return "MANIFEST_INVALID"
             mcps = reqs.get("mcp")
+            for a_ent in reqs.get("auth") or []:
+                if isinstance(a_ent, dict) and a_ent.get("type") == "curator-auth-adapter/2":
+                    aa_err, _ = _check_auth_adapter_w3(a_ent)
+                    if aa_err:
+                        return aa_err
         if isinstance(mcps, list):
             seen_names: set[str] = set()
             for m in mcps:
@@ -10505,6 +11226,9 @@ def _validate_w3_wire_semantics(ctx: SpecContext, obj: dict[str, Any], obj_type:
                     if alias in seen_gw_names:
                         return "WIRE_MEMBER"
                     seen_gw_names.add(alias)
+            for cid in obj.get("gateway_chains") or {}:
+                if cid in seen_gw_names:
+                    return "GATEWAY_CHAIN_INVALID"
         elif obj_type == "curator-config-machine/2":
             ovs = obj.get("overlays")
             if isinstance(ovs, dict):
@@ -10696,9 +11420,15 @@ def _validate_w3_wire_semantics(ctx: SpecContext, obj: dict[str, Any], obj_type:
         return None
 
     if obj_type == "curator-gateway-profile/2":
-        u_err = _check_url_ssrf_w3(obj["upstream_base_url"])
-        if u_err:
-            return u_err
+        if not (obj["driver"] == "policy-proxy" and obj["upstream_base_url"] is None):
+            u_err = _check_url_ssrf_w3(obj["upstream_base_url"])
+            if u_err:
+                return u_err
+        rpm_p = obj.get("rpm_policy")
+        if isinstance(rpm_p, dict) and rpm_p.get("windows"):
+            wnames = [w["name"] for w in rpm_p["windows"]]
+            if len(wnames) != len(set(wnames)):
+                return "WIRE_MEMBER"
         auth = obj.get("auth") or {}
         if "issuer" in auth:
             i_err = _check_url_ssrf_w3(auth["issuer"])
@@ -10989,7 +11719,13 @@ def run_provider_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
         # synthetic frame, never an actual daemon credential or file path.
         via_fd = "admin_token_fd" in inp
         via_file = "admin_token_file" in inp
-        if via_fd == via_file or inp.get("role") not in ("session-host/1", "credential-broker/1"):
+        if via_fd == via_file or inp.get("role") not in (
+            "session-host/1",
+            "credential-broker/1",
+            "sandbox-runtime/1",
+            "custody-signer/1",
+            "service-broker/1",
+        ):
             return _refuse("WIRE_MEMBER")
         if via_fd:
             fd = inp["admin_token_fd"]
@@ -11289,6 +12025,23 @@ def run_provider_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                     return _refuse("PROVIDER_PROTOCOL_ERROR")
             if inp.get("turn_observation_state") != "awaiting_user_input":
                 return _refuse("STATE_CONTENTION")
+        if host_op == "spawn":
+            if inp.get("has_gateway_placeholder_bindings") is True and raw_esc is None:
+                return _refuse("PROVIDER_PROTOCOL_ERROR")
+            if "env_secret_frame" in inp:
+                def _opt_str_set(key: str) -> set[str] | None:
+                    raw_l = inp.get(key)
+                    return set(raw_l) if raw_l is not None else None
+
+                esf_err = _check_env_secret_frame_w3(
+                    inp["env_secret_frame"],
+                    expected_op_id=inp.get("operation_id"),
+                    expected_env_vars=_opt_str_set("expected_env_secret_vars"),
+                    expected_ph_env_vars=_opt_str_set("expected_placeholder_env_vars"),
+                    expected_ph_files=_opt_str_set("expected_placeholder_file_relpaths"),
+                )
+                if esf_err is not None:
+                    return _refuse(esf_err)
         if inp.get("recorded_argv") != inp.get("executed_argv"):
             return _refuse("PROVIDER_PROTOCOL_ERROR")
         return _ok({"idempotent_replay": False, "argv_exact": True})
@@ -11470,6 +12223,36 @@ def run_home_launch_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
             return _refuse("HOME_REPAIR_REQUIRED")
         if inp.get("exported_command_missing"):
             return _refuse("HOME_REPAIR_REQUIRED")
+        if "root_profile" in inp and inp["root_profile"] != origin.get("profile_name"):
+            return _refuse("HOME_REPAIR_REQUIRED")
+        if "home_id" in inp:
+            hid_inp: dict[str, Any] = {
+                "kind": "home_id",
+                "credential_domain": origin.get("credential_domain"),
+                "profile": origin.get("profile_name"),
+                "runtime_id": inp["runtime_id"],
+            }
+            if inp.get("project_id"):
+                hid_inp["project_id"] = inp["project_id"]
+            if "slot_tag" in inp:
+                hid_inp["slot_tag"] = inp["slot_tag"]
+            hid_res = run_digest_compute(ctx, hid_inp)
+            if hid_res["verdict"] != "admit":
+                return hid_res
+            if inp["home_id"] != hid_res["outputs"]["digest"]:
+                return _refuse("HOME_REPAIR_REQUIRED")
+        if "slot_auth_mode" in inp:
+            sm_err, sm_reason = _check_slot_auth_mode_compat(
+                inp["slot_auth_mode"],
+                inp.get("supported_slot_auth_modes", []),
+                placeholder_oauth_qualified=inp.get("placeholder_oauth_qualified", False),
+                uses_vendor_oauth=inp.get("uses_vendor_oauth", False),
+            )
+            if sm_err is not None:
+                return _refuse(sm_err, outputs={"reason": sm_reason} if sm_reason else None)
+        if inp.get("exclusive_home_lease_held") is True and inp.get("explicit_slot_selected") is not True:
+            if inp.get("headless") is True or inp.get("allow_slot_cloning") is False:
+                return _refuse("LEASE_CONFLICT", outputs={"reason": "home_busy"})
         return _ok({"origin_verified": True, "profile_name": origin.get("profile_name")})
 
     if op == "credential_domain_check":
@@ -11868,6 +12651,8 @@ def run_home_launch_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
             and not inp.get("explicit_rebind_generation")
         ):
             return _refuse("SESSION_GENERATION_MISMATCH")
+        if inp.get("gateway_chain_binding_mismatch"):
+            return _refuse("LAUNCH_DIGEST_MISMATCH", outputs={"reason": "gateway_chain_binding_mismatch"})
         if inp.get("dependency_pin_changed") or inp.get("plan_digest_mismatch") or inp.get("workspace_file_id_changed"):
             return _refuse("LAUNCH_DIGEST_MISMATCH")
         if inp.get("update_creates_new_generation_under_live_lease"):
@@ -13889,6 +14674,26 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             return _refuse("TRANSPORT_ENDPOINT_DENIED")
         if inline:
             return _refuse("OWNERSHIP_CONFLICT")
+        # D13-03 / D13-07: Deterministic refusal precedence for Mode C curator-mcp-exec & slot_auth_mode:
+        # 1) SLOT_AUTH_MODE_UNSUPPORTED > 2) AUTH_SCOPED_ENV_REFUSED > 3) SANDBOX_REQUIRED_FOR_BYPASS (real_secret_in_sandbox)
+        slot_mode_m = inp.get("slot_auth_mode")
+        if slot_mode_m is not None:
+            sup_m = [slot_mode_m] if inp.get("slot_auth_mode_supported", True) else []
+            sm_err, sm_reason = _check_slot_auth_mode_compat(slot_mode_m, sup_m)
+            if sm_err is not None:
+                return _refuse(sm_err, outputs={"reason": sm_reason})
+        sb_err, sb_reason = _check_sandbox_bypass_gate(
+            inp,
+            eff_perm=inp.get("permissions_level", "prompt"),
+            tier=inp.get("containment_tier"),
+            posture=inp.get("posture", "standard"),
+            default_egress="deny",
+            slot_mode=slot_mode_m,
+            mode_c_active=bool(inp.get("mode_c_active")),
+            mode_c_waived=bool(inp.get("mode_c_waived")),
+        )
+        if sb_err is not None:
+            return _refuse(sb_err, outputs={"reason": sb_reason} if sb_reason else None)
         if action == "validate_endpoint":
             if inp.get("endpoint_url") is None:
                 return _refuse("WIRE_MEMBER")
@@ -14204,6 +15009,177 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             if req_pk is not None and req_pk not in (inp.get("provider_prefixes") or {}):
                 return _refuse("NETWORK_ROUTE_CONFLICT")
             return _ok({"harness_route_admitted": True})
+        if action == "chain_resolve":
+            cid = inp["chain_id"]
+            sys_chains = inp.get("system_gateway_chains") or {}
+            mach_chains = inp.get("machine_gateway_chains") or {}
+            gw_pols = inp.get("gateway_policies") or {}
+            gw_profs = inp.get("gateway_profiles") or {}
+            alias_to_canon: dict[str, str] = {}
+            for gname, gpol in gw_pols.items():
+                for al in gpol.get("aliases") or []:
+                    alias_to_canon[al] = gname
+            in_declared_chain = cid in (sys_chains | mach_chains)
+            if in_declared_chain and (cid in gw_pols or cid in gw_profs or cid in alias_to_canon):
+                return _refuse("GATEWAY_CHAIN_INVALID", outputs={"reason": "chain_id_collision"})
+            if cid in sys_chains and cid in mach_chains and mach_chains[cid] != sys_chains[cid]:
+                return _refuse("POLICY_WIDENING_FORBIDDEN", outputs={"reason": "lower_layer_widens_policy"})
+            if cid in sys_chains:
+                raw_hops = sys_chains[cid].get("hops")
+            elif cid in mach_chains:
+                raw_hops = mach_chains[cid].get("hops")
+            else:
+                raw_hops = [cid] if cid in gw_profs else []
+            if not isinstance(raw_hops, list) or not (1 <= len(raw_hops) <= 4):
+                return _refuse("GATEWAY_CHAIN_INVALID", outputs={"reason": "chain_length_out_of_bounds"})
+            seen_canon: dict[str, str] = {}
+            canon_ids: list[str] = []
+            for rhop in raw_hops:
+                ch = alias_to_canon.get(rhop, rhop)
+                if ch in seen_canon:
+                    cyc_reason = "alias_cycle_detected" if (rhop != ch or seen_canon[ch] != ch) else "duplicate_canonical_hop"
+                    return _refuse("GATEWAY_CHAIN_CYCLE", outputs={"reason": cyc_reason})
+                seen_canon[ch] = rhop
+                canon_ids.append(ch)
+            built_hops: list[dict[str, Any]] = []
+            connect_hop_index: int | None = None
+            brokered_indices: list[int] = []
+            for h_idx, gwid in enumerate(canon_ids):
+                if gwid not in gw_profs:
+                    return _refuse("GATEWAY_CHAIN_INVALID", outputs={"reason": "unknown_hop_gateway"})
+                prof = gw_profs[gwid]
+                drv = prof["driver"]
+                if drv == "policy-proxy" and h_idx == len(canon_ids) - 1:
+                    return _refuse("GATEWAY_CHAIN_INVALID", outputs={"reason": "standalone_policy_proxy"})
+                cr = prof.get("connect_relay")
+                cr_enabled = prof.get("connect_relay_enabled") is True or (isinstance(cr, dict) and cr.get("enabled") is True)
+                if cr_enabled:
+                    if connect_hop_index is not None:
+                        return _refuse("GATEWAY_CHAIN_INVALID", outputs={"reason": "multiple_connect_hops"})
+                    connect_hop_index = h_idx
+                auth_obj = prof.get("auth") or {}
+                amode = prof.get("auth_mode") or auth_obj.get("mode", "none")
+                smode = prof.get("swap_mode") or auth_obj.get("swap_mode", "passthrough")
+                if smode == "brokered_placeholder":
+                    brokered_indices.append(h_idx)
+                psha_in = prof.get("profile_sha256")
+                prof_sha = psha_in if _decode_hex_exact(psha_in, 32) is not None else hashlib.sha256(jcs_encode(prof).encode("utf-8")).hexdigest()
+                built_hops.append({
+                    "auth_mode": amode,
+                    "driver": drv,
+                    "gateway_id": gwid,
+                    "gateway_profile_sha256": prof_sha,
+                    "hop_index": h_idx,
+                })
+            if len(brokered_indices) > 1:
+                return _refuse("GATEWAY_CHAIN_INVALID", outputs={"reason": "multiple_brokered_hops"})
+            if len(brokered_indices) == 1:
+                b_idx = brokered_indices[0]
+                if b_idx != len(canon_ids) - 1 or built_hops[b_idx]["driver"] in ("policy-proxy", "local-loopback-backend"):
+                    return _refuse("GATEWAY_CHAIN_INVALID", outputs={"reason": "brokered_hop_not_terminal"})
+            chain_dig = _compute_gateway_chain_digest(cid, connect_hop_index, built_hops)
+            exp_bind = inp.get("expected_chain_binding")
+            if isinstance(exp_bind, dict):
+                ehops = exp_bind.get("hops")
+                if not isinstance(ehops, list) or any(
+                    not isinstance(eh, dict) or eh.get("hop_index") != i for i, eh in enumerate(ehops)
+                ):
+                    return _refuse("GATEWAY_CHAIN_INVALID", outputs={"reason": "hop_index_non_contiguous"})
+                if exp_bind.get("chain_digest_sha256") != chain_dig:
+                    return _refuse("LAUNCH_DIGEST_MISMATCH", outputs={"reason": "gateway_chain_binding_mismatch"})
+            if inp.get("live_rederive_mismatch") is True:
+                return _refuse("LAUNCH_DIGEST_MISMATCH", outputs={"reason": "gateway_chain_binding_mismatch"})
+            return _ok({
+                "chain_admitted": True,
+                "chain_id": cid,
+                "hop_count": len(built_hops),
+                "acquire_order": list(reversed(canon_ids)),
+                "release_order": canon_ids,
+                "chain_digest_sha256": chain_dig,
+            })
+        if action == "chain_lifecycle":
+            ev = inp.get("lifecycle_event")
+            sec_bad = ev == "secret_frame_error"
+            csc = inp.get("cap_secret_channel")
+            if csc is not None:
+                tr = inp.get("transport")
+                href = csc.get("handle_or_ref", "")
+                tr_ok = (
+                    (tr == "stdio-json" and bool(re.fullmatch(r"fd:([5-9]|[1-5][0-9]|6[0-4])", href)))
+                    or (tr == "uds-ndjson" and href == "scm_rights:1" and inp.get("scm_num_fds", 1) == 1)
+                    or (tr == "named-pipe-ndjson" and bool(re.fullmatch(r"named_pipe:[^#\x00]+#[0-9a-f]{32,64}", href)))
+                )
+                if csc.get("purpose") != "gateway_hop_cap" or csc.get("channel") != "inherited_fd" or not tr_ok:
+                    sec_bad = True
+            if ev == "hop_acquire_failed":
+                return _refuse("GATEWAY_CHAIN_BROKEN", outputs={"reason": "hop_acquire_failed"})
+            if ev == "hop_process_exited":
+                return _refuse("GATEWAY_CHAIN_BROKEN", outputs={"reason": "hop_process_exited"})
+            if ev == "epoch_revoked":
+                return _refuse("GATEWAY_CHAIN_BROKEN", outputs={"reason": "gateway_session_revoked"})
+            if ev == "lost_ack_retry":
+                prev_d = inp.get("previous_idempotency_digest")
+                cur_d = inp.get("idempotency_request_digest")
+                if not sec_bad and _decode_hex_exact(prev_d, 32) is not None and prev_d == cur_d:
+                    return _ok({"lifecycle_admitted": True, "action_taken": "reconcile_retry"})
+                sec_bad = True
+            elif ev in ("stop_shared_pool", "shared_pool_stop"):
+                if inp.get("active_holders", 0) > 0 and not inp.get("force"):
+                    return _refuse("LEASE_CONFLICT", outputs={"reason": "gateway_pool_holders_active"})
+                return _ok({"lifecycle_admitted": True, "action_taken": "stop_shared_pool"})
+            else:
+                if "secret_frame_bytes" in inp and not (1 <= inp["secret_frame_bytes"] <= 65536):
+                    sec_bad = True
+                if (
+                    ("expected_operation_id" in inp and inp.get("frame_operation_id") != inp["expected_operation_id"])
+                    or ("expected_lease_id" in inp and inp.get("frame_lease_id") != inp["expected_lease_id"])
+                ):
+                    sec_bad = True
+            if sec_bad:
+                return _refuse("GATEWAY_CHAIN_BROKEN", outputs={"reason": "secret_channel_failed"})
+            return _ok({"lifecycle_admitted": True, "action_taken": "acquire_hop"})
+        if action == "rpm_and_telemetry":
+            trec = inp.get("telemetry_record")
+            if trec is not None and (not isinstance(trec, dict) or set(trec.keys()) != _TELEMETRY_SINK_FIELDS):
+                return _refuse("WIRE_MEMBER")
+            rpm_res, rpm_err = _check_rpm_policy(
+                inp["rpm_policy"],
+                inp.get("model"),
+                inp.get("local_hhmm", "12:00"),
+                inp.get("current_rpm", 0),
+                inp.get("estimated_queue_wait_ms", 0),
+            )
+            if rpm_err is not None:
+                code_r, reason_r = rpm_err
+                return _refuse(code_r, outputs={"reason": reason_r} if reason_r else None)
+            assert rpm_res is not None
+            return _ok({**rpm_res, "telemetry_admitted": True})
+        if action == "placeholder_swap":
+            ph_map: dict[tuple[str, str], str] = {}
+            seen_triples: set[tuple[str, str, str]] = set()
+            for item in inp["session_placeholders"]:
+                pfx = item["provider_prefix"]
+                hdr = item["expected_wire_header"]
+                ph_hex = item.get("placeholder_token", item.get("placeholder_hex"))
+                sid_p = item.get("session_id", "")
+                if _decode_hex_exact(ph_hex, 32) is None:
+                    return _refuse("NETWORK_ROUTE_CONFLICT")
+                key_pair = (pfx, _ascii_lower(hdr))
+                triple = (str(sid_p), pfx, _ascii_lower(hdr))
+                if triple in seen_triples:
+                    return _refuse("NETWORK_ROUTE_CONFLICT")
+                seen_triples.add(triple)
+                ph_map[key_pair] = str(ph_hex)
+            if inp.get("request_cap_valid") is not True:
+                return _refuse("NETWORK_ROUTE_CONFLICT")
+            exp_ph = ph_map.get((inp["request_prefix"], _ascii_lower(inp["request_header_name"])))
+            if exp_ph is None or not hmac.compare_digest(inp["request_header_value"], exp_ph):
+                return _refuse("NETWORK_ROUTE_CONFLICT")
+            stripped_low = {_ascii_lower(h) for h in inp["stripped_headers"]}
+            if not _GATEWAY_NATIVE_AUTH_HEADERS.issubset(stripped_low):
+                return _refuse("NETWORK_ROUTE_CONFLICT")
+            redacted, cnt = _kmp_redact_multi_secret(inp.get("response_body", ""), inp.get("proxy_secrets", []))
+            return _ok({"swap_admitted": True, "redacted_body": redacted, "redactions": cnt})
         return _refuse("WIRE_MEMBER")
 
     if op == "model_fetcher":
@@ -14304,6 +15280,20 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             return _refuse("QUALIFICATION_REQUIRED")
         if inp.get("requested_bypass") and not inp.get("bypass_verified"):
             return _refuse("QUALIFICATION_REQUIRED")
+        if inp.get("bypass_mode") == "env_only":
+            bev = inp.get("bypass_env_var")
+            bargv = inp.get("bypass_argv", [])
+            if not isinstance(bev, str) or not bev or bargv != []:
+                return _refuse("QUALIFICATION_REQUIRED")
+        if "slot_auth_mode" in inp:
+            sm_err, sm_reason = _check_slot_auth_mode_compat(
+                inp["slot_auth_mode"],
+                inp.get("supported_slot_auth_modes", []),
+                placeholder_oauth_qualified=inp.get("placeholder_oauth_qualified", False),
+                uses_vendor_oauth=inp.get("uses_vendor_oauth", False),
+            )
+            if sm_err is not None:
+                return _refuse(sm_err, outputs={"reason": sm_reason} if sm_reason else None)
         if inp.get("recorded_resume_format") and inp.get("current_resume_format"):
             fmt_same = inp["recorded_resume_format"] == inp["current_resume_format"]
             if not fmt_same and not inp.get("backward_compat_certified"):
@@ -14444,6 +15434,364 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                 )
             return _ok({"clean": False, "findings": findings, "warnings": ["SKILL_HIDDEN_UNICODE"]})
         return _ok({"clean": True, "findings": [], "warnings": []})
+
+    if op == "sandbox_runtime":
+        enabled = set(inp.get("enabled_modules", ["core", "sandbox-runtime-v1"]))
+        if not _module_closure_satisfied(ctx, "sandbox-runtime-v1", enabled):
+            return _refuse("MODULE_UNSUPPORTED")
+        phase = inp.get("phase", "plan")
+        plat = inp.get("platform", "darwin")
+        posture_s = inp.get("posture", "standard")
+        # Precedence: SLOT_AUTH_MODE_UNSUPPORTED > AUTH_SCOPED_ENV_REFUSED > SANDBOX_PROFILE_INVALID > CONTAINMENT_UNAVAILABLE > SANDBOX_REQUIRED_FOR_BYPASS
+        slot_m = inp.get("slot_auth_mode")
+        if slot_m is not None:
+            sup_m = [slot_m] if inp.get("slot_auth_mode_supported", True) else []
+            sm_err, sm_reason = _check_slot_auth_mode_compat(slot_m, sup_m)
+            if sm_err is not None:
+                return _refuse(sm_err, outputs={"reason": sm_reason})
+        cspec = inp["containment_spec"]
+        sp = cspec.get("sandbox_policy")
+        tier = sp.get("containment_tier", "tier0_uncontained") if isinstance(sp, dict) else "tier0_uncontained"
+        net_pol = sp.get("network_policy") if isinstance(sp, dict) else {}
+        mc_err, mc_reason = _check_sandbox_bypass_gate(
+            inp,
+            eff_perm=inp.get("permissions_level", "prompt"),
+            tier=tier,
+            posture=posture_s,
+            default_egress=(net_pol or {}).get("default_egress"),
+            slot_mode=slot_m,
+            mode_c_active=bool(inp.get("mcp_mode_c_active")),
+            mode_c_waived=bool(inp.get("mcp_mode_c_waived")),
+            check_bypass_preconditions=False,
+        )
+        if mc_err is not None:
+            return _refuse(mc_err, outputs={"reason": mc_reason})
+        sp_err, sp_reason = _check_sandbox_policy_w3(
+            cspec,
+            resolved_roots=inp.get("resolved_roots") if phase == "exec" else None,
+            resolved_endpoints=(inp.get("resolved_endpoints") or {}) if phase == "exec" else None,
+        )
+        if sp_err is not None:
+            return _refuse(sp_err, outputs={"reason": sp_reason} if sp_reason else None)
+        if phase == "exec":
+            for rchk in inp.get("realpath_checks") or []:
+                root_n = rchk["root"].rstrip("/")
+                res_n = rchk["resolved"].rstrip("/")
+                if res_n != root_n and not res_n.startswith(root_n + "/"):
+                    return _refuse("SANDBOX_PROFILE_INVALID", outputs={"reason": "concrete_path_in_plan"})
+        if inp.get("home_lease_inherited") is True:
+            return _refuse("SANDBOX_PROFILE_INVALID", outputs={"reason": "containment_field_mismatch"})
+        if plat == "windows" and tier in ("tier2_os_sandbox", "tier3_microvm"):
+            return _refuse("CONTAINMENT_UNAVAILABLE", outputs={"reason": "sandbox_platform_unsupported"})
+        if inp.get("post_start_verified") is False:
+            return _refuse("CONTAINMENT_UNAVAILABLE", outputs={"reason": "post_start_containment_failed"})
+        sb_err, sb_reason = _check_sandbox_bypass_gate(
+            inp,
+            eff_perm=inp.get("permissions_level", "prompt"),
+            tier=tier,
+            posture=posture_s,
+            default_egress=(net_pol or {}).get("default_egress"),
+            slot_mode=slot_m,
+            mode_c_active=bool(inp.get("mcp_mode_c_active")),
+            mode_c_waived=bool(inp.get("mcp_mode_c_waived")),
+        )
+        if sb_err is not None:
+            return _refuse(sb_err, outputs={"reason": sb_reason} if sb_reason else None)
+        return _ok({"sandbox_admitted": True, "realized_containment_tier": tier})
+
+    if op == "custody_signer":
+        enabled = set(inp.get("enabled_modules", ["core", "custody-signer-v1"]))
+        if not _module_closure_satisfied(ctx, "custody-signer-v1", enabled):
+            return _refuse("MODULE_UNSUPPORTED")
+
+        def _check_custody_caller() -> dict[str, Any] | None:
+            if inp.get("caller_signature_valid") is False:
+                return _refuse("CUSTODY_CALLER_UNAUTHORIZED", outputs={"reason": "caller_signature_invalid"})
+            if inp.get("caller_debugged_or_unhardened") is True:
+                return _refuse("CUSTODY_CALLER_UNAUTHORIZED", outputs={"reason": "caller_debugged_or_unhardened"})
+            if inp.get("caller_peer_cred_matches") is False:
+                return _refuse("CUSTODY_CALLER_UNAUTHORIZED", outputs={"reason": "caller_peer_cred_mismatch"})
+            return None
+
+        action = inp.get("action")
+        if action == "check_custody":
+            min_t = inp.get("min_custody_tier", "tier0_ephemeral_memory")
+            real_t = inp["realized_custody_tier"]
+            if _CUSTODY_TIER_ORDER[real_t] < _CUSTODY_TIER_ORDER[min_t]:
+                if real_t == "tier1_5_vault_proxy_no_export" and _CUSTODY_TIER_ORDER[min_t] >= _CUSTODY_TIER_ORDER["tier2_app_bound_keychain"]:
+                    return _refuse("CUSTODY_TIER_INSUFFICIENT", outputs={"reason": "tier1_5_refused_for_tier2_floor"})
+                return _refuse("CUSTODY_TIER_INSUFFICIENT", outputs={"reason": "provider_below_min_custody_tier"})
+            if _CUSTODY_TIER_ORDER[real_t] >= _CUSTODY_TIER_ORDER["tier2_app_bound_keychain"]:
+                cerr = _check_custody_caller()
+                if cerr is not None:
+                    return cerr
+            return _ok({"custody_admitted": True, "realized_custody_tier": real_t})
+        if action == "sign":
+            if inp.get("raw_hash_sign_attempted") is True:
+                return _refuse("WIRE_MEMBER")
+            req_prof = inp["request_profile"]
+            req_role = inp["request_key_role"]
+            req_otype = inp["request_object_type"]
+            req_alg = inp["request_algorithm"]
+            raw_pb, cs_err, cs_reason = _check_custody_sign_payload_w3(
+                ctx,
+                profile=req_prof,
+                object_type=req_otype,
+                algorithm=req_alg,
+                jcs_payload_b64=inp.get("jcs_payload_b64"),
+                domain_separator=inp.get("domain_separator"),
+                preimage_mode=inp.get("preimage_mode"),
+            )
+            if cs_err is not None:
+                return _refuse(cs_err, outputs={"reason": cs_reason} if cs_reason else None)
+            assert raw_pb is not None
+            allowed_ots = inp.get("allowed_object_types")
+            tuple_bad = (
+                req_prof != inp.get("key_profile")
+                or req_role != inp.get("key_role")
+                or req_alg != inp.get("key_algorithm")
+                or (isinstance(allowed_ots, list) and req_otype not in allowed_ots)
+            )
+            if tuple_bad:
+                return _refuse("CUSTODY_CALLER_UNAUTHORIZED", outputs={"reason": "signer_profile_role_mismatch"})
+            cerr = _check_custody_caller()
+            if cerr is not None:
+                return cerr
+            if inp.get("caller_policy_authorized") is not True:
+                return _refuse("CUSTODY_CALLER_UNAUTHORIZED", outputs={"reason": "signer_policy_unauthorized"})
+            if req_alg in ("fido2-es256", "fido2-eddsa") and inp.get("headless") is True:
+                return _refuse("INTERACTION_REQUIRED", outputs={"reason": "attended_fido_touch_required"})
+            if req_prof == "seallink_v1":
+                pre_hex = h_tag(req_otype, raw_pb).hex()
+                pre_len = 32
+            else:
+                pre_hex = h_tag512(req_otype, raw_pb).hex()
+                pre_len = 64
+            out_s: dict[str, Any] = {
+                "sign_admitted": True,
+                "profile": req_prof,
+                "preimage_digest": pre_hex,
+                "preimage_bytes": pre_len,
+            }
+            if not (req_prof == "seallink_v1" and req_alg == "bip340"):
+                out_s["alg"] = req_alg
+            return _ok(out_s)
+        if action == "vault_recover":
+            svc = inp["vault_service"]
+            acct = inp["vault_account_id"]
+            cbytes = inp["vault_ciphertext_bytes"]
+            mver = inp["manifest_version"]
+            msha = inp["manifest_sha256"]
+            bvers = inp["blob_versions_present"]
+            bshas = inp["blob_sha256_by_version"]
+            if cbytes > int(ctx.limits["max_vault_ciphertext_bytes"]):
+                return _refuse("RESOURCE_LIMIT_EXCEEDED")
+            aad_b = b"curator-vault-entry/2\x00" + jcs_encode({"account_id": acct, "service": svc, "version": mver}).encode("utf-8")
+            aad_sha = hashlib.sha256(aad_b).hexdigest()
+            if mver not in bvers or bshas.get(str(mver)) != msha or inp.get("aad_matches") is False:
+                return _refuse("CRYPTO_DIGEST_MISMATCH")
+            if inp.get("nonce_derived_from_version") is True:
+                return _refuse("CRYPTO_SIGNATURE_INVALID")
+            pnonce = inp.get("proposed_nonce_hex")
+            if pnonce is not None and (_decode_hex_exact(pnonce, 12) is None or pnonce in (inp.get("previous_nonces_hex") or [])):
+                return _refuse("CRYPTO_SIGNATURE_INVALID")
+            orphans = sorted(v for v in set(bvers) if v != mver)
+            return _ok({
+                "vault_admitted": True,
+                "active_version": mver,
+                "aad_sha256": aad_sha,
+                "orphan_versions_removed": orphans,
+            })
+
+    if op == "service_broker":
+        enabled = set(inp.get("enabled_modules", ["core", "service-broker-v1"]))
+        if not _module_closure_satisfied(ctx, "service-broker-v1", enabled):
+            return _refuse("MODULE_UNSUPPORTED")
+        action = inp.get("action")
+        if action in ("authorize_broker", "adapter_check"):
+            if action == "authorize_broker":
+                if inp["broker_id"] not in inp.get("allowed_service_brokers", []):
+                    return _refuse("SERVICE_BROKER_FORBIDDEN", outputs={"reason": "broker_not_in_allowlist"})
+            else:
+                aa_err, aa_reason = _check_auth_adapter_w3(inp["adapter"])
+                if aa_err is not None:
+                    return _refuse(aa_err, outputs={"reason": aa_reason} if aa_reason else None)
+            if inp.get("auth_delta_confirmed") is False:
+                return _refuse("INTERACTION_REQUIRED", outputs={"reason": "auth_delta_confirmation_required"})
+            if inp.get("interactive_login_required") is True and inp.get("headless") is True:
+                return _refuse("INTERACTION_REQUIRED", outputs={"reason": "auth_interactive_login_required"})
+            return _ok({"broker_admitted": True, "action": action})
+        if action == "peer_bind":
+            plat = inp.get("platform", "linux")
+            if inp.get("endpoint_bound") is not True:
+                return _refuse("AUTH_PEER_ANCESTRY_MISMATCH", outputs={"reason": "peer_endpoint_unbound"})
+            if plat == "linux" and inp.get("peer_pid_namespace_matches") is not True:
+                return _refuse("AUTH_PEER_ANCESTRY_MISMATCH", outputs={"reason": "peer_pid_namespace_mismatch"})
+            if inp.get("cap_hash_matches") is not True:
+                return _refuse("AUTH_PEER_ANCESTRY_MISMATCH", outputs={"reason": "peer_endpoint_unbound"})
+            return _ok({"broker_admitted": True, "action": "peer_bind"})
+        if action == "request_scope":
+            if inp.get("raw_secret_in_carrier") is True:
+                return _refuse("SECRET_CARRIER_FORBIDDEN")
+            if inp.get("auth_scheme") in ("sigv4", "aws_sigv4", "hmac", "custom_hmac", "cert_pin", "client_cert_pin"):
+                return _refuse("TRANSPORT_ENDPOINT_DENIED")
+            adp = inp["adapter"]
+            meth = inp["http_method"]
+            rpath = inp["request_path"]
+            if meth not in (adp.get("allowed_methods") or []) or _has_dot_path_segment(rpath):
+                return _refuse("TRANSPORT_ENDPOINT_DENIED")
+            prefixes = adp.get("allowed_path_prefixes") or []
+            if not any(rpath == pfx or rpath.startswith(pfx + "/") for pfx in prefixes):
+                return _refuse("TRANSPORT_ENDPOINT_DENIED")
+            return _ok({"broker_admitted": True, "action": "request_scope"})
+
+    if op == "seallink_interop":
+        enabled = set(inp.get("enabled_modules", ["core", "registry-service-v1", "seallink-trust-v1"]))
+        if not _module_closure_satisfied(ctx, "seallink-trust-v1", enabled):
+            return _refuse("MODULE_UNSUPPORTED")
+
+        def _check_grant_status() -> dict[str, Any] | None:
+            if inp.get("grant_present", True) is False:
+                return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "delegation_missing"})
+            if inp.get("grant_revoked") is True:
+                return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "delegation_revoked"})
+            dnow_g = inp.get("decision_now")
+            gna_g = inp.get("grant_not_after_unix")
+            if dnow_g is not None and gna_g is not None and dnow_g >= gna_g:
+                return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "delegation_expired"})
+            return None
+
+        action = inp.get("action")
+        if action == "autonomous_invoke":
+            amode = inp.get("agent_mode", "autonomous")
+            rmode = inp.get("recipient_mode", "name")
+            if amode == "ward" and rmode == "name" and inp.get("forbid_ward", True) is True:
+                return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "ward_autonomous_forbidden"})
+            gerr = _check_grant_status()
+            if gerr is not None:
+                return gerr
+            if rmode == "name":
+                if not (inp.get("has_recipient_auth_proof") is True and inp.get("has_recipient_manifest") is True):
+                    return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "delegation_missing"})
+                if inp.get("auth_proof_in_manifest", True) is not True:
+                    return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "delegation_revoked"})
+            if inp.get("comparison_peer_count", 1) < 1:
+                return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "delegation_missing"})
+            ekind = inp.get("executor_kind", "remote")
+            if ekind in ("remote", "remote_https"):
+                if not (inp.get("tls_spki_verified") is True or inp.get("transport_binding_verified") is True):
+                    return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "delegation_missing"})
+            elif inp.get("dialed_from_local_config") is not True:
+                return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "delegation_missing"})
+            if inp.get("receipt_verified") is False:
+                return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "delegation_missing"})
+            if "depth2_preprovisioned" in inp:
+                if (
+                    inp["depth2_preprovisioned"] is not True
+                    or rmode != "name"
+                    or inp.get("depth2_member_entry_proof") is not True
+                    or inp.get("depth2_child_seal_key_separated") is not True
+                    or (inp.get("notary_mode") == "none" and inp.get("has_stop_coin") is True)
+                ):
+                    return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "delegation_missing"})
+            return _ok({"seallink_admitted": True, "action": "autonomous_invoke"})
+        if action == "session_open":
+            sop = inp["session_op"]
+            if inp.get("grant_revocation_mode", "seal") != "seal":
+                return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "seallink_session_invalid"})
+            btok = inp.get("bearer_token")
+            tsha = inp.get("token_sha256")
+            if btok is not None:
+                calc_tsha = hashlib.sha256(btok.encode("utf-8")).hexdigest()
+                if tsha is not None and tsha != calc_tsha:
+                    return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "seallink_session_invalid"})
+                tsha = calc_tsha
+            if tsha is not None:
+                hist = inp.get("historical_token_sha256s") or []
+                if tsha in hist and not (sop == "extend" and tsha == inp.get("active_session_token_sha256")):
+                    return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "seallink_session_invalid"})
+            sid = inp.get("session_id")
+            if sop == "close":
+                if not isinstance(sid, str) or not sid or inp.get("quotas") != []:
+                    return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "seallink_session_invalid"})
+                return _ok({"seallink_admitted": True, "action": "session_open"})
+
+            def _check_open_grant_and_quotas() -> dict[str, Any] | None:
+                gerr_s = _check_grant_status()
+                if gerr_s is not None:
+                    return gerr_s
+                dnow_s, iat_s, exp_s, gna_s = inp["decision_now"], inp["iat"], inp["exp"], inp["grant_not_after_unix"]
+                if not (iat_s <= dnow_s < exp_s <= min(dnow_s + 3600, gna_s)) or inp.get("slot_binding_matches", True) is not True:
+                    return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "seallink_session_invalid"})
+                tgt = inp["target"]
+                req_qs = inp.get("required_quotas", ["seallink/tokens", "seallink/cost"])
+                qs = inp["quotas"]
+                seen_qkinds: set[str] = set()
+                for q in qs:
+                    if q.get("resource") != tgt or q["limit"] < 0:
+                        return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "seallink_session_invalid"})
+                    seen_qkinds.add(str(q.get("kind", "")))
+                if not set(req_qs).issubset(seen_qkinds):
+                    return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "seallink_session_invalid"})
+                return None
+
+            if sop == "open":
+                if sid is not None:
+                    return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "seallink_session_invalid"})
+                err_o = _check_open_grant_and_quotas()
+                if err_o is not None:
+                    return err_o
+                return _ok({"seallink_admitted": True, "action": "session_open"})
+
+            # sop == "extend": strict 4-step verification order (SealLink SPEC-06:184-187)
+            if (
+                not sid
+                or inp.get("current_session_exists") is not True
+                or inp.get("current_session_closed") is True
+                or inp["decision_now"] >= inp["current_session_exp"]
+            ):
+                return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "seallink_session_invalid"})
+            if inp.get("opener_seals_intact") is not True or inp.get("member_class_seals_intact") is not True:
+                return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "delegation_revoked"})
+            err_e = _check_open_grant_and_quotas()
+            if err_e is not None:
+                return err_e
+            cur_map = {(cq.get("kind"), cq.get("resource"), cq.get("unit"), cq.get("window")): cq["limit"] for cq in inp["current_session_quotas"]}
+            ext_qs = inp["quotas"]
+            ext_map = {(eq.get("kind"), eq.get("resource"), eq.get("unit"), eq.get("window")): eq["limit"] for eq in ext_qs}
+            if len(ext_map) != len(ext_qs) or set(ext_map.keys()) != set(cur_map.keys()) or any(ext_map[t] > cur_map[t] for t in cur_map):
+                return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "seallink_session_invalid"})
+            return _ok({"seallink_admitted": True, "action": "session_open"})
+        if action == "guardian_intake":
+            if inp.get("is_bearer_session") is True:
+                return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "seallink_session_invalid"})
+            if (
+                inp.get("delivery_mode", "strict_drop") != "strict_drop"
+                or inp.get("fenced_journal_active") is not True
+                or inp.get("cas_witness_active") is not True
+                or inp.get("comparison_peer_count", 1) < 1
+                or inp.get("event_class") != "effect_grant"
+            ):
+                return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "delegation_missing"})
+            if inp.get("grant_revocation_mode") != "seal":
+                return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "seallink_session_invalid"})
+            if inp.get("settlement_state") in ("orphan", "duplicate", "post_recovery_replay"):
+                return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "settlement_replay_or_orphan"})
+            if not (
+                inp.get("pinned_ward_origin_matches") is True
+                and inp.get("live_revision_matches") is True
+                and inp.get("guardian_keys_disjoint") is True
+                and inp.get("raw_message_digest_matches") is True
+                and inp.get("frame_sha256_matches") is True
+            ):
+                return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "delegation_revoked"})
+            return _ok({"seallink_admitted": True, "action": "guardian_intake", "receipt_alg_omitted": True})
+        if action == "sovereign_wallet":
+            if inp.get("is_bearer_session") is True:
+                return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "seallink_session_invalid"})
+            if inp.get("all_12_steps_local") is not True:
+                return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "delegation_missing"})
+            return _ok({"seallink_admitted": True, "action": "sovereign_wallet"})
 
     return _refuse("WIRE_MEMBER")
 

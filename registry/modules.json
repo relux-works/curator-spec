@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Authoritative Conformance Module Registry (CONFORMANCE.md §1.1). Every optional profile maps 1-to-1 to a module ID here with explicit dependency graph (`requires`). Disabled modules MUST fail closed with MODULE_UNSUPPORTED and preserve safe absence.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.12",
+  "version": "2.0.0-draft.13",
   "disabled_refusal_code": "MODULE_UNSUPPORTED",
   "modules": [
     {
@@ -9,7 +9,7 @@
       "kind": "core",
       "requires": [],
       "owning_doc": "spec/SPEC-00-architecture.md",
-      "description": "Mandatory Curator v2 Core (SPEC-00..07): Restricted JCS, self-contained PQC-first crypto (7 Core MTI PQC algorithms over 64B H_tag512 per DEC-28), 2-scope algebra (project + profile with reserved 'default'), byte-compatible locks/ownership/journals/store GC, immutable generations + leased-live homes + CoW worktrees, typed monotone config, 9 provider contracts, plan/exec/run/resume, and CLI contract."
+      "description": "Mandatory Curator v2 Core (SPEC-00..07): Restricted JCS, self-contained PQC-first crypto (7 Core MTI PQC algorithms over 64B H_tag512 per DEC-28), 2-scope algebra (project + profile with reserved 'default'), byte-compatible locks/ownership/journals/store GC, immutable generations + leased-live homes + Depth-1 HomeSlot + CoW worktrees, typed monotone config, 12 provider contracts, plan/exec/run/resume, and CLI contract."
     },
     {
       "id": "v1-compat-v1",
@@ -100,7 +100,7 @@
       "kind": "optional",
       "requires": ["registry-service-v1"],
       "owning_doc": "profiles/PROFILE-seallink-trust-v1.md",
-      "description": "Optional decentralized PQC-ledger (seallink-ledger) PROFILE-artifact-v1 verification (Tier-1 ChainView & Tier-2 SPV) behind trust-verifier/1 (DEC-28)."
+      "description": "Optional decentralized PQC-ledger (seallink-ledger) PROFILE-artifact-v1 verification (Tier-1 ChainView & Tier-2 SPV) behind trust-verifier/1 (DEC-28) plus SealLink invocation interoperability mediated by service-broker/1 and custody-signer/1."
     },
     {
       "id": "attended-ssh-v1",
@@ -128,7 +128,7 @@
       "kind": "optional",
       "requires": [],
       "owning_doc": "profiles/PROFILE-network-gateway-v1.md",
-      "description": "Managed egress network gateway, phase-split authenticated optional CONNECT relay, catalog gateway-slot dependency injection, and local loopback model serving over network-gateway/1 (oauth2-device-gateway, local-loopback-backend, external-uds-gateway)."
+      "description": "Managed egress network gateway, multi-hop gateway_chains, brokered_placeholder swap, rpm_policy, telemetry_sink, shared_pool lifecycle, phase-split authenticated optional CONNECT relay, catalog gateway-slot dependency injection, and local loopback model serving over network-gateway/1 (oauth2-device-gateway, local-loopback-backend, external-uds-gateway, static-secret-gateway, policy-proxy)."
     },
     {
       "id": "model-fetcher-v1",
@@ -136,6 +136,27 @@
       "requires": [],
       "owning_doc": "profiles/PROFILE-model-fetcher-v1.md",
       "description": "Zero-trust local model weight acquisition over model-fetcher/1 (https, huggingface, local_file, opt-in hardened bittorrent forbidden under sensitive_egress, and external plugins) into a SHA-256 content-addressed model store with curator-model-bundle-sha256/2 verification and complete GC roots."
+    },
+    {
+      "id": "sandbox-runtime-v1",
+      "kind": "optional",
+      "requires": [],
+      "owning_doc": "profiles/PROFILE-sandbox-runtime-v1.md",
+      "description": "Orthogonal Tier 2 OS sandbox containment over sandbox-runtime/1 (macOS sandbox-exec and Linux bwrap with dedicated SESSION_PROJECTION_RO, default-deny egress except allowed_endpoints[], outside-sandbox leases, and sandboxed_bypass gating)."
+    },
+    {
+      "id": "custody-signer-v1",
+      "kind": "optional",
+      "requires": [],
+      "owning_doc": "profiles/PROFILE-custody-signer-v1.md",
+      "description": "Five-tier secret custody, crash-safe two-phase AES-256-GCM envelope vault, and non-exportable custody-signer/1 signing enforcing strict profile separation (curator_v2 PQC artifact/git trust vs seallink_v1 invocation interop) and trusted IPC caller/policy authorization."
+    },
+    {
+      "id": "service-broker-v1",
+      "kind": "optional",
+      "requires": [],
+      "owning_doc": "profiles/PROFILE-service-broker-v1.md",
+      "description": "Scoped outbound service mediation over service-broker/1 (tool_auth_gateway with curator-auth-adapter/2, seallink_invocation_broker, signing_broker, mcp_bridge, and external station profiles) governed by sandbox.allowed_service_brokers and platform peer binding."
     }
   ]
 }

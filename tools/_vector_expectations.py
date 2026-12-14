@@ -378,9 +378,15 @@ def digest_output(i: dict) -> dict:
     elif k == "scope_lock":
         token = _framed(tag, i["canonical_project_root"])[:32]
         return {"digest": token, "lock_key": f"scope-project-{token}.lock"}
-    elif k in ("consumer_id", "home_id"):
-        keys = "scope profile_name project_id worktree_leaf" if k == "consumer_id" else "credential_domain profile runtime_id project_id"
-        return {"digest": _framed(tag, jcs(_subset(i, keys)))[:32]}
+    elif k == "home_id":
+        body = _subset(i, "credential_domain profile runtime_id")
+        if i.get("project_id"):
+            body["project_id"] = i["project_id"]
+        if i.get("slot_tag") is not None:
+            body["slot_tag"] = i["slot_tag"]
+        return {"digest": _framed(tag, jcs(body))[:32]}
+    elif k == "consumer_id":
+        return {"digest": _framed(tag, jcs(_subset(i, "scope profile_name project_id worktree_leaf")))[:32]}
     elif k == "consent_target":
         return {"digest": "sha256:" + _framed(tag, i["scope_kind"], jcs(i["subject_target"]))}
     elif k == "dependency_pin":
@@ -403,6 +409,29 @@ def digest_output(i: dict) -> dict:
                                     ("tool_receipts", "id", "artifact_digest id"),
                                     ("build_receipts", "id", "artifact_digest id")):
                 body[name] = _sorted_rows(i.get(name, []), key, cols)
+    elif k == "gateway_chain_digest":
+        body = _subset(i, "chain_id connect_hop_index hops")
+        return {"digest": _framed("curator-gateway-chain/2", jcs(body))}
+    elif k == "vault_entry_aad":
+        body = _subset(i, "service account_id version")
+        aad = b"curator-vault-entry/2\0" + jcs(body)
+        return {"aad_hex": aad.hex(), "digest": "sha256:" + sha(aad)}
+    elif k == "acquire_idempotency_digest":
+        body = _subset(
+            i,
+            "session_id launch_id fencing_token operation_id gateway_id driver phase runtime_id provider_key local_model_profile_id data_plane_mode",
+        )
+        if "upstream_override" in i and isinstance(i["upstream_override"], dict):
+            uo = i["upstream_override"]
+            body["upstream_override_stable"] = {
+                "transport": uo["transport"],
+                "endpoint": uo["endpoint"],
+                "downstream_lease_id": uo["downstream_lease_id"],
+                "host_header": uo["host_header"],
+                "cap_header": uo["cap_header"],
+                "cap_purpose": "gateway_hop_cap",
+            }
+        return {"digest": _framed("curator-acquire-idempotency/2", jcs(body))}
     else:
         raise ValueError(f"unrecognized digest fixture {k}")
     return {"digest": digest(tag, body), **tail}
@@ -807,15 +836,30 @@ def _policy(i: dict, out: dict) -> dict:
 
     op = i["op"]
     if op == "system_policy_layer":
-        level = i.get("system_permissions_level", "prompt")
-        origin = "builtin" if "system_permissions_level" not in i else "system-locked" if i.get("permissions_locked") else "system"
+        perm_rank = {"bypass": 0, "sandboxed_bypass": 1, "prompt": 2}
+        posture = i.get("system_posture", "standard")
+        sys_perm = i.get("system_permissions_level")
+        locked = (i.get("permissions_locked") is True) or posture == "hardened"
+        sys_floor = sys_perm if sys_perm is not None else ("prompt" if posture == "hardened" else None)
+        level = sys_floor or "prompt"
+        origin = "system-locked" if (sys_perm is not None and locked) else ("system" if sys_perm is not None else "builtin")
         layers = []
-        if "machine_permissions_level" in i:
-            candidate = i["machine_permissions_level"]
-            if "system_permissions_level" in i and (candidate < level or i.get("permissions_locked") and candidate != level):
-                layers.append("machine")
-            else:
-                level, origin = candidate, "machine"
+        for layer_name, key in (
+            ("machine", "machine_permissions_level"),
+            ("profile", "profile_permissions_level"),
+            ("project", "project_permissions_level"),
+        ):
+            if key in i:
+                candidate = i[key]
+                if sys_floor is not None and (
+                    perm_rank.get(candidate, -1) < perm_rank.get(sys_floor, -1)
+                    or (locked and candidate != sys_floor)
+                ):
+                    layers.append(layer_name)
+                elif origin != "builtin" and perm_rank.get(candidate, -1) < perm_rank.get(level, -1):
+                    layers.append(layer_name)
+                else:
+                    level, origin = candidate, layer_name
         if "cli_permissions_level" in i:
             level, origin = i["cli_permissions_level"], "cli"
         result = {"origin": origin, "effective_permissions_level": level, "overridden_layers": layers}
@@ -897,8 +941,10 @@ def _profile(i: dict, out: dict) -> dict:
         return {"endpoint_admitted": True}
     if op == "network_gateway":
         action = i["action"]
-        if action != "slot_resolve":
+        if action in ("data_plane", "local_model", "harness_route"):
             return {action + "_admitted": True}
+        if action != "slot_resolve":
+            return {}
         for name, origin in (("system_locked_gateway", "system_locked"), ("prior_slot_binding", "consumer_bound"),
                              ("template_digest", "template_admitted")):
             if i.get(name):
@@ -965,7 +1011,10 @@ def _cli(i: dict, admit: bool):
 def _home(i: dict) -> dict:
     op = i["op"]
     if op == "home_origin_check":
-        return {"profile_name": i["provisioning_origin"]["profile_name"]}
+        po = i.get("provisioning_origin")
+        if isinstance(po, dict) and "profile_name" in po:
+            return {"profile_name": po["profile_name"]}
+        return {}
     if op == "credential_domain_check":
         return {"domain": i.get("configured_domain", "none")}
     if op == "render_root_context":

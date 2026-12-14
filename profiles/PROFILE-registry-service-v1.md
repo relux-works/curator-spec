@@ -1,6 +1,6 @@
 # PROFILE-registry-service-v1: PQC-Native Transparency & Revocation Registry Service (`https-witness`)
 
-- **Version:** `2.0.0-draft.12`
+- **Version:** `2.0.0-draft.13`
 - **Status:** `decided`
 - **Module ID:** `registry-service-v1` (registered in [`registry/modules.json`](../registry/modules.json))
 - **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md), [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md) *(self-contained Curator PQC v4 parity per `DEC-28`; zero external SealLink Git tag pin)*

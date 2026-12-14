@@ -1,7 +1,7 @@
 {
-  "$comment": "Curator v2 Authoritative Numeric Bounds & Resource Limit Registry (SPEC-01, SPEC-02, SPEC-03, SPEC-05, SPEC-06). Every limit carries an explicit unit and scope in metadata; tree byte limits are charged PER MATERIALIZED PATH (never deduplicated by blob OID) and oversized inputs refuse without truncation.",
+  "$comment": "Curator v2 Authoritative Numeric Bounds & Resource Limit Registry (SPEC-01, SPEC-02, SPEC-03, SPEC-05, SPEC-06). Every limit carries an explicit unit and scope in metadata; tree byte limits are charged PER MATERIALIZED PATH (never deduplicated by blob OID) and oversized inputs refuse without truncation. Encrypted AES-256-GCM vault entry ciphertext ceiling (max_vault_ciphertext_bytes = 262144 B = 256 KiB) is explicitly distinct from the file_0600 secret-carrier ceiling (max_secret_file_bytes = 65536 B).",
   "protocol": "Curator",
-  "version": "2.0.0-draft.12",
+  "version": "2.0.0-draft.13",
   "limits": {
     "max_encoded_line_bytes": 4094,
     "uds_max_bytes": 96,
@@ -11,6 +11,7 @@
     "max_session_host_payload_bytes": 65536,
     "max_fd4_refusal_bytes": 65536,
     "max_secret_file_bytes": 65536,
+    "max_vault_ciphertext_bytes": 262144,
     "max_launch_plan_bytes": 262144,
     "max_argv_count": 1024,
     "max_env_bytes": 65536,
@@ -41,6 +42,7 @@
     "max_session_host_payload_bytes": {"unit": "bytes", "scope": "per_session_host_message", "refusal_code": "WIRE_SIZE"},
     "max_fd4_refusal_bytes": {"unit": "bytes", "scope": "per_fd4_refusal_record", "refusal_code": "WIRE_SIZE"},
     "max_secret_file_bytes": {"unit": "bytes", "scope": "per_file_0600_secret_carrier", "refusal_code": "CREDENTIAL_CHANNEL_UNAVAILABLE"},
+    "max_vault_ciphertext_bytes": {"unit": "bytes", "scope": "per_aes256_gcm_vault_entry_ciphertext", "refusal_code": "RESOURCE_LIMIT_EXCEEDED"},
     "max_launch_plan_bytes": {"unit": "bytes", "scope": "per_launch_spec", "refusal_code": "WIRE_SIZE"},
     "max_argv_count": {"unit": "elements", "scope": "per_launch_spec", "refusal_code": "RESOURCE_LIMIT_EXCEEDED"},
     "max_env_bytes": {"unit": "bytes", "scope": "per_launch_spec_serialized_env", "refusal_code": "RESOURCE_LIMIT_EXCEEDED"},

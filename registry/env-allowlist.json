@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Authoritative Per-OS Environment Allowlist, Explicit Denylist & Reserved Variables (SPEC-05, SPEC-06; hardened for ASCII case-insensitive matching across all platforms). Ambient TLS CA roots, PATH, OpenSSL/toolchain/compiler/interpreter/home-redirect vars, A2A_* ambient inheritance, DBUS_SESSION_BUS_ADDRESS, XDG_RUNTIME_DIR (Core synthesizes a private empty 0700 dir on Linux instead), Unix SHELL, EDITOR/VISUAL/PAGER/MANPAGER/BROWSER/SUDO_EDITOR/FCEDIT, all 12 proxy vars (incl. SOCKS_PROXY/FTP_PROXY), and Windows SystemRoot/WINDIR/HOMEDRIVE/HOMEPATH/SYSTEMDRIVE/profile/shell/PATHEXT variables are NEVER inherited; DISPLAY/WAYLAND_DISPLAY are gated strictly to gui-host-v1; Core synthesizes required paths and CURATOR_STORE_ROOT/CURATOR_PYTHON3 from trusted policy/home roots.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.12",
+  "version": "2.0.0-draft.13",
   "allowlist_common": [
     "LANG",
     "LC_ALL",
@@ -30,9 +30,21 @@
     "ANTHROPIC_BASE_URL",
     "ANTHROPIC_CUSTOM_HEADERS",
     "ANTHROPIC_AUTH_TOKEN",
+    "CURATOR_GATEWAY_PLACEHOLDER_KEY",
+    "OPENCODE_CONFIG_CONTENT",
     "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST"
   ],
-  "launch_env_exception_rule": "Narrow Core-synthesized gateway/local-model launch exceptions (ANTHROPIC_BASE_URL, ANTHROPIC_CUSTOM_HEADERS, local dummy ANTHROPIC_AUTH_TOKEN, CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST=1) and Core-synthesized NO_PROXY (exact loopback + network.internal_no_proxy_suffixes[]) MAY ONLY be emitted by Core during live launch realization; caller/ambient/CLI --env, launch-defaults/2, manifests, profiles, and overlays MUST ALWAYS be refused with ENV_RESERVED_NAME or NETWORK_ROUTE_CONFLICT. Permission escalation variables in permission_escalation_env_vars are ALWAYS scrubbed from ambient env (even in direct mode!) and synthesized by Core ONLY when effective permissions.level=='bypass', permissions.allow_destructive_bypass==true, owner=='operator' AND launch_class=='interactive', and per-build qualification witness passes.",
+  "gateway_placeholder_env_vars": [
+    "ANTHROPIC_AUTH_TOKEN",
+    "CURATOR_GATEWAY_PLACEHOLDER_KEY",
+    "OPENCODE_CONFIG_CONTENT"
+  ],
+  "core_only_sandbox_projection_vars": [
+    "CURATOR_AGENT_SEALLINK_NAME",
+    "GIT_CONFIG_GLOBAL",
+    "GIT_CONFIG_NOSYSTEM"
+  ],
+  "launch_env_exception_rule": "Narrow Core-synthesized gateway/local-model launch exceptions (ANTHROPIC_BASE_URL, ANTHROPIC_CUSTOM_HEADERS, CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST=1), Core-synthesized gateway_placeholder variables in gateway_placeholder_env_vars (ANTHROPIC_AUTH_TOKEN, CURATOR_GATEWAY_PLACEHOLDER_KEY, OPENCODE_CONFIG_CONTENT — bound strictly to gateway_placeholder provenance and harness qualification, delivered over the single multiplexed curator-env-secret-frame/2 channel or Core-realized env-only bypass config), Core-only non-secret sandbox projections in core_only_sandbox_projection_vars (CURATOR_AGENT_SEALLINK_NAME, GIT_CONFIG_GLOBAL='/dev/null', GIT_CONFIG_NOSYSTEM='1'), and Core-synthesized NO_PROXY (exact loopback + network.internal_no_proxy_suffixes[]) MAY ONLY be emitted by Core during live launch realization; ambient allowlists are NEVER widened, and caller/ambient/CLI --env, launch-defaults/2, env.passthrough_allowlist, env.integration_allowlist, env_secret_bindings[], manifests, profiles, and overlays MUST ALWAYS refuse them with ENV_RESERVED_NAME or NETWORK_ROUTE_CONFLICT. Permission escalation variables in permission_escalation_env_vars are ALWAYS scrubbed from ambient env (even in direct mode!) and synthesized by Core ONLY when effective permissions.level=='bypass', permissions.allow_destructive_bypass==true, owner=='operator' AND launch_class=='interactive', and per-build qualification witness passes, OR when effective permissions.level=='sandboxed_bypass' in standard posture with permissions.allow_destructive_bypass_in_sandbox==true in both Machine and Profile policy, Tier 2 containment, isolated workspace, and per-build qualification witness passes.",
   "network_route_managed_vars": [
     "HTTP_PROXY",
     "HTTPS_PROXY",
@@ -250,6 +262,7 @@
     "CODEX_CA_CERTIFICATE",
     "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS",
     "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST",
+    "OPENCODE_CONFIG_CONTENT",
     "CODEX_ELECTRON_USER_DATA_PATH",
     "PI_CODING_AGENT_DIR",
     "LLAMA_ARG_*",

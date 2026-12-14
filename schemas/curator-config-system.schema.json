@@ -27,6 +27,13 @@
         }
       }
     },
+    "gateway_chains": {
+      "description": "System-declared ordered multi-hop gateway chains (1..4 unique SafeName hops; strict precedence over Machine Config gateway_chains; chain_id must not collide with any canonical gateway_id or gateway_policies alias).",
+      "type": "object",
+      "maxProperties": 64,
+      "propertyNames": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+      "additionalProperties": { "$ref": "#/$defs/GatewayChainDecl" }
+    },
     "sensitive_local_models": {
       "description": "System-owned allowlist of profile IDs and executable closure digests for attached or custom local models under sensitive egress.",
       "type": "object",
@@ -173,6 +180,22 @@
         }
       ]
     },
+    "GatewayChainDecl": {
+      "description": "Ordered 1..4 hop network-gateway/1 chain declaration with unique hop names.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hops"],
+      "properties": {
+        "hops": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": { "$ref": "curator-common.schema.json#/$defs/SafeName" }
+        },
+        "description": { "type": "string", "minLength": 1, "maxLength": 256 }
+      }
+    },
     "SystemKnobs": {
       "type": "object",
       "additionalProperties": false,
@@ -180,7 +203,19 @@
         "security": {
           "type": "object",
           "additionalProperties": false,
-          "properties": { "posture": { "type": "string", "enum": ["standard", "hardened"] } }
+          "properties": {
+            "posture": { "type": "string", "enum": ["standard", "hardened"] },
+            "min_custody_tier": {
+              "type": "string",
+              "enum": [
+                "tier0_ephemeral_memory",
+                "tier1_same_uid_scripting",
+                "tier1_5_vault_proxy_no_export",
+                "tier2_app_bound_keychain",
+                "tier3_hardware_non_exportable"
+              ]
+            }
+          }
         },
         "crypto": {
           "type": "object",
@@ -195,9 +230,31 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "level": { "type": "string", "enum": ["bypass", "prompt"] },
+            "level": { "type": "string", "enum": ["bypass", "sandboxed_bypass", "prompt"] },
             "mapping": { "type": "string", "enum": ["native", "qualified"] },
-            "allow_destructive_bypass": { "type": "boolean" }
+            "allow_destructive_bypass": { "type": "boolean" },
+            "allow_destructive_bypass_in_sandbox": { "type": "boolean" }
+          }
+        },
+        "sandbox": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "required_for_bypass": { "type": "boolean" },
+            "allowed_service_brokers": {
+              "type": "array",
+              "maxItems": 64,
+              "uniqueItems": true,
+              "items": { "$ref": "curator-common.schema.json#/$defs/SafeName" }
+            }
+          }
+        },
+        "environments": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "allow_slot_cloning": { "type": "boolean" }
           }
         },
         "network": {

@@ -1,6 +1,6 @@
 # PROFILE-model-fetcher-v1: Zero-Trust Model Weight Acquisition, Confinement & Content-Addressed Model Store
 
-- **Version:** `2.0.0-draft.12`
+- **Version:** `2.0.0-draft.13`
 - **Status:** `decided`
 - **Module ID:** `model-fetcher-v1` (registered in [`registry/modules.json`](../registry/modules.json))
 - **Provider Role:** `model-fetcher/1` (9th registered role in [`registry/provider-roles.json`](../registry/provider-roles.json))

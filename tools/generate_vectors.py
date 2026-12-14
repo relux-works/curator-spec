@@ -40,6 +40,7 @@ from _draft10_w4b_vectors import build_draft10_w4b_security_cases  # noqa: E402
 from _draft10_w5b_vectors import build_draft10_w5b_security_cases  # noqa: E402
 from _draft11_vectors import build_draft11_cases  # noqa: E402
 from _draft12_vectors import build_draft12_cases  # noqa: E402
+from _draft13_vectors import build_draft13_cases  # noqa: E402
 from _draft10_w5_mutation_vectors import build_draft10_w5_mutation_cases  # noqa: E402
 from _go_vendor_fixtures import XCRYPTO_SHA3_V0380_FILES, XSYS_CPU_V0430_FILES, XSYS_UNIX_V0430_FILES  # noqa: E402
 from _pqc_kats import DRAFT5_KATS, DRAFT6_KATS, PQC_KATS  # noqa: E402
@@ -8576,6 +8577,7 @@ def build_security_conformance_suite(ctx: vx.FixtureContext) -> dict[str, Any]:
     )
     cases.extend(build_draft11_cases(case, cases))
     cases.extend(build_draft12_cases(case, cases))
+    cases.extend(build_draft13_cases(case, cases))
     return {
         "protocol": "Curator",
         "version": ctx.cfg["version"],
@@ -10720,7 +10722,7 @@ def _build_draft4_cases(
 
 
 def build_refusal_coverage_matrix(ctx: vx.FixtureContext, domain_suites: list[tuple[Path, dict[str, Any]]]) -> dict[str, Any]:
-    """Build 100% refusal-code coverage matrix (all 77 codes in registry/refusal-codes.json) with paired positive controls."""
+    """Build 100% refusal-code coverage matrix (all 91 codes in registry/refusal-codes.json) with paired positive controls."""
     reg_codes = [c["code"] for c in vx.load_json(ROOT / "registry" / "refusal-codes.json")["codes"]]
     by_code: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {}
 

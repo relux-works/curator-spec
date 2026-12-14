@@ -252,6 +252,17 @@ HELPER_TO_RUNNERS: dict[str, tuple[str, ...]] = {
     "_under_model_root": ("profile_gate", "wire_validate", "policy_eval"),
     "_model_source_error": ("wire_validate",),
     "_wire_signature_sets": ("wire_validate",),
+    # Draft.13 security helpers (D13-01..D13-07)
+    "_check_auth_adapter_w3": ("wire_validate", "profile_gate"),
+    "_check_custody_sign_payload_w3": ("wire_validate", "profile_gate"),
+    "_check_env_secret_frame_w3": ("wire_validate", "provider_gate"),
+    "_check_rpm_policy": ("profile_gate",),
+    "_check_sandbox_bypass_gate": ("policy_eval", "profile_gate"),
+    "_check_sandbox_policy_w3": ("wire_validate", "profile_gate"),
+    "_check_slot_auth_mode_compat": ("policy_eval", "home_launch_gate", "profile_gate"),
+    "_compute_acquire_idempotency_digest": ("digest_compute", "wire_validate"),
+    "_compute_gateway_chain_digest": ("digest_compute", "wire_validate", "profile_gate"),
+    "_kmp_redact_multi_secret": ("profile_gate",),
     # OS/subprocess trust-verifier delegation custody helpers ONLY (genuine OS boundary)
     "_open_and_verify_trust_verifier_bin": ("__delegation__",),
     "_run_bounded_subprocess": ("__delegation__",),
@@ -281,6 +292,7 @@ _IPC = frozenset({
     "_delegate_verify_signature", "_serve_trust_verifier_stdio",
 })
 _MODE_MIN = {"refusal-return": 97, "wrong-code": 95, "boundary": 88, "logic": 98, "boolop": 94}
+_MIN_PQC_KILL_PCT = 77
 
 
 def _mapping_errors(tree: ast.Module, pqc_tree: ast.Module | None = None) -> list[str]:
@@ -1879,7 +1891,14 @@ def main() -> int:
     print(f"mapping: unmapped=0, delegation={len(_IPC)}, public_helpers={len(HELPER_TO_RUNNERS)-len(_IPC)}, pqc_core={len(PQC_TARGET_TO_RUNNERS)}")
     for mod_name in ("curator_verifier", "curator_pqc"):
         mk, mto, mt = mod_stats[mod_name]
-        print(f"module[{mod_name}]: killed={mk}/{mt} ({100*mk/(mt or 1):.2f}%, to={mto})")
+        if mod_name == "curator_pqc":
+            pqc_passed = bool(mt and mk * 100 >= _MIN_PQC_KILL_PCT * mt)
+            if not pqc_passed and not args.filter_func:
+                failed = True
+            pqc_label = "PASS" if pqc_passed else "FAIL"
+            print(f"module[{mod_name}]: killed={mk}/{mt} ({100*mk/(mt or 1):.2f}%, to={mto}), floor={_MIN_PQC_KILL_PCT}% {pqc_label}")
+        else:
+            print(f"module[{mod_name}]: killed={mk}/{mt} ({100*mk/(mt or 1):.2f}%, to={mto})")
     if args.show_survivors:
         if survivors:
             print(f"Surviving mutants ({len(survivors)}):", file=sys.stderr)
@@ -1890,17 +1909,24 @@ def main() -> int:
             for m, d in timed_out:
                 print(f"  [{m}] {d}", file=sys.stderr)
 
-    if not args.filter_func and (not vec_total or vec_killed * 100 < min_kill * vec_total
-                                  or total_killed * 100 < min_kill * total_mutants):
+    if not args.filter_func and (
+        not vec_total
+        or vec_killed * 100 < min_kill * vec_total
+        or total_killed * 100 < min_kill * total_mutants
+        or total_timeouts != 0
+    ):
         failed = True
     if args.filter_func:
         print("Filtered diagnostic only. A complete audit is required to certify floors.")
         return 0 if total_mutants else 1
+    pqc_k, pqc_to, pqc_t = mod_stats["curator_pqc"]
+    pqc_pct = round((100.0 * pqc_k / pqc_t) if pqc_t else 0.0, 2)
     if failed:
         print(
             f"mutation_audit FAILED: vector_only_kill_pct={vector_only_kill_pct}% ({vec_killed}/{vec_total}, to={vec_timeouts}), "
             f"overall_kill_pct={kill_pct}% ({total_killed}/{total_mutants}, to={total_timeouts}), "
-            f"delegation={deleg_killed}/{deleg_total} (to={deleg_timeouts}), floor={min_kill}%",
+            f"delegation={deleg_killed}/{deleg_total} (to={deleg_timeouts}), "
+            f"curator_pqc={pqc_pct}% ({pqc_k}/{pqc_t}, to={pqc_to}, floor={_MIN_PQC_KILL_PCT}%), floor={min_kill}%",
             file=sys.stderr,
         )
         return 1
@@ -1908,7 +1934,8 @@ def main() -> int:
     print(
         f"mutation_audit OK: vector_only_kill_pct={vector_only_kill_pct}% ({vec_killed}/{vec_total}, to={vec_timeouts}), "
         f"overall_kill_pct={kill_pct}% ({total_killed}/{total_mutants}, to={total_timeouts}), "
-        f"delegation={deleg_killed}/{deleg_total} (to={deleg_timeouts}), floor={min_kill}%"
+        f"delegation={deleg_killed}/{deleg_total} (to={deleg_timeouts}), "
+        f"curator_pqc={pqc_pct}% ({pqc_k}/{pqc_t}, to={pqc_to}, floor={_MIN_PQC_KILL_PCT}%), floor={min_kill}%"
     )
     return 0
 

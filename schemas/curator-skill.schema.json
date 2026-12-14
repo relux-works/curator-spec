@@ -54,7 +54,13 @@
         "tools": { "type": "array", "maxItems": 64, "items": { "$ref": "#/$defs/ToolDep" } },
         "scripts": { "type": "array", "maxItems": 64, "items": { "$ref": "#/$defs/ScriptDep" } },
         "builds": { "type": "array", "maxItems": 32, "items": { "$ref": "#/$defs/BuildDep" } },
-        "mcp": { "type": "array", "maxItems": 32, "items": { "$ref": "#/$defs/McpReqRef" } }
+        "mcp": { "type": "array", "maxItems": 32, "items": { "$ref": "#/$defs/McpReqRef" } },
+        "auth": {
+          "type": "array",
+          "maxItems": 32,
+          "items": { "$ref": "#/$defs/AuthDep" },
+          "description": "Module-gated by service-broker-v1; declarative tool-auth adapter dependencies resolved into LaunchSpec dependency_pins with auth_delta re-consent (PROFILE-service-broker-v1)."
+        }
       }
     },
     "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
@@ -191,6 +197,31 @@
       "properties": {
         "name": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
         "required": { "type": "boolean" }
+      }
+    },
+    "AuthDep": {
+      "description": "Declarative service-broker-v1 tool-auth dependency referencing a service_id and optional relative curator-auth-adapter/2 path and narrowed HTTP method/path constraints.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["service_id"],
+      "properties": {
+        "service_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "adapter_path": { "$ref": "curator-common.schema.json#/$defs/RelPosixPath" },
+        "required": { "type": "boolean" },
+        "allowed_methods": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 7,
+          "uniqueItems": true,
+          "items": { "type": "string", "enum": ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"] }
+        },
+        "allowed_path_prefixes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^(/[A-Za-z0-9._~-]+)+$", "maxLength": 256 }
+        }
       }
     }
   }

@@ -1,23 +1,23 @@
 {
   "canonical_ndjson_sha256": {
-    "all": "47a42af8a222987371fe63782f449c42a19266d612a04005fbdc71bf5edefc8f",
-    "core-launch": "aa1512fa955db3719709f1e9be8242913defbaea9723e0d6bce33b2d2359b617",
-    "core-store": "e3b08c0c765d4a169ff540955248b6eec9d252766fdad3974094c6fcc82e2ab3"
+    "all": "dcc7fe45bfb5bbe8a9ae9a8590f1c3c566a59a1e66edc51fe2b584e72c59c4f7",
+    "core-launch": "515dfc3f430c8146696018ce3e9eda1e767613877e6fc50bed1613a213f9dca0",
+    "core-store": "5771a8ff396c2fea26e9ec5e73342ba0eabefcc92edc4ad8c3cd58d2a33e6698"
   },
   "counts": {
     "crypto_algorithms": 27,
-    "modules": 19,
+    "modules": 22,
     "mti_pqc_signatures": 7,
-    "object_types": 53,
-    "provider_roles": 9,
-    "refusal_codes": 77,
+    "object_types": 54,
+    "provider_roles": 12,
+    "refusal_codes": 91,
     "refusal_coverage_pct": 100,
     "registries": 16,
-    "rules": 165,
-    "schemas": 32,
-    "vector_cases": 5688,
+    "rules": 184,
+    "schemas": 33,
+    "vector_cases": 6360,
     "vector_suites": 9,
-    "wire_types_covered": 53
+    "wire_types_covered": 54
   },
   "legacy_p1_obligations": {
     "planned": 0,
@@ -31,6 +31,7 @@
     "build-rust-v1",
     "build-swiftpm-v1",
     "core",
+    "custody-signer-v1",
     "gui-host-v1",
     "harness-qualification-v1",
     "legacy-ecc-v1",
@@ -39,14 +40,16 @@
     "network-gateway-v1",
     "project-context-v1",
     "registry-service-v1",
+    "sandbox-runtime-v1",
     "script-worker-v1",
     "seallink-trust-v1",
+    "service-broker-v1",
     "session-host-v1",
     "session-import-v1",
     "tool-provisioning-v1",
     "v1-compat-v1"
   ],
-  "normative_tree_sha256": "64dbfba95d66474bfaf434c1471b2b557741caccd1e23cf37d0d0eab7ac117ce",
+  "normative_tree_sha256": "9ae1b32ec4b3e88969a320931d20e19f2b7cdf3e0218d8be7e928a72c1f99713",
   "protocol": "Curator",
   "rules": {
     "CR-ARCH-001": {
@@ -461,6 +464,22 @@
       "doc": "profiles/PROFILE-build-swiftpm-v1.md",
       "state": "decided"
     },
+    "PR-CUST-001": {
+      "doc": "profiles/PROFILE-custody-signer-v1.md",
+      "state": "decided"
+    },
+    "PR-CUST-002": {
+      "doc": "profiles/PROFILE-custody-signer-v1.md",
+      "state": "decided"
+    },
+    "PR-CUST-003": {
+      "doc": "profiles/PROFILE-custody-signer-v1.md",
+      "state": "decided"
+    },
+    "PR-CUST-004": {
+      "doc": "profiles/PROFILE-custody-signer-v1.md",
+      "state": "decided"
+    },
     "PR-GUIH-001": {
       "doc": "profiles/PROFILE-gui-host-v1.md",
       "state": "decided"
@@ -513,6 +532,10 @@
       "doc": "profiles/PROFILE-mcp-v1.md",
       "state": "decided"
     },
+    "PR-MCPV-006": {
+      "doc": "profiles/PROFILE-mcp-v1.md",
+      "state": "decided"
+    },
     "PR-MFET-001": {
       "doc": "profiles/PROFILE-model-fetcher-v1.md",
       "state": "decided"
@@ -550,6 +573,14 @@
       "state": "decided"
     },
     "PR-NGTW-006": {
+      "doc": "profiles/PROFILE-network-gateway-v1.md",
+      "state": "decided"
+    },
+    "PR-NGTW-007": {
+      "doc": "profiles/PROFILE-network-gateway-v1.md",
+      "state": "decided"
+    },
+    "PR-NGTW-008": {
       "doc": "profiles/PROFILE-network-gateway-v1.md",
       "state": "decided"
     },
@@ -611,6 +642,42 @@
     },
     "PR-REGS-006": {
       "doc": "profiles/PROFILE-registry-service-v1.md",
+      "state": "decided"
+    },
+    "PR-SBOX-001": {
+      "doc": "profiles/PROFILE-sandbox-runtime-v1.md",
+      "state": "decided"
+    },
+    "PR-SBOX-002": {
+      "doc": "profiles/PROFILE-sandbox-runtime-v1.md",
+      "state": "decided"
+    },
+    "PR-SBOX-003": {
+      "doc": "profiles/PROFILE-sandbox-runtime-v1.md",
+      "state": "decided"
+    },
+    "PR-SBOX-004": {
+      "doc": "profiles/PROFILE-sandbox-runtime-v1.md",
+      "state": "decided"
+    },
+    "PR-SBOX-005": {
+      "doc": "profiles/PROFILE-sandbox-runtime-v1.md",
+      "state": "decided"
+    },
+    "PR-SBRK-001": {
+      "doc": "profiles/PROFILE-service-broker-v1.md",
+      "state": "decided"
+    },
+    "PR-SBRK-002": {
+      "doc": "profiles/PROFILE-service-broker-v1.md",
+      "state": "decided"
+    },
+    "PR-SBRK-003": {
+      "doc": "profiles/PROFILE-service-broker-v1.md",
+      "state": "decided"
+    },
+    "PR-SBRK-004": {
+      "doc": "profiles/PROFILE-service-broker-v1.md",
       "state": "decided"
     },
     "PR-SCRP-001": {
@@ -689,6 +756,18 @@
       "doc": "profiles/PROFILE-seallink-trust-v1.md",
       "state": "decided"
     },
+    "PR-SLNK-005": {
+      "doc": "profiles/PROFILE-seallink-trust-v1.md",
+      "state": "decided"
+    },
+    "PR-SLNK-006": {
+      "doc": "profiles/PROFILE-seallink-trust-v1.md",
+      "state": "open"
+    },
+    "PR-SLNK-007": {
+      "doc": "profiles/PROFILE-seallink-trust-v1.md",
+      "state": "open"
+    },
     "PR-TOOL-001": {
       "doc": "profiles/PROFILE-tool-provisioning-v1.md",
       "state": "decided"
@@ -711,6 +790,6 @@
     }
   },
   "spec_base_url": "https://curator.example/spec/v2",
-  "vectors_tree_sha256": "a5e154ddf5d44a435dfb2988e018fd26e869a85586e088d361973c6f83f0a6fd",
-  "version": "2.0.0-draft.12"
+  "vectors_tree_sha256": "8318dfd80d5b0596acb034c4d95dbb827f162797097bd268fd762d8f165aece0",
+  "version": "2.0.0-draft.13"
 }

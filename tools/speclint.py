@@ -277,7 +277,7 @@ DIGEST_COMPUTE_INPUT_KEYS: dict[str, frozenset[str]] = {
     "mcp_approval": frozenset({"mcp_entries"}),
     "entry_value": frozenset({"syntax", "value", "json_text", "toml_text", "toml_ast", "raw_text"}),
     "protected_commands": frozenset({"commands", "inventory_version", "reserved_prefixes", "windows_executable_suffixes"}),
-    "home_id": frozenset({"credential_domain", "profile", "runtime_id", "project_id"}),
+    "home_id": frozenset({"credential_domain", "profile", "runtime_id", "project_id", "slot_tag"}),
     "consumer_id": frozenset({"scope", "profile_name", "project_id", "worktree_leaf"}),
     "scope_lock": frozenset({"canonical_project_root"}),
     "go_scan_surface": frozenset({"entries"}),
@@ -300,6 +300,13 @@ DIGEST_COMPUTE_INPUT_KEYS: dict[str, frozenset[str]] = {
     "model_bundle_sha256": frozenset({"entries"}),
     "gateway_template_digest": frozenset({"template"}),
     "route_witness_digest": frozenset({"witness"}),
+    "gateway_chain_digest": frozenset({"chain_id", "connect_hop_index", "hops"}),
+    "vault_entry_aad": frozenset({"service", "account_id", "version"}),
+    "acquire_idempotency_digest": frozenset({
+        "session_id", "launch_id", "fencing_token", "operation_id", "gateway_id",
+        "driver", "phase", "runtime_id", "provider_key", "local_model_profile_id",
+        "data_plane_mode", "upstream_override",
+    }),
 }
 
 DISPATCHED_INPUT_KEYS: dict[tuple[str, str], frozenset[str]] = {
@@ -321,6 +328,13 @@ DISPATCHED_INPUT_KEYS: dict[tuple[str, str], frozenset[str]] = {
         "allow_local_models", "system_allow_local_models",
         "allow_destructive_bypass", "system_allow_destructive_bypass_locked", "destructive_bypass_qualified",
         "owner", "no_defaults", "cli_harness", "project_default_harness", "machine_default_harness",
+        "profile_permissions_level", "project_permissions_level", "sandbox_enabled",
+        "sandbox_required_for_bypass", "sandbox_containment_tier", "sandbox_default_egress",
+        "workspace_hygiene_ok", "workspace_root", "real_secret_in_sandbox",
+        "allow_destructive_bypass_in_sandbox", "machine_allow_destructive_bypass_in_sandbox",
+        "profile_allow_destructive_bypass_in_sandbox", "slot_auth_mode", "slot_auth_mode_supported",
+        "placeholder_oauth_qualified", "slot_uses_vendor_oauth", "mcp_mode_c_active",
+        "mcp_mode_c_waived", "enabled_modules",
     }),
     ("policy_eval", "implicit_bind"): frozenset({"repo_edge_case", "implicit_bind_policy"}),
     ("policy_eval", "consent_check"): frozenset({
@@ -368,6 +382,8 @@ DISPATCHED_INPUT_KEYS: dict[tuple[str, str], frozenset[str]] = {
         "readiness_poll_before_lock", "msg_dontwait", "posix_spawn_cloexec_default",
         "msg_cmsg_cloexec", "turn_input_channel", "payload_file_byte_size", "turn_payload",
         "payload_file_text", "turn_observation_state", "recorded_argv", "executed_argv",
+        "operation_id", "has_gateway_placeholder_bindings", "env_secret_frame",
+        "expected_env_secret_vars", "expected_placeholder_env_vars", "expected_placeholder_file_relpaths",
     }),
     ("provider_gate", "env_and_secret_check"): frozenset({
         "raw_secret_in_carrier", "proposed_env_vars", "explicit_integration_vars", "caller_role",
@@ -383,6 +399,10 @@ DISPATCHED_INPUT_KEYS: dict[tuple[str, str], frozenset[str]] = {
     }),
     ("home_launch_gate", "home_origin_check"): frozenset({
         "legacy_v1_marker", "provisioning_origin", "observed_credential_domain", "exported_command_missing",
+        "root_profile", "slot_tag", "home_id", "runtime_id", "project_id", "slot_auth_mode",
+        "supported_slot_auth_modes", "placeholder_oauth_qualified", "uses_vendor_oauth",
+        "ephemeral", "track_parent", "exclusive_home_lease_held", "headless",
+        "allow_slot_cloning", "explicit_slot_selected",
     }),
     ("home_launch_gate", "credential_domain_check"): frozenset({
         "present_domains", "unattended", "configured_domain", "binding_state",
@@ -414,7 +434,7 @@ DISPATCHED_INPUT_KEYS: dict[tuple[str, str], frozenset[str]] = {
         "dependency_pin_changed", "plan_digest_mismatch", "workspace_file_id_changed",
         "update_creates_new_generation_under_live_lease", "live_session_generation", "new_generation",
         "resume_reference_only_changed", "explicit_rebind_generation", "fencing_token",
-        "consumed_entries", "consumed_capacity", "force_prune",
+        "consumed_entries", "consumed_capacity", "force_prune", "gateway_chain_binding_mismatch",
         # Explicitly allowed legacy negative regression keys (verifying unconditional clock_skew=0 and removed ghost flag)
         "clock_skew_seconds", "session_private_projection",
     }),
@@ -477,7 +497,8 @@ DISPATCHED_INPUT_KEYS: dict[tuple[str, str], frozenset[str]] = {
     ("profile_gate", "mcp_gate"): frozenset({
         "enabled_modules", "action", "id_seed", "endpoint_url", "mcp_entries",
         "inline_project_server", "observed_entry_digest", "recorded_entry_digest",
-        "explicit_force_confirmed",
+        "explicit_force_confirmed", "mode_c_active", "containment_tier", "posture",
+        "mode_c_waived", "permissions_level", "slot_auth_mode", "slot_auth_mode_supported",
     }),
     ("profile_gate", "project_context_gate"): frozenset({
         "enabled_modules", "composition_mode", "isolation_claim", "workspace_trusted",
@@ -509,6 +530,15 @@ DISPATCHED_INPUT_KEYS: dict[tuple[str, str], frozenset[str]] = {
         "attached_endpoint", "operator_extra_args", "allow_local_models",
         "system_enabled_local_models", "system_allow_attached_local_model",
         "active_holders", "force", "has_executable_field",
+        "system_gateway_chains", "machine_gateway_chains", "gateway_policies", "gateway_profiles",
+        "chain_id", "expected_chain_binding", "live_rederive_mismatch", "lifecycle_event",
+        "transport", "cap_secret_channel", "scm_num_fds", "secret_frame_bytes",
+        "frame_operation_id", "expected_operation_id", "frame_lease_id", "expected_lease_id",
+        "previous_idempotency_digest", "idempotency_request_digest", "acquired_hops",
+        "rpm_policy", "model", "local_hhmm", "current_rpm", "estimated_queue_wait_ms",
+        "telemetry_record", "session_placeholders", "request_prefix", "request_cap_valid",
+        "request_header_name", "request_header_value", "stripped_headers",
+        "response_body", "proxy_secrets",
     }),
     ("profile_gate", "model_fetcher"): frozenset({
         "enabled_modules", "fetcher", "allowed_model_fetchers", "sensitive_egress",
@@ -520,7 +550,51 @@ DISPATCHED_INPUT_KEYS: dict[tuple[str, str], frozenset[str]] = {
     ("profile_gate", "harness_qual"): frozenset({
         "enabled_modules", "qualification_record_present", "live_probe_mismatch",
         "requested_bypass", "bypass_verified", "recorded_resume_format", "current_resume_format",
-        "backward_compat_certified",
+        "backward_compat_certified", "bypass_mode", "bypass_env_var", "bypass_argv",
+        "slot_auth_mode", "supported_slot_auth_modes", "placeholder_oauth_qualified", "uses_vendor_oauth",
+    }),
+    ("profile_gate", "sandbox_runtime"): frozenset({
+        "enabled_modules", "phase", "platform", "containment_spec", "resolved_roots",
+        "resolved_endpoints", "realpath_checks", "post_start_verified", "home_lease_inherited",
+        "permissions_level", "posture", "workspace_root", "home_dir", "curator_root",
+        "worktree_shared_git_rw", "real_secret_in_sandbox", "slot_auth_mode",
+        "slot_auth_mode_supported", "mcp_mode_c_active", "mcp_mode_c_waived",
+        "allow_destructive_bypass_in_sandbox", "machine_allow_destructive_bypass_in_sandbox",
+        "profile_allow_destructive_bypass_in_sandbox", "destructive_bypass_qualified",
+    }),
+    ("profile_gate", "custody_signer"): frozenset({
+        "enabled_modules", "action", "platform", "min_custody_tier", "realized_custody_tier",
+        "caller_signature_valid", "caller_debugged_or_unhardened", "caller_peer_cred_matches",
+        "key_profile", "key_role", "key_algorithm", "allowed_object_types", "request_profile",
+        "request_key_role", "request_object_type", "request_algorithm", "domain_separator",
+        "preimage_mode", "jcs_payload_b64",
+        "raw_hash_sign_attempted", "caller_policy_authorized", "rp_id", "presence", "headless",
+        "vault_service", "vault_account_id", "vault_ciphertext_bytes", "manifest_version",
+        "manifest_sha256", "blob_versions_present", "blob_sha256_by_version", "aad_matches",
+        "previous_nonces_hex", "proposed_nonce_hex", "nonce_derived_from_version",
+    }),
+    ("profile_gate", "service_broker"): frozenset({
+        "enabled_modules", "action", "broker_id", "allowed_service_brokers", "platform",
+        "peer_pid_namespace_matches", "endpoint_bound", "cap_hash_matches", "adapter",
+        "auth_delta_confirmed", "interactive_login_required", "headless", "http_method",
+        "request_path", "auth_scheme", "raw_secret_in_carrier",
+    }),
+    ("profile_gate", "seallink_interop"): frozenset({
+        "enabled_modules", "action", "agent_mode", "recipient_mode", "forbid_ward",
+        "has_recipient_auth_proof", "has_recipient_manifest", "auth_proof_in_manifest",
+        "comparison_peer_count", "executor_kind", "tls_spki_verified", "transport_binding_verified",
+        "dialed_from_local_config", "receipt_verified", "grant_present", "grant_revoked",
+        "grant_not_after_unix", "decision_now", "depth2_preprovisioned",
+        "depth2_member_entry_proof", "depth2_child_seal_key_separated", "notary_mode",
+        "has_stop_coin", "session_op", "session_id", "grant_revocation_mode", "iat", "exp",
+        "slot_binding_matches", "target", "required_quotas", "quotas", "current_session_exists",
+        "current_session_closed", "current_session_exp", "current_session_quotas",
+        "opener_seals_intact", "member_class_seals_intact", "bearer_token", "token_sha256",
+        "historical_token_sha256s", "active_session_token_sha256", "delivery_mode",
+        "is_bearer_session", "event_class", "pinned_ward_origin_matches",
+        "live_revision_matches", "guardian_keys_disjoint", "raw_message_digest_matches",
+        "frame_sha256_matches", "fenced_journal_active", "cas_witness_active",
+        "settlement_state", "all_12_steps_local",
     }),
     ("profile_gate", "attended_ssh"): frozenset({
         "enabled_modules", "policy_enabled", "headless", "tty_available", "builtin_fido_provider",
@@ -1349,6 +1423,7 @@ def lint(
 
     object_types: dict[str, dict[str, Any]] = {}
     internal_domains: set[str] = set()
+    external_interop_types: dict[str, dict[str, Any]] = {}
     if "object-types.json" in registries:
         internal_domains = set(registries["object-types.json"].get("reserved_internal_domains", []))
         if "seallink-smt-key/1" in internal_domains:
@@ -1368,11 +1443,39 @@ def lint(
                         f"registry/object-types.json: type {tid!r} unknown module {tm!r}"
                     )
             object_types[tid] = t
-        # W4.2 Gate 1 (S-11): types[] and reserved_internal_domains[] MUST be strictly disjoint
+        for ext in registries["object-types.json"].get("external_interop_types", []):
+            if not isinstance(ext, dict) or not isinstance(ext.get("type"), str):
+                errors.append(f"registry/object-types.json: malformed external_interop_types entry {ext!r}")
+                continue
+            etid = ext["type"]
+            if etid in external_interop_types:
+                errors.append(f"registry/object-types.json: duplicate external_interop_type {etid!r}")
+            if ext.get("encoding") not in ("compact_jcs", "pretty_jcs", "authored"):
+                errors.append(f"registry/object-types.json: external_interop_type {etid!r} missing/invalid encoding {ext.get('encoding')!r}")
+            e_mods = ext.get("modules") if isinstance(ext.get("modules"), list) else ([ext.get("module")] if ext.get("module") else [])
+            if not e_mods:
+                errors.append(f"registry/object-types.json: external_interop_type {etid!r} missing module/modules")
+            for em in e_mods:
+                if em not in modules:
+                    errors.append(
+                        f"registry/object-types.json: external_interop_type {etid!r} unknown module {em!r}"
+                    )
+            external_interop_types[etid] = ext
+        # W4.2 Gate 1 (S-11): types[], reserved_internal_domains[], and external_interop_types[] MUST be pairwise disjoint
         overlap_domains = sorted(set(object_types.keys()) & internal_domains)
         if overlap_domains:
             errors.append(
                 f"registry/object-types.json: S-11 overlap between types[] and reserved_internal_domains[]: {overlap_domains!r}"
+            )
+        overlap_ext_types = sorted(set(object_types.keys()) & set(external_interop_types.keys()))
+        if overlap_ext_types:
+            errors.append(
+                f"registry/object-types.json: overlap between types[] and external_interop_types[]: {overlap_ext_types!r}"
+            )
+        overlap_ext_domains = sorted(internal_domains & set(external_interop_types.keys()))
+        if overlap_ext_domains:
+            errors.append(
+                f"registry/object-types.json: overlap between reserved_internal_domains[] and external_interop_types[]: {overlap_ext_domains!r}"
             )
 
     provider_roles: dict[str, dict[str, Any]] = {}
@@ -1880,9 +1983,16 @@ def lint(
             actual = ls_props.get("gateway_proxy_auth_binding", {}).get("properties", {}).get("channel", {}).get("enum", [])
             if set(actual) != proxy_channels or "gateway_runtime_cap2" not in cap_channels:
                 errors.append("SSOT drift: gateway_proxy_auth_binding.channel vs credential-channels.json")
+            ph_channels = {c["id"] for c in ch_rows if c.get("scope") == "gateway_placeholder"}
+            ph_const = ls_props.get("gateway_placeholder_bindings", {}).get("items", {}).get("properties", {}).get("channel", {}).get("const")
+            if ph_channels != {"gateway_placeholder"} or ph_const != "gateway_placeholder":
+                errors.append("SSOT drift: gateway_placeholder_bindings[].channel vs credential-channels.json")
             ops = schema_docs.get("schemas/curator-provider-ops.schema.json", {}).get("$defs", {})
             desc = ops.get("NetworkGatewayAcquireResponse", {}).get("properties", {}).get("secret_channel_descriptors", {})
-            channels = desc.get("items", {}).get("properties", {}).get("channel", {}).get("enum", [])
+            desc_items = desc.get("items", {})
+            if isinstance(desc_items, dict) and isinstance(desc_items.get("$ref"), str) and desc_items["$ref"].startswith("#/$defs/"):
+                desc_items = ops.get(desc_items["$ref"][len("#/$defs/"):], {})
+            channels = desc_items.get("properties", {}).get("channel", {}).get("enum", [])
             if set(channels) != proxy_channels | (set(home_channels) & {"inherited_fd", "file_0600"}):
                 errors.append("SSOT drift: NetworkGatewayAcquireResponse.channel vs credential-channels.json")
         if "schemas/curator-home-marker.schema.json" in schema_docs:
@@ -2164,7 +2274,7 @@ def lint(
                 errors.append(f"{rel}: non-decided rule {rid} ({state}) is missing from OPEN-QUESTIONS.md")
         for m in OBJ_TYPE_RE.finditer(text):
             ot = m.group(1)
-            if ot not in object_types and ot not in internal_domains:
+            if ot not in object_types and ot not in internal_domains and ot not in external_interop_types:
                 errors.append(f"{rel}: references unregistered object type/domain {ot!r}")
         if "`core-manager`" in text:
             errors.append(f"{rel}: obsolete `core-manager` profile name (use `core-store` / `core-launch`)")
@@ -2445,7 +2555,13 @@ def lint(
                                 None,
                             ),
                             ("profile_gate", "osc_frame"): ("osc_kind", frozenset({"7501", "7577"}), "7501"),
-                            ("profile_gate", "network_gateway"): ("action", frozenset({"slot_resolve", "data_plane", "local_model", "harness_route"}), None),
+                            ("profile_gate", "network_gateway"): ("action", frozenset({
+                                "slot_resolve", "data_plane", "local_model", "harness_route",
+                                "chain_resolve", "chain_lifecycle", "rpm_and_telemetry", "placeholder_swap",
+                            }), None),
+                            ("profile_gate", "custody_signer"): ("action", frozenset({"check_custody", "sign", "vault_recover"}), None),
+                            ("profile_gate", "service_broker"): ("action", frozenset({"authorize_broker", "peer_bind", "adapter_check", "request_scope"}), None),
+                            ("profile_gate", "seallink_interop"): ("action", frozenset({"autonomous_invoke", "session_open", "guardian_intake", "sovereign_wallet"}), None),
                         }
                         _sub_rule = _subop_rules.get((c_runner, _cop_pc))
                         if _sub_rule is not None:
@@ -2511,7 +2627,7 @@ def lint(
         # Guard A: Every curator-*/2 & seallink-*/1 domain tag cited in RUNNERS.md MUST exist in registry/object-types.json
         for m in OBJ_TYPE_RE.finditer(runners_md_text):
             ot = m.group(1)
-            if ot not in object_types and ot not in internal_domains:
+            if ot not in object_types and ot not in internal_domains and ot not in external_interop_types:
                 errors.append(f"vectors/RUNNERS.md: cites unregistered object type/domain {ot!r}")
 
         # Guard B (R3 D8-T08): Strict column-by-column Markdown table parser for RUNNERS.md (§2, §4.1..§4.5)
@@ -2748,6 +2864,8 @@ def lint(
             "profile_gate/mcp_gate", "profile_gate/build_go", "profile_gate/build_rust", "profile_gate/build_swiftpm",
             "profile_gate/osc_frame", "profile_gate/skill_content_audit",
             "profile_gate/network_gateway", "profile_gate/model_fetcher",
+            "profile_gate/sandbox_runtime", "profile_gate/custody_signer",
+            "profile_gate/service_broker", "profile_gate/seallink_interop",
             "provider_gate/session_host_op", "home_launch_gate/lease_and_exec", "cli_contract_gate/claims_check",
             "policy_eval/session_import_policy", "trust_proof_gate/verify_trust_ticket",
         }
@@ -3452,7 +3570,7 @@ def lint(
 
     print(
         f"speclint OK: version={version}, registries={len(registries)}, "
-        f"modules={len(modules)}, mti_pqc_sigs={pqc_sig_count}, "
+        f"modules={len(modules)}, provider_roles={len(provider_roles)}, mti_pqc_sigs={pqc_sig_count}, "
         f"refusal_codes={len(refusal_codes)}, object_types={len(object_types)}, "
         f"schemas={len(schema_files)}, wire_coverage={len(wire_types_seen)}/{len(object_types)}, rules={len(rules)}, "
         f"legacy_p1={p1_summary}, normative_tree_sha256={graph['normative_tree_sha256'][:16]}..."

@@ -31,6 +31,16 @@
       "properties": {
         "prompt": { "type": "array", "maxItems": 16, "items": { "type": "string", "maxLength": 128 } },
         "bypass": { "type": "array", "maxItems": 16, "items": { "type": "string", "maxLength": 128 } },
+        "bypass_mode": {
+          "type": "string",
+          "enum": ["argv", "env_only"],
+          "description": "Bypass activation carrier ('argv' default requires non-empty bypass[]; 'env_only' requires empty bypass[] and bypass_env_var, e.g. opencode via OPENCODE_CONFIG_CONTENT)."
+        },
+        "bypass_env_var": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{0,63}$",
+          "description": "Core-synthesized env var name carrying env-only bypass configuration when bypass_mode == 'env_only'."
+        },
         "bypass_verified": { "type": "boolean" },
         "destructive_bypass_verified": { "type": "boolean" }
       },
@@ -38,8 +48,37 @@
         {
           "if": { "required": ["bypass_verified"], "properties": { "bypass_verified": { "const": true } } },
           "then": {
-            "required": ["bypass"],
-            "properties": { "bypass": { "type": "array", "minItems": 1 } }
+            "oneOf": [
+              {
+                "required": ["bypass"],
+                "properties": {
+                  "bypass": { "type": "array", "minItems": 1 },
+                  "bypass_mode": { "const": "argv" }
+                },
+                "not": { "required": ["bypass_env_var"] }
+              },
+              {
+                "required": ["bypass", "bypass_mode", "bypass_env_var"],
+                "properties": {
+                  "bypass": { "type": "array", "maxItems": 0 },
+                  "bypass_mode": { "const": "env_only" }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": { "required": ["bypass_mode"], "properties": { "bypass_mode": { "const": "env_only" } } },
+          "then": {
+            "required": ["bypass_env_var"],
+            "properties": { "bypass": { "type": "array", "maxItems": 0 } }
+          }
+        },
+        {
+          "if": { "required": ["bypass_env_var"] },
+          "then": {
+            "required": ["bypass_mode"],
+            "properties": { "bypass_mode": { "const": "env_only" } }
           }
         }
       ]
@@ -121,6 +160,20 @@
     "mcp_suppression_qualified": { "type": "boolean" },
     "repo_hook_suppression_qualified": { "type": "boolean" },
     "mcp_child_env_scrubbing_qualified": { "type": "boolean" },
+    "placeholder_oauth_qualified": {
+      "type": "boolean",
+      "description": "Whether this exact harness build is qualified to run vendor subscription OAuth behind a brokered_placeholder gateway with zero real secrets in the slot home."
+    },
+    "supported_slot_auth_modes": {
+      "type": "array",
+      "maxItems": 4,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": ["brokered_placeholder", "none", "copy_api_token", "symlink_subscription"]
+      },
+      "description": "Closed set of HomeSlot slot_auth_mode values qualified for this harness build (SPEC-06; unqualified modes refuse SLOT_AUTH_MODE_UNSUPPORTED)."
+    },
     "worktree_writable_roots_supported": { "type": "boolean" },
     "official_import_supported": { "type": "boolean" },
     "resume_format_version": { "type": "string", "minLength": 1, "maxLength": 64 },

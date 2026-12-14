@@ -256,6 +256,17 @@
         },
         "target": { "type": "string", "minLength": 1, "maxLength": 1024 },
         "profile": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "slot": {
+          "allOf": [
+            { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+            { "maxLength": 48 }
+          ],
+          "description": "Optional depth-1 HomeSlot tag (SafeName up to 48 chars; profile@tag is CLI ingress sugar parsed into profile + slot)."
+        },
+        "sandbox": {
+          "type": "boolean",
+          "description": "Optional request to activate Tier 2 OS sandbox containment for this run (monotonically narrowed under policy)."
+        },
         "harness": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
         "host": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
         "workspace": { "type": "string", "minLength": 1, "maxLength": 1024 },
