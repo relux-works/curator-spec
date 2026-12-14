@@ -1,15 +1,15 @@
 {
   "$comment": "Monotonic conformance floor enforced by CI. Thresholds may only increase across drafts/releases; silent suite gutting fails CI.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.13",
+  "version": "2.0.0-draft.14",
   "maturity": "vectors",
   "floors": {
-    "min_registries": 16,
+    "min_registries": 17,
     "min_crypto_pqc_algorithms": 7,
     "min_provider_roles": 12,
     "min_core_refusal_codes": 73,
     "min_schemas": 33,
-    "min_vector_cases": 6000,
+    "min_vector_cases": 6360,
     "min_refusal_coverage_pct": 100,
     "min_mutation_kill_pct": 95.5,
     "min_mutation_kill_pct_by_mode": {

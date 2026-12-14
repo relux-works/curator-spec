@@ -1,0 +1,2273 @@
+{
+  "normative": false,
+  "predecessor": "81f95903a291cfca0bc3a172db140df5f5dc2267",
+  "cases": [
+    {
+      "case_id": "d13-seallink-session-open-admit",
+      "description": "D13-04: Pattern 2b seallink-session-open/1 op='open' admits valid seal-revoked grant, quotas, and fresh token_sha256",
+      "expected": {
+        "outputs": {
+          "action": "session_open",
+          "seallink_admitted": true
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "action": "session_open",
+        "bearer_token": "1111111111111111111111111111111111111111111111111111111111111111",
+        "decision_now": 1765000000,
+        "exp": 1765003600,
+        "grant_not_after_unix": 1765010000,
+        "grant_revocation_mode": "seal",
+        "historical_token_sha256s": [
+          "9999999999999999999999999999999999999999999999999999999999999999"
+        ],
+        "iat": 1765000000,
+        "op": "seallink_interop",
+        "quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 10000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "required_quotas": [
+          "seallink/tokens",
+          "seallink/cost"
+        ],
+        "session_op": "open",
+        "slot_binding_matches": true,
+        "target": "compute:gpu",
+        "token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3"
+      },
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-SLNK-006"
+      ],
+      "runner": "profile_gate",
+      "example_kind": "compute"
+    },
+    {
+      "case_id": "d13-seallink-session-extend-nonrotating-active-token-admit",
+      "description": "D13-04: Pattern 2b op='extend' admits non-rotating active token_sha256 with preserved non-widened quota tuples",
+      "expected": {
+        "outputs": {
+          "action": "session_open",
+          "seallink_admitted": true
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "action": "session_open",
+        "active_session_token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3",
+        "bearer_token": "1111111111111111111111111111111111111111111111111111111111111111",
+        "current_session_closed": false,
+        "current_session_exists": true,
+        "current_session_exp": 1765001800,
+        "current_session_quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 10000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "decision_now": 1765000000,
+        "exp": 1765003600,
+        "grant_not_after_unix": 1765010000,
+        "grant_revocation_mode": "seal",
+        "historical_token_sha256s": [
+          "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3",
+          "9999999999999999999999999999999999999999999999999999999999999999"
+        ],
+        "iat": 1765000000,
+        "member_class_seals_intact": true,
+        "op": "seallink_interop",
+        "opener_seals_intact": true,
+        "quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 8000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "required_quotas": [
+          "seallink/tokens",
+          "seallink/cost"
+        ],
+        "session_id": "slses-1",
+        "session_op": "extend",
+        "slot_binding_matches": true,
+        "target": "compute:gpu",
+        "token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3"
+      },
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-SLNK-006"
+      ],
+      "runner": "profile_gate",
+      "example_kind": "compute"
+    },
+    {
+      "case_id": "d13-seallink-session-extend-rotated-fresh-token-admit",
+      "description": "D13-04: Pattern 2b op='extend' admits rotated fresh token_sha256",
+      "expected": {
+        "outputs": {
+          "action": "session_open",
+          "seallink_admitted": true
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "action": "session_open",
+        "active_session_token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3",
+        "bearer_token": "2222222222222222222222222222222222222222222222222222222222222222",
+        "current_session_closed": false,
+        "current_session_exists": true,
+        "current_session_exp": 1765001800,
+        "current_session_quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 10000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "decision_now": 1765000000,
+        "exp": 1765003600,
+        "grant_not_after_unix": 1765010000,
+        "grant_revocation_mode": "seal",
+        "historical_token_sha256s": [
+          "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3",
+          "9999999999999999999999999999999999999999999999999999999999999999"
+        ],
+        "iat": 1765000000,
+        "member_class_seals_intact": true,
+        "op": "seallink_interop",
+        "opener_seals_intact": true,
+        "quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 8000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "required_quotas": [
+          "seallink/tokens",
+          "seallink/cost"
+        ],
+        "session_id": "slses-1",
+        "session_op": "extend",
+        "slot_binding_matches": true,
+        "target": "compute:gpu",
+        "token_sha256": "4f2e8d65483c641648cdb374ae9d8abd368d269e4ddffe092a8237b8162cddd6"
+      },
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-SLNK-006"
+      ],
+      "runner": "profile_gate",
+      "example_kind": "compute"
+    },
+    {
+      "case_id": "d13-seallink-session-close-empty-quotas-admit",
+      "description": "D13-04: Pattern 2b op='close' admits quotas=[] and is exempt from +3600 / not_after_unix",
+      "expected": {
+        "outputs": {
+          "action": "session_open",
+          "seallink_admitted": true
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "action": "session_open",
+        "decision_now": 1765020000,
+        "exp": 1765050000,
+        "grant_not_after_unix": 1765010000,
+        "grant_revocation_mode": "seal",
+        "iat": 1765000000,
+        "op": "seallink_interop",
+        "quotas": [],
+        "session_id": "slses-1",
+        "session_op": "close"
+      },
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-SLNK-006"
+      ],
+      "runner": "profile_gate",
+      "example_kind": "compute"
+    },
+    {
+      "case_id": "d13-seallink-session-open-has-session-id-refused",
+      "description": "D13-04: Pattern 2b session_open rejects open-has-session-id with DELEGATION_VERIFICATION_FAILED (seallink_session_invalid)",
+      "expected": {
+        "outputs": {
+          "reason": "seallink_session_invalid"
+        },
+        "refusal_code": "DELEGATION_VERIFICATION_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "session_open",
+        "bearer_token": "1111111111111111111111111111111111111111111111111111111111111111",
+        "decision_now": 1765000000,
+        "exp": 1765003600,
+        "grant_not_after_unix": 1765010000,
+        "grant_revocation_mode": "seal",
+        "historical_token_sha256s": [
+          "9999999999999999999999999999999999999999999999999999999999999999"
+        ],
+        "iat": 1765000000,
+        "op": "seallink_interop",
+        "quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 10000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "required_quotas": [
+          "seallink/tokens",
+          "seallink/cost"
+        ],
+        "session_id": "slses-1",
+        "session_op": "open",
+        "slot_binding_matches": true,
+        "target": "compute:gpu",
+        "token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3"
+      },
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "d13-seallink-session-open-admit",
+      "rule_ids": [
+        "PR-SLNK-006"
+      ],
+      "runner": "profile_gate",
+      "example_kind": "compute"
+    },
+    {
+      "case_id": "d13-seallink-session-open-non-seal-revocation-refused",
+      "description": "D13-04: Pattern 2b session_open rejects open-non-seal-revocation with DELEGATION_VERIFICATION_FAILED (seallink_session_invalid)",
+      "expected": {
+        "outputs": {
+          "reason": "seallink_session_invalid"
+        },
+        "refusal_code": "DELEGATION_VERIFICATION_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "session_open",
+        "bearer_token": "1111111111111111111111111111111111111111111111111111111111111111",
+        "decision_now": 1765000000,
+        "exp": 1765003600,
+        "grant_not_after_unix": 1765010000,
+        "grant_revocation_mode": "window_only",
+        "historical_token_sha256s": [
+          "9999999999999999999999999999999999999999999999999999999999999999"
+        ],
+        "iat": 1765000000,
+        "op": "seallink_interop",
+        "quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 10000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "required_quotas": [
+          "seallink/tokens",
+          "seallink/cost"
+        ],
+        "session_op": "open",
+        "slot_binding_matches": true,
+        "target": "compute:gpu",
+        "token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3"
+      },
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "d13-seallink-session-open-admit",
+      "rule_ids": [
+        "PR-SLNK-006"
+      ],
+      "runner": "profile_gate",
+      "example_kind": "compute"
+    },
+    {
+      "case_id": "d13-seallink-session-open-exp-over-3600-refused",
+      "description": "D13-04: Pattern 2b session_open rejects open-exp-over-3600 with DELEGATION_VERIFICATION_FAILED (seallink_session_invalid)",
+      "expected": {
+        "outputs": {
+          "reason": "seallink_session_invalid"
+        },
+        "refusal_code": "DELEGATION_VERIFICATION_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "session_open",
+        "bearer_token": "1111111111111111111111111111111111111111111111111111111111111111",
+        "decision_now": 1765000000,
+        "exp": 1765003601,
+        "grant_not_after_unix": 1765010000,
+        "grant_revocation_mode": "seal",
+        "historical_token_sha256s": [
+          "9999999999999999999999999999999999999999999999999999999999999999"
+        ],
+        "iat": 1765000000,
+        "op": "seallink_interop",
+        "quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 10000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "required_quotas": [
+          "seallink/tokens",
+          "seallink/cost"
+        ],
+        "session_op": "open",
+        "slot_binding_matches": true,
+        "target": "compute:gpu",
+        "token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3"
+      },
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "d13-seallink-session-open-admit",
+      "rule_ids": [
+        "PR-SLNK-006"
+      ],
+      "runner": "profile_gate",
+      "example_kind": "compute"
+    },
+    {
+      "case_id": "d13-seallink-session-open-exp-over-not-after-refused",
+      "description": "D13-04: Pattern 2b session_open rejects open-exp-over-not-after with DELEGATION_VERIFICATION_FAILED (seallink_session_invalid)",
+      "expected": {
+        "outputs": {
+          "reason": "seallink_session_invalid"
+        },
+        "refusal_code": "DELEGATION_VERIFICATION_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "session_open",
+        "bearer_token": "1111111111111111111111111111111111111111111111111111111111111111",
+        "decision_now": 1765000000,
+        "exp": 1765003600,
+        "grant_not_after_unix": 1765002000,
+        "grant_revocation_mode": "seal",
+        "historical_token_sha256s": [
+          "9999999999999999999999999999999999999999999999999999999999999999"
+        ],
+        "iat": 1765000000,
+        "op": "seallink_interop",
+        "quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 10000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "required_quotas": [
+          "seallink/tokens",
+          "seallink/cost"
+        ],
+        "session_op": "open",
+        "slot_binding_matches": true,
+        "target": "compute:gpu",
+        "token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3"
+      },
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "d13-seallink-session-open-admit",
+      "rule_ids": [
+        "PR-SLNK-006"
+      ],
+      "runner": "profile_gate",
+      "example_kind": "compute"
+    },
+    {
+      "case_id": "d13-seallink-session-open-iat-in-future-refused",
+      "description": "D13-04: Pattern 2b session_open rejects open-iat-in-future with DELEGATION_VERIFICATION_FAILED (seallink_session_invalid)",
+      "expected": {
+        "outputs": {
+          "reason": "seallink_session_invalid"
+        },
+        "refusal_code": "DELEGATION_VERIFICATION_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "session_open",
+        "bearer_token": "1111111111111111111111111111111111111111111111111111111111111111",
+        "decision_now": 1765000000,
+        "exp": 1765003600,
+        "grant_not_after_unix": 1765010000,
+        "grant_revocation_mode": "seal",
+        "historical_token_sha256s": [
+          "9999999999999999999999999999999999999999999999999999999999999999"
+        ],
+        "iat": 1765000001,
+        "op": "seallink_interop",
+        "quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 10000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "required_quotas": [
+          "seallink/tokens",
+          "seallink/cost"
+        ],
+        "session_op": "open",
+        "slot_binding_matches": true,
+        "target": "compute:gpu",
+        "token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3"
+      },
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "d13-seallink-session-open-admit",
+      "rule_ids": [
+        "PR-SLNK-006"
+      ],
+      "runner": "profile_gate",
+      "example_kind": "compute"
+    },
+    {
+      "case_id": "d13-seallink-session-open-slot-binding-mismatch-refused",
+      "description": "D13-04: Pattern 2b session_open rejects open-slot-binding-mismatch with DELEGATION_VERIFICATION_FAILED (seallink_session_invalid)",
+      "expected": {
+        "outputs": {
+          "reason": "seallink_session_invalid"
+        },
+        "refusal_code": "DELEGATION_VERIFICATION_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "session_open",
+        "bearer_token": "1111111111111111111111111111111111111111111111111111111111111111",
+        "decision_now": 1765000000,
+        "exp": 1765003600,
+        "grant_not_after_unix": 1765010000,
+        "grant_revocation_mode": "seal",
+        "historical_token_sha256s": [
+          "9999999999999999999999999999999999999999999999999999999999999999"
+        ],
+        "iat": 1765000000,
+        "op": "seallink_interop",
+        "quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 10000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "required_quotas": [
+          "seallink/tokens",
+          "seallink/cost"
+        ],
+        "session_op": "open",
+        "slot_binding_matches": false,
+        "target": "compute:gpu",
+        "token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3"
+      },
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "d13-seallink-session-open-admit",
+      "rule_ids": [
+        "PR-SLNK-006"
+      ],
+      "runner": "profile_gate",
+      "example_kind": "compute"
+    },
+    {
+      "case_id": "d13-seallink-session-open-missing-required-quota-refused",
+      "description": "D13-04: Pattern 2b session_open rejects open-missing-required-quota with DELEGATION_VERIFICATION_FAILED (seallink_session_invalid)",
+      "expected": {
+        "outputs": {
+          "reason": "seallink_session_invalid"
+        },
+        "refusal_code": "DELEGATION_VERIFICATION_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "session_open",
+        "bearer_token": "1111111111111111111111111111111111111111111111111111111111111111",
+        "decision_now": 1765000000,
+        "exp": 1765003600,
+        "grant_not_after_unix": 1765010000,
+        "grant_revocation_mode": "seal",
+        "historical_token_sha256s": [
+          "9999999999999999999999999999999999999999999999999999999999999999"
+        ],
+        "iat": 1765000000,
+        "op": "seallink_interop",
+        "quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 10000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          }
+        ],
+        "required_quotas": [
+          "seallink/tokens",
+          "seallink/cost"
+        ],
+        "session_op": "open",
+        "slot_binding_matches": true,
+        "target": "compute:gpu",
+        "token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3"
+      },
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "d13-seallink-session-open-admit",
+      "rule_ids": [
+        "PR-SLNK-006"
+      ],
+      "runner": "profile_gate",
+      "example_kind": "compute"
+    },
+    {
+      "case_id": "d13-seallink-session-open-resource-ne-target-refused",
+      "description": "D13-04: Pattern 2b session_open rejects open-resource-ne-target with DELEGATION_VERIFICATION_FAILED (seallink_session_invalid)",
+      "expected": {
+        "outputs": {
+          "reason": "seallink_session_invalid"
+        },
+        "refusal_code": "DELEGATION_VERIFICATION_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "session_open",
+        "bearer_token": "1111111111111111111111111111111111111111111111111111111111111111",
+        "decision_now": 1765000000,
+        "exp": 1765003600,
+        "grant_not_after_unix": 1765010000,
+        "grant_revocation_mode": "seal",
+        "historical_token_sha256s": [
+          "9999999999999999999999999999999999999999999999999999999999999999"
+        ],
+        "iat": 1765000000,
+        "op": "seallink_interop",
+        "quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 10000,
+            "resource": "compute:other",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "required_quotas": [
+          "seallink/tokens",
+          "seallink/cost"
+        ],
+        "session_op": "open",
+        "slot_binding_matches": true,
+        "target": "compute:gpu",
+        "token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3"
+      },
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "d13-seallink-session-open-admit",
+      "rule_ids": [
+        "PR-SLNK-006"
+      ],
+      "runner": "profile_gate",
+      "example_kind": "compute"
+    },
+    {
+      "case_id": "d13-seallink-session-open-historical-token-reuse-refused",
+      "description": "D13-04: Pattern 2b session_open rejects open-historical-token-reuse with DELEGATION_VERIFICATION_FAILED (seallink_session_invalid)",
+      "expected": {
+        "outputs": {
+          "reason": "seallink_session_invalid"
+        },
+        "refusal_code": "DELEGATION_VERIFICATION_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "session_open",
+        "bearer_token": "9999999999999999999999999999999999999999999999999999999999999999",
+        "decision_now": 1765000000,
+        "exp": 1765003600,
+        "grant_not_after_unix": 1765010000,
+        "grant_revocation_mode": "seal",
+        "historical_token_sha256s": [
+          "06dcb600d5beaa7a4dbbbbda6b1247b2dfd5a68cd16312bd588783332f3dc57b"
+        ],
+        "iat": 1765000000,
+        "op": "seallink_interop",
+        "quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 10000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "required_quotas": [
+          "seallink/tokens",
+          "seallink/cost"
+        ],
+        "session_op": "open",
+        "slot_binding_matches": true,
+        "target": "compute:gpu",
+        "token_sha256": "06dcb600d5beaa7a4dbbbbda6b1247b2dfd5a68cd16312bd588783332f3dc57b"
+      },
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "d13-seallink-session-open-admit",
+      "rule_ids": [
+        "PR-SLNK-006"
+      ],
+      "runner": "profile_gate",
+      "example_kind": "compute"
+    },
+    {
+      "case_id": "d13-seallink-session-open-token-sha-mismatch-refused",
+      "description": "D13-04: Pattern 2b session_open rejects open-token-sha-mismatch with DELEGATION_VERIFICATION_FAILED (seallink_session_invalid)",
+      "expected": {
+        "outputs": {
+          "reason": "seallink_session_invalid"
+        },
+        "refusal_code": "DELEGATION_VERIFICATION_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "session_open",
+        "bearer_token": "1111111111111111111111111111111111111111111111111111111111111111",
+        "decision_now": 1765000000,
+        "exp": 1765003600,
+        "grant_not_after_unix": 1765010000,
+        "grant_revocation_mode": "seal",
+        "historical_token_sha256s": [
+          "9999999999999999999999999999999999999999999999999999999999999999"
+        ],
+        "iat": 1765000000,
+        "op": "seallink_interop",
+        "quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 10000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "required_quotas": [
+          "seallink/tokens",
+          "seallink/cost"
+        ],
+        "session_op": "open",
+        "slot_binding_matches": true,
+        "target": "compute:gpu",
+        "token_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "d13-seallink-session-open-admit",
+      "rule_ids": [
+        "PR-SLNK-006"
+      ],
+      "runner": "profile_gate",
+      "example_kind": "compute"
+    },
+    {
+      "case_id": "d13-seallink-session-extend-missing-session-id-refused",
+      "description": "D13-04: Pattern 2b session_open rejects extend-missing-session-id with DELEGATION_VERIFICATION_FAILED (seallink_session_invalid)",
+      "expected": {
+        "outputs": {
+          "reason": "seallink_session_invalid"
+        },
+        "refusal_code": "DELEGATION_VERIFICATION_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "session_open",
+        "active_session_token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3",
+        "bearer_token": "1111111111111111111111111111111111111111111111111111111111111111",
+        "current_session_closed": false,
+        "current_session_exists": true,
+        "current_session_exp": 1765001800,
+        "current_session_quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 10000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "decision_now": 1765000000,
+        "exp": 1765003600,
+        "grant_not_after_unix": 1765010000,
+        "grant_revocation_mode": "seal",
+        "historical_token_sha256s": [
+          "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3",
+          "9999999999999999999999999999999999999999999999999999999999999999"
+        ],
+        "iat": 1765000000,
+        "member_class_seals_intact": true,
+        "op": "seallink_interop",
+        "opener_seals_intact": true,
+        "quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 8000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "required_quotas": [
+          "seallink/tokens",
+          "seallink/cost"
+        ],
+        "session_op": "extend",
+        "slot_binding_matches": true,
+        "target": "compute:gpu",
+        "token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3"
+      },
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "d13-seallink-session-open-admit",
+      "rule_ids": [
+        "PR-SLNK-006"
+      ],
+      "runner": "profile_gate",
+      "example_kind": "compute"
+    },
+    {
+      "case_id": "d13-seallink-session-extend-session-not-found-refused",
+      "description": "D13-04: Pattern 2b session_open rejects extend-session-not-found with DELEGATION_VERIFICATION_FAILED (seallink_session_invalid)",
+      "expected": {
+        "outputs": {
+          "reason": "seallink_session_invalid"
+        },
+        "refusal_code": "DELEGATION_VERIFICATION_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "session_open",
+        "active_session_token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3",
+        "bearer_token": "1111111111111111111111111111111111111111111111111111111111111111",
+        "current_session_closed": false,
+        "current_session_exists": false,
+        "current_session_exp": 1765001800,
+        "current_session_quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 10000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "decision_now": 1765000000,
+        "exp": 1765003600,
+        "grant_not_after_unix": 1765010000,
+        "grant_revocation_mode": "seal",
+        "historical_token_sha256s": [
+          "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3",
+          "9999999999999999999999999999999999999999999999999999999999999999"
+        ],
+        "iat": 1765000000,
+        "member_class_seals_intact": true,
+        "op": "seallink_interop",
+        "opener_seals_intact": true,
+        "quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 8000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "required_quotas": [
+          "seallink/tokens",
+          "seallink/cost"
+        ],
+        "session_id": "slses-1",
+        "session_op": "extend",
+        "slot_binding_matches": true,
+        "target": "compute:gpu",
+        "token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3"
+      },
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "d13-seallink-session-open-admit",
+      "rule_ids": [
+        "PR-SLNK-006"
+      ],
+      "runner": "profile_gate",
+      "example_kind": "compute"
+    },
+    {
+      "case_id": "d13-seallink-session-extend-session-closed-refused",
+      "description": "D13-04: Pattern 2b session_open rejects extend-session-closed with DELEGATION_VERIFICATION_FAILED (seallink_session_invalid)",
+      "expected": {
+        "outputs": {
+          "reason": "seallink_session_invalid"
+        },
+        "refusal_code": "DELEGATION_VERIFICATION_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "session_open",
+        "active_session_token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3",
+        "bearer_token": "1111111111111111111111111111111111111111111111111111111111111111",
+        "current_session_closed": true,
+        "current_session_exists": true,
+        "current_session_exp": 1765001800,
+        "current_session_quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 10000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "decision_now": 1765000000,
+        "exp": 1765003600,
+        "grant_not_after_unix": 1765010000,
+        "grant_revocation_mode": "seal",
+        "historical_token_sha256s": [
+          "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3",
+          "9999999999999999999999999999999999999999999999999999999999999999"
+        ],
+        "iat": 1765000000,
+        "member_class_seals_intact": true,
+        "op": "seallink_interop",
+        "opener_seals_intact": true,
+        "quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 8000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "required_quotas": [
+          "seallink/tokens",
+          "seallink/cost"
+        ],
+        "session_id": "slses-1",
+        "session_op": "extend",
+        "slot_binding_matches": true,
+        "target": "compute:gpu",
+        "token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3"
+      },
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "d13-seallink-session-open-admit",
+      "rule_ids": [
+        "PR-SLNK-006"
+      ],
+      "runner": "profile_gate",
+      "example_kind": "compute"
+    },
+    {
+      "case_id": "d13-seallink-session-extend-session-expired-refused",
+      "description": "D13-04: Pattern 2b session_open rejects extend-session-expired with DELEGATION_VERIFICATION_FAILED (seallink_session_invalid)",
+      "expected": {
+        "outputs": {
+          "reason": "seallink_session_invalid"
+        },
+        "refusal_code": "DELEGATION_VERIFICATION_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "session_open",
+        "active_session_token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3",
+        "bearer_token": "1111111111111111111111111111111111111111111111111111111111111111",
+        "current_session_closed": false,
+        "current_session_exists": true,
+        "current_session_exp": 1765000000,
+        "current_session_quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 10000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "decision_now": 1765000000,
+        "exp": 1765003600,
+        "grant_not_after_unix": 1765010000,
+        "grant_revocation_mode": "seal",
+        "historical_token_sha256s": [
+          "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3",
+          "9999999999999999999999999999999999999999999999999999999999999999"
+        ],
+        "iat": 1765000000,
+        "member_class_seals_intact": true,
+        "op": "seallink_interop",
+        "opener_seals_intact": true,
+        "quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 8000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "required_quotas": [
+          "seallink/tokens",
+          "seallink/cost"
+        ],
+        "session_id": "slses-1",
+        "session_op": "extend",
+        "slot_binding_matches": true,
+        "target": "compute:gpu",
+        "token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3"
+      },
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "d13-seallink-session-open-admit",
+      "rule_ids": [
+        "PR-SLNK-006"
+      ],
+      "runner": "profile_gate",
+      "example_kind": "compute"
+    },
+    {
+      "case_id": "d13-seallink-session-extend-drops-quota-tuple-refused",
+      "description": "D13-04: Pattern 2b session_open rejects extend-drops-quota-tuple with DELEGATION_VERIFICATION_FAILED (seallink_session_invalid)",
+      "expected": {
+        "outputs": {
+          "reason": "seallink_session_invalid"
+        },
+        "refusal_code": "DELEGATION_VERIFICATION_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "session_open",
+        "active_session_token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3",
+        "bearer_token": "1111111111111111111111111111111111111111111111111111111111111111",
+        "current_session_closed": false,
+        "current_session_exists": true,
+        "current_session_exp": 1765001800,
+        "current_session_quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 10000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "decision_now": 1765000000,
+        "exp": 1765003600,
+        "grant_not_after_unix": 1765010000,
+        "grant_revocation_mode": "seal",
+        "historical_token_sha256s": [
+          "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3",
+          "9999999999999999999999999999999999999999999999999999999999999999"
+        ],
+        "iat": 1765000000,
+        "member_class_seals_intact": true,
+        "op": "seallink_interop",
+        "opener_seals_intact": true,
+        "quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 10000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          }
+        ],
+        "required_quotas": [
+          "seallink/tokens",
+          "seallink/cost"
+        ],
+        "session_id": "slses-1",
+        "session_op": "extend",
+        "slot_binding_matches": true,
+        "target": "compute:gpu",
+        "token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3"
+      },
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "d13-seallink-session-open-admit",
+      "rule_ids": [
+        "PR-SLNK-006"
+      ],
+      "runner": "profile_gate",
+      "example_kind": "compute"
+    },
+    {
+      "case_id": "d13-seallink-session-extend-widens-quota-ceiling-refused",
+      "description": "D13-04: Pattern 2b session_open rejects extend-widens-quota-ceiling with DELEGATION_VERIFICATION_FAILED (seallink_session_invalid)",
+      "expected": {
+        "outputs": {
+          "reason": "seallink_session_invalid"
+        },
+        "refusal_code": "DELEGATION_VERIFICATION_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "session_open",
+        "active_session_token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3",
+        "bearer_token": "1111111111111111111111111111111111111111111111111111111111111111",
+        "current_session_closed": false,
+        "current_session_exists": true,
+        "current_session_exp": 1765001800,
+        "current_session_quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 10000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "decision_now": 1765000000,
+        "exp": 1765003600,
+        "grant_not_after_unix": 1765010000,
+        "grant_revocation_mode": "seal",
+        "historical_token_sha256s": [
+          "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3",
+          "9999999999999999999999999999999999999999999999999999999999999999"
+        ],
+        "iat": 1765000000,
+        "member_class_seals_intact": true,
+        "op": "seallink_interop",
+        "opener_seals_intact": true,
+        "quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 10001,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "required_quotas": [
+          "seallink/tokens",
+          "seallink/cost"
+        ],
+        "session_id": "slses-1",
+        "session_op": "extend",
+        "slot_binding_matches": true,
+        "target": "compute:gpu",
+        "token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3"
+      },
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "d13-seallink-session-open-admit",
+      "rule_ids": [
+        "PR-SLNK-006"
+      ],
+      "runner": "profile_gate",
+      "example_kind": "compute"
+    },
+    {
+      "case_id": "d13-seallink-session-extend-reuses-older-token-refused",
+      "description": "D13-04: Pattern 2b session_open rejects extend-reuses-older-token with DELEGATION_VERIFICATION_FAILED (seallink_session_invalid)",
+      "expected": {
+        "outputs": {
+          "reason": "seallink_session_invalid"
+        },
+        "refusal_code": "DELEGATION_VERIFICATION_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "session_open",
+        "active_session_token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3",
+        "bearer_token": "2222222222222222222222222222222222222222222222222222222222222222",
+        "current_session_closed": false,
+        "current_session_exists": true,
+        "current_session_exp": 1765001800,
+        "current_session_quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 10000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "decision_now": 1765000000,
+        "exp": 1765003600,
+        "grant_not_after_unix": 1765010000,
+        "grant_revocation_mode": "seal",
+        "historical_token_sha256s": [
+          "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3",
+          "4f2e8d65483c641648cdb374ae9d8abd368d269e4ddffe092a8237b8162cddd6"
+        ],
+        "iat": 1765000000,
+        "member_class_seals_intact": true,
+        "op": "seallink_interop",
+        "opener_seals_intact": true,
+        "quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 8000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "required_quotas": [
+          "seallink/tokens",
+          "seallink/cost"
+        ],
+        "session_id": "slses-1",
+        "session_op": "extend",
+        "slot_binding_matches": true,
+        "target": "compute:gpu",
+        "token_sha256": "4f2e8d65483c641648cdb374ae9d8abd368d269e4ddffe092a8237b8162cddd6"
+      },
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "d13-seallink-session-open-admit",
+      "rule_ids": [
+        "PR-SLNK-006"
+      ],
+      "runner": "profile_gate",
+      "example_kind": "compute"
+    },
+    {
+      "case_id": "d13-seallink-session-close-nonempty-quotas-refused",
+      "description": "D13-04: Pattern 2b session_open rejects close-nonempty-quotas with DELEGATION_VERIFICATION_FAILED (seallink_session_invalid)",
+      "expected": {
+        "outputs": {
+          "reason": "seallink_session_invalid"
+        },
+        "refusal_code": "DELEGATION_VERIFICATION_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "session_open",
+        "bearer_token": "1111111111111111111111111111111111111111111111111111111111111111",
+        "decision_now": 1765000000,
+        "exp": 1765003600,
+        "grant_not_after_unix": 1765010000,
+        "grant_revocation_mode": "seal",
+        "historical_token_sha256s": [
+          "9999999999999999999999999999999999999999999999999999999999999999"
+        ],
+        "iat": 1765000000,
+        "op": "seallink_interop",
+        "quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 10000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          }
+        ],
+        "required_quotas": [
+          "seallink/tokens",
+          "seallink/cost"
+        ],
+        "session_id": "slses-1",
+        "session_op": "close",
+        "slot_binding_matches": true,
+        "target": "compute:gpu",
+        "token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3"
+      },
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "d13-seallink-session-open-admit",
+      "rule_ids": [
+        "PR-SLNK-006"
+      ],
+      "runner": "profile_gate",
+      "example_kind": "compute"
+    },
+    {
+      "case_id": "d13-seallink-session-close-missing-session-id-refused",
+      "description": "D13-04: Pattern 2b session_open rejects close-missing-session-id with DELEGATION_VERIFICATION_FAILED (seallink_session_invalid)",
+      "expected": {
+        "outputs": {
+          "reason": "seallink_session_invalid"
+        },
+        "refusal_code": "DELEGATION_VERIFICATION_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "session_open",
+        "bearer_token": "1111111111111111111111111111111111111111111111111111111111111111",
+        "decision_now": 1765000000,
+        "exp": 1765003600,
+        "grant_not_after_unix": 1765010000,
+        "grant_revocation_mode": "seal",
+        "historical_token_sha256s": [
+          "9999999999999999999999999999999999999999999999999999999999999999"
+        ],
+        "iat": 1765000000,
+        "op": "seallink_interop",
+        "quotas": [],
+        "required_quotas": [
+          "seallink/tokens",
+          "seallink/cost"
+        ],
+        "session_op": "close",
+        "slot_binding_matches": true,
+        "target": "compute:gpu",
+        "token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3"
+      },
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "d13-seallink-session-open-admit",
+      "rule_ids": [
+        "PR-SLNK-006"
+      ],
+      "runner": "profile_gate",
+      "example_kind": "compute"
+    },
+    {
+      "case_id": "d13-seallink-session-extend-opener-seal-revoked-refused",
+      "description": "D13-04: Pattern 2b op='extend' Step 2 seal revocation (extend-opener-seal-revoked) refuses DELEGATION_VERIFICATION_FAILED (delegation_revoked)",
+      "expected": {
+        "outputs": {
+          "reason": "delegation_revoked"
+        },
+        "refusal_code": "DELEGATION_VERIFICATION_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "session_open",
+        "active_session_token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3",
+        "bearer_token": "1111111111111111111111111111111111111111111111111111111111111111",
+        "current_session_closed": false,
+        "current_session_exists": true,
+        "current_session_exp": 1765001800,
+        "current_session_quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 10000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "decision_now": 1765000000,
+        "exp": 1765003600,
+        "grant_not_after_unix": 1765010000,
+        "grant_revocation_mode": "seal",
+        "historical_token_sha256s": [
+          "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3",
+          "9999999999999999999999999999999999999999999999999999999999999999"
+        ],
+        "iat": 1765000000,
+        "member_class_seals_intact": true,
+        "op": "seallink_interop",
+        "opener_seals_intact": false,
+        "quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 8000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "required_quotas": [
+          "seallink/tokens",
+          "seallink/cost"
+        ],
+        "session_id": "slses-1",
+        "session_op": "extend",
+        "slot_binding_matches": true,
+        "target": "compute:gpu",
+        "token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3"
+      },
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "d13-seallink-session-open-admit",
+      "rule_ids": [
+        "PR-SLNK-006"
+      ],
+      "runner": "profile_gate",
+      "example_kind": "compute"
+    },
+    {
+      "case_id": "d13-seallink-session-extend-member-seal-revoked-refused",
+      "description": "D13-04: Pattern 2b op='extend' Step 2 seal revocation (extend-member-seal-revoked) refuses DELEGATION_VERIFICATION_FAILED (delegation_revoked)",
+      "expected": {
+        "outputs": {
+          "reason": "delegation_revoked"
+        },
+        "refusal_code": "DELEGATION_VERIFICATION_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "session_open",
+        "active_session_token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3",
+        "bearer_token": "1111111111111111111111111111111111111111111111111111111111111111",
+        "current_session_closed": false,
+        "current_session_exists": true,
+        "current_session_exp": 1765001800,
+        "current_session_quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 10000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "decision_now": 1765000000,
+        "exp": 1765003600,
+        "grant_not_after_unix": 1765010000,
+        "grant_revocation_mode": "seal",
+        "historical_token_sha256s": [
+          "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3",
+          "9999999999999999999999999999999999999999999999999999999999999999"
+        ],
+        "iat": 1765000000,
+        "member_class_seals_intact": false,
+        "op": "seallink_interop",
+        "opener_seals_intact": true,
+        "quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 8000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "required_quotas": [
+          "seallink/tokens",
+          "seallink/cost"
+        ],
+        "session_id": "slses-1",
+        "session_op": "extend",
+        "slot_binding_matches": true,
+        "target": "compute:gpu",
+        "token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3"
+      },
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "d13-seallink-session-open-admit",
+      "rule_ids": [
+        "PR-SLNK-006"
+      ],
+      "runner": "profile_gate",
+      "example_kind": "compute"
+    },
+    {
+      "case_id": "d13-seallink-sovereign-wallet-12steps-admit",
+      "description": "D13-04: Sovereign local wallet (PR-SLNK-007) admits independent all-12-steps execution without bearer sessions",
+      "expected": {
+        "outputs": {
+          "action": "sovereign_wallet",
+          "seallink_admitted": true
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "action": "sovereign_wallet",
+        "all_12_steps_local": true,
+        "comparison_peer_count": 1,
+        "is_bearer_session": false,
+        "op": "seallink_interop"
+      },
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-SLNK-007"
+      ],
+      "runner": "profile_gate",
+      "example_kind": "wallet"
+    },
+    {
+      "case_id": "d13-seallink-sovereign-wallet-bearer-refused",
+      "description": "D13-04: Sovereign local wallet forbids bearer sessions (seallink_session_invalid)",
+      "expected": {
+        "outputs": {
+          "reason": "seallink_session_invalid"
+        },
+        "refusal_code": "DELEGATION_VERIFICATION_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "sovereign_wallet",
+        "all_12_steps_local": true,
+        "comparison_peer_count": 1,
+        "is_bearer_session": true,
+        "op": "seallink_interop"
+      },
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "d13-seallink-sovereign-wallet-12steps-admit",
+      "rule_ids": [
+        "PR-SLNK-007"
+      ],
+      "runner": "profile_gate",
+      "example_kind": "wallet"
+    },
+    {
+      "case_id": "d13-seallink-sovereign-wallet-incomplete-steps-refused",
+      "description": "D13-04: Sovereign local wallet refuses delegating away any of the 12 verification steps",
+      "expected": {
+        "outputs": {
+          "reason": "delegation_missing"
+        },
+        "refusal_code": "DELEGATION_VERIFICATION_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "sovereign_wallet",
+        "all_12_steps_local": false,
+        "comparison_peer_count": 1,
+        "is_bearer_session": false,
+        "op": "seallink_interop"
+      },
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "d13-seallink-sovereign-wallet-12steps-admit",
+      "rule_ids": [
+        "PR-SLNK-007"
+      ],
+      "runner": "profile_gate",
+      "example_kind": "wallet"
+    },
+    {
+      "case_id": "d13-seallink-session-extend-mutated-window-refused",
+      "description": "D13-04: Pattern 2b op='extend' mutating quota tuple window refuses seallink_session_invalid",
+      "expected": {
+        "outputs": {
+          "reason": "seallink_session_invalid"
+        },
+        "refusal_code": "DELEGATION_VERIFICATION_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "session_open",
+        "active_session_token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3",
+        "bearer_token": "1111111111111111111111111111111111111111111111111111111111111111",
+        "current_session_closed": false,
+        "current_session_exists": true,
+        "current_session_exp": 1765001800,
+        "current_session_quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 10000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "decision_now": 1765000000,
+        "exp": 1765003600,
+        "grant_not_after_unix": 1765010000,
+        "grant_revocation_mode": "seal",
+        "historical_token_sha256s": [
+          "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3",
+          "9999999999999999999999999999999999999999999999999999999999999999"
+        ],
+        "iat": 1765000000,
+        "member_class_seals_intact": true,
+        "op": "seallink_interop",
+        "opener_seals_intact": true,
+        "quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 10000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "daily"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "required_quotas": [
+          "seallink/tokens",
+          "seallink/cost"
+        ],
+        "session_id": "slses-1",
+        "session_op": "extend",
+        "slot_binding_matches": true,
+        "target": "compute:gpu",
+        "token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3"
+      },
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "d13-seallink-session-open-admit",
+      "rule_ids": [
+        "PR-SLNK-006"
+      ],
+      "runner": "profile_gate",
+      "example_kind": "compute"
+    },
+    {
+      "case_id": "d13-seallink-session-extend-adds-unauthorized-quota-refused",
+      "description": "D13-04: Pattern 2b op='extend' adding unauthorized extra quota tuple refuses seallink_session_invalid",
+      "expected": {
+        "outputs": {
+          "reason": "seallink_session_invalid"
+        },
+        "refusal_code": "DELEGATION_VERIFICATION_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "session_open",
+        "active_session_token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3",
+        "bearer_token": "1111111111111111111111111111111111111111111111111111111111111111",
+        "current_session_closed": false,
+        "current_session_exists": true,
+        "current_session_exp": 1765001800,
+        "current_session_quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 10000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "decision_now": 1765000000,
+        "exp": 1765003600,
+        "grant_not_after_unix": 1765010000,
+        "grant_revocation_mode": "seal",
+        "historical_token_sha256s": [
+          "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3",
+          "9999999999999999999999999999999999999999999999999999999999999999"
+        ],
+        "iat": 1765000000,
+        "member_class_seals_intact": true,
+        "op": "seallink_interop",
+        "opener_seals_intact": true,
+        "quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 10000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/extra",
+            "limit": 10,
+            "resource": "compute:gpu",
+            "unit": "calls",
+            "window": "session"
+          }
+        ],
+        "required_quotas": [
+          "seallink/tokens",
+          "seallink/cost"
+        ],
+        "session_id": "slses-1",
+        "session_op": "extend",
+        "slot_binding_matches": true,
+        "target": "compute:gpu",
+        "token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3"
+      },
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "d13-seallink-session-open-admit",
+      "rule_ids": [
+        "PR-SLNK-006"
+      ],
+      "runner": "profile_gate",
+      "example_kind": "compute"
+    },
+    {
+      "case_id": "d13-seallink-session-open-grant-missing-refused",
+      "description": "D13-04: Pattern 2b session_open rejects grant-missing with DELEGATION_VERIFICATION_FAILED (delegation_missing)",
+      "expected": {
+        "outputs": {
+          "reason": "delegation_missing"
+        },
+        "refusal_code": "DELEGATION_VERIFICATION_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "session_open",
+        "bearer_token": "1111111111111111111111111111111111111111111111111111111111111111",
+        "decision_now": 1765000000,
+        "exp": 1765003600,
+        "grant_not_after_unix": 1765010000,
+        "grant_present": false,
+        "grant_revocation_mode": "seal",
+        "historical_token_sha256s": [
+          "9999999999999999999999999999999999999999999999999999999999999999"
+        ],
+        "iat": 1765000000,
+        "op": "seallink_interop",
+        "quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 10000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "required_quotas": [
+          "seallink/tokens",
+          "seallink/cost"
+        ],
+        "session_op": "open",
+        "slot_binding_matches": true,
+        "target": "compute:gpu",
+        "token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3"
+      },
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "d13-seallink-session-open-admit",
+      "rule_ids": [
+        "PR-SLNK-006"
+      ],
+      "runner": "profile_gate",
+      "example_kind": "compute"
+    },
+    {
+      "case_id": "d13-seallink-session-open-grant-revoked-refused",
+      "description": "D13-04: Pattern 2b session_open rejects grant-revoked with DELEGATION_VERIFICATION_FAILED (delegation_revoked)",
+      "expected": {
+        "outputs": {
+          "reason": "delegation_revoked"
+        },
+        "refusal_code": "DELEGATION_VERIFICATION_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "session_open",
+        "bearer_token": "1111111111111111111111111111111111111111111111111111111111111111",
+        "decision_now": 1765000000,
+        "exp": 1765003600,
+        "grant_not_after_unix": 1765010000,
+        "grant_revocation_mode": "seal",
+        "grant_revoked": true,
+        "historical_token_sha256s": [
+          "9999999999999999999999999999999999999999999999999999999999999999"
+        ],
+        "iat": 1765000000,
+        "op": "seallink_interop",
+        "quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 10000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "required_quotas": [
+          "seallink/tokens",
+          "seallink/cost"
+        ],
+        "session_op": "open",
+        "slot_binding_matches": true,
+        "target": "compute:gpu",
+        "token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3"
+      },
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "d13-seallink-session-open-admit",
+      "rule_ids": [
+        "PR-SLNK-006"
+      ],
+      "runner": "profile_gate",
+      "example_kind": "compute"
+    },
+    {
+      "case_id": "d13-seallink-session-open-grant-expired-refused",
+      "description": "D13-04: Pattern 2b session_open rejects grant-expired with DELEGATION_VERIFICATION_FAILED (delegation_expired)",
+      "expected": {
+        "outputs": {
+          "reason": "delegation_expired"
+        },
+        "refusal_code": "DELEGATION_VERIFICATION_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "session_open",
+        "bearer_token": "1111111111111111111111111111111111111111111111111111111111111111",
+        "decision_now": 1765010000,
+        "exp": 1765010100,
+        "grant_not_after_unix": 1765010000,
+        "grant_revocation_mode": "seal",
+        "historical_token_sha256s": [
+          "9999999999999999999999999999999999999999999999999999999999999999"
+        ],
+        "iat": 1765000000,
+        "op": "seallink_interop",
+        "quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 10000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "required_quotas": [
+          "seallink/tokens",
+          "seallink/cost"
+        ],
+        "session_op": "open",
+        "slot_binding_matches": true,
+        "target": "compute:gpu",
+        "token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3"
+      },
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "d13-seallink-session-open-admit",
+      "rule_ids": [
+        "PR-SLNK-006"
+      ],
+      "runner": "profile_gate",
+      "example_kind": "compute"
+    },
+    {
+      "case_id": "d13-seallink-session-open-zero-limit-quota-admit",
+      "description": "D13-04: Pattern 2b session_open admits non-negative limit=0 quota boundary",
+      "expected": {
+        "outputs": {
+          "action": "session_open",
+          "seallink_admitted": true
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "action": "session_open",
+        "bearer_token": "1111111111111111111111111111111111111111111111111111111111111111",
+        "decision_now": 1765000000,
+        "exp": 1765003600,
+        "grant_not_after_unix": 1765010000,
+        "grant_revocation_mode": "seal",
+        "historical_token_sha256s": [
+          "9999999999999999999999999999999999999999999999999999999999999999"
+        ],
+        "iat": 1765000000,
+        "op": "seallink_interop",
+        "quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 0,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "required_quotas": [
+          "seallink/tokens",
+          "seallink/cost"
+        ],
+        "session_op": "open",
+        "slot_binding_matches": true,
+        "target": "compute:gpu",
+        "token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3"
+      },
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "PR-SLNK-006"
+      ],
+      "runner": "profile_gate",
+      "example_kind": "compute"
+    },
+    {
+      "case_id": "d13-seallink-session-extend-dup-quota-tuple-refused",
+      "description": "D13-04: Pattern 2b op='extend' rejects duplicate quota tuple with seallink_session_invalid",
+      "expected": {
+        "outputs": {
+          "reason": "seallink_session_invalid"
+        },
+        "refusal_code": "DELEGATION_VERIFICATION_FAILED",
+        "verdict": "refuse"
+      },
+      "inputs": {
+        "action": "session_open",
+        "active_session_token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3",
+        "bearer_token": "1111111111111111111111111111111111111111111111111111111111111111",
+        "current_session_closed": false,
+        "current_session_exists": true,
+        "current_session_exp": 1765001800,
+        "current_session_quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 10000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          }
+        ],
+        "decision_now": 1765000000,
+        "exp": 1765003600,
+        "grant_not_after_unix": 1765010000,
+        "grant_revocation_mode": "seal",
+        "historical_token_sha256s": [
+          "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3",
+          "9999999999999999999999999999999999999999999999999999999999999999"
+        ],
+        "iat": 1765000000,
+        "member_class_seals_intact": true,
+        "op": "seallink_interop",
+        "opener_seals_intact": true,
+        "quotas": [
+          {
+            "kind": "seallink/tokens",
+            "limit": 8000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/cost",
+            "limit": 500000,
+            "resource": "compute:gpu",
+            "unit": "usd_micros",
+            "window": "session"
+          },
+          {
+            "kind": "seallink/tokens",
+            "limit": 8000,
+            "resource": "compute:gpu",
+            "unit": "tokens",
+            "window": "session"
+          }
+        ],
+        "required_quotas": [
+          "seallink/tokens",
+          "seallink/cost"
+        ],
+        "session_id": "slses-1",
+        "session_op": "extend",
+        "slot_binding_matches": true,
+        "target": "compute:gpu",
+        "token_sha256": "3138bb9bc78df27c473ecfd1410f7bd45ebac1f59cf3ff9cfe4db77aab7aedd3"
+      },
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "positive_control_id": "d13-seallink-session-open-admit",
+      "rule_ids": [
+        "PR-SLNK-006"
+      ],
+      "runner": "profile_gate",
+      "example_kind": "compute"
+    }
+  ]
+}

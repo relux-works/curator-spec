@@ -501,7 +501,7 @@
           "minLength": 3,
           "maxLength": 128,
           "pattern": "^(curator|seallink)-[a-z0-9-]+/[1-9][0-9]{0,3}$",
-          "description": "Registered Curator or SealLink canonical domain/object type tag (e.g., 'seallink-release/1', 'curator-registry-checkpoint/2', 'curator-git-commit/2', 'curator-git-tag/2', or 'seallink-kat/1' / 'curator-kat/2' for raw KAT delegation)."
+          "description": "Registered Curator or SealLink canonical domain/object type tag (e.g., 'curator-registry-release/2', 'curator-registry-checkpoint/2', 'curator-git-commit/2', 'curator-git-tag/2', or 'seallink-kat/1' / 'curator-kat/2' for raw KAT delegation)."
         },
         "domain_prefix": { "type": "string", "enum": ["seallink-v1", "curator-v2", "git"] },
         "required_role": {
@@ -663,7 +663,7 @@
       ]
     },
     "TrustVerifierResultBody": {
-      "description": "Role-attributed trust-verifier/1 verification result body strictly for the 4 trust-verdict operations (verify-artifact, verify-bundle, check-revocation, sync-state); admission is 2-valued ('admit' | 'refuse' per SPEC-01 §4), transparency-log fields are required whenever observation == 'present' AND anchor_type != 'signed-git-registry' (W-03), verification_tier + anchor_height are required whenever observation == 'present' AND anchor_type == 'seallink-ledger' (PR-SLNK-004), admission == 'admit' requires observation == 'present' (forbidding 'absent' and 'unavailable'), forbids non-empty durable_close obligations, requires algorithms_used.minItems >= 1, and requires witness_verified == true on witness-backed anchors, and witness_verified == true requires witness_key_ids.minItems >= 1.",
+      "description": "Trust observation independent of local admission. Release modes are scoped to present artifact evidence. Generic queries need no release or log data. Direct and transparency selectors are reserved in Wave 14A.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -677,49 +677,390 @@
         "witness_verified"
       ],
       "properties": {
-        "log_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
-        "observation": { "$ref": "curator-common.schema.json#/$defs/ObservationKind" },
-        "admission": { "type": "string", "enum": ["admit", "refuse"] },
+        "log_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "observation": {
+          "$ref": "curator-common.schema.json#/$defs/ObservationKind"
+        },
+        "admission": {
+          "type": "string",
+          "enum": [
+            "admit",
+            "refuse"
+          ]
+        },
         "obligations": {
           "type": "array",
           "maxItems": 32,
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["kind", "closure_scope", "refusal_code", "reason"],
+            "required": [
+              "kind",
+              "closure_scope",
+              "refusal_code",
+              "reason"
+            ],
             "properties": {
-              "kind": { "const": "durable_close" },
-              "closure_scope": { "type": "string", "pattern": "^(log|target|rel|act|cred):[0-9a-f]{64}$" },
-              "refusal_code": { "type": "string", "enum": ["TRUST_LOG_COMPROMISED", "TRUST_REVOKED_PERMANENT"] },
-              "reason": { "type": "string", "pattern": "^[a-z0-9_]{1,64}$" }
+              "kind": {
+                "const": "durable_close"
+              },
+              "closure_scope": {
+                "type": "string",
+                "pattern": "^(log|target|rel|act|cred):[0-9a-f]{64}$"
+              },
+              "refusal_code": {
+                "type": "string",
+                "enum": [
+                  "TRUST_LOG_COMPROMISED",
+                  "TRUST_REVOKED_PERMANENT"
+                ]
+              },
+              "reason": {
+                "type": "string",
+                "pattern": "^[a-z0-9_]{1,64}$"
+              }
             }
           }
         },
-        "anchor_type": { "type": "string", "enum": ["https-witness", "offline-bundle", "seallink-ledger", "signed-git-registry"] },
-        "checkpoint_seq": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
-        "tree_size": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
-        "checkpoints_root": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
-        "batch_root": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
-        "denials_root": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
-        "revocation_state_seq": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
-        "checkpoint_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
-        "checkpoint_age_seconds": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
-        "algorithms_used": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "$ref": "curator-common.schema.json#/$defs/SignatureAlgorithm" } },
-        "witness_key_ids": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "$ref": "curator-common.schema.json#/$defs/SafeName" } },
-        "notary_key_ids": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "$ref": "curator-common.schema.json#/$defs/SafeName" } },
-        "release_issuer_key_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
-        "witness_verified": { "type": "boolean" },
-        "verification_tier": { "type": "string", "enum": ["tier1_chainview", "tier2_spv"] },
-        "anchor_height": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
-        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+        "anchor_type": {
+          "type": "string",
+          "enum": [
+            "https-witness",
+            "offline-bundle",
+            "seallink-ledger",
+            "signed-git-registry"
+          ]
+        },
+        "checkpoint_seq": {
+          "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+        },
+        "tree_size": {
+          "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+        },
+        "checkpoints_root": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "batch_root": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "denials_root": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "revocation_state_seq": {
+          "$ref": "curator-common.schema.json#/$defs/Uint53"
+        },
+        "checkpoint_digest": {
+          "$ref": "curator-common.schema.json#/$defs/TaggedDigest"
+        },
+        "checkpoint_age_seconds": {
+          "$ref": "curator-common.schema.json#/$defs/Uint53"
+        },
+        "algorithms_used": {
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "curator-common.schema.json#/$defs/SignatureAlgorithm"
+          }
+        },
+        "witness_key_ids": {
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "curator-common.schema.json#/$defs/SafeName"
+          }
+        },
+        "notary_key_ids": {
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "curator-common.schema.json#/$defs/SafeName"
+          }
+        },
+        "release_issuer_key_id": {
+          "$ref": "curator-common.schema.json#/$defs/SafeName"
+        },
+        "witness_verified": {
+          "type": "boolean"
+        },
+        "verification_tier": {
+          "type": "string",
+          "enum": [
+            "tier1_chainview",
+            "tier2_spv"
+          ]
+        },
+        "anchor_height": {
+          "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+        },
+        "extensions": {
+          "$ref": "curator-common.schema.json#/$defs/Extensions"
+        },
+        "evidence_mode": {
+          "type": "string",
+          "enum": [
+            "curator_registry",
+            "seallink_direct_release",
+            "seallink_transparency"
+          ]
+        },
+        "release_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "content_addr": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "presented_acts": {
+          "type": "array",
+          "items": {
+            "$ref": "curator-common.schema.json#/$defs/Hex64"
+          },
+          "minItems": 0,
+          "maxItems": 96,
+          "uniqueItems": true
+        },
+        "per_authority_status": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "authority_id",
+              "status"
+            ],
+            "properties": {
+              "authority_id": {
+                "$ref": "curator-common.schema.json#/$defs/SafeName"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "present",
+                  "absent",
+                  "unavailable"
+                ]
+              }
+            }
+          },
+          "minItems": 0,
+          "maxItems": 96,
+          "uniqueItems": true
+        },
+        "veto_coverage": {
+          "type": "string",
+          "enum": [
+            "none",
+            "presented_only",
+            "complete"
+          ]
+        },
+        "subject_mapping_version": {
+          "type": "string",
+          "enum": [
+            "curator-registry-id-v2",
+            "seallink-payload-sha256"
+          ]
+        },
+        "break_status": {
+          "type": "string",
+          "enum": [
+            "none",
+            "broken",
+            "unknown"
+          ]
+        }
       },
       "allOf": [
         {
           "if": {
-            "required": ["observation", "anchor_type"],
+            "required": [
+              "evidence_mode"
+            ],
             "properties": {
-              "observation": { "const": "present" },
-              "anchor_type": { "enum": ["https-witness", "offline-bundle", "seallink-ledger"] }
+              "evidence_mode": {
+                "type": "string",
+                "enum": [
+                  "seallink_direct_release",
+                  "seallink_transparency"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "observation",
+              "anchor_type",
+              "verification_tier",
+              "anchor_height",
+              "release_id",
+              "content_addr",
+              "presented_acts",
+              "per_authority_status",
+              "veto_coverage",
+              "subject_mapping_version",
+              "break_status"
+            ],
+            "properties": {
+              "observation": {
+                "const": "present"
+              },
+              "anchor_type": {
+                "const": "seallink-ledger"
+              },
+              "subject_mapping_version": {
+                "const": "seallink-payload-sha256"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "evidence_mode"
+            ],
+            "properties": {
+              "evidence_mode": {
+                "const": "curator_registry"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "observation",
+              "anchor_type",
+              "subject_mapping_version"
+            ],
+            "properties": {
+              "observation": {
+                "const": "present"
+              },
+              "anchor_type": {
+                "type": "string",
+                "enum": [
+                  "https-witness",
+                  "offline-bundle"
+                ]
+              },
+              "subject_mapping_version": {
+                "const": "curator-registry-id-v2"
+              }
+            },
+            "if": {
+              "required": [
+                "anchor_type"
+              ],
+              "properties": {
+                "anchor_type": {
+                  "const": "https-witness"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "log_id",
+                "checkpoint_seq",
+                "tree_size",
+                "checkpoints_root",
+                "batch_root",
+                "denials_root",
+                "revocation_state_seq",
+                "checkpoint_digest",
+                "checkpoint_age_seconds"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "evidence_mode"
+            ],
+            "properties": {
+              "evidence_mode": {
+                "const": "seallink_direct_release"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "log_id"
+                  ]
+                },
+                {
+                  "required": [
+                    "checkpoint_seq"
+                  ]
+                },
+                {
+                  "required": [
+                    "tree_size"
+                  ]
+                },
+                {
+                  "required": [
+                    "checkpoints_root"
+                  ]
+                },
+                {
+                  "required": [
+                    "batch_root"
+                  ]
+                },
+                {
+                  "required": [
+                    "denials_root"
+                  ]
+                },
+                {
+                  "required": [
+                    "revocation_state_seq"
+                  ]
+                },
+                {
+                  "required": [
+                    "checkpoint_digest"
+                  ]
+                },
+                {
+                  "required": [
+                    "checkpoint_age_seconds"
+                  ]
+                }
+              ]
+            },
+            "properties": {
+              "witness_verified": {
+                "const": false
+              },
+              "witness_key_ids": {
+                "maxItems": 0
+              },
+              "veto_coverage": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "presented_only"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "evidence_mode"
+            ],
+            "properties": {
+              "evidence_mode": {
+                "const": "seallink_transparency"
+              }
             }
           },
           "then": {
@@ -738,58 +1079,146 @@
         },
         {
           "if": {
-            "required": ["observation", "anchor_type"],
-            "properties": {
-              "observation": { "const": "present" },
-              "anchor_type": { "const": "seallink-ledger" }
+            "not": {
+              "required": [
+                "evidence_mode"
+              ]
             }
           },
           "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "release_id"
+                  ]
+                },
+                {
+                  "required": [
+                    "content_addr"
+                  ]
+                },
+                {
+                  "required": [
+                    "presented_acts"
+                  ]
+                },
+                {
+                  "required": [
+                    "per_authority_status"
+                  ]
+                },
+                {
+                  "required": [
+                    "veto_coverage"
+                  ]
+                },
+                {
+                  "required": [
+                    "subject_mapping_version"
+                  ]
+                },
+                {
+                  "required": [
+                    "break_status"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
             "required": [
-              "verification_tier",
-              "anchor_height"
+              "admission"
+            ],
+            "properties": {
+              "admission": {
+                "const": "admit"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "observation": {
+                "const": "present"
+              },
+              "obligations": {
+                "maxItems": 0
+              },
+              "algorithms_used": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "allOf": [
+              {
+                "required": [
+                  "admission"
+                ],
+                "properties": {
+                  "admission": {
+                    "const": "admit"
+                  }
+                }
+              },
+              {
+                "anyOf": [
+                  {
+                    "required": [
+                      "anchor_type"
+                    ],
+                    "properties": {
+                      "anchor_type": {
+                        "type": "string",
+                        "enum": [
+                          "https-witness",
+                          "offline-bundle"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "required": [
+                      "evidence_mode"
+                    ],
+                    "properties": {
+                      "evidence_mode": {
+                        "const": "seallink_transparency"
+                      }
+                    }
+                  }
+                ]
+              }
             ]
-          }
-        },
-        {
-          "if": {
-            "required": ["admission"],
-            "properties": {
-              "admission": { "const": "admit" }
-            }
           },
           "then": {
             "properties": {
-              "observation": { "const": "present" },
-              "obligations": { "maxItems": 0 },
-              "algorithms_used": { "minItems": 1 }
+              "witness_verified": {
+                "const": true
+              }
             }
           }
         },
         {
           "if": {
-            "required": ["admission", "anchor_type"],
+            "required": [
+              "witness_verified"
+            ],
             "properties": {
-              "admission": { "const": "admit" },
-              "anchor_type": { "enum": ["https-witness", "offline-bundle", "seallink-ledger"] }
+              "witness_verified": {
+                "const": true
+              }
             }
           },
           "then": {
             "properties": {
-              "witness_verified": { "const": true }
-            }
-          }
-        },
-        {
-          "if": {
-            "required": ["witness_verified"],
-            "properties": {
-              "witness_verified": { "const": true }
-            }
-          },
-          "then": {
-            "properties": {
-              "witness_key_ids": { "minItems": 1 }
+              "witness_key_ids": {
+                "minItems": 1
+              }
             }
           }
         }
@@ -798,62 +1227,340 @@
     "TrustVerifierVerifyArtifactRequest": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["artifact_identity", "trust_anchors", "trust_state", "crypto_policy", "now_utc"],
+      "required": [
+        "artifact_identity",
+        "trust_anchors",
+        "trust_state",
+        "crypto_policy",
+        "now_utc"
+      ],
       "properties": {
-        "artifact_identity": { "$ref": "curator-common.schema.json#/$defs/ArtifactIdentity" },
-        "ticket": { "$ref": "curator-trust-records.schema.json#/$defs/TrustTicket" },
-        "seallink_ticket": { "$ref": "curator-trust-records.schema.json#/$defs/SealLinkTicketRef" },
-        "trust_anchors": { "type": "array", "minItems": 1, "maxItems": 96, "items": { "$ref": "curator-common.schema.json#/$defs/TrustAnchor" } },
-        "trust_state": { "$ref": "curator-state-internal.schema.json#/$defs/TrustState" },
-        "crypto_policy": { "$ref": "#/$defs/CryptoPolicyParam" },
-        "now_utc": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
-        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+        "artifact_identity": {
+          "$ref": "curator-common.schema.json#/$defs/ArtifactIdentity"
+        },
+        "ticket": {
+          "$ref": "curator-trust-records.schema.json#/$defs/TrustTicket"
+        },
+        "seallink_ticket": {
+          "$ref": "curator-trust-records.schema.json#/$defs/TrustTicketRef"
+        },
+        "trust_anchors": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 96,
+          "items": {
+            "$ref": "curator-common.schema.json#/$defs/TrustAnchor"
+          }
+        },
+        "trust_state": {
+          "$ref": "curator-state-internal.schema.json#/$defs/TrustState"
+        },
+        "crypto_policy": {
+          "$ref": "#/$defs/CryptoPolicyParam"
+        },
+        "now_utc": {
+          "$ref": "curator-common.schema.json#/$defs/Uint53"
+        },
+        "extensions": {
+          "$ref": "curator-common.schema.json#/$defs/Extensions"
+        },
+        "evidence_mode": {
+          "type": "string",
+          "enum": [
+            "curator_registry",
+            "seallink_direct_release",
+            "seallink_transparency"
+          ]
+        }
       },
-      "not": { "required": ["ticket", "seallink_ticket"] }
+      "not": {
+        "required": [
+          "ticket",
+          "seallink_ticket"
+        ]
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "evidence_mode"
+            ],
+            "properties": {
+              "evidence_mode": {
+                "const": "curator_registry"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "seallink_ticket"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "evidence_mode"
+            ],
+            "properties": {
+              "evidence_mode": {
+                "type": "string",
+                "enum": [
+                  "seallink_direct_release",
+                  "seallink_transparency"
+                ]
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "ticket"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
     },
-    "TrustVerifierVerifyArtifactResponse": { "$ref": "#/$defs/TrustVerifierResultBody" },
+    "TrustVerifierVerifyArtifactResponse": {
+      "$ref": "#/$defs/TrustVerifierResultBody",
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "observation",
+              "anchor_type"
+            ],
+            "properties": {
+              "observation": {
+                "const": "present"
+              },
+              "anchor_type": {
+                "const": "seallink-ledger"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "evidence_mode"
+            ],
+            "properties": {
+              "evidence_mode": {
+                "type": "string",
+                "enum": [
+                  "seallink_direct_release",
+                  "seallink_transparency"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "observation",
+              "anchor_type"
+            ],
+            "properties": {
+              "observation": {
+                "const": "present"
+              },
+              "anchor_type": {
+                "const": "https-witness"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "log_id",
+              "checkpoint_seq",
+              "tree_size",
+              "checkpoints_root",
+              "batch_root",
+              "denials_root",
+              "revocation_state_seq",
+              "checkpoint_digest",
+              "checkpoint_age_seconds"
+            ]
+          }
+        }
+      ]
+    },
     "TrustVerifierVerifyBundleRequest": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["bundle", "trust_anchors", "trust_state", "crypto_policy", "now_utc"],
+      "required": [
+        "bundle",
+        "trust_anchors",
+        "trust_state",
+        "crypto_policy",
+        "now_utc"
+      ],
       "properties": {
-        "bundle": { "$ref": "curator-trust-records.schema.json#/$defs/OfflineBundle" },
-        "trust_anchors": { "type": "array", "minItems": 1, "maxItems": 96, "items": { "$ref": "curator-common.schema.json#/$defs/TrustAnchor" } },
-        "trust_state": { "$ref": "curator-state-internal.schema.json#/$defs/TrustState" },
-        "crypto_policy": { "$ref": "#/$defs/CryptoPolicyParam" },
-        "now_utc": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
-        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+        "bundle": {
+          "$ref": "curator-trust-records.schema.json#/$defs/OfflineBundle"
+        },
+        "trust_anchors": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 96,
+          "items": {
+            "$ref": "curator-common.schema.json#/$defs/TrustAnchor"
+          }
+        },
+        "trust_state": {
+          "$ref": "curator-state-internal.schema.json#/$defs/TrustState"
+        },
+        "crypto_policy": {
+          "$ref": "#/$defs/CryptoPolicyParam"
+        },
+        "now_utc": {
+          "$ref": "curator-common.schema.json#/$defs/Uint53"
+        },
+        "extensions": {
+          "$ref": "curator-common.schema.json#/$defs/Extensions"
+        },
+        "evidence_mode": {
+          "type": "string",
+          "enum": [
+            "curator_registry",
+            "seallink_direct_release",
+            "seallink_transparency"
+          ]
+        }
       }
     },
-    "TrustVerifierVerifyBundleResponse": { "$ref": "#/$defs/TrustVerifierResultBody" },
+    "TrustVerifierVerifyBundleResponse": {
+      "$ref": "#/$defs/TrustVerifierResultBody",
+      "properties": {
+        "evidence_mode": {
+          "const": "curator_registry"
+        }
+      }
+    },
     "TrustVerifierCheckRevocationRequest": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["target_sha256", "trust_state", "crypto_policy", "now_utc"],
+      "required": [
+        "target_sha256",
+        "trust_state",
+        "crypto_policy",
+        "now_utc"
+      ],
       "properties": {
-        "target_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
-        "trust_anchors": { "type": "array", "minItems": 1, "maxItems": 96, "items": { "$ref": "curator-common.schema.json#/$defs/TrustAnchor" } },
-        "trust_state": { "$ref": "curator-state-internal.schema.json#/$defs/TrustState" },
-        "crypto_policy": { "$ref": "#/$defs/CryptoPolicyParam" },
-        "now_utc": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
-        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+        "target_sha256": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "trust_anchors": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 96,
+          "items": {
+            "$ref": "curator-common.schema.json#/$defs/TrustAnchor"
+          }
+        },
+        "trust_state": {
+          "$ref": "curator-state-internal.schema.json#/$defs/TrustState"
+        },
+        "crypto_policy": {
+          "$ref": "#/$defs/CryptoPolicyParam"
+        },
+        "now_utc": {
+          "$ref": "curator-common.schema.json#/$defs/Uint53"
+        },
+        "extensions": {
+          "$ref": "curator-common.schema.json#/$defs/Extensions"
+        },
+        "evidence_mode": {
+          "type": "string",
+          "enum": [
+            "curator_registry",
+            "seallink_direct_release",
+            "seallink_transparency"
+          ]
+        }
       }
     },
-    "TrustVerifierCheckRevocationResponse": { "$ref": "#/$defs/TrustVerifierResultBody" },
+    "TrustVerifierCheckRevocationResponse": {
+      "$ref": "#/$defs/TrustVerifierResultBody",
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "evidence_mode"
+            ]
+          }
+        ]
+      }
+    },
     "TrustVerifierSyncStateRequest": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["endpoint", "trust_anchors", "trust_state", "crypto_policy", "now_utc"],
+      "required": [
+        "endpoint",
+        "trust_anchors",
+        "trust_state",
+        "crypto_policy",
+        "now_utc"
+      ],
       "properties": {
-        "endpoint": { "type": "string", "maxLength": 2048, "pattern": "^https://([A-Za-z0-9][A-Za-z0-9.-]*|\\[[0-9a-fA-F:]+\\])(:[1-9][0-9]{0,4})?(/[A-Za-z0-9._~/-]*)?$" },
-        "trust_anchors": { "type": "array", "minItems": 1, "maxItems": 96, "items": { "$ref": "curator-common.schema.json#/$defs/TrustAnchor" } },
-        "trust_state": { "$ref": "curator-state-internal.schema.json#/$defs/TrustState" },
-        "crypto_policy": { "$ref": "#/$defs/CryptoPolicyParam" },
-        "now_utc": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
-        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+        "endpoint": {
+          "type": "string",
+          "maxLength": 2048,
+          "pattern": "^https://([A-Za-z0-9][A-Za-z0-9.-]*|\\[[0-9a-fA-F:]+\\])(:[1-9][0-9]{0,4})?(/[A-Za-z0-9._~/-]*)?$"
+        },
+        "trust_anchors": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 96,
+          "items": {
+            "$ref": "curator-common.schema.json#/$defs/TrustAnchor"
+          }
+        },
+        "trust_state": {
+          "$ref": "curator-state-internal.schema.json#/$defs/TrustState"
+        },
+        "crypto_policy": {
+          "$ref": "#/$defs/CryptoPolicyParam"
+        },
+        "now_utc": {
+          "$ref": "curator-common.schema.json#/$defs/Uint53"
+        },
+        "extensions": {
+          "$ref": "curator-common.schema.json#/$defs/Extensions"
+        },
+        "evidence_mode": {
+          "type": "string",
+          "enum": [
+            "curator_registry",
+            "seallink_direct_release",
+            "seallink_transparency"
+          ]
+        }
       }
     },
-    "TrustVerifierSyncStateResponse": { "$ref": "#/$defs/TrustVerifierResultBody" },
+    "TrustVerifierSyncStateResponse": {
+      "$ref": "#/$defs/TrustVerifierResultBody",
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "evidence_mode"
+            ]
+          }
+        ]
+      }
+    },
     "EnvSecretFrame": {
       "description": "Uniform closed exec-time secret frame (curator-env-secret-frame/2, max 65536 bytes) transmitted verbatim over inherited_fd, scm_rights, or Windows ephemeral_named_pipe. Values are strict canonical padded RFC 4648 base64 (zero NUL bytes after decode, supporting multiline values such as ANTHROPIC_CUSTOM_HEADERS); env_secrets_b64 keys MUST equal LaunchSpec.env_secret_bindings[].env_var identically ({} when empty), and optional gateway_placeholders multiplexes brokered_placeholder env vars and read-only projection files inside the same single channel bound to operation_id.",
       "type": "object",
@@ -1986,7 +2693,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "profile": { "type": "string", "enum": ["seallink_v1", "curator_v2"] },
+        "profile": { "type": "string", "enum": ["seallink_v1", "seallink_v2", "curator_v2"] },
         "key_role": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,63}$" },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
@@ -2015,7 +2722,7 @@
             "required": ["key_id", "profile", "key_role", "algorithm", "custody_tier", "exportable"],
             "properties": {
               "key_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
-              "profile": { "type": "string", "enum": ["seallink_v1", "curator_v2"] },
+              "profile": { "type": "string", "enum": ["seallink_v1", "seallink_v2", "curator_v2"] },
               "key_role": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,63}$" },
               "algorithm": {
                 "type": "string",
@@ -2066,7 +2773,7 @@
       "required": ["key_id", "profile"],
       "properties": {
         "key_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
-        "profile": { "type": "string", "enum": ["seallink_v1", "curator_v2"] },
+        "profile": { "type": "string", "enum": ["seallink_v1", "seallink_v2", "curator_v2"] },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     },
@@ -2076,7 +2783,7 @@
       "required": ["key_id", "profile", "key_role", "algorithm", "pubkey", "pubkey_encoding", "custody_tier"],
       "properties": {
         "key_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
-        "profile": { "type": "string", "enum": ["seallink_v1", "curator_v2"] },
+        "profile": { "type": "string", "enum": ["seallink_v1", "seallink_v2", "curator_v2"] },
         "key_role": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,63}$" },
         "algorithm": {
           "type": "string",
@@ -2114,14 +2821,14 @@
       }
     },
     "CustodySignerSignRequest": {
-      "description": "Structured object signing request for custody-signer/1 with explicit profile ('seallink_v1' vs 'curator_v2'), typed jcs_payload_b64 (never untagged raw hashes), and caller authorization_context verified against trusted IPC identity and Core-registered policy (PROFILE-custody-signer-v1).",
+      "description": "Structured object signing request for custody-signer/1 with explicit profile ('seallink_v1', reserved 'seallink_v2', or 'curator_v2'), typed jcs_payload_b64 (never untagged raw hashes), and caller authorization_context verified against trusted IPC identity and Core-registered policy (PROFILE-custody-signer-v1).",
       "type": "object",
       "additionalProperties": false,
       "required": ["operation_id", "key_id", "profile", "key_role", "object_type", "algorithm", "jcs_payload_b64", "authorization_context"],
       "properties": {
         "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
         "key_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
-        "profile": { "type": "string", "enum": ["seallink_v1", "curator_v2"] },
+        "profile": { "type": "string", "enum": ["seallink_v1", "seallink_v2", "curator_v2"] },
         "key_role": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,63}$" },
         "object_type": { "type": "string", "pattern": "^(curator|seallink)-[a-z0-9-]+/[1-9][0-9]{0,3}$" },
         "algorithm": {
@@ -2148,7 +2855,7 @@
           "minLength": 4,
           "maxLength": 262144
         },
-        "domain_separator": { "type": "string", "enum": ["seallink-v1", "curator-v2", "git"] },
+        "domain_separator": { "type": "string", "enum": ["seallink-v1", "seallink-v2", "curator-v2", "git"] },
         "preimage_mode": { "type": "string", "enum": ["h_tag_32", "guardian_slot_bound", "h_tag512_64", "git_sshsig"] },
         "rp_id": { "type": "string", "minLength": 1, "maxLength": 253 },
         "presence": { "type": "string", "enum": ["up", "uv"] },
@@ -2193,17 +2900,8 @@
           "if": { "required": ["profile"], "properties": { "profile": { "const": "curator_v2" } } },
           "then": {
             "properties": {
-              "object_type": {
-                "not": {
-                  "enum": [
-                    "seallink-invocation/1",
-                    "seallink-session-open/1",
-                    "seallink-grant/1",
-                    "seallink-receipt/1",
-                    "seallink-guardian-approval/1"
-                  ]
-                }
-              },
+              "object_type": { "pattern": "^curator-[a-z0-9-]+/[1-9][0-9]{0,3}$" },
+              "domain_separator": { "enum": ["curator-v2", "git"] },
               "preimage_mode": { "enum": ["h_tag512_64", "git_sshsig"] }
             }
           }
@@ -2217,7 +2915,7 @@
       "required": ["key_id", "profile", "signature", "signature_encoding", "custody_tier"],
       "properties": {
         "key_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
-        "profile": { "type": "string", "enum": ["seallink_v1", "curator_v2"] },
+        "profile": { "type": "string", "enum": ["seallink_v1", "seallink_v2", "curator_v2"] },
         "alg": {
           "type": "string",
           "enum": [

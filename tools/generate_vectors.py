@@ -41,11 +41,13 @@ from _draft10_w5b_vectors import build_draft10_w5b_security_cases  # noqa: E402
 from _draft11_vectors import build_draft11_cases  # noqa: E402
 from _draft12_vectors import build_draft12_cases  # noqa: E402
 from _draft13_vectors import build_draft13_cases  # noqa: E402
+from _draft14_vectors import build_draft14_cases  # noqa: E402
 from _draft10_w5_mutation_vectors import build_draft10_w5_mutation_cases  # noqa: E402
 from _go_vendor_fixtures import XCRYPTO_SHA3_V0380_FILES, XSYS_CPU_V0430_FILES, XSYS_UNIX_V0430_FILES  # noqa: E402
-from _pqc_kats import DRAFT5_KATS, DRAFT6_KATS, PQC_KATS  # noqa: E402
+from _pqc_kats import DRAFT14_WIRE, DRAFT5_KATS, DRAFT6_KATS, PQC_KATS  # noqa: E402
 
 ALL_PLATFORMS = ["linux", "darwin", "windows"]
+COMMANDS = {c["verb"]: c for c in vx.load_json(ROOT / "registry/commands.json")["commands"]}
 
 
 def _with_real_lock_digest(doc: dict[str, Any]) -> dict[str, Any]:
@@ -153,15 +155,31 @@ def case(
     legacy_p1: str | None = None,
     positive_control_id: str | None = None,
 ) -> dict[str, Any]:
-    # RUNNERS §4.4 assigns shared proof operations and the host protocol
-    # primitives to Core. Preserve the extra profile citations as evidence.
-    if runner == "trust_proof_gate" and inputs.get("op") != "verify_trust_ticket":
-        core_rule = "CR-WIRE-005" if inputs.get("op", "").startswith("merkle_") else "CR-WIRE-007"
-        module, conformance_class = "core", "core-store"
-        rule_ids = list(dict.fromkeys([*(rule_ids or []), core_rule]))
-    elif runner == "provider_gate" and inputs.get("op") == "session_host_op":
-        module, conformance_class = "core", "core-launch"
-        rule_ids = list(dict.fromkeys([*(rule_ids or []), "CR-PROV-008"]))
+    # Responsibility follows the exercised contract, regardless of the
+    # profile that supplied the original example (RUNNERS §§4.3–4.4).
+    op = inputs.get("op")
+    if runner == "trust_proof_gate":
+        if op in ("gatekeeper_eval", "provider_verdict"):
+            module, conformance_class = "core", "core-store"
+            rule_ids = list(dict.fromkeys([*(rule_ids or []), "CR-PLCY-007"]))
+        elif op in ("merkle_inclusion", "merkle_consistency", "smt256_verify", "witness_quorum"):
+            module, conformance_class = "registry-service-v1", "optional-module"
+            rule_ids = list(dict.fromkeys([*(rule_ids or []), "PR-REGS-003"]))
+    elif runner == "provider_gate" and op == "session_host_op":
+        if set(inputs) <= {"op", "host_op", "recorded_argv", "executed_argv", "payload_bytes"}:
+            inputs = dict(inputs, op="host_client_frame")
+            module, conformance_class = "core", "core-launch"
+            rule_ids = list(dict.fromkeys([*(rule_ids or []), "CR-PROV-008"]))
+        else:
+            module, conformance_class = "session-host-v1", "optional-module"
+            rule_ids = list(dict.fromkeys([*(rule_ids or []), "PR-SESS-002"]))
+    # Generic CLI envelope decoding follows the command's minimum class.
+    # Live feature behavior remains a separate module obligation.
+    doc = inputs.get("doc")
+    if runner == "wire_validate" and module == "core" and isinstance(doc, dict) and doc.get("type") == "curator-cli-envelope/2":
+        command = COMMANDS.get(doc.get("verb"))
+        if command:
+            conformance_class = "core-launch" if command["min_class"] == "core-launch" else "core-store"
     obj: dict[str, Any] = {
         "case_id": case_id,
         "module": module,
@@ -2077,6 +2095,14 @@ def build_providers_suite(ctx: vx.FixtureContext) -> dict[str, Any]:
             rule_ids=["CR-PROV-001"],
         ),
         case(
+            "d14a-03-host-frame-exact", "provider_gate",
+            "Client validates a bounded frame and exact ordered argv before host operation",
+            {"op": "host_client_frame", "payload_bytes": 512, "recorded_argv": ["claude", "--a", "--b"],
+             "executed_argv": ["claude", "--a", "--b"]},
+            {"verdict": "admit", "refusal_code": None, "outputs": {"argv_exact": True, "idempotent_replay": False}},
+            rule_ids=["CR-PROV-008"],
+        ),
+        case(
             "session-host-refuse-payload-over-64kib",
             "provider_gate",
             "session-host/1 message exceeding 64 KiB cap refuses WIRE_SIZE (HARVEST-CURATOR-RUN A2)",
@@ -2084,7 +2110,7 @@ def build_providers_suite(ctx: vx.FixtureContext) -> dict[str, Any]:
             {"verdict": "refuse", "refusal_code": "WIRE_SIZE"},
             module="session-host-v1",
             rule_ids=["CR-PROV-002", "CR-PROV-008"],
-            positive_control_id="session-host-admit-exact-launch",
+            positive_control_id="d14a-03-host-frame-exact",
         ),
         case(
             "session-host-refuse-missing-frozen-capability",
@@ -2149,7 +2175,7 @@ def build_providers_suite(ctx: vx.FixtureContext) -> dict[str, Any]:
             {"verdict": "refuse", "refusal_code": "PROVIDER_PROTOCOL_ERROR"},
             module="session-host-v1",
             rule_ids=["CR-PROV-008"],
-            positive_control_id="session-host-admit-exact-launch",
+            positive_control_id="d14a-03-host-frame-exact",
         ),
         case(
             "session-host-admit-exact-launch",
@@ -3169,8 +3195,8 @@ def build_security_conformance_suite(ctx: vx.FixtureContext) -> dict[str, Any]:
     smt_denial_key = f"target:{h_a}|*"
     smt_derived_key = hashlib.sha256(smt_denial_key.encode("utf-8")).digest()
     smt_empty_bitmap = "00" * 32
-    smt_rev_content_addr = hashlib.sha256(b"seallink-log-revocation/1-example-seq7").hexdigest()
-    smt_rein_content_addr = hashlib.sha256(b"seallink-log-reinstatement/1-example-seq3").hexdigest()
+    smt_rev_content_addr = hashlib.sha256(b"curator-registry-log-revocation/2-example-seq7").hexdigest()
+    smt_rein_content_addr = hashlib.sha256(b"curator-registry-log-reinstatement/2-example-seq3").hexdigest()
 
     def _smt256_root(state: str, content_addr_hex: str | None = None, siblings_by_level: dict[int, bytes] | None = None) -> str:
         if state == "absent":
@@ -3316,8 +3342,8 @@ def build_security_conformance_suite(ctx: vx.FixtureContext) -> dict[str, Any]:
         "witness_signatures": [{"alg": "ml-dsa-87", "key_id": "witness-1", "sig": "A" * 86}],
     }
 
-    valid_seallink_ticket = {
-        "type": "seallink-ticket/1",
+    valid_ticket_ref = {
+        "type": "curator-trust-ticket-ref/2",
         "seallink_spec_version": "1.0.0",
         "verification_tier": "tier2_spv",
         "target_sha256": h_a,
@@ -3327,20 +3353,7 @@ def build_security_conformance_suite(ctx: vx.FixtureContext) -> dict[str, Any]:
         "ticket_digest": d_a,
     }
 
-    valid_seallink_release = {
-        "payload": {
-            "type": "seallink-release/1",
-            "log_id": h_a,
-            "release_id": h_b,
-            "publisher_key_id": "pub-1",
-            "artifact": {"scheme": "sha256", "digest": h_a},
-            "issued_at_unix": 1765000000,
-        },
-        "signatures": {
-            "policy": {"alg": "ml-dsa-65", "m": 1, "pks": [PQC_KATS["ml-dsa-65"]["pubkey"]]},
-            "sigs": [{"i": 0, "sig": PQC_KATS["ml-dsa-65"]["sig"]}],
-        },
-    }
+    valid_registry_release = copy.deepcopy(DRAFT14_WIRE["release"])
 
     cases = [
         # --- Legacy P1 G12-C35 (PROFILE-tool-provisioning-v1) ---
@@ -3807,7 +3820,7 @@ def build_security_conformance_suite(ctx: vx.FixtureContext) -> dict[str, Any]:
             rule_ids=["PR-ASSH-003"],
             positive_control_id="attended-ssh-admit-qualified-interactive-tty",
         ),
-        # --- PROFILE-registry-service-v1 & PROFILE-seallink-trust-v1 ---
+        # --- PROFILE-registry-service-v1 & PROFILE-seallink-artifact-v1 ---
         case(
             "registry-checkpoint-valid-schema",
             "wire_validate",
@@ -3820,27 +3833,27 @@ def build_security_conformance_suite(ctx: vx.FixtureContext) -> dict[str, Any]:
         case(
             "seallink-ticket-ref-valid-schema",
             "wire_validate",
-            "SealLink seallink-ticket/1 (Tier-2 SPV) passes exact #/$defs/SealLinkTicketRef schema",
-            {"doc": valid_seallink_ticket, "enabled_modules": ["core", "registry-service-v1", "seallink-trust-v1"]},
-            {"verdict": "admit", "refusal_code": None, "outputs": {"type": "seallink-ticket/1"}},
-            module="seallink-trust-v1",
+            "SealLink curator-trust-ticket-ref/2 (Tier-2 SPV) passes exact #/$defs/TrustTicketRef schema",
+            {"doc": valid_ticket_ref, "enabled_modules": ["core", "seallink-artifact-v1"]},
+            {"verdict": "admit", "refusal_code": None, "outputs": {"type": "curator-trust-ticket-ref/2"}},
+            module="seallink-artifact-v1",
             rule_ids=["PR-SLNK-004"],
         ),
         case(
             "seallink-release-refuse-null-optional-member",
             "wire_validate",
-            "Signed seallink-release/1 encoding null instead of absent optional member refuses WIRE_MEMBER (SL-WIRE-004..006)",
+            "Signed curator-registry-release/2 encoding null instead of absent optional member refuses WIRE_MEMBER (SL-WIRE-004..006)",
             {
                 "doc": {
-                    "payload": {**valid_seallink_release["payload"], "version": None},
-                    "signatures": valid_seallink_release["signatures"],
+                    "payload": {**valid_registry_release["payload"], "version": None},
+                    "signatures": valid_registry_release["signatures"],
                 },
-                "enabled_modules": ["core", "registry-service-v1", "seallink-trust-v1"],
+                "enabled_modules": ["core", "registry-service-v1", "seallink-artifact-v1"],
             },
             {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
-            module="seallink-trust-v1",
-            rule_ids=["PR-SLNK-003"],
-            positive_control_id="seallink-ticket-ref-valid-schema",
+            module="registry-service-v1",
+            rule_ids=["PR-REGS-002"],
+            positive_control_id="sec-med02-seallink-release-admitted-under-registry-service-alone",
         ),
         case(
             "registry-merkle-inclusion-admit",
@@ -3932,7 +3945,7 @@ def build_security_conformance_suite(ctx: vx.FixtureContext) -> dict[str, Any]:
             "Policy requiring Tier-2 SPV refuses Tier-1 ChainView ticket with ARTIFACT_POLICY_DENIED",
             {"op": "gatekeeper_eval", "min_verification_tier": "tier2_spv", "observed_verification_tier": "tier1_chainview", "notary_verdicts": ["pass"], "quorum": 1},
             {"verdict": "refuse", "refusal_code": "ARTIFACT_POLICY_DENIED"},
-            module="seallink-trust-v1",
+            module="seallink-artifact-v1",
             rule_ids=["PR-SLNK-004"],
             positive_control_id="sec-d9-pos-gatekeeper-eval-core-admit",
         ),
@@ -4044,7 +4057,7 @@ def build_security_conformance_suite(ctx: vx.FixtureContext) -> dict[str, Any]:
             {"verdict": "refuse", "refusal_code": "SESSION_OPERATION_CONFLICT"},
             module="session-host-v1",
             rule_ids=["CR-PROV-008", "PR-SESS-002"],
-            positive_control_id="session-host-admit-exact-65536-byte-payload",
+            positive_control_id="d11-host-deliver",
         ),
         case(
             "session-identity-held-refuses",
@@ -5285,9 +5298,9 @@ def build_security_conformance_suite(ctx: vx.FixtureContext) -> dict[str, Any]:
         case(
             "sec-med02-seallink-release-admitted-under-registry-service-alone",
             "wire_validate",
-            "MED-02: seallink-release/1 admitted with ONLY registry-service-v1 enabled (without seallink-trust-v1)",
-            {"doc": valid_seallink_release, "enabled_modules": ["core", "registry-service-v1"]},
-            {"verdict": "admit", "refusal_code": None, "outputs": {"type": "seallink-release/1"}},
+            "MED-02: curator-registry-release/2 admitted with ONLY registry-service-v1 enabled (without seallink-artifact-v1)",
+            {"doc": valid_registry_release, "enabled_modules": ["core", "registry-service-v1"]},
+            {"verdict": "admit", "refusal_code": None, "outputs": {"type": "curator-registry-release/2"}},
             module="registry-service-v1",
             rule_ids=["CR-WIRE-009", "PR-REGS-001"],
         ),
@@ -8038,7 +8051,7 @@ def build_security_conformance_suite(ctx: vx.FixtureContext) -> dict[str, Any]:
             {
                 "alg": "ecdsa-secp256k1-bip66",
                 "min_suite": "transitional",
-                "enabled_modules": ["core", "seallink-trust-v1", "legacy-ecc-v1"],
+                "enabled_modules": ["core", "seallink-artifact-v1", "legacy-ecc-v1"],
             },
             {"verdict": "refuse", "refusal_code": "CRYPTO_ALG_UNSUPPORTED"},
             rule_ids=["CR-WIRE-007"],
@@ -8416,8 +8429,8 @@ def build_security_conformance_suite(ctx: vx.FixtureContext) -> dict[str, Any]:
             smt_sib_255=smt_sib_255,
             smt_sib_7=smt_sib_7,
             smt_reinstated_2sib_root=smt_reinstated_2sib_root,
-            valid_seallink_release=valid_seallink_release,
-            valid_seallink_ticket=valid_seallink_ticket,
+            valid_registry_release=valid_registry_release,
+            valid_ticket_ref=valid_ticket_ref,
             valid_mcp_lock=valid_mcp_lock,
             valid_core_lock=valid_core_lock,
             valid_reg_ckpt=valid_reg_ckpt,
@@ -8578,6 +8591,7 @@ def build_security_conformance_suite(ctx: vx.FixtureContext) -> dict[str, Any]:
     cases.extend(build_draft11_cases(case, cases))
     cases.extend(build_draft12_cases(case, cases))
     cases.extend(build_draft13_cases(case, cases))
+    cases.extend(build_draft14_cases(case, cases))
     return {
         "protocol": "Curator",
         "version": ctx.cfg["version"],
@@ -8622,8 +8636,8 @@ def _build_draft4_cases(
     smt_sib_255: bytes,
     smt_sib_7: bytes,
     smt_reinstated_2sib_root: str,
-    valid_seallink_release: dict[str, Any],
-    valid_seallink_ticket: dict[str, Any],
+    valid_registry_release: dict[str, Any],
+    valid_ticket_ref: dict[str, Any],
     valid_mcp_lock: dict[str, Any],
     valid_core_lock: dict[str, Any],
     valid_reg_ckpt: dict[str, Any],
@@ -8843,7 +8857,7 @@ def _build_draft4_cases(
             {
                 "alg": "bip340",
                 "min_suite": "transitional",
-                "enabled_modules": ["core", "legacy-ecc-v1", "registry-service-v1", "seallink-trust-v1"],
+                "enabled_modules": ["core", "legacy-ecc-v1", "registry-service-v1", "seallink-artifact-v1"],
             },
             {"verdict": "refuse", "refusal_code": "CRYPTO_ALG_UNSUPPORTED"},
             rule_ids=["CR-WIRE-007"],
@@ -8872,51 +8886,24 @@ def _build_draft4_cases(
         case(
             "sec-d4-seallink-notary-wrapped-valid",
             "wire_validate",
-            "Draft.4: Wrapped seallink-notary/1 envelope with real ML-DSA-65 base64url policy validates cleanly",
+            "Draft.4: Wrapped curator-registry-notary/2 envelope with real ML-DSA-65 base64url policy validates cleanly",
             {
-                "doc": {
-                    "payload": {
-                        "type": "seallink-notary/1",
-                        "log_id": h_a,
-                        "act_id": h_b,
-                        "notary_key_id": "notary-1",
-                        "target_sha256": h_a,
-                        "claims": [{"claim_id": "reproducible-build", "verdict": "pass"}],
-                        "issued_at_unix": 1765000000,
-                    },
-                    "signatures": {
-                        "policy": {"alg": "ml-dsa-65", "m": 1, "pks": [kat_mldsa65["pubkey"]]},
-                        "sigs": [{"i": 0, "sig": kat_mldsa65["sig"]}],
-                    },
-                },
+                "doc": copy.deepcopy(DRAFT14_WIRE["notary"]),
                 "enabled_modules": ["core", "registry-service-v1"],
             },
-            {"verdict": "admit", "refusal_code": None, "outputs": {"type": "seallink-notary/1"}},
+            {"verdict": "admit", "refusal_code": None, "outputs": {"type": "curator-registry-notary/2"}},
             module="registry-service-v1",
             rule_ids=["PR-REGS-002"],
         ),
         case(
             "sec-d4-seallink-log-revocation-and-reinstatement-wrapped-valid",
             "wire_validate",
-            "Draft.4: Wrapped seallink-log-reinstatement/1 (state_seq=2 with prev_record_id) validates cleanly",
+            "Draft.4: Wrapped curator-registry-log-reinstatement/2 (state_seq=2 with prev_record_id) validates cleanly",
             {
-                "doc": {
-                    "payload": {
-                        "type": "seallink-log-reinstatement/1",
-                        "log_id": h_a,
-                        "denial_key": smt_denial_key,
-                        "state_seq": 2,
-                        "prev_record_id": h_b,
-                        "issued_at_unix": 1765000100,
-                    },
-                    "signatures": {
-                        "policy": {"alg": "ml-dsa-65", "m": 1, "pks": [kat_mldsa65["pubkey"]]},
-                        "sigs": [{"i": 0, "sig": kat_mldsa65["sig"]}],
-                    },
-                },
+                "doc": copy.deepcopy(DRAFT14_WIRE["reinstate"]),
                 "enabled_modules": ["core", "registry-service-v1"],
             },
-            {"verdict": "admit", "refusal_code": None, "outputs": {"type": "seallink-log-reinstatement/1"}},
+            {"verdict": "admit", "refusal_code": None, "outputs": {"type": "curator-registry-log-reinstatement/2"}},
             module="registry-service-v1",
             rule_ids=["PR-REGS-002"],
         ),
@@ -8926,10 +8913,12 @@ def _build_draft4_cases(
             "Draft.4: PQ-ONLY ThresholdPolicy rejects classical p256 at JSON Schema level with WIRE_MEMBER",
             {
                 "doc": {
-                    "payload": valid_seallink_release["payload"],
+                    "payload": valid_registry_release["payload"],
                     "signatures": {
-                        "policy": {"alg": "p256", "m": 1, "pks": ["A" * 86]},
-                        "sigs": [{"i": 0, "sig": "A" * 86}],
+                        "policy": {"alg": "p256", "m": 1, "pks": [pqc.b64url_encode(pqc.p256_pubkey_from_priv(23))]},
+                        "sigs": [{"i": 0, "sig": pqc.b64url_encode(pqc.p256_sign_prehash(
+                            23, pqc.h_tag("curator-registry-release/2", vx.jcs(valid_registry_release["payload"]))
+                        ))}],
                     },
                 },
                 "enabled_modules": ["core", "registry-service-v1"],
@@ -8942,22 +8931,9 @@ def _build_draft4_cases(
         case(
             "sec-d4-seallink-reinstatement-seq1-refused",
             "wire_validate",
-            "Draft.4: seallink-log-reinstatement/1 with state_seq=1 (< 2) refuses WIRE_MEMBER",
+            "Draft.4: curator-registry-log-reinstatement/2 with state_seq=1 (< 2) refuses WIRE_MEMBER",
             {
-                "doc": {
-                    "payload": {
-                        "type": "seallink-log-reinstatement/1",
-                        "log_id": h_a,
-                        "denial_key": smt_denial_key,
-                        "state_seq": 1,
-                        "prev_record_id": h_b,
-                        "issued_at_unix": 1765000100,
-                    },
-                    "signatures": {
-                        "policy": {"alg": "ml-dsa-65", "m": 1, "pks": [kat_mldsa65["pubkey"]]},
-                        "sigs": [{"i": 0, "sig": kat_mldsa65["sig"]}],
-                    },
-                },
+                "doc": copy.deepcopy(DRAFT14_WIRE["bad_seq"]),
                 "enabled_modules": ["core", "registry-service-v1"],
             },
             {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
@@ -9008,12 +8984,12 @@ def _build_draft4_cases(
                             vx.jcs_encode({
                                 "operation": "verify-signature",
                                 "payload": {
-                                    "domain_tag": "seallink-release/1",
-                                    "domain_prefix": "seallink-v1",
+                                    "domain_tag": "curator-registry-release/2",
+                                    "domain_prefix": "curator-v2",
                                     "required_role": "release_issuer",
-                                    "message_bytes_b64": base64.urlsafe_b64encode(bytes.fromhex(kat_mldsa65["digest_hex"])).decode("ascii").rstrip("="),
-                                    "signature": {"alg": "ml-dsa-65", "key_id": "pub-1", "sig": kat_mldsa65["sig"]},
-                                    "anchor": {"key_id": "pub-1", "alg": "ml-dsa-65", "pubkey": kat_mldsa65["pubkey"], "roles": ["release_issuer"]},
+                                    "message_bytes_b64": base64.urlsafe_b64encode(bytes.fromhex(DRAFT5_KATS["e2e_registry_release"]["digest_hex"])).decode("ascii").rstrip("="),
+                                    "signature": {"alg": "ml-dsa-65", "key_id": "pub-1", "sig": DRAFT5_KATS["e2e_registry_release"]["sig"]},
+                                    "anchor": {"key_id": "pub-1", "alg": "ml-dsa-65", "pubkey": DRAFT5_KATS["e2e_registry_release"]["pubkey"], "roles": ["release_issuer"]},
                                     "crypto_policy": {"min_suite": "pqc-only", "min_pq_category": 3},
                                     "now_utc": 1765000000,
                                 },
@@ -9021,12 +8997,12 @@ def _build_draft4_cases(
                         ).hexdigest(),
                     },
                     "payload": {
-                        "domain_tag": "seallink-release/1",
-                        "domain_prefix": "seallink-v1",
+                        "domain_tag": "curator-registry-release/2",
+                        "domain_prefix": "curator-v2",
                         "required_role": "release_issuer",
-                        "message_bytes_b64": base64.urlsafe_b64encode(bytes.fromhex(kat_mldsa65["digest_hex"])).decode("ascii").rstrip("="),
-                        "signature": {"alg": "ml-dsa-65", "key_id": "pub-1", "sig": kat_mldsa65["sig"]},
-                        "anchor": {"key_id": "pub-1", "alg": "ml-dsa-65", "pubkey": kat_mldsa65["pubkey"], "roles": ["release_issuer"]},
+                        "message_bytes_b64": base64.urlsafe_b64encode(bytes.fromhex(DRAFT5_KATS["e2e_registry_release"]["digest_hex"])).decode("ascii").rstrip("="),
+                        "signature": {"alg": "ml-dsa-65", "key_id": "pub-1", "sig": DRAFT5_KATS["e2e_registry_release"]["sig"]},
+                        "anchor": {"key_id": "pub-1", "alg": "ml-dsa-65", "pubkey": DRAFT5_KATS["e2e_registry_release"]["pubkey"], "roles": ["release_issuer"]},
                         "crypto_policy": {"min_suite": "pqc-only", "min_pq_category": 3},
                         "now_utc": 1765000000,
                     },
@@ -9244,12 +9220,12 @@ def _build_draft4_cases(
             positive_control_id="sec-d4-skill-monorepo-source-self-admit",
         ),
         case(
-            "sec-d4-module-transitive-requires-missing-refused",
+            "sec-d4-ticket-ref-module-missing-refused",
             "wire_validate",
-            "Draft.4: Enabling seallink-trust-v1 WITHOUT its transitive prerequisite registry-service-v1 refuses MODULE_UNSUPPORTED",
-            {"doc": valid_seallink_ticket, "enabled_modules": ["core", "seallink-trust-v1"]},
+            "Draft.4: A local ticket reference without seallink-artifact-v1 refuses MODULE_UNSUPPORTED",
+            {"doc": valid_ticket_ref, "enabled_modules": ["core", "registry-service-v1"]},
             {"verdict": "refuse", "refusal_code": "MODULE_UNSUPPORTED"},
-            module="seallink-trust-v1",
+            module="seallink-artifact-v1",
             rule_ids=["CR-WIRE-009", "PR-SLNK-004"],
             positive_control_id="seallink-ticket-ref-valid-schema",
         ),

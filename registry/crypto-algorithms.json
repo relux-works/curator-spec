@@ -1,7 +1,7 @@
 {
-  "$comment": "Curator v2 Authoritative Cryptographic Algorithm Registry (SPEC-01, DEC-28 self-contained PQC v4 parity with zero external tag pin). Exact 7 Core mti_pq algorithms (ml-dsa-44, ml-dsa-65, ml-dsa-87, slh-dsa-sha2-128s, slh-dsa-sha2-192s, p256+ml-dsa-65, ssh-mldsa44-ed25519) encoded strictly as unpadded RFC 4648 §5 base64url with canonical zero trailing bits, signing over 64-byte signing_digest_512 = H_tag512(record_type, JCS(body)) (or SHA512(M_git) for Core-native Git SSHSIG). ALL L2 roles (grant/cred/notary/release, checkpoints, qualifications) are 100% Post-Quantum ONLY by default. bip340 is completely removed from ALL L2 signatures. Classical secp256k1 (ecdsa-secp256k1-bip66) is strictly isolated inside the optional seallink-trust-v1 Namecoin L1 UTXO layer where L2 role policies publish strictly as {'p': '<sha256_of_JCS(ThresholdPolicy)>'}. Transport KEM uses ml-kem-768 / x25519+ml-kem-768.",
+  "$comment": "Curator v2 Authoritative Cryptographic Algorithm Registry (SPEC-01, DEC-28 self-contained PQC v4 parity with zero external tag pin). Exact 7 Core mti_pq algorithms (ml-dsa-44, ml-dsa-65, ml-dsa-87, slh-dsa-sha2-128s, slh-dsa-sha2-192s, p256+ml-dsa-65, ssh-mldsa44-ed25519) encoded strictly as unpadded RFC 4648 §5 base64url with canonical zero trailing bits, signing over 64-byte signing_digest_512 = H_tag512(record_type, JCS(body)) (or SHA512(M_git) for Core-native Git SSHSIG). ALL L2 roles (grant/cred/notary/release, checkpoints, qualifications) are 100% Post-Quantum ONLY by default. bip340 is completely removed from ALL L2 signatures. Classical secp256k1 (ecdsa-secp256k1-bip66) is strictly isolated inside the optional seallink-artifact-v1 Namecoin L1 UTXO layer where L2 role policies publish strictly as {'p': '<sha256_of_JCS(ThresholdPolicy)>'}. Transport KEM uses ml-kem-768 / x25519+ml-kem-768.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.13",
+  "version": "2.0.0-draft.14",
   "suite_tier_order": ["transitional", "pqc-or-hybrid", "pqc-only"],
   "algorithms": [
     {
@@ -360,7 +360,7 @@
       "crypto_family": "classical",
       "status": "optional_module",
       "curator_pqc_status": "l1_ledger_binding",
-      "module": "seallink-trust-v1",
+      "module": "seallink-artifact-v1",
       "suite_tier": "transitional",
       "pq_category": 0,
       "encoding": "hex",
@@ -457,7 +457,7 @@
       "crypto_family": "hash",
       "status": "optional_module",
       "curator_pqc_status": "l1_ledger_binding",
-      "module": "seallink-trust-v1",
+      "module": "seallink-artifact-v1",
       "suite_tier": "transitional",
       "pq_category": 0,
       "encoding": "hex",

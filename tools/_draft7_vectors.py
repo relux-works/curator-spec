@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 import _vector_expectations as vx
-from _pqc_kats import DRAFT5_KATS, DRAFT6_KATS, DRAFT7_TRUST_TICKET_KATS, PQC_KATS
+from _pqc_kats import DRAFT14_EVIDENCE, DRAFT14_THRESHOLD, DRAFT14_WIRE, DRAFT5_KATS, DRAFT6_KATS, DRAFT7_TRUST_TICKET_KATS, PQC_KATS
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -604,15 +604,15 @@ def build_draft7_security_cases(
                     "operation_id": "a" * 32,
                     "deadline_ms": 10000,
                     "binding": {"request_digest": "sha256:" + hashlib.sha256(vx.jcs_encode({"operation": "verify-signature", "payload": {
-                        "domain_tag": "seallink-release/1",
-                        "domain_prefix": "seallink-v1",
+                        "domain_tag": "curator-registry-release/2",
+                        "domain_prefix": "curator-v2",
                         "required_role": "release_issuer",
-                        "message_bytes_b64": base64.urlsafe_b64encode(bytes.fromhex(kat_m65["digest_hex"])).decode("ascii").rstrip("="),
-                        "signature": {"alg": "ml-dsa-65", "key_id": "pub-1", "sig": kat_m65["sig"]},
+                        "message_bytes_b64": base64.urlsafe_b64encode(bytes.fromhex(DRAFT5_KATS["e2e_registry_release"]["digest_hex"])).decode("ascii").rstrip("="),
+                        "signature": {"alg": "ml-dsa-65", "key_id": "pub-1", "sig": DRAFT5_KATS["e2e_registry_release"]["sig"]},
                         "anchor": {
                             "key_id": "pub-1",
                             "alg": "ml-dsa-65",
-                            "pubkey": kat_m65["pubkey"],
+                            "pubkey": DRAFT5_KATS["e2e_registry_release"]["pubkey"],
                             "roles": ["release_issuer"],
                             "not_before_unix": 2000,
                             "not_after_unix": 1000,
@@ -620,15 +620,15 @@ def build_draft7_security_cases(
                         "crypto_policy": {"min_suite": "pqc-only", "enabled_modules": ["core"]},
                     }}).encode("utf-8")).hexdigest()},
                     "payload": {
-                        "domain_tag": "seallink-release/1",
-                        "domain_prefix": "seallink-v1",
+                        "domain_tag": "curator-registry-release/2",
+                        "domain_prefix": "curator-v2",
                         "required_role": "release_issuer",
-                        "message_bytes_b64": base64.urlsafe_b64encode(bytes.fromhex(kat_m65["digest_hex"])).decode("ascii").rstrip("="),
-                        "signature": {"alg": "ml-dsa-65", "key_id": "pub-1", "sig": kat_m65["sig"]},
+                        "message_bytes_b64": base64.urlsafe_b64encode(bytes.fromhex(DRAFT5_KATS["e2e_registry_release"]["digest_hex"])).decode("ascii").rstrip("="),
+                        "signature": {"alg": "ml-dsa-65", "key_id": "pub-1", "sig": DRAFT5_KATS["e2e_registry_release"]["sig"]},
                         "anchor": {
                             "key_id": "pub-1",
                             "alg": "ml-dsa-65",
-                            "pubkey": kat_m65["pubkey"],
+                            "pubkey": DRAFT5_KATS["e2e_registry_release"]["pubkey"],
                             "roles": ["release_issuer"],
                             "not_before_unix": 2000,
                             "not_after_unix": 1000,
@@ -731,28 +731,22 @@ def build_draft7_security_cases(
             "Draft.7 W1.4: SealLinkThresholdPolicy slh-dsa-sha2-192s with 5 pks (> max_n=4) refuses WIRE_MEMBER",
             {
                 "doc": {
-                    "payload": {
-                        "type": "seallink-release/1",
-                        "release_id": h_a,
-                        "log_id": h_a,
-                        "artifact": {"scheme": "sha256", "digest": h_b},
-                        "issued_at_unix": 1765000000,
-                    },
+                    "payload": copy.deepcopy(DRAFT14_WIRE["release"]["payload"]),
                     "signatures": {
                         "policy": {
                             "alg": "slh-dsa-sha2-192s",
                             "m": 1,
-                            "pks": [kat_slh192["pubkey"]] * 5,
+                            "pks": [DRAFT14_THRESHOLD["slh-dsa-sha2-192s"]["pubkey"]] * 5,
                         },
-                        "sigs": [{"i": 0, "sig": kat_slh192["sig"]}],
+                        "sigs": [{"i": 0, "sig": DRAFT14_THRESHOLD["slh-dsa-sha2-192s"]["sig"]}],
                     },
                 },
-                "enabled_modules": ["core", "registry-service-v1", "seallink-trust-v1"],
+                "enabled_modules": ["core", "registry-service-v1"],
             },
             {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
-            module="seallink-trust-v1",
+            module="registry-service-v1",
             rule_ids=["CR-WIRE-007", "PR-REGS-002"],
-            positive_control_id="seallink-ticket-ref-valid-schema",
+            positive_control_id="sec-med02-seallink-release-admitted-under-registry-service-alone",
         ),
         case_fn(
             "sec-d7-wire-verify-sig-resp-invalid-missing-refusal-code",
@@ -778,37 +772,7 @@ def build_draft7_security_cases(
             "sec-d7-wire-rc1-evidence-valid-admit",
             "wire_validate",
             "Draft.7 W1.5 (DEC-12): Closed curator-rc1-evidence/2 bundle validates cleanly against Draft 2020-12 schema",
-            {
-                "doc": {
-                    "type": "curator-rc1-evidence/2",
-                    "version": "2.0.0-draft.8",
-                    "repo_commit_locator": "a" * 40,
-                    "normative_tree_sha256": h_a,
-                    "vectors_tree_sha256": h_b,
-                    "canonical_ndjson_sha256": h_bin,
-                    "differential_digest_sha256": h_a,
-                    "implementations": {
-                        "curator-go": {
-                            "status": "pass",
-                            "conformance_class": "all",
-                            "canonical_ndjson_sha256": h_bin,
-                            "differential_scenarios_passed": 15,
-                            "crossover_relay_status": "pass",
-                        },
-                        "curator-py": {
-                            "status": "pass",
-                            "conformance_class": "core-store",
-                            "canonical_ndjson_sha256": h_b,
-                            "differential_scenarios_passed": 15,
-                            "crossover_relay_status": "pass",
-                        },
-                    },
-                    "attestations": [
-                        {"signer_id": "signer-pq", "alg": "ml-dsa-87", "sig": kat_m87["sig"]},
-                        {"signer_id": "signer-ssh", "alg": "ssh-mldsa44-ed25519", "sig": kat_ssh["sig"]},
-                    ],
-                }
-            },
+            {"doc": copy.deepcopy(DRAFT14_EVIDENCE)},
             {"verdict": "admit", "refusal_code": None, "outputs": {"type": "curator-rc1-evidence/2"}},
             rule_ids=["CR-WIRE-002", "CR-ARCH-010"],
         ),
@@ -2991,7 +2955,11 @@ def build_draft7_security_cases(
             "sec-d7-cli-data-plan-admit",
             "wire_validate",
             "Draft.7 W3.5 (DEC-10): curator-cli-envelope/2 verb='plan' with closed CliDataPlan admits",
-            {"doc": _cli_env("plan", {"plan_digest": d_a, "launch_id": "b" * 32, "generation_digest": d_b, "lock_digest": d_a})},
+            {"doc": _cli_env("plan", {
+                **{k: _base_launch_spec()[k] for k in ("plan_digest", "launch_id", "generation_digest", "lock_digest")},
+                "requested_policy": {"requested_containment_tier": "tier0_uncontained", "requested_custody_tier": "tier0_ephemeral_memory"},
+                "available_capabilities": {"containment_tiers": ["tier0_uncontained"], "custody_tiers": ["tier0_ephemeral_memory"]},
+            })},
             {"verdict": "admit", "refusal_code": None, "outputs": {"type": "curator-cli-envelope/2"}},
             rule_ids=["CR-CLI-002"],
         ),
@@ -2999,7 +2967,7 @@ def build_draft7_security_cases(
             "sec-d7-cli-data-run-admit",
             "wire_validate",
             "Draft.7 W3.5 (DEC-10): curator-cli-envelope/2 verb='run' with closed CliDataExecOrRun admits",
-            {"doc": _cli_env("run", {"session_id": "ses-0123456789abcdef", "launch_id": "b" * 32, "lease_state": "bound", "child_exit_code": 0, "classified_as": "child_exit"})},
+            {"doc": _cli_env("run", {"session_id": "ses-0123456789abcdef", "launch_id": "b" * 32, "lease_state": "bound", "realized_custody_tier": "tier0_ephemeral_memory", "realized_containment_tier": "tier0_uncontained", "child_exit_code": 0, "classified_as": "child_exit"})},
             {"verdict": "admit", "refusal_code": None, "outputs": {"type": "curator-cli-envelope/2"}},
             rule_ids=["CR-CLI-002"],
         ),
@@ -3388,17 +3356,17 @@ def build_draft7_security_cases(
                     "payload": {
                         "artifact_identity": {"scheme": "sha256", "digest": h_a},
                         "ticket": tf,
-                        "seallink_ticket": {"type": "seallink-ticket/1"},
+                        "seallink_ticket": {"type": "curator-trust-ticket-ref/2"},
                         "trust_anchors": [{"key_id": "w1", "alg": "ml-dsa-65", "pubkey": kat_m65["pubkey"], "roles": ["registry_witness"]}],
                         "trust_state": {"type": "curator-trust-state/2", "anchor_set_digest": d_a, "log_high_water_marks": [], "durable_closures": []},
                         "crypto_policy": {"min_suite": "pqc-or-hybrid"},
                         "now_utc": 1765000000,
                     },
                 },
-                "enabled_modules": ["core", "registry-service-v1", "seallink-trust-v1"],
+                "enabled_modules": ["core", "registry-service-v1", "seallink-artifact-v1"],
             },
             {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
-            module="seallink-trust-v1",
+            module="seallink-artifact-v1",
             rule_ids=["CR-PROV-006"],
             positive_control_id="sec-d7-wire-verify-sig-crypto-policy-enabled-modules-admit",
         ),
@@ -3408,24 +3376,18 @@ def build_draft7_security_cases(
             "Draft.7 W1.4: SealLinkThresholdPolicy ml-dsa-87 with 13 pks (> max_n=12) refuses WIRE_MEMBER",
             {
                 "doc": {
-                    "payload": {
-                        "type": "seallink-release/1",
-                        "release_id": h_a,
-                        "log_id": h_a,
-                        "artifact": {"scheme": "sha256", "digest": h_b},
-                        "issued_at_unix": 1765000000,
-                    },
+                    "payload": copy.deepcopy(DRAFT14_WIRE["release"]["payload"]),
                     "signatures": {
-                        "policy": {"alg": "ml-dsa-87", "m": 1, "pks": [kat_m87["pubkey"]] * 13},
-                        "sigs": [{"i": 0, "sig": kat_m87["sig"]}],
+                        "policy": {"alg": "ml-dsa-87", "m": 1, "pks": [DRAFT14_THRESHOLD["ml-dsa-87"]["pubkey"]] * 13},
+                        "sigs": [{"i": 0, "sig": DRAFT14_THRESHOLD["ml-dsa-87"]["sig"]}],
                     },
                 },
-                "enabled_modules": ["core", "registry-service-v1", "seallink-trust-v1"],
+                "enabled_modules": ["core", "registry-service-v1"],
             },
             {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
-            module="seallink-trust-v1",
+            module="registry-service-v1",
             rule_ids=["CR-WIRE-007", "PR-REGS-002"],
-            positive_control_id="seallink-ticket-ref-valid-schema",
+            positive_control_id="sec-med02-seallink-release-admitted-under-registry-service-alone",
         ),
 
         # Wave 2 extended: SemVer prerelease, v1_translate agent-skill schema 6, BuildDriverBuildRequest, SSH port 22, mount_namespace_isolated, Skillfile self, Lock mcp missing mcp_pin
@@ -4012,7 +3974,7 @@ def build_draft7_security_cases(
                     "result_envelope": _re,
                     "created_at_unix": 1765000000,
                     "updated_at_unix": 1765000010,
-                })(_cli_env("run", {"session_id": "ses-0123456789abcdef", "launch_id": "b" * 32, "lease_state": "bound", "child_exit_code": 0, "classified_as": "child_exit"}))
+                })(_cli_env("run", {"session_id": "ses-0123456789abcdef", "launch_id": "b" * 32, "lease_state": "bound", "realized_custody_tier": "tier0_ephemeral_memory", "realized_containment_tier": "tier0_uncontained", "child_exit_code": 0, "classified_as": "child_exit"}))
             },
             {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
             rule_ids=["CR-CLI-001", "CR-WIRE-005"],
@@ -4129,7 +4091,7 @@ def build_draft7_security_cases(
             "sec-d7-cli-data-plan-missing-plan-digest-refused",
             "wire_validate",
             "Draft.7 W3.5 (DEC-10): CliDataPlan missing plan_digest refuses WIRE_MEMBER",
-            {"doc": _cli_env("plan", {"launch_id": "b" * 32, "generation_digest": d_b, "lock_digest": d_a})},
+            {"doc": _cli_env("plan", {"requested_policy": {"requested_containment_tier": "tier0_uncontained", "requested_custody_tier": "tier0_ephemeral_memory"}, "available_capabilities": {"containment_tiers": ["tier0_uncontained"], "custody_tiers": ["tier0_ephemeral_memory"]}, "launch_id": "b" * 32, "generation_digest": d_b, "lock_digest": d_a})},
             {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
             rule_ids=["CR-CLI-002"],
             positive_control_id="sec-d7-cli-data-plan-admit",
@@ -4138,7 +4100,7 @@ def build_draft7_security_cases(
             "sec-d7-cli-data-run-invalid-classified-as-refused",
             "wire_validate",
             "Draft.7 W3.5 (DEC-10): CliDataExecOrRun invalid classified_as refuses WIRE_MEMBER",
-            {"doc": _cli_env("run", {"session_id": "ses-0123456789abcdef", "launch_id": "b" * 32, "lease_state": "bound", "child_exit_code": 0, "classified_as": "bogus"})},
+            {"doc": _cli_env("run", {"session_id": "ses-0123456789abcdef", "launch_id": "b" * 32, "lease_state": "bound", "realized_custody_tier": "tier0_ephemeral_memory", "realized_containment_tier": "tier0_uncontained", "child_exit_code": 0, "classified_as": "bogus"})},
             {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"},
             rule_ids=["CR-CLI-002"],
             positive_control_id="sec-d7-cli-data-run-admit",

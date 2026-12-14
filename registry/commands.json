@@ -1,0 +1,1511 @@
+{
+  "$comment": "Authoritative verb inventory. SPEC-07 defines shared flags and conditional feature checks. A read-only invocation suppresses all mutation roots.",
+  "protocol": "Curator",
+  "version": "2.0.0-draft.14",
+  "commands": [
+    {
+      "verb": "status",
+      "canonical_verb": "profile status",
+      "min_class": "core-store",
+      "required_modules": [],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataStatus",
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "status [<profile>] [--check]"
+    },
+    {
+      "verb": "install",
+      "canonical_verb": "project install",
+      "min_class": "core-store",
+      "required_modules": [],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataInstallOrUpdate",
+      "mutates_state_roots": [
+        "manager-home",
+        "workspace",
+        "store"
+      ],
+      "cli_grammar_summary": "install [--dev]"
+    },
+    {
+      "verb": "update",
+      "canonical_verb": "project update",
+      "min_class": "core-store",
+      "required_modules": [],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataInstallOrUpdate",
+      "mutates_state_roots": [
+        "manager-home",
+        "workspace",
+        "store"
+      ],
+      "cli_grammar_summary": "update [--dev]"
+    },
+    {
+      "verb": "config get",
+      "canonical_verb": "config get",
+      "min_class": "core-store",
+      "required_modules": [],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataConfig",
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "config get <namespace> <key>"
+    },
+    {
+      "verb": "config set",
+      "canonical_verb": "config set",
+      "min_class": "core-store",
+      "required_modules": [],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataMutation",
+      "mutates_state_roots": [
+        "manager-home"
+      ],
+      "cli_grammar_summary": "config set <namespace> <key> <value>"
+    },
+    {
+      "verb": "config unset",
+      "canonical_verb": "config unset",
+      "min_class": "core-store",
+      "required_modules": [],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataMutation",
+      "mutates_state_roots": [
+        "manager-home"
+      ],
+      "cli_grammar_summary": "config unset <namespace> <key>"
+    },
+    {
+      "verb": "config effective",
+      "canonical_verb": "config effective",
+      "min_class": "core-store",
+      "required_modules": [],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataConfig",
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "config effective [<namespace> <key>]"
+    },
+    {
+      "verb": "profile install",
+      "canonical_verb": "profile install",
+      "min_class": "core-store",
+      "required_modules": [],
+      "read_only_mode": "flag_controlled",
+      "read_only_flags": [
+        "--dry-run"
+      ],
+      "supports_json": true,
+      "cli_data_schema": "CliDataInstallOrUpdate",
+      "mutates_state_roots": [
+        "manager-home",
+        "store",
+        "managed-home"
+      ],
+      "cli_grammar_summary": "profile install [<profile>] [--dry-run]"
+    },
+    {
+      "verb": "profile update",
+      "canonical_verb": "profile update",
+      "min_class": "core-store",
+      "required_modules": [],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataInstallOrUpdate",
+      "mutates_state_roots": [
+        "manager-home",
+        "store",
+        "managed-home"
+      ],
+      "cli_grammar_summary": "profile update [<profile>]"
+    },
+    {
+      "verb": "profile rollback",
+      "canonical_verb": "profile rollback",
+      "min_class": "core-launch",
+      "required_modules": [],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataMutation",
+      "mutates_state_roots": [
+        "manager-home",
+        "managed-home"
+      ],
+      "cli_grammar_summary": "profile rollback [<profile>]"
+    },
+    {
+      "verb": "profile list",
+      "canonical_verb": "profile list",
+      "min_class": "core-store",
+      "required_modules": [],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataInventory",
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "profile list"
+    },
+    {
+      "verb": "profile status",
+      "canonical_verb": "profile status",
+      "min_class": "core-store",
+      "required_modules": [],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataStatus",
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "profile status [<profile>] [--check]"
+    },
+    {
+      "verb": "profile remove",
+      "canonical_verb": "profile remove",
+      "min_class": "core-store",
+      "required_modules": [],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataMutation",
+      "mutates_state_roots": [
+        "manager-home",
+        "managed-home"
+      ],
+      "cli_grammar_summary": "profile remove <profile>"
+    },
+    {
+      "verb": "profile exec",
+      "canonical_verb": "profile exec",
+      "min_class": "core-launch",
+      "required_modules": [],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataExecOrRun",
+      "mutates_state_roots": [
+        "manager-home",
+        "managed-home"
+      ],
+      "cli_grammar_summary": "profile exec <profile> -- <command> [<args>...]"
+    },
+    {
+      "verb": "profile fork",
+      "canonical_verb": "profile fork",
+      "min_class": "core-launch",
+      "required_modules": [],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataStatus",
+      "mutates_state_roots": [
+        "manager-home",
+        "managed-home"
+      ],
+      "cli_grammar_summary": "profile fork <profile> <tag> --slot-auth-mode <mode>"
+    },
+    {
+      "verb": "profile slots",
+      "canonical_verb": "profile slots",
+      "min_class": "core-launch",
+      "required_modules": [],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataSlots",
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "profile slots [<profile>]"
+    },
+    {
+      "verb": "profile prune-slots",
+      "canonical_verb": "profile prune-slots",
+      "min_class": "core-launch",
+      "required_modules": [],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataStatus",
+      "mutates_state_roots": [
+        "manager-home",
+        "managed-home"
+      ],
+      "cli_grammar_summary": "profile prune-slots [<profile>]"
+    },
+    {
+      "verb": "project init",
+      "canonical_verb": "project init",
+      "min_class": "core-store",
+      "required_modules": [],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataMutation",
+      "mutates_state_roots": [
+        "manager-home",
+        "workspace"
+      ],
+      "cli_grammar_summary": "project init"
+    },
+    {
+      "verb": "project add",
+      "canonical_verb": "project add",
+      "min_class": "core-store",
+      "required_modules": [],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataMutation",
+      "mutates_state_roots": [
+        "manager-home"
+      ],
+      "cli_grammar_summary": "project add [<path>]"
+    },
+    {
+      "verb": "project set",
+      "canonical_verb": "project set",
+      "min_class": "core-store",
+      "required_modules": [],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataMutation",
+      "mutates_state_roots": [
+        "manager-home"
+      ],
+      "cli_grammar_summary": "project set [--profile P] [--harness H] [--gateway G|direct] [--route direct|proxy|gateway]"
+    },
+    {
+      "verb": "project rebind",
+      "canonical_verb": "project rebind",
+      "min_class": "core-store",
+      "required_modules": [],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataMutation",
+      "mutates_state_roots": [
+        "manager-home"
+      ],
+      "cli_grammar_summary": "project rebind <project>"
+    },
+    {
+      "verb": "project install",
+      "canonical_verb": "project install",
+      "min_class": "core-store",
+      "required_modules": [],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataInstallOrUpdate",
+      "mutates_state_roots": [
+        "manager-home",
+        "workspace",
+        "store"
+      ],
+      "cli_grammar_summary": "project install [--dev]"
+    },
+    {
+      "verb": "project update",
+      "canonical_verb": "project update",
+      "min_class": "core-store",
+      "required_modules": [],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataInstallOrUpdate",
+      "mutates_state_roots": [
+        "manager-home",
+        "workspace",
+        "store"
+      ],
+      "cli_grammar_summary": "project update [--dev]"
+    },
+    {
+      "verb": "project status",
+      "canonical_verb": "project status",
+      "min_class": "core-store",
+      "required_modules": [],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataStatus",
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "project status [--check]"
+    },
+    {
+      "verb": "project remove",
+      "canonical_verb": "project remove",
+      "min_class": "core-store",
+      "required_modules": [],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataMutation",
+      "mutates_state_roots": [
+        "manager-home",
+        "workspace"
+      ],
+      "cli_grammar_summary": "project remove <project>"
+    },
+    {
+      "verb": "project trust",
+      "canonical_verb": "project trust",
+      "min_class": "core-store",
+      "required_modules": [],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataMutation",
+      "mutates_state_roots": [
+        "manager-home",
+        "workspace",
+        "managed-home"
+      ],
+      "cli_grammar_summary": "project trust [revoke]"
+    },
+    {
+      "verb": "project context approve",
+      "canonical_verb": "project context approve",
+      "min_class": "core-store",
+      "required_modules": [
+        "project-context-v1"
+      ],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataMutation",
+      "mutates_state_roots": [
+        "manager-home"
+      ],
+      "cli_grammar_summary": "project context approve [--confirm-digest D]"
+    },
+    {
+      "verb": "mcp status",
+      "canonical_verb": "mcp status",
+      "min_class": "core-store",
+      "required_modules": [
+        "mcp-v1"
+      ],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataInventory",
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "mcp status"
+    },
+    {
+      "verb": "mcp restore",
+      "canonical_verb": "mcp restore",
+      "min_class": "core-store",
+      "required_modules": [
+        "mcp-v1"
+      ],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataMutation",
+      "mutates_state_roots": [
+        "manager-home",
+        "workspace"
+      ],
+      "cli_grammar_summary": "mcp restore"
+    },
+    {
+      "verb": "trust status",
+      "canonical_verb": "trust status",
+      "min_class": "core-store",
+      "required_modules": [],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataInventory",
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "trust status"
+    },
+    {
+      "verb": "trust import-bundle",
+      "canonical_verb": "trust import-bundle",
+      "min_class": "core-store",
+      "required_modules": [
+        "registry-service-v1"
+      ],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataMutation",
+      "mutates_state_roots": [
+        "manager-home"
+      ],
+      "cli_grammar_summary": "trust import-bundle <file>"
+    },
+    {
+      "verb": "trust reanchor",
+      "canonical_verb": "trust reanchor",
+      "min_class": "core-store",
+      "required_modules": [],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataMutation",
+      "mutates_state_roots": [
+        "manager-home"
+      ],
+      "cli_grammar_summary": "trust reanchor <log_id>"
+    },
+    {
+      "verb": "env status",
+      "canonical_verb": "env status",
+      "min_class": "core-launch",
+      "required_modules": [],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataStatus",
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "env status"
+    },
+    {
+      "verb": "env repair",
+      "canonical_verb": "env repair",
+      "min_class": "core-launch",
+      "required_modules": [],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataMutation",
+      "mutates_state_roots": [
+        "manager-home",
+        "managed-home"
+      ],
+      "cli_grammar_summary": "env repair"
+    },
+    {
+      "verb": "env materialize",
+      "canonical_verb": "env materialize",
+      "min_class": "core-launch",
+      "required_modules": [],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataMutation",
+      "mutates_state_roots": [
+        "manager-home",
+        "workspace",
+        "store",
+        "managed-home"
+      ],
+      "cli_grammar_summary": "env materialize --into <dir>"
+    },
+    {
+      "verb": "env migrate-credentials",
+      "canonical_verb": "env migrate-credentials",
+      "min_class": "core-launch",
+      "required_modules": [],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataMutation",
+      "mutates_state_roots": [
+        "manager-home",
+        "managed-home",
+        "credential-store"
+      ],
+      "cli_grammar_summary": "env migrate-credentials"
+    },
+    {
+      "verb": "env trust-hooks",
+      "canonical_verb": "env trust-hooks",
+      "min_class": "core-launch",
+      "required_modules": [],
+      "read_only_mode": "flag_controlled",
+      "read_only_flags": [
+        "--dry-run"
+      ],
+      "supports_json": true,
+      "cli_data_schema": "CliDataMutation",
+      "mutates_state_roots": [
+        "manager-home",
+        "managed-home"
+      ],
+      "cli_grammar_summary": "env trust-hooks [--profile P] [--harness H] [--confirm-digest D] [--dry-run]"
+    },
+    {
+      "verb": "tool list",
+      "canonical_verb": "tool list",
+      "min_class": "core-store",
+      "required_modules": [
+        "tool-provisioning-v1"
+      ],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataInventory",
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "tool list"
+    },
+    {
+      "verb": "tool status",
+      "canonical_verb": "tool status",
+      "min_class": "core-store",
+      "required_modules": [
+        "tool-provisioning-v1"
+      ],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataInventory",
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "tool status"
+    },
+    {
+      "verb": "tool prune",
+      "canonical_verb": "tool prune",
+      "min_class": "core-store",
+      "required_modules": [
+        "tool-provisioning-v1"
+      ],
+      "read_only_mode": "flag_controlled",
+      "read_only_flags": [
+        "--dry-run"
+      ],
+      "supports_json": true,
+      "cli_data_schema": "CliDataMutation",
+      "mutates_state_roots": [
+        "manager-home",
+        "store"
+      ],
+      "cli_grammar_summary": "tool prune [--dry-run]"
+    },
+    {
+      "verb": "runtime list",
+      "canonical_verb": "runtime list",
+      "min_class": "core-launch",
+      "required_modules": [],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataInventory",
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "runtime list"
+    },
+    {
+      "verb": "runtime status",
+      "canonical_verb": "runtime status",
+      "min_class": "core-launch",
+      "required_modules": [],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataInventory",
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "runtime status"
+    },
+    {
+      "verb": "runtime pin",
+      "canonical_verb": "runtime pin",
+      "min_class": "core-launch",
+      "required_modules": [],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataMutation",
+      "mutates_state_roots": [
+        "manager-home"
+      ],
+      "cli_grammar_summary": "runtime pin <id>"
+    },
+    {
+      "verb": "runtime qualify",
+      "canonical_verb": "runtime qualify",
+      "min_class": "core-launch",
+      "required_modules": [
+        "harness-qualification-v1"
+      ],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataMutation",
+      "mutates_state_roots": [
+        "manager-home"
+      ],
+      "cli_grammar_summary": "runtime qualify <id>"
+    },
+    {
+      "verb": "provider list",
+      "canonical_verb": "provider list",
+      "min_class": "core-store",
+      "required_modules": [],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataInventory",
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "provider list"
+    },
+    {
+      "verb": "provider status",
+      "canonical_verb": "provider status",
+      "min_class": "core-store",
+      "required_modules": [],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataInventory",
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "provider status"
+    },
+    {
+      "verb": "provider verify",
+      "canonical_verb": "provider verify",
+      "min_class": "core-store",
+      "required_modules": [],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataInspection",
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "provider verify <id>"
+    },
+    {
+      "verb": "plan",
+      "canonical_verb": "plan",
+      "min_class": "core-launch",
+      "required_modules": [],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataPlan",
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "plan [--gateway <G|direct>] [--project P] [--profile P] [--slot TAG] [--sandbox] [--harness H] [--host ID] [--workspace W] [--cwd DIR] [--worktree --branch B|--in-place] [-- <args>]"
+    },
+    {
+      "verb": "exec",
+      "canonical_verb": "exec",
+      "min_class": "core-launch",
+      "required_modules": [],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataExecOrRun",
+      "mutates_state_roots": [
+        "manager-home",
+        "workspace",
+        "managed-home"
+      ],
+      "cli_grammar_summary": "exec --plan-fd <fd> [--refusal-fd N]"
+    },
+    {
+      "verb": "run",
+      "canonical_verb": "run",
+      "min_class": "core-launch",
+      "required_modules": [],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataExecOrRun",
+      "mutates_state_roots": [
+        "manager-home",
+        "workspace",
+        "store",
+        "managed-home"
+      ],
+      "cli_grammar_summary": "run [project|path] [--gateway <G|direct>] [--confirm-gateway-digest <sha256:hex64>] [--profile P] [--slot TAG] [--sandbox] [--harness H] [--host ID] [--workspace W] [--cwd DIR] [--env NAME=VALUE] [--worktree [--branch B]|--in-place] [--full-copy] [--pin-generation] [--no-defaults] [--operation-id ID] [--request -|--request-fd N] [--refusal-fd N] [-- <args>]"
+    },
+    {
+      "verb": "resume",
+      "canonical_verb": "resume",
+      "min_class": "core-launch",
+      "required_modules": [],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataExecOrRun",
+      "mutates_state_roots": [
+        "manager-home",
+        "workspace",
+        "store",
+        "managed-home"
+      ],
+      "cli_grammar_summary": "resume [target] [--session ID|--native ID --harness H|--project P] [--last] [--rebind-generation [--confirm-digest D]] [--to H [--move]] [--operation-id ID] [--refusal-fd N]"
+    },
+    {
+      "verb": "session list",
+      "canonical_verb": "session list",
+      "min_class": "core-launch",
+      "required_modules": [],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataInventory",
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "session list"
+    },
+    {
+      "verb": "session show",
+      "canonical_verb": "session show",
+      "min_class": "core-launch",
+      "required_modules": [],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataSessionStatus",
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "session show <session>"
+    },
+    {
+      "verb": "session status",
+      "canonical_verb": "session status",
+      "min_class": "core-launch",
+      "required_modules": [],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataSessionStatus",
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "session status <session>"
+    },
+    {
+      "verb": "session attach",
+      "canonical_verb": "session attach",
+      "min_class": "core-launch",
+      "required_modules": [
+        "session-host-v1"
+      ],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataSessionStatus",
+      "mutates_state_roots": [
+        "manager-home",
+        "managed-home"
+      ],
+      "cli_grammar_summary": "session attach <session>"
+    },
+    {
+      "verb": "session deliver",
+      "canonical_verb": "session deliver",
+      "min_class": "core-launch",
+      "required_modules": [
+        "session-host-v1"
+      ],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataSessionDeliver",
+      "mutates_state_roots": [
+        "manager-home",
+        "managed-home"
+      ],
+      "cli_grammar_summary": "session deliver <session> [--operation-id ID]"
+    },
+    {
+      "verb": "session stop",
+      "canonical_verb": "session stop",
+      "min_class": "core-launch",
+      "required_modules": [
+        "session-host-v1"
+      ],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataSessionStatus",
+      "mutates_state_roots": [
+        "manager-home",
+        "managed-home"
+      ],
+      "cli_grammar_summary": "session stop <session>"
+    },
+    {
+      "verb": "session close",
+      "canonical_verb": "session close",
+      "min_class": "core-launch",
+      "required_modules": [],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataSessionStatus",
+      "mutates_state_roots": [
+        "manager-home",
+        "workspace",
+        "managed-home"
+      ],
+      "cli_grammar_summary": "session close <session> [--discard-unmerged]"
+    },
+    {
+      "verb": "session reconcile",
+      "canonical_verb": "session reconcile",
+      "min_class": "core-launch",
+      "required_modules": [],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataSessionStatus",
+      "mutates_state_roots": [
+        "manager-home",
+        "managed-home"
+      ],
+      "cli_grammar_summary": "session reconcile <session>"
+    },
+    {
+      "verb": "session adopt",
+      "canonical_verb": "session adopt",
+      "min_class": "core-launch",
+      "required_modules": [
+        "session-import-v1"
+      ],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataSessionConvert",
+      "mutates_state_roots": [
+        "manager-home",
+        "managed-home"
+      ],
+      "cli_grammar_summary": "session adopt <native> --harness H"
+    },
+    {
+      "verb": "session convert",
+      "canonical_verb": "session convert",
+      "min_class": "core-launch",
+      "required_modules": [
+        "session-import-v1"
+      ],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataSessionConvert",
+      "mutates_state_roots": [
+        "manager-home",
+        "managed-home"
+      ],
+      "cli_grammar_summary": "session convert <session> --to H [--move]"
+    },
+    {
+      "verb": "session import",
+      "canonical_verb": "session import",
+      "min_class": "core-launch",
+      "required_modules": [
+        "session-import-v1"
+      ],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataSessionConvert",
+      "mutates_state_roots": [
+        "manager-home",
+        "managed-home"
+      ],
+      "cli_grammar_summary": "session import <bundle>"
+    },
+    {
+      "verb": "session events",
+      "canonical_verb": "session events",
+      "min_class": "core-launch",
+      "required_modules": [
+        "session-host-v1"
+      ],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataInventory",
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "session events <session>"
+    },
+    {
+      "verb": "skill check",
+      "canonical_verb": "skill check",
+      "min_class": "core-store",
+      "required_modules": [],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataInspection",
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "skill check [<path>]"
+    },
+    {
+      "verb": "gc",
+      "canonical_verb": "gc",
+      "min_class": "core-store",
+      "required_modules": [],
+      "read_only_mode": "flag_controlled",
+      "read_only_flags": [
+        "--dry-run"
+      ],
+      "supports_json": true,
+      "cli_data_schema": "CliDataGc",
+      "mutates_state_roots": [
+        "manager-home",
+        "store",
+        "managed-home"
+      ],
+      "cli_grammar_summary": "gc [--dry-run] [--prune-missing <id>]"
+    },
+    {
+      "verb": "recover",
+      "canonical_verb": "recover",
+      "min_class": "core-store",
+      "required_modules": [],
+      "read_only_mode": "flag_controlled",
+      "read_only_flags": [
+        "--dry-run"
+      ],
+      "supports_json": true,
+      "cli_data_schema": "CliDataRecover",
+      "mutates_state_roots": [
+        "manager-home",
+        "workspace",
+        "store",
+        "managed-home"
+      ],
+      "cli_grammar_summary": "recover [--dry-run] [--abandon <tx_id>]"
+    },
+    {
+      "verb": "audit",
+      "canonical_verb": "audit",
+      "min_class": "core-store",
+      "required_modules": [],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataInspection",
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "audit [--all]"
+    },
+    {
+      "verb": "doctor",
+      "canonical_verb": "doctor",
+      "min_class": "core-store",
+      "required_modules": [],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataDoctor",
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "doctor [--all]"
+    },
+    {
+      "verb": "migrate",
+      "canonical_verb": "migrate v1-to-v2",
+      "min_class": "core-store",
+      "required_modules": [],
+      "read_only_mode": "flag_controlled",
+      "read_only_flags": [
+        "--dry-run"
+      ],
+      "supports_json": true,
+      "cli_data_schema": "CliDataMutation",
+      "mutates_state_roots": [
+        "manager-home",
+        "workspace",
+        "store",
+        "managed-home"
+      ],
+      "cli_grammar_summary": "migrate [--scope project|profile] [--dry-run]"
+    },
+    {
+      "verb": "migrate v1-to-v2",
+      "canonical_verb": "migrate v1-to-v2",
+      "min_class": "core-store",
+      "required_modules": [],
+      "read_only_mode": "flag_controlled",
+      "read_only_flags": [
+        "--dry-run"
+      ],
+      "supports_json": true,
+      "cli_data_schema": "CliDataMutation",
+      "mutates_state_roots": [
+        "manager-home",
+        "workspace",
+        "store",
+        "managed-home"
+      ],
+      "cli_grammar_summary": "migrate v1-to-v2 [--scope project|profile] [--dry-run]"
+    },
+    {
+      "verb": "completion",
+      "canonical_verb": "completion",
+      "min_class": "meta",
+      "required_modules": [],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": false,
+      "cli_data_schema": null,
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "completion <bash|zsh|fish|powershell>"
+    },
+    {
+      "verb": "__complete",
+      "canonical_verb": "__complete",
+      "min_class": "meta",
+      "required_modules": [],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": false,
+      "cli_data_schema": null,
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "__complete [<word>...]"
+    },
+    {
+      "verb": "schema",
+      "canonical_verb": "schema list",
+      "min_class": "meta",
+      "required_modules": [],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataInventory",
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "schema"
+    },
+    {
+      "verb": "schema list",
+      "canonical_verb": "schema list",
+      "min_class": "meta",
+      "required_modules": [],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataInventory",
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "schema list"
+    },
+    {
+      "verb": "schema show",
+      "canonical_verb": "schema show",
+      "min_class": "meta",
+      "required_modules": [],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataSchema",
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "schema show <type>"
+    },
+    {
+      "verb": "catalog add",
+      "canonical_verb": "catalog add",
+      "min_class": "core-store",
+      "required_modules": [
+        "network-gateway-v1"
+      ],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataCatalog",
+      "mutates_state_roots": [
+        "manager-home"
+      ],
+      "cli_grammar_summary": "catalog add <catalog>"
+    },
+    {
+      "verb": "catalog list",
+      "canonical_verb": "catalog list",
+      "min_class": "core-store",
+      "required_modules": [
+        "network-gateway-v1"
+      ],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataCatalog",
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "catalog list"
+    },
+    {
+      "verb": "catalog update",
+      "canonical_verb": "catalog update",
+      "min_class": "core-store",
+      "required_modules": [
+        "network-gateway-v1"
+      ],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataCatalog",
+      "mutates_state_roots": [
+        "manager-home"
+      ],
+      "cli_grammar_summary": "catalog update <catalog>"
+    },
+    {
+      "verb": "catalog install",
+      "canonical_verb": "catalog install",
+      "min_class": "core-store",
+      "required_modules": [
+        "network-gateway-v1"
+      ],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataCatalog",
+      "mutates_state_roots": [
+        "manager-home",
+        "store",
+        "managed-home"
+      ],
+      "cli_grammar_summary": "catalog install <catalog> [--gateway <G|direct>] [--bind-gateway <slot>=<local_id>] [--confirm-gateway-digest <sha256:hex64>]"
+    },
+    {
+      "verb": "catalog status",
+      "canonical_verb": "catalog status",
+      "min_class": "core-store",
+      "required_modules": [
+        "network-gateway-v1"
+      ],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataCatalog",
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "catalog status <catalog>"
+    },
+    {
+      "verb": "catalog remove",
+      "canonical_verb": "catalog remove",
+      "min_class": "core-store",
+      "required_modules": [
+        "network-gateway-v1"
+      ],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataCatalog",
+      "mutates_state_roots": [
+        "manager-home"
+      ],
+      "cli_grammar_summary": "catalog remove <catalog>"
+    },
+    {
+      "verb": "gateway add",
+      "canonical_verb": "gateway add",
+      "min_class": "core-store",
+      "required_modules": [
+        "network-gateway-v1"
+      ],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataGateway",
+      "mutates_state_roots": [
+        "manager-home"
+      ],
+      "cli_grammar_summary": "gateway add <gateway>"
+    },
+    {
+      "verb": "gateway list",
+      "canonical_verb": "gateway list",
+      "min_class": "core-store",
+      "required_modules": [
+        "network-gateway-v1"
+      ],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataGateway",
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "gateway list"
+    },
+    {
+      "verb": "gateway status",
+      "canonical_verb": "gateway status",
+      "min_class": "core-store",
+      "required_modules": [
+        "network-gateway-v1"
+      ],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataGateway",
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "gateway status <gateway> [--session ID --launch-id ID]"
+    },
+    {
+      "verb": "gateway login",
+      "canonical_verb": "gateway login",
+      "min_class": "core-store",
+      "required_modules": [
+        "network-gateway-v1"
+      ],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataGateway",
+      "mutates_state_roots": [
+        "manager-home",
+        "credential-store"
+      ],
+      "cli_grammar_summary": "gateway login <gateway>"
+    },
+    {
+      "verb": "gateway logout",
+      "canonical_verb": "gateway logout",
+      "min_class": "core-store",
+      "required_modules": [
+        "network-gateway-v1"
+      ],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataGateway",
+      "mutates_state_roots": [
+        "manager-home",
+        "credential-store"
+      ],
+      "cli_grammar_summary": "gateway logout <gateway>"
+    },
+    {
+      "verb": "gateway sync",
+      "canonical_verb": "gateway sync",
+      "min_class": "core-store",
+      "required_modules": [
+        "network-gateway-v1"
+      ],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataGateway",
+      "mutates_state_roots": [
+        "manager-home",
+        "credential-store"
+      ],
+      "cli_grammar_summary": "gateway sync <gateway>"
+    },
+    {
+      "verb": "gateway alias",
+      "canonical_verb": "gateway alias",
+      "min_class": "core-store",
+      "required_modules": [
+        "network-gateway-v1"
+      ],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataGateway",
+      "mutates_state_roots": [
+        "manager-home"
+      ],
+      "cli_grammar_summary": "gateway alias <gateway> <alias>"
+    },
+    {
+      "verb": "gateway remove",
+      "canonical_verb": "gateway remove",
+      "min_class": "core-store",
+      "required_modules": [
+        "network-gateway-v1"
+      ],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataGateway",
+      "mutates_state_roots": [
+        "manager-home",
+        "credential-store"
+      ],
+      "cli_grammar_summary": "gateway remove <gateway>"
+    },
+    {
+      "verb": "gateway set-secret",
+      "canonical_verb": "gateway set-secret",
+      "min_class": "core-store",
+      "required_modules": [
+        "network-gateway-v1"
+      ],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataGateway",
+      "mutates_state_roots": [
+        "manager-home",
+        "credential-store"
+      ],
+      "cli_grammar_summary": "gateway set-secret <gateway>"
+    },
+    {
+      "verb": "gateway start",
+      "canonical_verb": "gateway start",
+      "min_class": "core-store",
+      "required_modules": [
+        "network-gateway-v1"
+      ],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataGateway",
+      "mutates_state_roots": [
+        "manager-home"
+      ],
+      "cli_grammar_summary": "gateway start <gateway>"
+    },
+    {
+      "verb": "gateway stop",
+      "canonical_verb": "gateway stop",
+      "min_class": "core-store",
+      "required_modules": [
+        "network-gateway-v1"
+      ],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataGateway",
+      "mutates_state_roots": [
+        "manager-home"
+      ],
+      "cli_grammar_summary": "gateway stop <gateway> [--force]"
+    },
+    {
+      "verb": "gateway usage",
+      "canonical_verb": "gateway usage",
+      "min_class": "core-store",
+      "required_modules": [
+        "network-gateway-v1"
+      ],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataGateway",
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "gateway usage <gateway>"
+    },
+    {
+      "verb": "local-model list",
+      "canonical_verb": "local-model list",
+      "min_class": "core-store",
+      "required_modules": [
+        "network-gateway-v1"
+      ],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataLocalModel",
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "local-model list"
+    },
+    {
+      "verb": "local-model status",
+      "canonical_verb": "local-model status",
+      "min_class": "core-store",
+      "required_modules": [
+        "network-gateway-v1"
+      ],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataLocalModel",
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "local-model status <model>"
+    },
+    {
+      "verb": "local-model pull",
+      "canonical_verb": "local-model pull",
+      "min_class": "core-store",
+      "required_modules": [
+        "network-gateway-v1",
+        "model-fetcher-v1"
+      ],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataLocalModel",
+      "mutates_state_roots": [
+        "manager-home",
+        "store"
+      ],
+      "cli_grammar_summary": "local-model pull <model>"
+    },
+    {
+      "verb": "local-model install",
+      "canonical_verb": "local-model install",
+      "min_class": "core-store",
+      "required_modules": [
+        "network-gateway-v1",
+        "model-fetcher-v1"
+      ],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataLocalModel",
+      "mutates_state_roots": [
+        "manager-home",
+        "store"
+      ],
+      "cli_grammar_summary": "local-model install <model>"
+    },
+    {
+      "verb": "local-model start",
+      "canonical_verb": "local-model start",
+      "min_class": "core-store",
+      "required_modules": [
+        "network-gateway-v1"
+      ],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataLocalModel",
+      "mutates_state_roots": [
+        "manager-home"
+      ],
+      "cli_grammar_summary": "local-model start <model>"
+    },
+    {
+      "verb": "local-model stop",
+      "canonical_verb": "local-model stop",
+      "min_class": "core-store",
+      "required_modules": [
+        "network-gateway-v1"
+      ],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataLocalModel",
+      "mutates_state_roots": [
+        "manager-home"
+      ],
+      "cli_grammar_summary": "local-model stop <model> [--force]"
+    },
+    {
+      "verb": "local-model remove",
+      "canonical_verb": "local-model remove",
+      "min_class": "core-store",
+      "required_modules": [
+        "network-gateway-v1"
+      ],
+      "read_only_mode": "never",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataLocalModel",
+      "mutates_state_roots": [
+        "manager-home",
+        "store"
+      ],
+      "cli_grammar_summary": "local-model remove <model> [--purge-blobs]"
+    },
+    {
+      "verb": "local-model recommend",
+      "canonical_verb": "local-model recommend",
+      "min_class": "core-store",
+      "required_modules": [
+        "network-gateway-v1"
+      ],
+      "read_only_mode": "always",
+      "read_only_flags": [],
+      "supports_json": true,
+      "cli_data_schema": "CliDataLocalModel",
+      "mutates_state_roots": [],
+      "cli_grammar_summary": "local-model recommend"
+    }
+  ]
+}

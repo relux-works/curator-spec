@@ -1,9 +1,9 @@
 # PROFILE-legacy-ecc-v1: Transitional Verification of Classical Signature Algorithms
 
-- **Version:** `2.0.0-draft.13`
+- **Version:** `2.0.0-draft.14`
 - **Status:** `decided`
 - **Module ID:** `legacy-ecc-v1` (registered in [`registry/modules.json`](../registry/modules.json))
-- **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md)
+- **Related specifications:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md)
 
 ---
 

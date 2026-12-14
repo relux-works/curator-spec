@@ -1,6 +1,6 @@
 # SPEC-02: Manifests, Unified Two-Scope Algebra, and Hardened Transport
 
-- **Version:** `2.0.0-draft.13`
+- **Version:** `2.0.0-draft.14`
 - **Status:** `draft` (normative rules tagged `decided` or `open`; open items tracked in [`OPEN-QUESTIONS.md`](../OPEN-QUESTIONS.md))
 - **Evidence / Maturity:** `vectors`
 - **Normative Language:** RFC 2119 and RFC 8174
@@ -198,7 +198,7 @@ Every Git subprocess invoked by Core MUST enforce ALL of the following hardening
    - Gitlinks (`160000` / submodules), Git LFS pointer files (regular file `<= 1024` bytes beginning with `version https://git-lfs.github.com/spec/v1\n` and containing `oid sha256:`), partial-clone lazy hydrations, alternates, replace refs, and grafts MUST refuse (`TREE_UNSAFE`).
 5. **Tag-to-Commit Binding & Mirror Failover Rule:**
    - The Git runner's `allowed_hosts` compares the extracted hostname alone, case-insensitively, independent of the Git port and scheme. The HTTP redirect and tool-fetch `allowed_endpoints` origin grammar gives a bare host the different meaning HTTPS on port 443.
-   - When resolving a `tag`, Core MUST request ONLY that exact tag ref (no fallback to a branch of the same name or "all tags") and verify its peeled commit equals the locked full commit OID (`TRANSPORT_TAG_BINDING_FAILED` in every posture on locked install).
+   - During explicit tag resolution on update, request only the exact tag ref. Never fall back to a branch of the same name or fetch all tags. For an existing binding the peeled commit MUST equal the pinned full commit OID, otherwise refuse `TRANSPORT_TAG_BINDING_FAILED` in every posture. A locked install bypasses tag resolution entirely and verifies the retrievable locked commit and content digest under SPEC-03 §3.2 even when the upstream tag has disappeared.
    - Declared `mirrors[]` (which MUST share the exact repository path on a different host) MAY be tried **ONLY** after an availability failure (`TRANSPORT_UNAVAILABLE` / `TRANSPORT_TIMEOUT`) — NEVER after a TLS error, SSH host-key refusal, tag-binding failure, or cryptographic signature failure.
 
 ### 4.3 Hardened HTTP Client, ASCII/A-Label Hosts, Closed RFC 6890 SSRF Defense & Bounded Timeouts (`CR-MNFT-010`, `decided`)

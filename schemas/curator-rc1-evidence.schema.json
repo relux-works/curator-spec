@@ -14,11 +14,16 @@
     "canonical_ndjson_sha256",
     "differential_digest_sha256",
     "implementations",
+    "differential_pair_runs",
     "attestations"
   ],
   "properties": {
-    "type": { "const": "curator-rc1-evidence/2" },
-    "version": { "$ref": "curator-common.schema.json#/$defs/Semver" },
+    "type": {
+      "const": "curator-rc1-evidence/2"
+    },
+    "version": {
+      "$ref": "curator-common.schema.json#/$defs/Semver"
+    },
     "repo_commit_locator": {
       "type": "string",
       "minLength": 1,
@@ -26,50 +31,73 @@
       "pattern": "^[A-Za-z0-9._:/-]+$",
       "description": "Informational Git commit locator (e.g., 40-hex SHA-1 or 64-hex SHA-256 OID); NEVER treated as a cryptographic security root."
     },
-    "normative_tree_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
-    "vectors_tree_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
-    "canonical_ndjson_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
+    "normative_tree_sha256": {
+      "$ref": "curator-common.schema.json#/$defs/Hex64"
+    },
+    "vectors_tree_sha256": {
+      "$ref": "curator-common.schema.json#/$defs/Hex64"
+    },
+    "canonical_ndjson_sha256": {
+      "$ref": "curator-common.schema.json#/$defs/Hex64"
+    },
     "differential_digest_sha256": {
       "$ref": "curator-common.schema.json#/$defs/Hex64",
-      "not": { "const": "0000000000000000000000000000000000000000000000000000000000000000" }
+      "not": {
+        "const": "0000000000000000000000000000000000000000000000000000000000000000"
+      }
     },
     "implementations": {
       "type": "object",
       "minProperties": 2,
       "maxProperties": 16,
-      "propertyNames": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
-      "additionalProperties": { "$ref": "#/$defs/ImplementationEvidence" },
-      "not": {
-        "additionalProperties": {
-          "properties": {
-            "conformance_class": { "not": { "const": "all" } }
-          }
-        }
+      "propertyNames": {
+        "$ref": "curator-common.schema.json#/$defs/SafeName"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/ImplementationEvidence"
       }
     },
     "attestations": {
       "type": "array",
       "minItems": 2,
       "maxItems": 16,
-      "items": { "$ref": "#/$defs/Rc1Attestation" },
+      "items": {
+        "$ref": "#/$defs/Rc1Attestation"
+      },
       "allOf": [
         {
           "contains": {
-            "required": ["alg"],
+            "required": [
+              "alg"
+            ],
             "properties": {
-              "alg": { "$ref": "curator-common.schema.json#/$defs/PQRoleAlgorithm" }
+              "alg": {
+                "$ref": "curator-common.schema.json#/$defs/PQRoleAlgorithm"
+              }
             }
           }
         },
         {
           "contains": {
-            "required": ["alg"],
+            "required": [
+              "alg"
+            ],
             "properties": {
-              "alg": { "const": "ssh-mldsa44-ed25519" }
+              "alg": {
+                "const": "ssh-mldsa44-ed25519"
+              }
             }
           }
         }
       ]
+    },
+    "differential_pair_runs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DifferentialPairRun"
+      },
+      "minItems": 1,
+      "uniqueItems": true
     }
   },
   "$defs": {
@@ -80,35 +108,77 @@
         "status",
         "conformance_class",
         "canonical_ndjson_sha256",
-        "differential_scenarios_passed",
-        "crossover_relay_status"
+        "crossover_relay_status",
+        "revision",
+        "platforms",
+        "declared_modules"
       ],
       "properties": {
-        "status": { "const": "pass" },
+        "status": {
+          "const": "pass"
+        },
         "conformance_class": {
           "type": "string",
-          "enum": ["all", "core-store", "core-launch"]
+          "enum": [
+            "core-store",
+            "core-launch"
+          ]
         },
-        "canonical_ndjson_sha256": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
-        "differential_scenarios_passed": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
-        "crossover_relay_status": { "const": "pass" },
+        "canonical_ndjson_sha256": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "crossover_relay_status": {
+          "const": "pass"
+        },
         "platform_skips": {
           "type": "array",
           "maxItems": 8,
           "uniqueItems": true,
           "items": {
             "type": "string",
-            "enum": ["os_darwin_only", "os_windows_only", "hardware_fido_absent"]
+            "enum": [
+              "os_darwin_only",
+              "os_windows_only",
+              "hardware_fido_absent"
+            ]
           }
+        },
+        "revision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9._:/-]+$"
+        },
+        "platforms": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Platform"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "declared_modules": {
+          "type": "array",
+          "items": {
+            "$ref": "curator-common.schema.json#/$defs/SafeName"
+          },
+          "minItems": 0,
+          "uniqueItems": true
         }
       }
     },
     "Rc1Attestation": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["signer_id", "alg", "sig"],
+      "required": [
+        "signer_id",
+        "alg",
+        "sig"
+      ],
       "properties": {
-        "signer_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "signer_id": {
+          "$ref": "curator-common.schema.json#/$defs/SafeName"
+        },
         "alg": {
           "type": "string",
           "enum": [
@@ -121,7 +191,118 @@
             "ssh-mldsa44-ed25519"
           ]
         },
-        "sig": { "$ref": "curator-common.schema.json#/$defs/Base64Url" }
+        "sig": {
+          "$ref": "curator-common.schema.json#/$defs/Base64Url"
+        }
+      }
+    },
+    "Platform": {
+      "type": "string",
+      "enum": [
+        "linux",
+        "macos",
+        "windows"
+      ]
+    },
+    "ScenarioVariant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scenario_id",
+        "variant_id"
+      ],
+      "properties": {
+        "scenario_id": {
+          "$ref": "curator-common.schema.json#/$defs/SafeName"
+        },
+        "variant_id": {
+          "$ref": "curator-common.schema.json#/$defs/SafeName"
+        }
+      }
+    },
+    "SkippedVariant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scenario_id",
+        "variant_id",
+        "skip_reason"
+      ],
+      "properties": {
+        "scenario_id": {
+          "$ref": "curator-common.schema.json#/$defs/SafeName"
+        },
+        "variant_id": {
+          "$ref": "curator-common.schema.json#/$defs/SafeName"
+        },
+        "skip_reason": {
+          "type": "string",
+          "enum": [
+            "class_mismatch",
+            "platform_mismatch",
+            "module_mismatch"
+          ]
+        }
+      }
+    },
+    "DifferentialPairRun": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pair_id",
+        "impl_a",
+        "impl_b",
+        "platform",
+        "applicable_variants",
+        "executed_variants",
+        "skipped_variants",
+        "pair_digest_sha256",
+        "status"
+      ],
+      "properties": {
+        "pair_id": {
+          "$ref": "curator-common.schema.json#/$defs/SafeName"
+        },
+        "impl_a": {
+          "$ref": "curator-common.schema.json#/$defs/SafeName"
+        },
+        "impl_b": {
+          "$ref": "curator-common.schema.json#/$defs/SafeName"
+        },
+        "platform": {
+          "$ref": "#/$defs/Platform"
+        },
+        "applicable_variants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ScenarioVariant"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "executed_variants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ScenarioVariant"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "skipped_variants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SkippedVariant"
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        },
+        "pair_digest_sha256": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "status": {
+          "const": "pass"
+        }
       }
     }
   }

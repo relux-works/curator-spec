@@ -44,7 +44,12 @@ jobs:
               # Resolve aliases for both dynamic loading entry points. Runtime
               # module selection has no place in the protocol toolchain.
               imports = {"__import__", "import_module"}
+              json_modules, loaders = {"json"}, set()
               for node in ast.walk(tree):
+                  if isinstance(node, ast.Import):
+                      json_modules.update(a.asname or a.name for a in node.names if a.name == "json")
+                  if isinstance(node, ast.ImportFrom) and node.module == "json":
+                      loaders.update(a.asname or a.name for a in node.names if a.name in {"load", "loads"})
                   if isinstance(node, ast.ImportFrom) and node.module in {"builtins", "importlib"}:
                       imports.update(a.asname or a.name for a in node.names if a.name in imports)
                   if isinstance(node, ast.Assign) and isinstance(node.value, ast.Name) and node.value.id in imports:
@@ -56,6 +61,12 @@ jobs:
                       mods = [(node.module or "").split(".")[0], *[a.name for a in node.names]]
                   elif isinstance(node, ast.Call):
                       name = getattr(node.func, "id", getattr(node.func, "attr", ""))
+                      direct_json = (isinstance(node.func, ast.Attribute) and name in {"load", "loads"}
+                                     and getattr(node.func.value, "id", "") in json_modules)
+                      if direct_json or isinstance(node.func, ast.Name) and name in loaders:
+                          if not any(k.arg == "object_pairs_hook" and not isinstance(k.value, ast.Constant)
+                                     for k in node.keywords):
+                              errors.append(f"{p}:{node.lineno}: JSON read without duplicate-key hook")
                       if name not in imports:
                           continue
                       arg = node.args[0] if node.args else next((k.value for k in node.keywords if k.arg == "name"), None)
@@ -68,8 +79,7 @@ jobs:
                   if "unicodedata" in mods:
                       errors.append(f"{p}:{node.lineno}: forbidden unicodedata import")
                   if (
-                      p.name in ("speclint.py", "curator_pqc.py", "generate_vectors.py", "_vector_expectations.py")
-                      or (p.name.startswith("_draft") and p.name.endswith("_vectors.py"))
+                      p.name not in {"differential_gate.py", "verify_rc1_gate.py", "mutation_audit.py"}
                   ) and "curator_verifier" in mods:
                       errors.append(f"{p}:{node.lineno}: forbidden curator_verifier import")
           if errors:

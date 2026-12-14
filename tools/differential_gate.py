@@ -2,7 +2,7 @@
 """Curator v2 Differential NDJSON Parity, Field Masking & Cross-Over Relay Gate (CONFORMANCE.md §3, SPEC-07 §6).
 
 Normative schemas, field masks, and scenario definitions are loaded directly from:
-  - `schemas/curator-cli-envelope.schema.json#/$defs/CliData*` (13 closed verb `data` schemas)
+  - `schemas/curator-cli-envelope.schema.json#/$defs/CliData*` (closed command results)
   - `conformance/differential-scenarios.json` (field mask, state surface, snapshot key conventions, and 18 scenarios)
   - `conformance/floor.json` (`min_differential_scenarios` floor)
 
@@ -22,14 +22,15 @@ Provides:
        (`project_root` -> `<ROOT_HASH32_0>`, `worktree_root` -> `<ROOT_HASH32_1>`, plus optional `extra_roots`,
        with first-appearance fallback for any unregistered hashes; refusing any normalized snapshot key collision!) and
        self-consistent `LaunchSpec.plan_digest` ONLY (never arbitrary recursive `plan_digest` keys!).
-  3. Normative multi-scenario `differential_digest_sha256` aggregation (`W-01`, `D8-W01`, `GOVERNANCE.md §4.2`):
+  3. Diagnostic multi-scenario suite aggregation (`W-01`, `D8-W01`, `GOVERNANCE.md §4.2`):
      parses suite JSON strictly (rejecting duplicate keys), enforces `len(suite) >= min_differential_scenarios`,
      forbids empty `{}` snapshots, sorts closed `{"scenario_id","snapshot"}` records in ascending UTF-8 byte
      order of `scenario_id`, encodes non-JSON regular files as `{"byte_length","encoding":"raw_sha256","sha256"}`,
      serializes each record via canonical RFC 8785 UTF-16BE JCS UTF-8 terminated by `0x0A`,
      verifies byte-for-byte stream parity across implementations (`--compare-suite <a.json> <b.json>`),
      and computes the non-zero 64-char lowercase hex SHA-256 over the concatenated stream.
-  4. `--self-test` verifying field masking, indexed `<ROOT_HASH32_<i>>` collision refusal,
+  4. `--compare-matrix` compares observed outcomes and masked state for every qualified pair variant.
+  5. `--self-test` verifying field masking, indexed `<ROOT_HASH32_<i>>` collision refusal,
      pre-mask schema/type validation, duplicate-key / empty-snapshot / floor enforcement,
      `test_mode` envelope scoping, RFC 8785 UTF-16BE JCS sorting, multi-scenario
      `differential_digest_sha256`, divergence detection, normative verb `data` schemas,
@@ -52,6 +53,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import curator_verifier as cv  # noqa: E402
+from differential_matrix import check_matrix, exercise_matrix  # noqa: E402
 
 SCENARIOS_PATH = ROOT / "conformance" / "differential-scenarios.json"
 FLOOR_PATH = ROOT / "conformance" / "floor.json"
@@ -891,7 +893,7 @@ def _make_cli_envelope(
 ) -> dict[str, Any]:
     env: dict[str, Any] = {
         "type": "curator-cli-envelope/2",
-        "spec_version": str(_CATALOG.get("version", "2.0.0-draft.13")),
+        "spec_version": str(_CATALOG.get("version", "2.0.0-draft.14")),
         "verb": verb,
         "verdict": verdict,
         "exit_code": exit_code,
@@ -1179,6 +1181,8 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
         verb="plan",
         data={
             "plan_digest": "sha256:" + ("1" * 64),
+            "requested_policy": {"requested_containment_tier": "tier0_uncontained", "requested_custody_tier": "tier0_ephemeral_memory"},
+            "available_capabilities": {"containment_tiers": ["tier0_uncontained"], "custody_tiers": ["tier0_ephemeral_memory"]},
             "launch_id": "d" * 32,
             "generation_digest": digest_gen,
             "lock_digest": digest_lock,
@@ -1188,6 +1192,8 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
         verb="plan",
         data={
             "plan_digest": "sha256:" + ("2" * 64),
+            "requested_policy": {"requested_containment_tier": "tier0_uncontained", "requested_custody_tier": "tier0_ephemeral_memory"},
+            "available_capabilities": {"containment_tiers": ["tier0_uncontained"], "custody_tiers": ["tier0_ephemeral_memory"]},
             "launch_id": "d" * 32,
             "generation_digest": digest_gen,
             "lock_digest": digest_lock,
@@ -1352,7 +1358,7 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
         ),
         _make_cli_envelope(
             verb="exec",
-            data={"session_id": "ses-" + ("0" * 16), "launch_id": "d" * 32, "lease_state": "bound", "fencing_token": "not-an-int"},
+            data={"session_id": "ses-" + ("0" * 16), "launch_id": "d" * 32, "lease_state": "bound", "realized_custody_tier": "tier0_ephemeral_memory", "realized_containment_tier": "tier0_uncontained", "fencing_token": "not-an-int"},
         ),
         # F-C1B-07: Draft 2020-12 schema-valid envelopes that violate Step-8 wire semantics MUST fail!
         _make_cli_envelope(
@@ -1369,7 +1375,7 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
             data={
                 "session_id": "ses-" + ("0" * 16),
                 "launch_id": "d" * 32,
-                "lease_state": "bound",
+                "lease_state": "bound", "realized_custody_tier": "tier0_ephemeral_memory", "realized_containment_tier": "tier0_uncontained",
                 "fencing_token": 1,
                 "classified_as": "child_exit",
                 "child_exit_code": 42,
@@ -1409,14 +1415,28 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
         "status": {"scope": "project", "project_id": proj_id, "currentness": "current", "lock_digest": digest_lock, "pending_recovery": False},
         "doctor": {"checks": [{"name": "store_l3", "status": "ok"}], "pending_recovery": False},
         "install_or_update": {"scope": "project", "project_id": proj_id, "lock_digest": digest_lock, "entries_written": 3},
-        "plan": {"plan_digest": digest_lock, "launch_id": "d" * 32, "generation_digest": digest_gen, "lock_digest": digest_lock},
-        "exec_or_run": {"session_id": "ses-" + ("0" * 16), "launch_id": "d" * 32, "lease_state": "bound", "fencing_token": 1, "child_exit_code": 3221225477},
+        "plan": {"requested_policy": {"requested_containment_tier": "tier0_uncontained", "requested_custody_tier": "tier0_ephemeral_memory"}, "available_capabilities": {"containment_tiers": ["tier0_uncontained"], "custody_tiers": ["tier0_ephemeral_memory"]}, "plan_digest": digest_lock, "launch_id": "d" * 32, "generation_digest": digest_gen, "lock_digest": digest_lock},
+        "exec_or_run": {"session_id": "ses-" + ("0" * 16), "launch_id": "d" * 32, "lease_state": "bound", "realized_custody_tier": "tier0_ephemeral_memory", "realized_containment_tier": "tier0_uncontained", "fencing_token": 1, "child_exit_code": 3221225477},
         "gc": {"outcome": "complete", "deleted_count": 0, "retained_count": 2, "dry_run": True},
         "recover": {"recovered_tx_ids": ["1" * 32], "retained_tx_ids": [], "actions": ["rollback_staging"]},
         "session_status": {"session_id": "ses-" + ("0" * 16), "state": "exited", "fencing_token": 2, "exit_code": 3221225477},
         "session_deliver": {"session_id": "ses-" + ("0" * 16), "operation_id": "a" * 32, "accepted": True, "delivery_state": "submitted"},
         "session_convert": {"operation_id": "a" * 32, "bundle_digest": digest_lock, "target_home_id": "b" * 32, "target_generation_digest": digest_gen},
     }
+    # In addition to the relay cases, cover all result families registered for commands.
+    sample_valid.update({
+        "catalog": {"catalog_id": "registry"},
+        "gateway": {"gateway_id": "example", "running": False, "custody_tier": "tier0_ephemeral_memory", "available_capabilities": {"containment_tiers": ["tier0_uncontained"], "custody_tiers": ["tier0_ephemeral_memory"]}},
+        "local_model": {"model_profile_id": "small"},
+        "inventory": {"items": [{"id": "default"}]},
+        "config": {"items": []},
+        "slots": {"profile_name": "default", "items": []},
+        "inspection": {"checks": [{"name": "profile", "status": "ok"}]},
+        "mutation": {"changed": True},
+        "schema": {"object_type": "curator-lock/2", "schema_json": "{}"},
+    })
+    if sample_valid.keys() != VERB_DATA_SCHEMAS.keys():
+        return False, "missing closed command data control"
     import jsonschema  # type: ignore
 
     cli_doc = loads_strict_json(CLI_ENVELOPE_SCHEMA_PATH.read_text(encoding="utf-8"))
@@ -1433,7 +1453,7 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
     # Verify normative multi-scenario differential_digest_sha256 aggregation (W-01 + NEW-DIFF-2 floor >= 15)
     if (
         DIFFERENTIAL_DIGEST_SPEC.get("algorithm") != "sha256"
-        or DIFFERENTIAL_DIGEST_SPEC.get("scenario_sort_order") != "ascending_utf8_scenario_id"
+        or DIFFERENTIAL_DIGEST_SPEC.get("scenario_sort_order") != "ascending_pair_then_scenario_variant"
         or DIFFERENTIAL_DIGEST_SPEC.get("serialization") != "compact_rfc8785_jcs_utf8_lf_terminated"
         or not isinstance(DIFFERENTIAL_FIELD_MASK.get("mask_sentinels"), dict)
     ):
@@ -1541,8 +1561,104 @@ def run_mask_and_schema_self_test() -> tuple[bool, str]:
     return True, multi_digest
 
 
+def matrix_stream(doc: dict) -> bytes:
+    """Canonicalize every observed variant after checking the independently derived obligations."""
+    if not isinstance(doc, dict) or set(doc) != {"implementations", "differential_pair_runs", "observations"}:
+        raise ValueError("expected implementation declarations, pair runs and observations")
+    impls, runs, observations = (doc[k] for k in ("implementations", "differential_pair_runs", "observations"))
+    if not isinstance(impls, dict) or not isinstance(observations, dict):
+        raise ValueError("invalid matrix declarations")
+    errors = check_matrix(impls, runs, MIN_DIFFERENTIAL_SCENARIOS)
+    if errors:
+        raise ValueError("; ".join(errors))
+    if set(observations) != {pair["pair_id"] for pair in runs}:
+        raise ValueError("observations do not cover the signed pairs")
+    contracts = {(s["id"], v["variant_id"]): v["expect"] for s in DIFFERENTIAL_SCENARIOS for v in s["variants"]}
+    records = []
+    for pair in runs:
+        pid = pair["pair_id"]
+        rows = observations[pid]
+        if not isinstance(rows, list) or len(rows) != len(pair["executed_variants"]):
+            raise ValueError(f"{pid}: missing or extra observation")
+        for ref, row in zip(pair["executed_variants"], rows):
+            if (not isinstance(row, dict) or set(row) - {"scenario_id", "variant_id", "result", "snapshot", "ctx"}
+                    or any(row.get(k) != v for k, v in ref.items()) or not isinstance(row.get("result"), dict)):
+                raise ValueError(f"{pid}: malformed or unordered observations")
+            expected = dict(contracts[ref["scenario_id"], ref["variant_id"]])
+            if "reason_in" in expected:
+                reason = row["result"].get("reason")
+                if reason not in expected.pop("reason_in"):
+                    raise ValueError(f"{pid}: invalid Safe Absence reason")
+                expected["reason"] = reason
+            if _jcs_compact_bytes(row["result"]) != _jcs_compact_bytes(expected):
+                raise ValueError(f"{pid}: observed result violates {ref}")
+            ctx = row.get("ctx", {})
+            if not isinstance(ctx, dict) or set(ctx) - {"manager_home", "project_root", "worktree_root", "extra_roots"}:
+                raise ValueError(f"{pid}: invalid observation roots")
+            snapshot = mask_state_snapshot(row.get("snapshot"), differing_temp_roots=True, **ctx)
+            records.append(_jcs_compact_bytes(dict(pair_id=pid, **ref, result=row["result"], snapshot=snapshot)))
+    return b"\n".join(records) + b"\n"
+
+
+def compare_matrix_captures(a: dict, b: dict) -> str:
+    """Pair IDs are meaningful only under the same candidate revisions and declarations."""
+    left, right = matrix_stream(a), matrix_stream(b)
+    for key in ("implementations", "differential_pair_runs"):
+        if _jcs_compact_bytes(a[key]) != _jcs_compact_bytes(b[key]):
+            raise ValueError(f"matrix {key} differ")
+    if left != right:
+        raise ValueError("matrix observation streams diverge")
+    return hashlib.sha256(left).hexdigest()
+
+
+def _exercise_matrix_stream() -> None:
+    """Matching synthetic observations pass. Equal wrong outcomes and unequal state both fail."""
+    from _pqc_kats import DRAFT14_EVIDENCE as fixture
+    runs = fixture["differential_pair_runs"]
+    observations = {}
+    contracts = {(s["id"], v["variant_id"]): v["expect"] for s in DIFFERENTIAL_SCENARIOS for v in s["variants"]}
+    for pair in runs:
+        rows = observations[pair["pair_id"]] = []
+        for ref in pair["executed_variants"]:
+            result = dict(contracts[ref["scenario_id"], ref["variant_id"]])
+            if "reason_in" in result:
+                result["reason"] = result.pop("reason_in")[0]
+            rows.append(dict(**ref, result=result, snapshot={"manager_home/state/probe.json": {"generation": 1}}))
+    doc = dict(implementations=fixture["implementations"], differential_pair_runs=runs, observations=observations)
+    before = matrix_stream(doc)
+    if compare_matrix_captures(doc, doc) != hashlib.sha256(before).hexdigest():
+        raise ValueError("matrix digest mismatch")
+    changed = loads_strict_json(json.dumps(doc))
+    changed["implementations"]["curator-py"]["revision"] = "different"
+    try:
+        compare_matrix_captures(doc, changed)
+    except ValueError as exc:
+        if "implementations differ" not in str(exc):
+            raise
+    else:
+        raise ValueError("cross-revision comparison was accepted")
+    probe = observations["alpha"][0]
+    probe["snapshot"]["manager_home/state/probe.json"]["generation"] = 2
+    if before == matrix_stream(doc):
+        raise ValueError("matrix failed to bind state")
+    probe["result"]["verdict"] = "refuse"
+    try:
+        matrix_stream(doc)
+    except ValueError as exc:
+        if "observed result violates" in str(exc):
+            return
+        raise
+    raise ValueError("matrix accepted wrong outcome")
+
+
 def run_self_test(suites: list[str] | None = None) -> int:
     min_scenarios = MIN_DIFFERENTIAL_SCENARIOS
+    try:
+        _exercise_matrix_stream()
+        print("Comparator self-test (no live qualification):", exercise_matrix(min_scenarios))
+    except ValueError as exc:
+        print(f"differential_gate matrix FAILED: {exc}", file=sys.stderr)
+        return 1
     if len(DIFFERENTIAL_SCENARIOS) < min_scenarios:
         print(
             f"differential_gate FAILED: scenarios={len(DIFFERENTIAL_SCENARIOS)} < floor {min_scenarios}",
@@ -1557,13 +1673,10 @@ def run_self_test(suites: list[str] | None = None) -> int:
         if (
             sc["id"] in seen
             or sc["kind"] not in ("differential", "crossover-relay", "host-relay")
-            or sc.get("impl_a_class") not in ("core-store", "core-launch", "standard-manager")
-            or sc.get("impl_b_class") not in ("core-store", "core-launch", "standard-manager")
             or sc.get("data_schema") not in VERB_DATA_SCHEMAS
             or not isinstance(sc.get("fixture"), dict)
             or not sc["fixture"]
-            or not isinstance(sc.get("expect"), dict)
-            or not sc["expect"]
+            or not sc.get("variants")
         ):
             print(f"differential_gate FAILED: invalid scenario {sc!r}", file=sys.stderr)
             return 1
@@ -1615,7 +1728,7 @@ def run_self_test(suites: list[str] | None = None) -> int:
     print(
         f"differential_gate --self-test OK: scenarios={len(DIFFERENTIAL_SCENARIOS)} "
         f"(floor={min_scenarios}), verb_schemas={len(VERB_DATA_SCHEMAS)}, "
-        f"differential_digest_sha256={mask_info[:16]}..., parity_sha256={digest_or_diff[:16]}..., divergence_caught=true"
+        f"diagnostic_suite_sha256={mask_info[:16]}..., parity_sha256={digest_or_diff[:16]}..., divergence_caught=true"
     )
     return 0
 
@@ -1623,7 +1736,8 @@ def run_self_test(suites: list[str] | None = None) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Curator v2 Differential NDJSON, Field-Mask & Relay Gate")
     parser.add_argument("--compare", nargs=2, metavar=("A", "B"), help="Compare two canonical NDJSON files")
-    parser.add_argument("--compare-suite", nargs=2, metavar=("A_JSON", "B_JSON"), help="Compare two multi-scenario snapshot JSON files and emit normative differential_digest_sha256")
+    parser.add_argument("--compare-matrix", nargs=2, metavar=("A_JSON", "B_JSON"), help="Compare complete class-qualified observations and emit the release differential digest")
+    parser.add_argument("--compare-suite", nargs=2, metavar=("A_JSON", "B_JSON"), help="Compare two multi-scenario snapshot JSON files and emit diagnostic suite digest")
     parser.add_argument("--differing-temp-roots", action="store_true", help="Enable differing temporary root hash normalization for --compare-suite (default true per snapshot_key_conventions)")
     parser.add_argument("--same-temp-roots", action="store_true", help="Disable differing temporary root hash normalization for --compare-suite")
     parser.add_argument("--list-scenarios", action="store_true", help="Emit canonical JSON catalog of differential/relay scenarios, field mask, digest spec, and verb data schemas")
@@ -1639,10 +1753,19 @@ def main() -> int:
             "differential_digest_spec": DIFFERENTIAL_DIGEST_SPEC,
             "verb_data_schemas": VERB_DATA_SCHEMAS,
             "scenarios": DIFFERENTIAL_SCENARIOS,
+            "pair_digest_spec": _CATALOG["pair_digest_spec"],
         }, indent=2, sort_keys=True))
         return 0
     if args.self_test:
         return run_self_test(suites=args.suite)
+    if args.compare_matrix:
+        try:
+            left, right = (loads_strict_json(Path(p).read_bytes()) for p in args.compare_matrix)
+            print("differential_digest_sha256=" + compare_matrix_captures(left, right))
+            return 0
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            print(f"differential_gate MATRIX ERROR: {exc}", file=sys.stderr)
+            return 1
     if args.compare_suite:
         pa, pb = Path(args.compare_suite[0]), Path(args.compare_suite[1])
         try:
@@ -1679,7 +1802,7 @@ def main() -> int:
         if not ok:
             print(info, file=sys.stderr)
             return 1
-        print(f"differential_gate SUITE PARITY OK: differential_digest_sha256={info}")
+        print(f"differential_gate SUITE PARITY OK: diagnostic_suite_sha256={info}")
         return 0
     if args.compare:
         pa, pb = Path(args.compare[0]), Path(args.compare[1])

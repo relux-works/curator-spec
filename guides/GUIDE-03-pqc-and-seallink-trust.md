@@ -1,16 +1,14 @@
 # GUIDE-03: Operating PQC-First Registries & Migrating to SealLink
 
-> **Status:** Informative (non-normative). Normative requirements live in [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md), [`PROFILE-registry-service-v1`](../profiles/PROFILE-registry-service-v1.md), and [`PROFILE-seallink-trust-v1`](../profiles/PROFILE-seallink-trust-v1.md).
+> **Status:** Informative (non-normative). Normative requirements live in [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md), [`PROFILE-registry-service-v1`](../profiles/PROFILE-registry-service-v1.md), and [`PROFILE-seallink-artifact-v1`](../profiles/PROFILE-seallink-artifact-v1.md).
 
 ---
 
-## 1. Zero-Rewrite Upgrade Path from HTTPS Registry to SealLink
+## 1. Migrating an artifact
 
-Curator v2 is designed with self-contained PQC v4 parity (`DEC-28`: 64-byte `H_tag512` PQ signing digests, active `allowed_crypto_families` emergency switch, and zero external SealLink Git tag pin) so organizations can start with a lightweight internal PQC-signed HTTPS registry (`PROFILE-registry-service-v1`) on Day 1 and optionally anchor the exact same signed artifacts on decentralized SealLink (`PROFILE-seallink-trust-v1`) with **zero re-signing**:
+Keep the local content digest and recompute the shared target from `digest` and `scheme`. Check interchange compatibility first. The shared SHA-256 target in [the artifact profile](../profiles/PROFILE-seallink-artifact-v1.md) is an interoperability test. It conveys no invocation rights.
 
-1. **Identical Artifact Target IDs:** Every skill, tool, and qualification record computes `target_sha256 = H_tag("seallink-artifact-id/1", JCS({"digest", "scheme"}))` (strictly excluding `params`).
-2. **Identical Wrapped Signed Envelopes:** Both profiles share `{"payload": ..., "signatures": SealLinkSignatureSet}` for `seallink-release/1`, `seallink-notary/1`, `seallink-log-revocation/1`, and `seallink-log-reinstatement/1` (Restricted RFC 8785 JCS, zero `null` members, strict unpadded `base64url`, signed over 64-byte `signing_digest_512 = H_tag512(record_type, JCS(payload))`).
-3. **Identical Merkle & SMT256 Proof Semantics:** `denials_root` uses Fixed-Depth-256 SMT (`act:`, `rel:`, `cred:`, `target:`) and checkpoints use RFC 9162 `BatchMerkleProof` + `CheckpointsInclusionProof` + consistency proofs in both modes.
+Curator registry release, notary, revocation and reinstatement records have their own signed payloads under `curator-v2`. Reissue signatures, addresses, proof paths and checkpoints when records change. Never present a local unsigned ticket reference as an external ticket. Keep per-log high-water marks and permanent closures across migrations. [Invocation authority](../profiles/PROFILE-seallink-authority-v1.md) is separate. Live v2 signing and external release modes await Wave 14B.
 
 ---
 

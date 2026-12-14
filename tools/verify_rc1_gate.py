@@ -7,7 +7,7 @@ Verifies an RC.1 release-candidate evidence bundle binding:
   - live recomputed `normative_tree_sha256` (excluding `profiles/drafts/`),
   - live recomputed `vectors_tree_sha256`,
   - live recomputed per-class `canonical_ndjson_sha256` from `tools/curator_verifier.py --emit-ndjson`,
-  - independent implementations (with explicit required `conformance_class`, at least one covering `"all"`)
+  - independent implementations (explicit live classes, separate unfiltered reference)
     passing 100% of claimed-class vectors with identical `canonical_ndjson_sha256` and passing all
     differential + relay scenarios,
   - closed skip-class registry (NEVER accepts `"fail"`, `"unknown"`, `"incomplete"`, or unlisted skips),
@@ -21,6 +21,7 @@ Verifies an RC.1 release-candidate evidence bundle binding:
 from __future__ import annotations
 
 import argparse
+import copy
 import hashlib
 import json
 import re
@@ -35,9 +36,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import curator_pqc as pqc  # noqa: E402
 import curator_verifier as cv  # noqa: E402
 import speclint  # noqa: E402
+from differential_matrix import (  # noqa: E402
+    LIVE_CLASSES, check_matrix, exercise_matrix, expected_applicable_variants, pair_digest_sha256,
+)
 
 CLOSED_SKIP_CLASSES = frozenset({"os_darwin_only", "os_windows_only", "hardware_fido_absent"})
-VALID_IMPL_CLASSES = frozenset({"all", "core-store", "core-launch"})
+VALID_IMPL_CLASSES = frozenset(LIVE_CLASSES)
 SAFE_NAME_RE = re.compile(r"^[a-z0-9](?:[a-z0-9._-]{0,126}[a-z0-9_-])?\Z")
 PQC_NON_SSH_ALGS = frozenset({
     "ml-dsa-44",
@@ -58,6 +62,7 @@ ALLOWED_EVIDENCE_KEYS = frozenset({
     "vectors_tree_sha256",
     "canonical_ndjson_sha256",
     "differential_digest_sha256",
+    "differential_pair_runs",
     "implementations",
     "attestations",
 })
@@ -65,19 +70,13 @@ ALLOWED_IMPL_KEYS = frozenset({
     "status",
     "conformance_class",
     "canonical_ndjson_sha256",
-    "differential_scenarios_passed",
+    "declared_modules",
+    "platforms",
+    "revision",
     "crossover_relay_status",
     "platform_skips",
 })
 ALLOWED_ATTESTATION_KEYS = frozenset({"signer_id", "alg", "sig"})
-
-# OpenSSL 4.1.1 KATs over the fixed synthetic release evidence below.
-# Fresh ephemeral keys, ML-DSA-87 and composite ML-DSA-44 + Ed25519.
-# Release checks use the live configuration and independent pinned signers.
-_SELF_TEST_M87_PK = '1Tq3kHJ3gqHsopv44DR6uIDX7DhTtZafhmQ1IuEj8aFzl9x59KEd80ci2m_luyaywPkpEL2pujPsmvbxRd8VypjMsFZviya25i30Hze12_bNXV1yGaj1_bsArrEaVT9baNtQ7422-aeQN_rDNCUPp7gA-zeoC3SaZOTZLOvA5SkduV-PpCdUWY6DLdFHkQdajsez8TsBGAL6fwv-R7bP3bYn4aw5t5rhqLqtp2D-4ViaoJuf4BniK4U7M_HNRyAizZizMunm0qqa-XVAltJe01NgV3VfQB9mptMiQFrnxRMDYCMOUqjQ6JhV1rE3sZT03FarU0smsQ1mNszlqCur-nAZ1v_k2IGWnQS-CEPjka2MR3do6R0Mzas8m7V4yhClH-DlpY7j5-aGE95aTQ3dS6KhB7_FV6OHs_Eno4Js_CM9RAY-mNbchjGA_HQCWsCCx-1Oqz9NtZwTEzvAqjGH4xHYkhNBVAfnpXogakhote6Gf5SnU6aT2zGxtLcdSECalxiDd0GZMj5io07w3EiiQluH4R7c8VhEaLj1V6NVo-U6XpjHBjC_hvQk0TjNjEqqjt2S_lpsJGv0p7WU2NAYZDDmtk1kC4jX47hGXwDKSkMejiCitlQZyvzXWYLOy394uo7zE6bhVOWZLpVVqzVIpddQofCruMzJ8L_AShzJTmyU_353e8_xPsRUq1A7Sl7xnpNtZX8cl05d-QqVRHJRsZFU2ByYT3hudk7zwiXnYvaLMBdypmxFx9Q_Hg64YtYT64ZiBm9aL99efASretjY0xGwtQ55Rr8XiiZAjaEGmEj1sIPIwzFmcr1rsSmFAEU4UubBplaTfZ5SVeDpHHn0MBCSKEXz-74cfqmNejecP03lu2y-XkLbdlvX9gP9igmL0pW-pOfRN6vxjTbHMzLYRIwfIRHlFa-rG-i-vRVHTrYTxWhCfy_1RH5YBkYSKrSdrHorblrPZ2QQFYBoHJr5NUHEKKWvLwHhmQC_V8_0VFfFqcpZ6FZ10dGWHcFbvSOe9S3zjykbwv6nrZL2AHgHzhpuXzyrfB20xA18kcTp6WZVNBbyhxwu4DrzW0Fa-V2kTJoM3nQBGJ0SQwDbu4rDzB1C0Del8Y2iPbxyW6uelD3gg4IOF8YaZW7n1EB0-nnVWdzPh4E7o-NCjxC8oLvVT0CZ3B7AIUsW8Ek3peBechTEZGL2eLIjkuaO97bqWHp3Y-Gjwdn3_EHSlnhWb0LKDS4PF0KA0e-imAnIOCxomanY8dhi88KZ9OEfCxn_Ac77KAfCXrvVv5SbOkrfJk2ZZENZ_bzE6n5NUOh7GjrNQIZ4LfTtf0nI29T0D35bcD1Tcfj1nwZHxsF1C_f4uyvPZsjmnzKqXFsSfut_0v9cSuq_BX7qq8KwiemXrGCEHU1Kl4mXRjFcb3NhqvTLhDA35wP-P3CO8FD8LXLVW86nHH1CFILRzVMJaP22aG2rPSVFVqVLgTBugdoqP5OF7XNfIRleVBbArhKDn5qsrI6vKEr_9uvtF7Uc9i5JQbWpSN4-7rHgqA49ALnhK7h8dMplGw8Gleey8eDTNDh1PMxJ7au6-yvx3cXI2VPymYn3LF96PjFVwBD5iXp-VtOsX_N_C9bKFu8KeU4fWY-AqvZZa07mu7Epjk1-PRdXqNpQ9jEi8Nf5wumZFdrVKBP5WOpfv1gH4XeHzoc1XGD4c_kwiNhlPSqdp2ep09ORlVLnHEMrqCoO3kafn-TxVyrIJUSsQaNbwQlLRVKYdmFwqQnLanwwsUgKSywy6-QWbo5dHmiAfaVD0nyZ48cwDoNOo0gNd7P95oig-_qhM2Dr4iVO7n6FwmU7u1LZnyCRKPDYz-3pOO_AYd6FOCQ-8WQ7tV2ZLkLSPT4UvLInF3yI-Xv06JP4b-Xrqq_az6RnLB2KLmv6M07s-zMP1K02cRyJkh5q7ZFm30GE2xtuA3RyuuyW0CYEAeLSeq9E0mPnykbPeur5ipBxjre3zTJqaMw4zFMUtlvwFCykbjzaWBpI12lYljt-8x5QJ65GZKGhIq6Oz1uC4h4I0P1Asrx5QCVghELzcgWpyagD6cDcVHfnp0RDGt7Jsx5lw0bDzhk2R7Wga_2svVxuW4VnQ9-Zwp3ea_-lu3ch-R78o1rd7qWYclAZYyK-zYZGjKJ0XMs4Fz7Sq4znSctg02sl_-2UxxNNpgJCZxRlHTcFIXJrufDalThtfr8820rH2WiVSBMXZZoVlscKj1fJHMApxZeDcLH_hKmznelZ-b9O2iKHpijBMLIVI5OYxHavsNnWQDEgf5sd88hx_ku86dPeUOYLSRhegqKJqaOhZGr-OPnXfH8PbHLkyfg1xrPdmWm4aXt0rYkE1Y-6kFqOt4qLR3Jbd9U9XF-siNdipgmUNfZEEk27qPAnPixJWZc8X4Oth2NRQ93xwhvD0fpWh6u0BYh91CoxTiKOy3_GYa5qEXChe9WUxzvuZYiJlKrny9YDqqot_APG2XigRgJCfHe79GZzxHA6hVnuvuCBb1x2VWV1Dbga7BWRhE_DK1Ds9-aoaBVEN-EYuaB-M1rKNr5QpXdqAT_BA2b9GgtuCAE3pnv7i__9RiV5zHleLCi4Xknn97sUOLswH4wklyxVZriJl_02q4BZBtqeiU4HcDVybfHmuBVSeWyZV-jnwqh1gdUP4Ie--JQgOdnZGfwwOT2vauvCSLkvuyv6dtePg2YdLRpxaFnt2Q1_xahwP3VM27FjYDONd50dQE_PbifDxYSIhPLW7ruJaB8dqVHZ8CT0uQOBhV8lFze0CNoTulWU_0tZMP3hNlBjZaTDJbSsi_yJ5nZFUK3q15gI6DSNEznu1_fu04q0K4uZ6bdmwoP4mPiE2qGWSnyR8hkmid5O7CC42PyJcz3fhR-ZTsONQhNfNgZ5MfkvtuI7TlJv1B74uK9nDEEx3WS0s1nu-2jT0X1TU1tp1lI1nqBuIEnw4Lm4n8xfMyFTJdwxn8lc2olbVdaFKtE6sX-OGvV2h_xM6Nfzhvgfj_GTAGq_fBjyQJsX5fIUGCPcQ7A46AkghllxOLQIF1wiMHfZquwVZYyL9SckljQYwN7ofMatgsWe9oQKp2Je_MzwVpBXcrBdYqn-dFAGNjoHyN_H08o9sbrq4tENG7KWi-id26YCXM8RL-xpnM2Mp6ky3IsIOLuyR0lqJU_D12fIdotboNa5KWzNxMcSPMe-UkQSEQSrblZiG-VA_R7vr67kbIybA9UfxtN7m4G54i6cgRhm7P4HrTtRlhzJdhuWKAN-DuYnHZ1VtymB9KFlu-83Y86qPXyJlM9tVzQjsQ2KuuUSZnbqMnw5VfG8V9Tk3KGDQnkxr9xvwxQaB4IVgzD5D5EnG_DNl3SOkwkj8oMJ6JhS31jfP74rwWs5fBpIfjd80aWokBth6KOZ0wZ5c9kdlXqZj5DfNx-MtQu3FgZCdsoFaEu8'
-_SELF_TEST_M87_SIG = 'N-7vuOyqIpawKCej09qu2XzvW9b_uvfYT_BOxL6oXD6O1q3QIu725oN4h4pTNyAqKUaUp3BXY2wTgJH-NVlTUMZaSdQG41Y1CjNey90W560F84J8jbeWiDVdL18DqNuEAyK0A2jvgTvZcmztOwJDO2CcSGf8pG_ALEunu5cbOUWNJcDtklSgWiIbfX2tLTBjOMOawB7pM1PI-OLjxloV2Bm1ofci1CHJU5BBZR75KIRmxbpErLzcGd5RClbVy24hSXodwi2O8lGm5s5LZ6j9Fx8euXPk17dDr7CUZ3SXOH147c53HgpndplwspG3HQYWjR6t69eo0_AWEtHyTyODKtKdbGe0Ze47I_gQPnBcjmSRwmHoCoKecsMU9ahBRodkjYJf18PwbwvDq3WdXqR2lXB38Q7qbPBBVG98m0h8auRNElmV5DKd_NxOde_GKqy2TR4BovcUQ26P8MYCTvQFZXJvT-7gsesHdCdfocThtpclrzFiaMARBBw0bN9EVkyXpyazvrZ1DGN6nlSHXGtLh4NMWChfa0aOy2YVLhU12NI4kHv2qWYF2vPbuzDzWNknpYZr-Fxz6I8ZFz68NR3QEmzPMiL3aXOlPagNUeXqejzqzKAyDCc8UQvayGZLxlYP27vBHcDWXqNJilx6TLZIC9tU7nZtmLjNwETCazHCL1q7Wmx1IeFkWDxovk-s_RUgVaDE5LBI21MG7-_Qmoh6ass7KEHtVcCyhEZjA18kEd_jjkPs3YsTK42-EHL-dDdScw99PVccXiwA3RMD38UmEhSI3LsLP5O0iIRptYOnB3tp0qKkqzF0kAXSQSvVGKhbPQ2rCnyVpfk2En1oZFv_rMTgOfJiOdv3cF6DsbmJXcke0OLcNtvzTxK7qWm8f9lgKvNbGxtBrDL0oukSPUslw7jHVTJrgUhcBgqdXQw4XbbtJO4n3obRmy6vQwTZ9-Z2kMEj57QVC0lrm1jkRB_YHXsBH-Ig6a9VSWzGcAa6atqr3RFdwit2-aQr8malFUCXir3fqGUP6zm0scF-7b1ihnSjf3TZmlkvJtNArxCo2hdLnoh7odKyv4oFTyht6D9JKna7Lq-PBXeQxd551p2SA8jbUzVDdtomSwrVgGf7CwmGlBk_dLq6DHuODwxCYB_chK6mrJK0GgtBsBvVzYzLQqd6xBV3a0dVM4P4vpHJggTmOXNuxERAf_KpGzwToZqdIQiO3IcLIKvqgxhhZVs-l1yuwo2ra_A7BKibx_CdhdgG0vftwkuGTVBFp1Olnps5R2FJR-y8CCk8GKKigWc8XGzn5MapMZ2jq0sxTp3HrbEtEoYOvBKvoIHWub7xoMe_h5crB4Uwx67rPDEbVwi80OHlfA97c4wWhCTgLLRelBKcXlEGdLYba_ktegG3eSLAJIspZZgKxQK5f92194hCLktJ06hMz8sQINTAkagt4XjtqysCIcJJ2zkHGrGO2tgfG7xsunQY-RWLLKsHSF2RpQRZWdDd42ZyguFEss2gv2dRAlktre14eNrTICv3KHitdOFmiNavFd4HM271SSnkDoe5Bv62F0ytMxou5ukIvYjzNdi-Awur3hHmzEg5VjqzsodxtSevkvGpRdNtFFp3T9aGti1o9GAiNo7WLQgv3HTzjGpPSvy-u-ugkyFBziExSj-O3QWeMe4gJgDdMXG56sA90TqrADd3CgK-SG9NclndUGy3Unf6ri25j2HM2qlCTkwJEIUa7ESgusZkJMmKUVgURelHnrcmldHjEUuo4lQx1Kqa6_ypIvfFOYMp7Hxpf7VdkGza2R3t8Oorj-84vs2pQfu17l6L1xidsqAtbl6qUxU72Uqljhsm0Mob0m7egEz6NG56ETJNvp6zN-Dhj1qIj1VZbumLwsKmMsu5L4pda_pgUOjcuAWIfAyRgRQ0_9q87n6L6-cVvxr0AJCpKed8HZdVxe2ALtsH22xDL4FzshkmkKvjUC12Vsz_D23Ic0tFonA3cwxsgQt15m6LNYo0MhBTo6kQR6jzrCobcbkOU7BwdHLI9rQgleY8NmeVZ5Fye17IUngRP2NG72yIKa1qbk68HgD_m6vkUqAfTXGZIWmqyn_1q4up60XEP5oaPy8k3abJXLBfoVwMD0yjxZ8Sd7cQcmH05HQ8TwXX6xCmEXwBWFcpO4pz57mpaJI2zEvzikqlstkzxzKVMbrKBvXBAO4MJpzVQdnH9fmzfKdsmfBw_aZo9K8RahU_Ydq4xYdiVjkuT68NKwSrcyCAbStwxaasAq37QVEjX6sEcXNzkrJUSlM0jETnIwrRyo2QR3DLENuiN0VQrwSdxqGAji9CeOck-JOS5EoTVOFGCnW3jh4ttZNsZEEpkiIBzLd_2LaWpibvne1MpHdoIVuFXA4qabQ5YE1phEPP4owcjpukeP7o6HANBvEnEdCGgO-6d7fg-BeNoMK9VWfTBzwx4PPEqeFLTgjq0dBAYMKrhd5jK0s-59K8ymwIw89XOykUNe9m59b6oSP1fmzZ6yll7OfxvYl8IbuJnSwVNGcxZfPH8Tbh0hF68c_VIyLoEvBG-IRAr3rw-8dmzhmluRm1_sTyjr4T0zAULpoz-YTp_Gsmbyo5bQLEewruq3e-KX-hRP4JUI0Gl6hMPMLxkABpzijw7lnAmcH9iIZkrdacyewXvDP-_d-TfJMkyi89XKLTnYSNKH7qaX-itIg1vTdZ99aUxFF9_qOLk1Wdez4nIBuE1rOYekcO2IM5ejULFFG8IhDwwxxWbjaHT5o-ytVZ7uiL1bcPhhrEpUOZ6brELsVDSam1xQpDtdP5qkgWAFFNWhMW--HNA7RiWZYtX1SiL3LIpjSOT6cl24KFIrj9XKPBvpvlrC2j_GDYhhE13Ckd99FZlqOMB8iKV3n6SCJG-M0hhedaRX8Ea60gd_lu2Y0ErT7Vs_7a5w-VY7HrvJAbHOqdiuIK2XFJHouVNP0PjrR3UGvf4jxM73enasOpjro7cjz-WF8xzvgPUAVimkAnJMhOtDjO-UzPtKzH4AE1X0zZ176rv85PhTHryS_uhzKE0YDqKBTsmdMX1hY8t6LN10pU0e7GKgjg6ZAbVvMfCODZe5IB7yKlC9Z6H_YqoRA5AhekSZLjFiWPSuJAf0C-cPO_y3xcoC8caBRR5bKfw_te_UE63sYKvdenVgrgLD0n57wzUIMErZw7VZ0PRpCnS15_GmaN_2sv_zK4xtVSh52N8iEGBxqiLIGRiQ0ow6soInkk2DMxKYsxjcsWSpjOAesmHImVvdK6q-KNU7WSUerkDWR0a3lWHyprRD3smrYXdJBBcUGMz1wHcPbsY0ZZQDutb8u63tN9KEClfGq1PEsoqdo7ZkyVYeql38tISczRQA3BsIoyW3YvFB3QdwYaGBEVgJofqVu5vZ5EUgpT59f8kAnr4tA_U2cYso8YNvHFbaAk_gKd-6LIQZ26aBUPg854tqB-fIR1tmtZdSj8MC45A_vCAGZ5oygFMNPvEsFmNu4LR4r_U3WrTimX9HoEaYBVH0lGK6oJa59gCA6iTKMMiXeARNiPBd1zbBWv7JBiU5zKBTLJSJ9s1Rzu-X5uSS6peZ6k2-Ttg2_eDP-eRAxQx9vu2p9OHHtwCHpeVtLtF_25HoEcULh-bz0ddqU5-9MC7iePK2L4ho3aTO41EhQj5_VVcZ7A_njz3XJ8Ov32_jJ5IHhnXVL0KNMyPFgRxLk_Ixc_OWaF1YnMHNonk5vR0OlMSuYTbWh83uD2dVax-D-xkwborpzKYzjfF5h2N5JVKW6TpRAoacNpDqjduKPFv7CFc08DB5OH8wH2k5qB4AMlaw55FgnYpmXWd77KnqMzZY8pu4L7PbI81s3P8_5IiFzykSUfVaN56X9lgPmjpAVzwuO8KoHC60IQYRBlwgUMwwksSfB-g1IQRNUq52mm0ZtY_QPbtMkDV-Z7kuuQHJbOL_U2GMxbUm16nBgIskNZ_yaR4N_S2165CX6N72suE0cisaWDrh-KIB3IIaOekZ7ID80O1RFLysgapBWpqn0FUoTbvET8rc2nEWBY5R7ivELq4T6rg6g8ogHWdDqjUktdQLsBVPVRT7E6ifw8BUQaiko2JAlJ1vh55BwLWUHOI5CIL1P7k9Tb4Hpwtp_hDujuSYUtCcQO2d7XHP8OTIinwhp9GIaw2uaoOJADc9nAhYO9irPK53rLAZ3HJh1qMX8PlEnZB5WnHvpNHCQoPshgtCr_Q_lMI9GvpGJgZ0NjEGx845tII-x2bshCyEKRXRj3sWY16B-tFVgpGhLJa2Jd_Wp7yY9EedPHEsa-n_PgnyOhqbF0fdyW2Iwu_qUKPJ8-Q5PrJDTQOiAnBY9j5gS1dqDdTzyTulLTXFCKjbX8kG7HMiYy2D9VkwDBLP3_Ai7wOnnu4zVqUHsEjJy5GCI4y0xlaRbgqvEQ_PGzj7KqgIv5RPJS6Aah1aE9uW3dk9PrRdQ_97LP59z4GuTUAMS_v75YzbKLWUrM86qoQ-n_2WpXDmgbSy9mPVxS2CEPdlRlLPGnpQDkTpVK3nal8PzZ8YxS2fIgMv3l8LBQBkEN6mtQ3WYC8Itb1bGDYl311DolHphlxLeVceMUZG9da0ekMPGrOZb23gQ92-xnWqTbD3oD-N9P1fzkgLVfeQpgZBcD1ODz2L4Gf5Uy3SXQyuzCcj4lIvG9ZoB13-IYTcQqxv8pYS1u-xktLGekKaNFMXW4b8XFZQ9wNCZuaQfABlvnKX5aelY0gwG00WdsG5glfaJUWjp7vJzkloDUnOSJteoh6AEWkRZIDx-QuKQ_D9nv_uaNQ8gYaLdJYv-98uvdFUJGbo5hcP_ttZYBUauiG6Wq1raRl4NyhMaKP1dtb3izJewDq54SgdsaJ5qRbj20Oa8ZXTt37BFFS-t_lkEUmbD8pTj2hr6w1J3K9ajZRez1NIuq-F0BagQ195QO4zmtcBSb8ZSb2BekWWVp3Mh3xyLrYUnrayU5EXLS2_EzqoDD_lIehvKuNCRzOtBH7XDKo9I6mAKcKsxR5UE4Fox3DlAnIKUSPqlZFwUvFaqa3vVjOQ0CAZD2vrV98sh05VRTGv4oGLwZw0AZLLYQEjzxFQCz9jmHOxy09ce1LWw0IedoO5No5e4YdEdEmnzSO-vrSHyMq52C0bmhiL9eqmGxW33_KlWlaY3CePSNMWrsT0AwSR00SYbmwfXYGx4wMQU2uiGKMBLKhAR4dd-I90fJcEHqtDeGkWuYcGbSyCV2HzqHxGnpGq0drmMsc6iH-5A9ieeJfGIM5wsOf4KU0nIKGRO6z19Lk11RS2oJ0fdwU8m6N_ZkQZpTkSsvPBKn0LD_GRha5ODa2RM47BmHj6V0w0UHO-H3jJ6bPN_TgZ5GHtnxS-mEZDRHvmyXLoe5LhoAyuhygU4Pv32lLAA33f7d0f7o4Hi4IHbZ1VayV04TR-ci9Bwcfs9qzqlobzXsHSI4sULfi9Oq2ew0ej2Rh1mtcZSV5_5Q3R0mGUMlKZd1oD9JvtQVvJ2gQ6YUPAT4QLp1MoueQGBiRPSmbXDpI_awkAdIqhI60kdegsddd8AHts2LDvdGVCY5v7vaWEhB0ZdwqHR-h8drxyYnbENnYejUzLUo4H6cX8UMp_qOuq9b5KH5IRSh9XH5PORUqE0vxezx5QMSu0w_QZ44q23elTAExpR7qjV18BpV27k4H-knlq7HKyImji18BQFPaDyhqf4xZX2cVoiC4unw-35fXu7z-8A5je76HZJ9xNOUikE3mshUXt9jCg8k00Q7UJW7RF76505aF0jgKEQQU1agnNZcKJTgVoJIRRY1bT4nGlP9jMHK5U5m7tN1HqzvAyMUzulgSaITAhwbr4Wn3uHFzsA9YPiFSzYLcFJ0Gz3Kzf0IJjIi3YPa6ApMEXZLujcwbsaK2TY1cA1pR13KjV_VYB4Rswc1tBWzZowzIKVDdA6gpfPLc_ZmRrsrLToW8dhlvNiKnnGwV-41_k2jfuPGMBPMQnU3hdTLXIVoY0OJ8dboO_N7ZELxTz8a_idlO02fcJ0XB3ggSq-GgCKexMsqFe0TOHt-gJaisLPOEyIrdru8v-8fKy4yYICLj9BdaoeOj8DZ8gI8ZrrF5v8QOVBufJ-3ydcAXXl8rLm81OXu9U53jAAAAAAAAAAAAAAKEhsjKjM-QQ'
-_SELF_TEST_SSH_PK = 'naxc5gkpSrxSZgZqFwWqo38HAz7wOJaMLs5f0uorg0Xav4W1uKoH1-CtBVF7GRJId4hYTHj7eDdh_KUaQiWDhJH1WzpvYFMIfAX-divx2wtJtUR1KUcUJD1EDLSNr7KgtdC8Hq1wOHuaQoo-4-Eend3sETTAjt4r-wdod5sEqbB6etHqipfcAtJ9zW2UJWMhtcs_8hvK0vDXjnixmLsv4kdXLnuCd2_HjdqIBa-u9W_4i2QhYNKLTU0ver-hq23aAN161kbgGTUTexAcLRHO8c7MvptqMVPb_o5A3mXDxqxDarqJ2m5Q61yROL0Xaai02pEn0Te_G4JdcBXkm9xNafr7HC_WTOoqLjqn8AILKgok1fJ95Dm7yZdImDHtge4FV23xb7DevtPCFBrOmw4KS2Vw3Zy616QHVuOn287f6kTQPUJH2MfP5qZG0Qa4wtEHt7clyodYVpsZoyWMnbbRq9ayzH0fQmRkqkHXzGIxuTN6Fy74JlZWHQzMPvDJvGM70cAkETf7VItyuAjEjR5ZHqiNk9HeR94KlCbXnIVllE0eEJwb-CDDTZrbtDjOadNBsiXis-yi8qTqI05b-cdljoR2FtDyV1RkrqE8Q94LYuFh_VtkleP2b2q4J6hWbM2ugmWNtSjHRYJLQ4RL92WidV6guyTl6k-SBexcMOpEweMLcqVKYGoRMi7ZxGsXk8l8vCNfWRXTZ2R8To3y0ZunHlIn-c05_DlmhMWaGd3zh8-uE_EfIsvcWU59jRdmU1FJzUUiheiQr_dQlbUx57NfchFALEe4jeVtCTEv5oGnMZIcVaL34eRIo_PVoYN8g0UxYC7nIgQ_AdoIvH_OutFBEtS41c281u9pmEBd4-G-XMmlH7lYJpMbir3jWzSArNMn2_PuHaxNfgWsfnaEY4E83_LGTnVb_s5pCLajWBwwF_iX2ETMIIjZblGdCyyx6c0h-k1JzhtvaYNeSd9WOd-1EpaWpRJGlV9oBPAzc0d2BcS9kTQmLWOa_A2Z5K7V4JBQFS4XNE_cNS0W2mOaKyc3qT8jbDjOyASJMUduQQC19X8X_wzZS0dKwA6-yaqR--cyyUlL3S_7ylMWT66vnSZ45bKELCK0kfLbpIoXcAtbCowiiFXlZNoegi3jokeiWsdxbHCJZUoqMpgw0jH26OFEj5OpnNcLnu0edhSszN4ez2CDjTppPVxmr-5-68No9jYDwORbIPYQVNzP_VqlyrVBF7tbMCfywUOsyXmAOGLjb7L06o41U8-bKWSAQNp0uTe5o5-UOzXruMPtVis7Q4owRiHriNqx-tb9e0gtOTzsTXLseKWwh7CkKkaEocVyz_3f4t63-GMqC6weG8Jr2xyfmxMbtepbKa3ppVzuj8bciFD-kuV6D2nWIy2C5Gi6HCrLLC2eh7LxW-Jl876omcVF0XamuXm8U8Eto0dLxVqGiOJ6tZpq7cXPdn3iT2WxqU2NBrmByJlrNdQx2BCytk1cDv8CY1l12HXxEpshx6rfXeIoiQEpJGCSkqcGbzcYC1b35DWtAy4SzGHu66Fq1kdEcKMEGF_PVhb5Zb4OAvdbg_QDlFAWSYqzcR-z4T02TbF2lq-XcL2tYqTs-jeBgufoq_qLD718kAj30EOiu5jBMUHalTWefJy537ZJ2bTYuNctbiF8w4cgedL5IzXZMe9GEtfwU1LNqEpSclxVJ9tNquEDJgnvQCuT1mxR3Q1_DlSCOULx7OUGOs2CK6TyQ481iOjd0w7-3dXXBlynTxe3I6Uwx0I1lP4iyKEfFqv5w0rO'
-_SELF_TEST_SSH_SIG = 'J9DIlTskNbfraQ5Q7DPQ-OAMQkPhz1vI0KYk_N6QJV62sKnGgFwF_XpzkMhKkyB_cu9p5PxxCIY_VM4kqAdszYT1FAqug0CwiFdm9ujuIxfcJx8BINIXNssg96k8KMXlmIZLxQIwo6KYUmN_FDE0XzVj91SfKj_9LzcU-e3Dv-5CMP0duBoCMwpUaf9ywbKK2VfyPXs6gUXfDshgChDiGyb749S7lTh_YV_etRt-avwuMtys065YC0oYBMqSu7xNLpb03t3TlPQYkSHuKHi3YDOGdOM6QXILFcDhmCtyf1kHmSmAQrHBnyOm3_TQCoN-C5eM0d43ku8DhttmIPP6BnhKyka3DUorK1QV1Gkxhx-ZRY3aE2dB0JP0Q2lDa32rN9CbJm08NFOI1u3nG12_PSF_J4cz9mvtkPXmFhf2I1l6G0K-o3c3N1ZuiVivtTXK77ckVwZq9HrGeAycoeVwgO0le92AdHE5uYyesWSn2K0mYyBCEDMb05bFPny86gNN_ytkgQ-5FADFPyKBz4v_Ibw-ym0hVmt0jeZjTuaDv9mqlo7LcM9tZv-WHIMf4GhAmvjafBNEy4_6Zuy2HZ-BNw50C7OyvQao4Tse4Y0Yqaos3h7TttAlz72T9bZOmvcgc7nBg3e1OH4CEUBGAtdR_bDC5a4LCvMdwUGLgnJGfyESgn-DMnJ0iynd61H9MxfQvfEA3InDprUnvpCa4LyHIm2PshLdBAtdkynXr9XuWfO-Ou1SzC13yLXnPss95EvnYo3Uf-2IIAvhvCXurj2oJzL5tHAYua2BhjFFvXX1yD7jvw8i-12Lt8I5edNx0uiubOtdmjJ6TpIACOzStY5FvmD4sPqFRgAZIVYFDIAfIxkwcW-w5-pGfs6n06ydsZYpdctNotmaEAj1rkXfrYjgZILlrOi3nau5cT2Jzn8jnuZC3zFDNa_H2ysNyHCxMI8FdVZmFJCODwqu6EGzTVqiAHtdlBChQSQUhERIM0hPsh9yL7GHw6ssNswAIOt61qUd2VC0Eay0nUJxczNMUm9PuHkxfhrljG7ZyCrgWzEVT6ic7pN8IOD4CC3HMXe2yRhC0whBBQDeuGETI2z68OW8Sw3ja-hOoiTasy4iVQIb98mSAc3UVjgF8wk9MpghCnndHM9t4ZGsHAjn62lSS1vPgrdpe_qm1cVwanqo2pjyX8mGFbktun3qmG4hx_eRhBB6YbpAM9yYbwJplZ3V-5XSGtRGYknz8VjqfwajzrzfSdM10cAzwOyzn33j7ucKDdpA012c0v8VELDSZOIbGKmvddGDArXixFbEDQ1igznsKC1fgsiSs8qJfdTZW7eqhLBwb7yYtHlBx7j-BV1RnyQpJEqAUdHz_5NvAUWNomguw5-TljaN7orAXbBiaMCbx_qIKVgeXrsXZ_02tuZ6SQ4271pusgabHOU4wdpRDFpIg1E_5o1MH46Yt8OhPlgqFckfmVB4S-qBuZCn0CvTXaxZDhh4VCEEFYp4sb5lfh7CN8zwAHVgm0IsrfTBqogZtySAT7HXDvegL80oH5-UKXEuU3bqA5DkWaBHSuCyAYsZDxVmet7cFZ6PRtNJslGKkNHCGllvFwSTxqSkMyXdRk-LbQkcelekqY31V0Qv18jcVmLU9PHWV4w6RkRzvzWVU42-ZkVokouLJzWsEeltSTc3hx4ObuerxAXcysZfx7mlLUoZfE_kx_etN82rn2_lSyYu0Ox2ZN4QaXtt-aRyqZ_QpmElGf4t-GrLRrTWOSLIl3SBl0BzMnp6RL8PTV5lrxzYb7s2E1gf5-U6Es2jowCT5R94UbGEP6EWnBI-vgRhoEjAlAURxBznJysP6OpyNQllhgOVO1QMCSJZlHNazR9US58Wz3POuT-jPgQXNjUwfSK6w31YUY8ycN3l2xzb9uEJPybyi8gYkL0zdsgwj9vWRV2u2DKXoKroWojcmTw3tp3OvigNLqNpM_csZO1rmDW5whiRjDiJlwyjM8zYvpIsENos63ba4Zz8WSy_qDxNLrkzR3vxLSIL4UNv6znZ7IxrXZjtU3qZAW2WvKGJuszHkpoDX1RoWYWGiP6Okq_BXBu0-flQSfAB5_95hudnDplGH1XggXQm1cH2jyNcmU2Qplc-zfIyd1sYq0xY_38ai7fJr2SPHPUmXJtjSTsur0xn_rIfw6bW_9YAFAEXRMNZMpDiqS4CAxInxttrJZMnf9CwKJBFWjo-BN9ZtOf9-5tqBD1XqC1o9dZG2r3LqbEgVoTtlbepfXfC4OsCu-m7S28NDWfmjtGY-zm02l6CBYeeMJkowLH4qzrfG3ZHJ9P49LA2TdvtX5u8HxtOyBIIWZWFUb-KLdzRv3tWnxcfoARzZ8IRcDwpaE_JGHGCJ-Ga02SsjY4AoaC-n16ebn7lmLYXO2r04sKGdlRSWVt-DRsrjABcGqW4JD9JyIrnZp9XX9euymK9L6ugUuFtFX5zl6eqKx7lpG9Y31a5gZjy7b5K8z-JXU_TuglrGh1rR9ZATUSSUZLcDMTkw9_VHbJwhRUMjmrsIy-jTLz53G39EWyLIIShLIAvD5bpE0L9m_4sJG3r9JmPJOn3zRt2OZMhrQD56t_hiWgE93PLJ0GihsClKnIMQ7KofgPRNFD-7pYlf48K-dSAUtwszcSwtEvhoryAa1hZ_JqIsVf38-3otchbufdJMPJ25Sn-XkqVOvGbasKtwTt2-w9fIwCARIHCPe49o3P9EjMvoHtFipJnbWm1w4QLvOjRf0yUD3cwp3Gcd4A-Ys4i0A6vI7NwLH_B3Hnh75eINSMP_S63-XrCXUn1nOdDhBuKOSww8PdMmKTOH9F9Ho7zM_yjJ8sn4bTVOC08rU1QIyauI-IBUYDU58oIsRmlUd2Gp7O4iamTiy65XDFoCFcQPZ4kq-INc-zCt5J2iU8El9gwwyeLSAqKEr0GzIltr_F-7kbUlE7IHUoHzrN1U7hCCBnrrktlnf5D0IUxhOqQTDQdnjX8wVY3rXg39FS4y4d_OMqtcmcemJKpCGmvcVelbeGeEotBq4ki4EiQaH6RYExdf9gV2izXIZ6vy6qHgC1eia0M5v6uev1lRhoWv1y7nySAb4xm5q72IkIDBgomKS4vOkhmiKWrtfcSFBskNFRaXmFkfZSew8v6DA4QGztZY2docX2ksLm7vcLK0dT3_BUpLFlidH6MkrvR6wAAAAAAAAAAAAAAAAAAAA8fNUGVoBpRUYqndxtA_A9p2AJF0XB2OhZfJDLEF_kfIU6chy5DAAbvHpcY8NrsLMZg1RVe4uxLyy-KvtAOfaA8zlAD'
 
 
 def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -290,7 +289,6 @@ def evaluate_rc1_evidence(
     class_ndjson_map.setdefault("all", expected_ndjson_sha)
 
     # Validate EVERY entry in evidence["implementations"] (language-neutral per DEC-20)
-    resolved_classes: dict[str, str] = {}
     for impl_name, entry in sorted(impls.items()):
         if not isinstance(impl_name, str) or not SAFE_NAME_RE.match(impl_name):
             errors.append(f"{impl_name!r}: invalid implementation SafeName")
@@ -304,7 +302,7 @@ def evaluate_rc1_evidence(
             errors.append(f"{impl_name}: status={entry.get('status')!r} (must be 'pass'; fail/unknown/incomplete refused)")
 
         if "conformance_class" not in entry:
-            errors.append(f"{impl_name}: missing required conformance_class (must be 'all', 'core-store', or 'core-launch')")
+            errors.append(f"{impl_name}: missing required conformance_class (must be 'core-store' or 'core-launch')")
             impl_cls = None
         else:
             impl_cls = entry["conformance_class"]
@@ -313,7 +311,6 @@ def evaluate_rc1_evidence(
                 impl_cls = None
 
         if impl_cls is not None:
-            resolved_classes[impl_name] = impl_cls
             cls_expected = class_ndjson_map.get(impl_cls)
             entry_ndjson = entry.get("canonical_ndjson_sha256")
             if cls_expected is None:
@@ -321,11 +318,6 @@ def evaluate_rc1_evidence(
             elif not isinstance(entry_ndjson, str) or not HEX64_RE.match(entry_ndjson) or entry_ndjson != cls_expected:
                 errors.append(f"{impl_name}: canonical_ndjson_sha256 diverges from reference verifier for class {impl_cls!r}")
 
-        passed = entry.get("differential_scenarios_passed")
-        if type(passed) is not int or passed < effective_min_diff:
-            errors.append(
-                f"{impl_name}: differential_scenarios_passed={passed!r} (must be exact int >= {effective_min_diff})"
-            )
         if entry.get("crossover_relay_status") != "pass":
             errors.append(f"{impl_name}: crossover_relay_status={entry.get('crossover_relay_status')!r} != 'pass'")
 
@@ -343,11 +335,9 @@ def evaluate_rc1_evidence(
             if not bad_skip and len(skips) != len(set(skips)):
                 errors.append(f"{impl_name}: duplicate entries in platform_skips are forbidden")
 
-    # D6-HIGH-01 / W1.5: At least one participating implementation MUST cover conformance_class == "all"
-    if not any(cls == "all" for cls in resolved_classes.values()):
-        errors.append(
-            "at least one implementation must cover conformance_class='all' (0% optional-module RC.1 coverage forbidden)"
-        )
+    # The independent full reference digest is mandatory even for mixed classes.
+    # The release floor is aggregate. A candidate never supplies its own count.
+    errors.extend(check_matrix(impls, evidence.get("differential_pair_runs"), effective_min_diff))
 
     if not isinstance(pinned_signers, dict) or not pinned_signers:
         errors.append("missing mandatory non-empty pinned_signers map (fail-closed)")
@@ -614,42 +604,13 @@ def run_self_test() -> int:
         except ValueError:
             pass
 
-    test_pins: dict[str, dict[str, str]] = {
-        "fixture-pqc": {"alg": "ml-dsa-87", "pubkey": _SELF_TEST_M87_PK},
-        "fixture-ssh": {"alg": "ssh-mldsa44-ed25519", "pubkey": _SELF_TEST_SSH_PK},
-    }
-
-    good: dict[str, Any] = {
-        "type": "curator-rc1-evidence/2",
-        "version": "2.0.0-rc.1",
-        "repo_commit_locator": "00" * 20,
-        "normative_tree_sha256": "22" * 32,
-        "vectors_tree_sha256": "33" * 32,
-        "canonical_ndjson_sha256": "11" * 32,
-        "differential_digest_sha256": "aa" * 32,
-        "implementations": {
-            "curator-go": {
-                "status": "pass",
-                "conformance_class": "all",
-                "canonical_ndjson_sha256": "11" * 32,
-                "differential_scenarios_passed": min_diff,
-                "crossover_relay_status": "pass",
-                "platform_skips": ["os_darwin_only"],
-            },
-            "curator-py": {
-                "status": "pass",
-                "conformance_class": "all",
-                "canonical_ndjson_sha256": "11" * 32,
-                "differential_scenarios_passed": min_diff,
-                "crossover_relay_status": "pass",
-                "platform_skips": [],
-            },
-        },
-        "attestations": [
-            {"signer_id": "fixture-pqc", "alg": "ml-dsa-87", "sig": _SELF_TEST_M87_SIG},
-            {"signer_id": "fixture-ssh", "alg": "ssh-mldsa44-ed25519", "sig": _SELF_TEST_SSH_SIG},
-        ],
-    }
+    from _pqc_kats import DRAFT14_EVIDENCE as good, DRAFT14_EVIDENCE_PINS as test_pins
+    try:
+        print("RC.1 matrix self-test:", exercise_matrix(min_diff))
+    except ValueError as exc:
+        print(f"RC.1 matrix self-test FAILED: {exc}", file=sys.stderr)
+        return 1
+    m87_sig, ssh_sig = (a["sig"] for a in good["attestations"])
 
     # Verify strict parser AND closed Draft 2020-12 schema accept canonical serialization of valid bundle
     parsed_good, parse_err = parse_strict_evidence_bytes(_jcs_bytes(good))
@@ -836,29 +797,18 @@ def run_self_test() -> int:
         ),
         ("single_impl_only", {**good, "implementations": {"curator-go": good["implementations"]["curator-go"]}}, min_diff),
         ("missing_pqc_attestation", {**good, "attestations": [good["attestations"][1]]}, min_diff),
-        ("m87_one_bit_flip", {**good, "attestations": [{"signer_id": "fixture-pqc", "alg": "ml-dsa-87", "sig": _flip_b64url_bit(_SELF_TEST_M87_SIG)}, good["attestations"][1]]}, min_diff),
-        ("ssh_one_bit_flip", {**good, "attestations": [good["attestations"][0], {"signer_id": "fixture-ssh", "alg": "ssh-mldsa44-ed25519", "sig": _flip_b64url_bit(_SELF_TEST_SSH_SIG)}]}, min_diff),
+        ("m87_one_bit_flip", {**good, "attestations": [{"signer_id": "fixture-pqc", "alg": "ml-dsa-87", "sig": _flip_b64url_bit(m87_sig)}, good["attestations"][1]]}, min_diff),
+        ("ssh_one_bit_flip", {**good, "attestations": [good["attestations"][0], {"signer_id": "fixture-ssh", "alg": "ssh-mldsa44-ed25519", "sig": _flip_b64url_bit(ssh_sig)}]}, min_diff),
         ("dummy_bytes_m87_sig", {**good, "attestations": [{"signer_id": "fixture-pqc", "alg": "ml-dsa-87", "sig": dummy_m87}, good["attestations"][1]]}, min_diff),
-        ("unpinned_signer_id", {**good, "attestations": [{"signer_id": "rogue-signer", "alg": "ml-dsa-87", "sig": _SELF_TEST_M87_SIG}, good["attestations"][1]]}, min_diff),
+        ("unpinned_signer_id", {**good, "attestations": [{"signer_id": "rogue-signer", "alg": "ml-dsa-87", "sig": m87_sig}, good["attestations"][1]]}, min_diff),
         ("non_hex_diff_digest", {**good, "differential_digest_sha256": "zz" * 32}, min_diff),
         ("all_zero_diff_digest", {**good, "differential_digest_sha256": "00" * 32}, min_diff),
         (
-            "core_launch_only_zero_optional_coverage",
-            {
-                **good,
-                "implementations": {
-                    "curator-go": {
-                        **good["implementations"]["curator-go"],
-                        "conformance_class": "core-launch",
-                        "canonical_ndjson_sha256": "55" * 32,
-                    },
-                    "curator-py": {
-                        **good["implementations"]["curator-py"],
-                        "conformance_class": "core-store",
-                        "canonical_ndjson_sha256": "44" * 32,
-                    },
-                },
-            },
+            "reference_scope_as_live_class",
+            {**good, "implementations": {
+                **good["implementations"],
+                "curator-py": {**good["implementations"]["curator-py"], "conformance_class": "all"},
+            }},
             min_diff,
         ),
         (
@@ -916,33 +866,19 @@ def run_self_test() -> int:
             print(f"RC1 self-test FAILED: fail-open on negative case {name}", file=sys.stderr)
             return 1
 
-    # Verify language-neutral 2-impl bundle (DEC-20: rust-curator [all] + swift-curator [core-launch])
-    # passes Draft 2020-12 schema AND evaluate_rc1_evidence non-signature checks, while 1-impl refuses BOTH!
-    lang_neutral_bundle = {
-        **good,
-        "implementations": {
-            "rust-curator": {
-                "status": "pass",
-                "conformance_class": "all",
-                "canonical_ndjson_sha256": "11" * 32,
-                "differential_scenarios_passed": min_diff,
-                "crossover_relay_status": "pass",
-                "platform_skips": [],
-            },
-            "swift-curator": {
-                "status": "pass",
-                "conformance_class": "core-launch",
-                "canonical_ndjson_sha256": "55" * 32,
-                "differential_scenarios_passed": min_diff,
-                "crossover_relay_status": "pass",
-                "platform_skips": ["os_windows_only"],
-            },
-        },
-    }
+    # Re-label a valid matrix. With matching pair digests only the old envelope
+    # signatures must now fail. This also exercises language-neutral names.
+    lang_neutral_bundle = copy.deepcopy(good)
+    ln_impls = lang_neutral_bundle["implementations"]
+    ln_impls["swift-curator"] = ln_impls.pop("curator-go")
+    for pair in lang_neutral_bundle["differential_pair_runs"]:
+        if pair["impl_a"] == "curator-go":
+            pair["impl_a"] = "swift-curator"
+        pair["pair_digest_sha256"] = pair_digest_sha256(pair)
     ln_schema_errs = list(rc1_schema_val.iter_errors(lang_neutral_bundle))
     if ln_schema_errs:
         print(
-            f"RC1 self-test FAILED: language-neutral 2-impl bundle rejected by schema: {ln_schema_errs[0].message}",
+            f"RC1 self-test FAILED: language-neutral bundle rejected by schema: {ln_schema_errs[0].message}",
             file=sys.stderr,
         )
         return 1
@@ -957,9 +893,9 @@ def run_self_test() -> int:
         pinned_signers=test_pins,
     )
     ln_non_sig_errs = [e for e in ln_errs if "cryptographic verification failed" not in e and "missing verified" not in e]
-    if ln_non_sig_errs:
+    if ln_non_sig_errs or sum("cryptographic verification failed" in e for e in ln_errs) != 2:
         print(
-            f"RC1 self-test FAILED: language-neutral 2-impl bundle produced unexpected errors: {ln_non_sig_errs}",
+            f"RC1 self-test FAILED: language-neutral bundle produced unexpected errors: {ln_non_sig_errs}",
             file=sys.stderr,
         )
         return 1
@@ -987,43 +923,19 @@ def run_self_test() -> int:
         print(f"RC1 self-test FAILED: 1-impl bundle missing explicit < 2 impl refusal: {one_impl_errs}", file=sys.stderr)
         return 1
 
-    # Verify per-class matching succeeds cleanly when at least one participating impl covers "all"
-    per_class_bundle = {
-        **good,
-        "implementations": {
-            "curator-go": {
-                **good["implementations"]["curator-go"],
-                "conformance_class": "all",
-                "canonical_ndjson_sha256": "11" * 32,
-            },
-            "curator-py": {
-                **good["implementations"]["curator-py"],
-                "conformance_class": "core-store",
-                "canonical_ndjson_sha256": "44" * 32,
-            },
-            "rust-core": {
-                "status": "pass",
-                "conformance_class": "core-store",
-                "canonical_ndjson_sha256": "44" * 32,
-                "differential_scenarios_passed": min_diff,
-                "crossover_relay_status": "pass",
-                "platform_skips": [],
-            },
-        },
-    }
-    pc_errs = evaluate_rc1_evidence(
-        per_class_bundle,
-        expected_version=good["version"],
-        expected_normative_sha="22" * 32,
-        expected_vectors_sha="33" * 32,
-        expected_ndjson_sha="11" * 32,
-        expected_ndjson_by_class=class_hashes,
-        min_diff_scenarios=min_diff,
-        pinned_signers=test_pins,
+    # A structurally valid pair-only edit with a fresh pair digest is still
+    # covered by BOTH top-level signatures.
+    changed = copy.deepcopy(good)
+    pair = changed["differential_pair_runs"][0]
+    pair["pair_id"] = "alpha-edited"
+    pair["pair_digest_sha256"] = pair_digest_sha256(pair)
+    changed_errors = evaluate_rc1_evidence(
+        changed, expected_version=good["version"], expected_normative_sha="22" * 32,
+        expected_vectors_sha="33" * 32, expected_ndjson_sha="11" * 32,
+        expected_ndjson_by_class=class_hashes, min_diff_scenarios=min_diff, pinned_signers=test_pins,
     )
-    non_sig_errs = [e for e in pc_errs if "cryptographic verification failed" not in e and "missing verified" not in e]
-    if non_sig_errs:
-        print(f"RC1 self-test FAILED: per-class valid impls produced unexpected errors: {non_sig_errs}", file=sys.stderr)
+    if sum("cryptographic verification failed" in e for e in changed_errors) != 2:
+        print("RC.1 self-test FAILED: pair-only edit escaped signatures", file=sys.stderr)
         return 1
 
     if not evaluate_rc1_evidence(

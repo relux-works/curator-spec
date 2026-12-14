@@ -98,7 +98,9 @@ HELPER_TO_RUNNERS: dict[str, tuple[str, ...]] = {
     "_parse_strict_json": ("wire_validate", "v1_translate", "profile_gate"),
     "_signed_null_error": ("wire_validate", "trust_proof_gate"),
     "_extract_object_type": ("v1_translate", "wire_validate"),
-    "_module_closure_satisfied": ("provider_gate", "profile_gate", "v1_translate", "wire_validate"),
+    "_operation_modules_satisfied": ("wire_validate",),
+    "_reserved_capability": ("wire_validate",),
+    "_module_closure_satisfied": ("provider_gate", "profile_gate", "trust_proof_gate", "v1_translate", "wire_validate"),
     "_allowed_lf_tab_signed_specs": ("digest_compute", "v1_translate", "wire_validate"),
     "_check_typed_lf_tab_and_signed": ("digest_compute", "v1_translate", "wire_validate"),
     "_is_valid_artifact_identity": ("artifact_target_id", "digest_compute", "v1_translate", "wire_validate"),
@@ -1371,6 +1373,16 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
                       "expect_suite": error is None or variant == "denied_known",
                       "expect_no_suite": variant in ("unknown", "denied"),
                       "expect_pq_cat": 1 if variant == "valid_cat1" else (0 if variant == "valid_ed25519" else None)})
+    # The actual stdio server must preserve the requested operation and
+    # return the selected module refusal without emitting any evidence.
+    for fixture in _loads_strict_json((ROOT / "vectors/security-conformance.json").read_bytes())["cases"]:
+        if fixture["case_id"] not in ("d14a-04-reserved-seallink-direct-release", "d14a-04-reserved-seallink-transparency",
+                                     "d14a-04-registry-prefix"):
+            continue
+        req = dict(fixture["inputs"]["doc"], operation_id="a" * 32)
+        cases.append({"kind": "stdio", "input": cv.jcs_encode(req).encode() + b"\n",
+                      "digest": req["binding"]["request_digest"], "error": fixture["expected"]["refusal_code"]})
+
     # Exact max_provider_payload_bytes (4 MiB) boundary & valid-JSON oversize/multiline checks
     _op_pfx = b'{"operation_id":"' + b"a" * 32 + b'","x":"'
     _exact_4m = _op_pfx + b"x" * (4194304 - len(_op_pfx) - 2) + b'"}'
@@ -1415,6 +1427,10 @@ def _eval_delegation_case(base_ctx: cv.SpecContext, case: dict[str, Any]) -> boo
                 or doc.get("operation_id") != "a" * 32 or cv.run_wire_validate(base_ctx, {"doc": doc})["verdict"] != "admit"):
             return False
         error = case["error"]
+        if error == "MODULE_UNSUPPORTED":
+            return (doc.get("verdict") == "refuse" and doc.get("refusal_code") == error
+                    and doc.get("operation") == "verify-artifact" and doc.get("reason") == "module_unimplemented"
+                    and doc.get("payload") == {})
         if error in ("WIRE_MEMBER", "WIRE_NOT_CANONICAL"):
             return doc.get("verdict") == "refuse" and doc.get("refusal_code") == error
         if case.get("expect_suite") and "suite_tier" not in doc.get("payload", {}):

@@ -1092,7 +1092,7 @@ def _additional_fields(i, e, runner):
     if runner == "provider_gate":
         if op == "register_provider" and not out:
             return {"registered": i["provider_id"]}
-        if op == "session_host_op" and "state" not in out and "idempotent_replay" not in out:
+        if op in ("session_host_op", "host_client_frame") and "state" not in out and "idempotent_replay" not in out:
             return {"argv_exact": True, "idempotent_replay": False}
         if op == "line_secret_encode":
             return {"encoding": "hex", "encoded_bytes": 7 + 2 * len(i["secret_value"].encode())}
@@ -1129,7 +1129,7 @@ def complete(case: dict) -> None:
             fields = cache_key(i["endpoint"])
         elif runner == "crypto_policy" and "verified_count" not in out:
             fields = _crypto(i)
-        elif runner in ("git_resolve_and_delta", "http_redirects", "no_proxy_match") and not (
+        elif runner in ("git_resolve_and_delta", "http_redirects", "no_proxy_match") and i.get("resolution_mode") != "locked_install" and not (
                 runner == "no_proxy_match" and out):
             fields = _transport(runner, i)
         elif runner == "policy_eval":

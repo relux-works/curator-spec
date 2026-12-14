@@ -324,12 +324,13 @@ _ASCII_LOWER_TABLE = str.maketrans(
     "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
     "abcdefghijklmnopqrstuvwxyz",
 )
-WRAPPED_SEALLINK_TYPES = frozenset({
-    "seallink-release/1",
-    "seallink-notary/1",
-    "seallink-log-revocation/1",
-    "seallink-log-reinstatement/1",
-})
+REGISTRY_SIGNING_ROLES = {
+    "curator-registry-release/2": "release_issuer",
+    "curator-registry-notary/2": "notary",
+    "curator-registry-log-revocation/2": "revocation_authority",
+    "curator-registry-log-reinstatement/2": "revocation_authority",
+}
+WRAPPED_REGISTRY_TYPES = frozenset(REGISTRY_SIGNING_ROLES)
 PROXY_ENV_LOWER = {"http_proxy", "https_proxy", "all_proxy", "no_proxy", "socks_proxy", "ftp_proxy"}
 OSC_7501_RE = re.compile(r"^\x1b\]7501;([^;\x07\x1b]+)(?:\x1b\\|\x07)\Z")
 OSC_7577_RE = re.compile(r"^\x1b\]7577;([1-9][0-9]*);([^;\x07\x1b]+);([0-9a-f]{64})(?:\x1b\\|\x07)\Z")
@@ -366,6 +367,7 @@ class SpecContext:
         self.modules = {
             m["id"]: m for m in load_json(root / "registry" / "modules.json")["modules"]
         }
+        self.commands = {c["verb"]: c for c in load_json(root / "registry/commands.json")["commands"]}
         self.object_types = {
             t["type"]: t for t in load_json(root / "registry" / "object-types.json")["types"]
         }
@@ -1453,13 +1455,13 @@ def _has_bad_number_tokens(raw_text: str, *, allow_negative: bool = True) -> boo
 
 
 def _extract_object_type(obj: dict[str, Any]) -> tuple[str | None, bool]:
-    """Return (obj_type, is_wrapped_seallink). Supports strictly the 4 wrapped SealLink {payload, signatures} types."""
+    """Return (obj_type, is_wrapped_registry). Supports strictly the 4 wrapped Curator registry {payload, signatures} types."""
     t = obj.get("type")
     if isinstance(t, str):
         return t, False
     if "type" not in obj and isinstance(obj.get("payload"), dict) and isinstance(obj.get("signatures"), dict):
         pt = obj["payload"].get("type")
-        if isinstance(pt, str) and pt in WRAPPED_SEALLINK_TYPES:
+        if isinstance(pt, str) and pt in WRAPPED_REGISTRY_TYPES:
             return pt, True
     return None, False
 
@@ -1483,6 +1485,31 @@ def _module_closure_satisfied(ctx: SpecContext, mod_id: str, enabled: set[str]) 
                 return False
             stack.append(req)
     return True
+
+
+def _operation_modules_satisfied(ctx: SpecContext, role: dict, op: str, payload: dict,
+                                 enabled: set[str]) -> bool:
+    """Match only the selected operation and its request discriminators."""
+    for rule in role["operation_kind_requires"]:
+        if rule["op"] != op:
+            continue
+        if "broker_kind" in rule and rule["broker_kind"] != payload.get("broker_kind"):
+            continue
+        if "evidence_mode" in rule and rule["evidence_mode"] != payload.get("evidence_mode"):
+            continue
+        if "member_present" in rule and rule["member_present"] not in payload:
+            continue
+        if any(not _module_closure_satisfied(ctx, mid, enabled) for mid in rule["requires_modules"]):
+            return False
+    return True
+
+
+def _reserved_capability(role: str, payload: dict) -> bool:
+    if role == "custody-signer/1":
+        return payload.get("profile") == "seallink_v2"
+    return role == "trust-verifier/1" and payload.get("evidence_mode") in (
+        "seallink_direct_release", "seallink_transparency",
+    )
 
 
 SEMVER_MAX_LEN = 256
@@ -1655,7 +1682,7 @@ def _allowed_lf_tab_signed_specs(
     elif obj_type == "curator-import-bundle/2":
         lf_paths.extend([("events", "*", "text"), ("events", "*", "arguments_json")])
         tab_paths.append(("events", "*", "text"))
-    elif obj_type == "seallink-notary/1":
+    elif obj_type == "curator-registry-notary/2":
         lf_paths.append(("payload", "claims", "*", "summary"))
     elif obj_type == "curator-registry-entries-page/2":
         lf_paths.append(("entries", "*", "record", "payload", "claims", "*", "summary"))
@@ -1973,7 +2000,7 @@ def run_wire_validate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             return _refuse("LEGACY_STATE_MIGRATION_REQUIRED")
         return _refuse("WIRE_TYPE")
 
-    obj_type, _is_wrapped_sl = _extract_object_type(obj)
+    obj_type, _is_wrapped_registry = _extract_object_type(obj)
     if not isinstance(obj_type, str) or obj_type not in ctx.object_types:
         return _refuse("WIRE_TYPE")
     if inp.get("expected_type") and obj_type != inp["expected_type"]:
@@ -2095,11 +2122,17 @@ def run_wire_validate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
         env_role = obj.get("role")
         env_role_meta = ctx.provider_roles.get(env_role) if isinstance(env_role, str) else None
         req_role_mod = env_role_meta.get("module") if isinstance(env_role_meta, dict) else None
-        if isinstance(req_role_mod, str) and req_role_mod != "core":
+        env_payload = obj.get("payload")
+        # Well-formed reserved selectors have a fixed result even if the role
+        # is disabled. Parse their frame and request binding before refusing.
+        reserved = isinstance(env_payload, dict) and _reserved_capability(env_role, env_payload)
+        if not reserved and isinstance(req_role_mod, str) and req_role_mod != "core":
             if not _module_closure_satisfied(ctx, req_role_mod, enabled):
                 return _refuse("MODULE_UNSUPPORTED")
-        env_payload = obj.get("payload")
-        if isinstance(env_payload, dict):
+        if isinstance(env_payload, dict) and not reserved:
+            if (env_role_meta and obj.get("direction") == "request"
+                    and not _operation_modules_satisfied(ctx, env_role_meta, obj.get("operation"), env_payload, enabled)):
+                return _refuse("MODULE_UNSUPPORTED", outputs={"reason": "module_disabled"})
             if isinstance(env_payload.get("launch_spec"), dict):
                 if _launch_spec_missing_module(env_payload["launch_spec"]):
                     return _refuse("MODULE_UNSUPPORTED")
@@ -2115,14 +2148,6 @@ def run_wire_validate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                             return _refuse("MODULE_UNSUPPORTED")
             elif env_role == "runtime-provider/1":
                 if env_payload.get("project_context") is not None and not _module_closure_satisfied(ctx, "project-context-v1", enabled):
-                    return _refuse("MODULE_UNSUPPORTED")
-            elif env_role == "trust-verifier/1":
-                if env_payload.get("seallink_ticket") is not None and not _module_closure_satisfied(ctx, "seallink-trust-v1", enabled):
-                    return _refuse("MODULE_UNSUPPORTED")
-                if (
-                    env_payload.get("ticket") is not None
-                    or env_payload.get("bundle") is not None
-                ) and not _module_closure_satisfied(ctx, "registry-service-v1", enabled):
                     return _refuse("MODULE_UNSUPPORTED")
     elif obj_type == "curator-lock/2" and gc_readonly is not True:
         lock_entries = obj.get("entries")
@@ -2239,6 +2264,21 @@ def run_wire_validate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
     if w3_err:
         return _refuse(w3_err)
 
+    if obj_type == "curator-provider-envelope/2":
+        payload = obj["payload"]
+        if reserved:
+            return _refuse("MODULE_UNSUPPORTED", outputs={"reason": "module_unimplemented"})
+        if obj["role"] == "trust-verifier/1" and obj["direction"] == "request":
+            if payload.get("domain_tag") in WRAPPED_REGISTRY_TYPES and payload.get("domain_prefix") != "curator-v2":
+                return _refuse("WIRE_MEMBER")
+            if "seallink_ticket" in payload:
+                ai = payload["artifact_identity"]
+                if not ctx.artifact_schemes.get(ai["scheme"], {}).get("seallink_v1_compatible"):
+                    return _refuse("WIRE_MEMBER")
+                pair = {"scheme": ai["scheme"], "digest": ai["digest"]}
+                if h_tag("seallink-artifact-id/1", jcs_encode(pair).encode()).hex() != payload["seallink_ticket"]["target_sha256"]:
+                    return _refuse("TICKET_PROOF_INVALID")
+
     if obj_type == "curator-lock/2":
         lock_body = {k: v for k, v in obj.items() if k != "lock_digest"}
         try:
@@ -2292,6 +2332,11 @@ def run_artifact_target_id(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, A
         return _refuse("WIRE_MEMBER")
     # MED-01: enforce digest_pattern and exact fixed_params registered in artifact-schemes.json
     if not _is_valid_artifact_identity(ctx, ai):
+        return _refuse("WIRE_MEMBER")
+    boundary = inp.get("boundary", "curator")
+    if boundary not in ("curator", "seallink"):
+        return _refuse("WIRE_MEMBER")
+    if boundary == "seallink" and not ctx.artifact_schemes.get(ai["scheme"], {}).get("seallink_v1_compatible"):
         return _refuse("WIRE_MEMBER")
     canonical_pair = jcs_encode({"digest": ai["digest"], "scheme": ai["scheme"]}).encode("utf-8")
     tid = h_tag("seallink-artifact-id/1", canonical_pair).hex()
@@ -2891,9 +2936,9 @@ def run_digest_compute(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                 and isinstance(body, dict)
             )
             assert isinstance(rec_type, str) and isinstance(body, dict)
-            allow_lf = rec_type in ("seallink-notary/1", "curator-qualification-record/2")
+            allow_lf = rec_type in ("curator-registry-notary/2", "curator-qualification-record/2")
             if allow_lf:
-                signed = {"payload": body} if rec_type == "seallink-notary/1" else body
+                signed = {"payload": body} if rec_type == "curator-registry-notary/2" else body
                 err = _check_typed_lf_tab_and_signed(signed, rec_type)
                 if err:
                     return _refuse(err)
@@ -6335,15 +6380,14 @@ _PROFILE_GATE_BOOL_KEYS: dict[str, tuple[str, ...]] = {
         "forbid_ward", "has_recipient_auth_proof", "has_recipient_manifest", "auth_proof_in_manifest",
         "tls_spki_verified", "transport_binding_verified", "dialed_from_local_config", "receipt_verified",
         "grant_present", "grant_revoked", "depth2_preprovisioned", "depth2_member_entry_proof",
-        "depth2_child_seal_key_separated", "has_stop_coin", "slot_binding_matches",
-        "current_session_exists", "current_session_closed", "opener_seals_intact", "member_class_seals_intact",
+        "depth2_child_seal_key_separated", "has_stop_coin",
         "is_bearer_session", "pinned_ward_origin_matches", "live_revision_matches", "guardian_keys_disjoint",
         "raw_message_digest_matches", "frame_sha256_matches", "fenced_journal_active", "cas_witness_active",
-        "all_12_steps_local",
     ),
 }
 
 _TRUST_PROOF_BOOL_KEYS: dict[str, tuple[str, ...]] = {
+    "provider_verdict": ("read_only", "require_complete_veto", "other_source_unavailable"),
     "merkle_consistency": ("witness_signed", "read_only"),
     "smt256_verify": ("local_tombstone_active", "read_only"),
     "gatekeeper_eval": ("verifier_unreachable", "offline_bundle", "bundle_key_pinned"),
@@ -7426,7 +7470,10 @@ def run_git_resolve_and_delta(ctx: SpecContext, inp: dict[str, Any]) -> dict[str
     if inp.get("remote_unreachable"):
         return _refuse("TRANSPORT_UNAVAILABLE")
 
-    if inp.get("expected_tag_commit") and inp.get("observed_tag_commit"):
+    mode = inp.get("resolution_mode", "resolve")
+    if mode not in ("resolve", "locked_install", "update"):
+        return _refuse("WIRE_MEMBER")
+    if mode != "locked_install" and inp.get("expected_tag_commit") and inp.get("observed_tag_commit"):
         if inp["expected_tag_commit"] != inp["observed_tag_commit"]:
             return _refuse("TRANSPORT_TAG_BINDING_FAILED")
 
@@ -7443,6 +7490,26 @@ def run_git_resolve_and_delta(ctx: SpecContext, inp: dict[str, Any]) -> dict[str
     manifest_name = inp.get("manifest_name")
     if manifest_name is not None and req_name is not None and manifest_name != req_name:
         return _refuse("MANIFEST_INVALID")
+
+    if mode == "locked_install":
+        # The transport fetches only by OID. No tag lookup or fallback is allowed.
+        lock = inp.get("old_lock_member") or {}
+        if lock.get("dir", "") != dir_sel:
+            return _refuse("LOCK_INTEGRITY_FAILED")
+        oid = lock.get("commit")
+        digest = lock.get("tree_digest")
+        if (not isinstance(oid, str) or not _OID_HEX_RE.fullmatch(oid)
+                or not isinstance(digest, str) or not _is_valid_tagged_digest(ctx, digest)):
+            return _refuse("LOCK_INTEGRITY_FAILED")
+        material = inp.get("commit_trees", {}).get(oid)
+        if material is None:
+            return _refuse("TRANSPORT_UNAVAILABLE")
+        tree = run_dir_tree_digest(ctx, {"alg": digest.split(":")[0], "entries": material, "source_mode": "git"})
+        if tree["verdict"] != "admit":
+            return tree
+        if tree["outputs"]["tree_digest"] != digest:
+            return _refuse("CRYPTO_DIGEST_MISMATCH")
+        return _ok({"resolved_commit": oid, "tree_digest": digest, "tag_resolved": False, "lock_rewritten": False})
 
     constraint = inp.get("constraint")
     if constraint is None:
@@ -7463,6 +7530,13 @@ def run_git_resolve_and_delta(ctx: SpecContext, inp: dict[str, Any]) -> dict[str
         if t not in tags:
             return _refuse("SCOPE_RESOLUTION_CONFLICT")
         resolved_commit = tags[t]
+        pinned = inp.get("expected_tag_commit")
+        if (inp.get("old_lock_member") or {}).get("tag") == t:
+            pinned = inp["old_lock_member"].get("commit")
+            if not isinstance(pinned, str) or not _OID_HEX_RE.fullmatch(pinned):
+                return _refuse("LOCK_INTEGRITY_FAILED")
+        if pinned is not None and pinned != resolved_commit:
+            return _refuse("TRANSPORT_TAG_BINDING_FAILED")
     elif "range" in constraint:
         rng = constraint["range"]
         if not _is_valid_range_syntax(rng):
@@ -9240,6 +9314,17 @@ def run_policy_eval(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                 return _ok({"effective": h_val, "overridden": True})
             return _ok({"effective": l_val, "overridden": False})
 
+    if op == "shared_home_gc":
+        # A dry scan is conservative when a richer manager left a dormant
+        # module or a foreign host. Unreadable roots prohibit a sweep.
+        if inp["complete"] is not True:
+            return _refuse("STATE_CONTENTION", outputs={"effects": []})
+        roots = set(inp["dormant_references"])
+        roots.update(inp["active_leases"].values())
+        roots.update(inp["generation_pins"])
+        return _ok({"protected": sorted(roots), "collectible": sorted(set(inp["store"]) - roots),
+                    "retained_leases": sorted(inp["active_leases"]), "effects": []})
+
     if op == "consent_check":
         if inp.get("config_preconfirm_attempted"):
             return _refuse("POLICY_WIDENING_FORBIDDEN")
@@ -9674,6 +9759,7 @@ def _check_custody_sign_payload_w3(
     object_type: str,
     algorithm: str,
     jcs_payload_b64: Any,
+    key_role: str,
     domain_separator: str | None = None,
     preimage_mode: str | None = None,
 ) -> tuple[bytes | None, str | None, str | None]:
@@ -9719,12 +9805,18 @@ def _check_custody_sign_payload_w3(
             profile == "curator_v2"
             and (
                 algorithm in ("bip340", "fido2-es256", "fido2-eddsa")
-                or object_type in _SEALLINK_V1_OBJECT_TYPES
+                or not object_type.startswith("curator-")
+                or object_type == "curator-trust-ticket-ref/2"
+                or (domain_separator is not None and domain_separator not in ("curator-v2", "git"))
+                or (object_type in REGISTRY_SIGNING_ROLES and (
+                    key_role != REGISTRY_SIGNING_ROLES[object_type]
+                    or domain_separator == "git" or preimage_mode == "git_sshsig"
+                ))
                 or (preimage_mode is not None and preimage_mode not in ("h_tag512_64", "git_sshsig"))
             )
         )
     )
-    if prof_bad:
+    if prof_bad or profile not in ("seallink_v1", "curator_v2", "seallink_v2"):
         return None, "CUSTODY_CALLER_UNAUTHORIZED", "signer_profile_role_mismatch"
     return raw_pb, None, None
 
@@ -10536,7 +10628,7 @@ def _compute_model_bundle_digest(ctx: SpecContext, entries: Any) -> tuple[str | 
 
 def _wire_signature_sets(obj: dict[str, Any], obj_type: str):
     """Visit typed signature sets only, leaving opaque data and extensions alone."""
-    if obj_type in WRAPPED_SEALLINK_TYPES:
+    if obj_type in WRAPPED_REGISTRY_TYPES:
         yield obj["signatures"]
     elif obj_type == "curator-registry-entries-page/2":
         for entry in obj["entries"]:
@@ -10800,6 +10892,7 @@ def _validate_w3_wire_semantics(ctx: SpecContext, obj: dict[str, Any], obj_type:
                     object_type=payload["object_type"],
                     algorithm=payload["algorithm"],
                     jcs_payload_b64=payload["jcs_payload_b64"],
+                    key_role=payload["key_role"],
                     domain_separator=payload.get("domain_separator"),
                     preimage_mode=payload.get("preimage_mode"),
                 )
@@ -11385,6 +11478,9 @@ def _validate_w3_wire_semantics(ctx: SpecContext, obj: dict[str, Any], obj_type:
         verdict = obj.get("verdict")
         verb = obj.get("verb")
         ec = obj.get("exit_code")
+        command = ctx.commands.get(verb)
+        if not command or not command["supports_json"]:
+            return "WIRE_MEMBER"
         rc = obj.get("refusal_code")
         sec_rc = obj.get("secondary_refusal_code")
         if rc is not None and (not isinstance(rc, str) or rc not in valid_codes):
@@ -11742,7 +11838,38 @@ def run_provider_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             return _refuse("PROVIDER_PROTOCOL_ERROR")
         return _ok({"admin_token_sha256": hashlib.sha256(frame[:-1]).hexdigest()})
 
+    if op == "host_client_frame":
+        # Client framing works with no host implementation. No WAL, credential
+        # comparison, fencing or provider process is involved.
+        name = inp.get("host_op", "deliver")
+        if name not in ctx.provider_roles["session-host/1"]["operations"]:
+            return _refuse("PROVIDER_PROTOCOL_ERROR")
+        cap = ctx.limits["max_provider_payload_bytes" if name == "spawn" else "max_session_host_payload_bytes"]
+        n = inp.get("payload_bytes", 0)
+        if type(n) is not int:
+            return _refuse("WIRE_MEMBER")
+        if n < 0 or n > cap:
+            return _refuse("WIRE_SIZE")
+        if inp.get("recorded_argv") != inp.get("executed_argv"):
+            return _refuse("PROVIDER_PROTOCOL_ERROR")
+        return _ok({"argv_exact": True, "idempotent_replay": False})
+
+    if op == "host_client":
+        if not _module_closure_satisfied(ctx, "session-host-v1", set(inp["enabled_modules"])):
+            return _refuse("MODULE_UNSUPPORTED", outputs={"reason": "module_disabled", "effects": []})
+        if inp["operation_id"] != inp["reply_operation_id"]:
+            return _refuse("PROVIDER_PROTOCOL_ERROR")
+        state = inp["reconcile_state"]
+        if state == "unknown":
+            return _refuse("LEASE_RECONCILE_REQUIRED", outputs={"lease_retained": True})
+        if state not in ("started", "not_started"):
+            return _refuse("WIRE_MEMBER")
+        return _ok({"lease_retained": state == "started", "may_retry": state == "not_started"})
+
     if op == "session_host_op":
+        enabled = set(inp.get("enabled_modules", ["core", "session-host-v1"]))
+        if not _module_closure_satisfied(ctx, "session-host-v1", enabled):
+            return _refuse("MODULE_UNSUPPORTED", outputs={"reason": "module_disabled"})
         host_op = inp.get("host_op", "deliver")
         for b_key in ("read_only", "enforce_auth", "session_exists", "wal_in_flight", "operation_tombstoned_or_expired"):
             if b_key in inp and type(inp[b_key]) is not bool:
@@ -12690,6 +12817,44 @@ def run_cli_contract_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, An
     op = inp.get("op")
     if not _check_strict_bools(inp, _CLI_GATE_BOOL_KEYS.get(op, ()) if isinstance(op, str) else ()):
         return _refuse("WIRE_MEMBER")
+
+    if op == "plan_preview":
+        raw = inp["launch_spec_utf8"]
+        parsed, error = _parse_strict_json(raw.encode("utf-8"))
+        if error:
+            return _refuse(error)
+        if not isinstance(parsed, dict) or parsed.get("type") != "curator-launch-spec/2":
+            return _refuse("WIRE_TYPE")
+        spec = run_wire_validate(ctx, {"raw_text": raw, "require_canonical": True})
+        if spec["verdict"] != "admit":
+            return spec
+        preview = inp["preview"]
+        if not isinstance(preview, dict) or preview.get("verb") != "plan" or preview.get("verdict") != "admit":
+            return _refuse("WIRE_MEMBER")
+        envelope = run_wire_validate(ctx, {"doc": preview})
+        if envelope["verdict"] != "admit":
+            return envelope
+        data = preview["data"]
+        digest = run_digest_compute(ctx, {"kind": "plan_digest", "launch_spec": parsed})["outputs"]["digest"]
+        if (digest != parsed["plan_digest"]
+                or any(parsed[k] != data[k] for k in ("plan_digest", "launch_id", "generation_digest", "lock_digest"))):
+            return _refuse("LAUNCH_DIGEST_MISMATCH")
+        return _ok({"plan_digest": digest})
+
+    if op == "command_effects":
+        # Compare event-time writes and locks as well as the final snapshot.
+        command = ctx.commands.get(inp["verb"])
+        if command is None or ("--dry-run" in inp["flags"] and "--dry-run" not in command["read_only_flags"]):
+            return _refuse("CLI_USAGE_ERROR")
+        mode = command["read_only_mode"]
+        readonly = mode == "always" or (
+            mode == "flag_controlled" and bool(set(command["read_only_flags"]).intersection(inp["flags"])))
+        if not readonly:
+            return _ok({"read_only": False})
+        effects = inp["events"]
+        clean = (all(event in ("read", "private_tmp_write") for event in effects)
+                 and inp["before"] == inp["after"] and inp["scratch_removed"] is True)
+        return _ok({"read_only": True, "conforms": clean})
 
     if op == "headless_and_confirm":
         env = inp.get("env", {})
@@ -15500,8 +15665,9 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
         return _ok({"sandbox_admitted": True, "realized_containment_tier": tier})
 
     if op == "custody_signer":
+        reserved_sign = inp.get("action") == "sign" and inp.get("request_profile") == "seallink_v2"
         enabled = set(inp.get("enabled_modules", ["core", "custody-signer-v1"]))
-        if not _module_closure_satisfied(ctx, "custody-signer-v1", enabled):
+        if not reserved_sign and not _module_closure_satisfied(ctx, "custody-signer-v1", enabled):
             return _refuse("MODULE_UNSUPPORTED")
 
         def _check_custody_caller() -> dict[str, Any] | None:
@@ -15539,11 +15705,14 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                 object_type=req_otype,
                 algorithm=req_alg,
                 jcs_payload_b64=inp.get("jcs_payload_b64"),
+                key_role=req_role,
                 domain_separator=inp.get("domain_separator"),
                 preimage_mode=inp.get("preimage_mode"),
             )
             if cs_err is not None:
                 return _refuse(cs_err, outputs={"reason": cs_reason} if cs_reason else None)
+            if reserved_sign:
+                return _refuse("MODULE_UNSUPPORTED", outputs={"reason": "module_unimplemented"})
             assert raw_pb is not None
             allowed_ots = inp.get("allowed_object_types")
             tuple_bad = (
@@ -15646,8 +15815,8 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             return _ok({"broker_admitted": True, "action": "request_scope"})
 
     if op == "seallink_interop":
-        enabled = set(inp.get("enabled_modules", ["core", "registry-service-v1", "seallink-trust-v1"]))
-        if not _module_closure_satisfied(ctx, "seallink-trust-v1", enabled):
+        enabled = set(inp.get("enabled_modules", ["core", "seallink-authority-v1"]))
+        if not _module_closure_satisfied(ctx, "seallink-authority-v1", enabled):
             return _refuse("MODULE_UNSUPPORTED")
 
         def _check_grant_status() -> dict[str, Any] | None:
@@ -15695,73 +15864,6 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                 ):
                     return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "delegation_missing"})
             return _ok({"seallink_admitted": True, "action": "autonomous_invoke"})
-        if action == "session_open":
-            sop = inp["session_op"]
-            if inp.get("grant_revocation_mode", "seal") != "seal":
-                return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "seallink_session_invalid"})
-            btok = inp.get("bearer_token")
-            tsha = inp.get("token_sha256")
-            if btok is not None:
-                calc_tsha = hashlib.sha256(btok.encode("utf-8")).hexdigest()
-                if tsha is not None and tsha != calc_tsha:
-                    return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "seallink_session_invalid"})
-                tsha = calc_tsha
-            if tsha is not None:
-                hist = inp.get("historical_token_sha256s") or []
-                if tsha in hist and not (sop == "extend" and tsha == inp.get("active_session_token_sha256")):
-                    return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "seallink_session_invalid"})
-            sid = inp.get("session_id")
-            if sop == "close":
-                if not isinstance(sid, str) or not sid or inp.get("quotas") != []:
-                    return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "seallink_session_invalid"})
-                return _ok({"seallink_admitted": True, "action": "session_open"})
-
-            def _check_open_grant_and_quotas() -> dict[str, Any] | None:
-                gerr_s = _check_grant_status()
-                if gerr_s is not None:
-                    return gerr_s
-                dnow_s, iat_s, exp_s, gna_s = inp["decision_now"], inp["iat"], inp["exp"], inp["grant_not_after_unix"]
-                if not (iat_s <= dnow_s < exp_s <= min(dnow_s + 3600, gna_s)) or inp.get("slot_binding_matches", True) is not True:
-                    return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "seallink_session_invalid"})
-                tgt = inp["target"]
-                req_qs = inp.get("required_quotas", ["seallink/tokens", "seallink/cost"])
-                qs = inp["quotas"]
-                seen_qkinds: set[str] = set()
-                for q in qs:
-                    if q.get("resource") != tgt or q["limit"] < 0:
-                        return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "seallink_session_invalid"})
-                    seen_qkinds.add(str(q.get("kind", "")))
-                if not set(req_qs).issubset(seen_qkinds):
-                    return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "seallink_session_invalid"})
-                return None
-
-            if sop == "open":
-                if sid is not None:
-                    return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "seallink_session_invalid"})
-                err_o = _check_open_grant_and_quotas()
-                if err_o is not None:
-                    return err_o
-                return _ok({"seallink_admitted": True, "action": "session_open"})
-
-            # sop == "extend": strict 4-step verification order (SealLink SPEC-06:184-187)
-            if (
-                not sid
-                or inp.get("current_session_exists") is not True
-                or inp.get("current_session_closed") is True
-                or inp["decision_now"] >= inp["current_session_exp"]
-            ):
-                return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "seallink_session_invalid"})
-            if inp.get("opener_seals_intact") is not True or inp.get("member_class_seals_intact") is not True:
-                return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "delegation_revoked"})
-            err_e = _check_open_grant_and_quotas()
-            if err_e is not None:
-                return err_e
-            cur_map = {(cq.get("kind"), cq.get("resource"), cq.get("unit"), cq.get("window")): cq["limit"] for cq in inp["current_session_quotas"]}
-            ext_qs = inp["quotas"]
-            ext_map = {(eq.get("kind"), eq.get("resource"), eq.get("unit"), eq.get("window")): eq["limit"] for eq in ext_qs}
-            if len(ext_map) != len(ext_qs) or set(ext_map.keys()) != set(cur_map.keys()) or any(ext_map[t] > cur_map[t] for t in cur_map):
-                return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "seallink_session_invalid"})
-            return _ok({"seallink_admitted": True, "action": "session_open"})
         if action == "guardian_intake":
             if inp.get("is_bearer_session") is True:
                 return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "seallink_session_invalid"})
@@ -15786,13 +15888,6 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             ):
                 return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "delegation_revoked"})
             return _ok({"seallink_admitted": True, "action": "guardian_intake", "receipt_alg_omitted": True})
-        if action == "sovereign_wallet":
-            if inp.get("is_bearer_session") is True:
-                return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "seallink_session_invalid"})
-            if inp.get("all_12_steps_local") is not True:
-                return _refuse("DELEGATION_VERIFICATION_FAILED", outputs={"reason": "delegation_missing"})
-            return _ok({"seallink_admitted": True, "action": "sovereign_wallet"})
-
     return _refuse("WIRE_MEMBER")
 
 
@@ -15801,6 +15896,11 @@ def run_trust_proof_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
     op = inp.get("op")
     if not _check_strict_bools(inp, _TRUST_PROOF_BOOL_KEYS.get(op, ()) if isinstance(op, str) else ()):
         return _refuse("WIRE_MEMBER")
+
+    if op in ("merkle_inclusion", "merkle_consistency", "smt256_verify", "witness_quorum"):
+        enabled = set(inp.get("enabled_modules", ["core", "registry-service-v1"]))
+        if not _module_closure_satisfied(ctx, "registry-service-v1", enabled):
+            return _refuse("MODULE_UNSUPPORTED", outputs={"reason": "module_disabled"})
 
     if op == "merkle_inclusion":
         # RFC 9162 §2.1.3.2 with explicit tree_domain: "batch" | "checkpoints"
@@ -16155,6 +16255,106 @@ def run_trust_proof_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
             return _refuse("CRYPTO_SIGNATURE_INVALID")
         return _ok({"verified_witnesses": verified, "quorum_met": True})
 
+    if op == "provider_verdict":
+        # The client boundary starts after transport authentication. Validate
+        # the exact reply before applying independent local policy and consent.
+        modules = set(inp["enabled_modules"])
+        if not _module_closure_satisfied(ctx, "registry-service-v1", modules):
+            return _refuse("MODULE_UNSUPPORTED", outputs={"reason": "module_disabled"})
+        reply = inp.get("response")
+        if reply is None:
+            return _refuse("TRUST_VERIFICATION_UNAVAILABLE")
+        wire = run_wire_validate(ctx, {"doc": reply, "enabled_modules": sorted(modules)})
+        if wire["verdict"] != "admit":
+            return wire
+        if (reply.get("role") != "trust-verifier/1" or reply.get("direction") != "response"
+                or reply.get("operation") != "verify-artifact" or reply.get("provider_id") != inp["provider_id"]
+                or reply.get("operation_id") != inp["operation_id"]
+                or reply.get("binding", {}).get("request_digest") != inp["request_digest"]):
+            return _refuse("PROVIDER_PROTOCOL_ERROR")
+        if reply["verdict"] == "refuse":
+            return _refuse(reply["refusal_code"])
+        result = reply["payload"]
+        if result["observation"] != "present":
+            return _refuse("TRUST_VERIFICATION_UNAVAILABLE")
+        if result["anchor_type"] != "https-witness" or result.get("log_id") != inp["log_id"]:
+            return _refuse("TICKET_PROOF_INVALID")
+        # This slice consumes the locally pinned, lineage-distinct witness set.
+        # A positive result with unknown identities or a lower quorum has no authority.
+        threshold = inp.get("witness_threshold", 1)
+        if type(threshold) is not int or threshold < 1 or threshold > 16:
+            return _refuse("CONFIG_KNOB_UNKNOWN")
+        if not result["witness_verified"] or not set(result["witness_key_ids"]).issubset(inp["witness_key_ids"]):
+            return _refuse("CRYPTO_KEY_INVALID")
+        if len(result["witness_key_ids"]) < threshold:
+            return _refuse("CRYPTO_SIGNATURE_INVALID")
+        if not result["algorithms_used"] or any(
+                ctx.crypto_algs[alg]["pq_category"] < inp["min_pq_category"] for alg in result["algorithms_used"]):
+            return _refuse("CRYPTO_SUITE_POLICY_DENIED")
+
+        # SPEC-04 §4.4. A verified fork closes this log even on first contact.
+        # Defer incoming revocations until the rollback and age checks pass.
+        closures = []
+        revocations = []
+        for obligation in result["obligations"]:
+            if obligation["refusal_code"] == "TRUST_LOG_COMPROMISED":
+                if obligation["closure_scope"] != "log:" + inp["log_id"]:
+                    return _refuse("TICKET_PROOF_INVALID")
+                closures.append(obligation)
+            else:
+                revocations.append(obligation)
+
+        checkpoint_failure = None
+        previous = inp.get("persisted_hwm")
+        if previous is not None:
+            check = {"op": "revocation_rollback", "read_only": inp["read_only"]}
+            for field in ("checkpoint_seq", "tree_size", "checkpoints_root", "batch_root", "revocation_state_seq", "denials_root"):
+                axis = "revocation_seq" if field == "revocation_state_seq" else field
+                check["persisted_" + axis] = previous[field]
+                check["observed_" + axis] = result[field]
+            rollback = run_policy_eval(ctx, check)
+            if rollback["verdict"] != "admit":
+                if not closures:
+                    return rollback
+                # A local fork of the same log does not add a second closure.
+                if rollback["verdict"] == "refuse":
+                    checkpoint_failure = rollback
+        if checkpoint_failure is None and (revocations or not closures):
+            if result["checkpoint_age_seconds"] > inp["checkpoint_max_age_seconds"]:
+                checkpoint_failure = _refuse("TRUST_VERIFICATION_UNAVAILABLE")
+            else:
+                closures.extend(revocations)
+        if closures:
+            checks = [{"observation": result["observation"], "verdict": reply["verdict"],
+                       "scope": o["closure_scope"], "refusal_code": o["refusal_code"]}
+                      for o in closures]
+            # An expired checkpoint is still present. Preserve a separate outage.
+            if checkpoint_failure:
+                checks.append({"observation": result["observation"], **checkpoint_failure})
+            if inp.get("other_source_unavailable"):
+                checks.append({"observation": "unavailable", "verdict": "refuse",
+                               "refusal_code": "TRUST_VERIFICATION_UNAVAILABLE"})
+            return run_verdict_compose(ctx, {"checks": checks, "read_only": inp["read_only"]})
+        if checkpoint_failure:
+            return checkpoint_failure
+        if inp.get("other_source_unavailable"):
+            return _refuse("TRUST_VERIFICATION_UNAVAILABLE")
+        if not set(inp["required_notaries"]).issubset(result["notary_key_ids"]):
+            return _refuse("ARTIFACT_POLICY_DENIED")
+        if inp["require_complete_veto"]:
+            statuses = result.get("per_authority_status", [])
+            present = {a["authority_id"] for a in statuses if a["status"] == "present"}
+            if (result.get("veto_coverage") != "complete" or len(present) != len(statuses)
+                    or not present.issuperset(inp["required_notaries"]) or result.get("break_status", "none") != "none"):
+                return _refuse("ARTIFACT_POLICY_DENIED")
+        consent = inp["consent"]
+        if consent.get("requires_consent") and not consent.get("target_digest"):
+            return _refuse("INTERACTION_REQUIRED")
+        decision = run_policy_eval(ctx, {**consent, "op": "consent_check"})
+        if decision["verdict"] != "admit":
+            return decision
+        return _ok({"gatekeeper_admitted": True, "persist_hwm": not inp["read_only"]})
+
     if op == "gatekeeper_eval":
         if inp.get("verifier_unreachable"):
             return _refuse("TRUST_VERIFICATION_UNAVAILABLE")
@@ -16487,7 +16687,7 @@ def run_trust_proof_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
                 all_warnings.add(w)
             return int(cres["outputs"]["verified_count"]), None
 
-        def _verify_seallink_envelope(
+        def _verify_registry_envelope(
             env: dict[str, Any],
             required_role: str,
             expected_log_id: str,
@@ -16496,7 +16696,7 @@ def run_trust_proof_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
             payload = env["payload"]
             sig_set = env["signatures"]
             pol = sig_set["policy"]
-            is_notary = payload.get("type") == "seallink-notary/1"
+            is_notary = payload.get("type") == "curator-registry-notary/2"
             try:
                 dig_hex = h_tag512(payload["type"], jcs_encode(payload, allow_lf=is_notary).encode("utf-8")).hex()
                 cred_id = hashlib.sha256(jcs_encode(pol).encode("utf-8")).hexdigest()
@@ -16548,7 +16748,7 @@ def run_trust_proof_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
             v_inp: dict[str, Any] = {
                 "signature_set": sig_set,
                 "digest_hex": dig_hex,
-                "domain_prefix": "seallink-v1",
+                "domain_prefix": "curator-v2",
                 "required_role": required_role,
                 "anchor_roles": anc.get("roles", []),
                 "object_log_id": expected_log_id,
@@ -16598,7 +16798,7 @@ def run_trust_proof_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
             if not isinstance(exp_t, str) or exp_t != target_sha256:
                 return _refuse("CRYPTO_DIGEST_MISMATCH")
 
-        rel_info, rel_err = _verify_seallink_envelope(
+        rel_info, rel_err = _verify_registry_envelope(
             release,
             "release_issuer",
             release["payload"]["log_id"],
@@ -16614,7 +16814,7 @@ def run_trust_proof_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
 
         notary_infos: list[tuple[str, str, tuple[tuple[str, ...], ...], str]] = []
         for n_env in notarizations:
-            n_info, n_err = _verify_seallink_envelope(
+            n_info, n_err = _verify_registry_envelope(
                 n_env,
                 "notary",
                 n_env["payload"]["log_id"],
@@ -16626,7 +16826,7 @@ def run_trust_proof_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
 
         state_records_by_addr: dict[str, dict[str, Any]] = {}
         for sr_env in state_records:
-            _, sr_err = _verify_seallink_envelope(
+            _, sr_err = _verify_registry_envelope(
                 sr_env,
                 "revocation_authority",
                 sr_env["payload"]["log_id"],
@@ -16783,7 +16983,7 @@ def run_trust_proof_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
             bp = binding["batch_proof"]
             if bp["tree_size"] != target_ckpt["batch_size"]:
                 return _refuse("TICKET_PROOF_INVALID")
-            is_notary = isinstance(rec_env.get("payload"), dict) and rec_env["payload"].get("type") == "seallink-notary/1"
+            is_notary = isinstance(rec_env.get("payload"), dict) and rec_env["payload"].get("type") == "curator-registry-notary/2"
             try:
                 content_addr = hashlib.sha256(jcs_encode(rec_env, allow_lf=is_notary).encode("utf-8")).digest()
             except ValueError as exc:
@@ -16869,7 +17069,7 @@ def run_trust_proof_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
                 if sr_env is None or sr_env["payload"]["denial_key"] != dk:
                     return _refuse("TICKET_PROOF_INVALID")
                 sr_pl = sr_env["payload"]
-                sr_kind = "revocation" if sr_pl["type"] == "seallink-log-revocation/1" else "reinstatement"
+                sr_kind = "revocation" if sr_pl["type"] == "curator-registry-log-revocation/2" else "reinstatement"
                 smt_inp["state_record_content_addr"] = sr_addr
                 smt_inp["state_record_kind"] = sr_kind
                 smt_inp["state_seq"] = sr_pl["state_seq"]
@@ -17004,6 +17204,7 @@ def execute_suites(
     vector_paths: list[Path],
     emit_ndjson: bool = False,
     conformance_class: str | None = None,
+    module: str | None = None,
 ) -> int:
     contract_validator = jsonschema.Draft202012Validator(
         ctx.schemas["runner-contract.schema.json"], registry=ctx.schema_registry
@@ -17019,6 +17220,8 @@ def execute_suites(
             return 1
         suite = doc["suite"]
         for case in doc["cases"]:
+            if module is not None and case["module"] != module:
+                continue
             if not _case_matches_class(case, conformance_class):
                 continue
             cid = case["case_id"]
@@ -17056,6 +17259,9 @@ def execute_suites(
             }
             rows.append((suite, cid, ndjson_row))
 
+    if module is not None and not rows:
+        print(f"ERROR: no conformance cases for module {module!r}", file=sys.stderr)
+        return 1
     rows.sort(key=lambda r: (r[0], r[1]))
     lines = [jcs_encode(r[2]) for r in rows]
     ndjson_bytes = ("\n".join(lines) + "\n").encode("utf-8") if lines else b""
@@ -17065,7 +17271,7 @@ def execute_suites(
         sys.stdout.write(ndjson_bytes.decode("utf-8"))
     else:
         status = "OK" if failures == 0 else "FAILED"
-        cls_tag = f", class={conformance_class}" if conformance_class else ""
+        cls_tag = f", class={conformance_class}" if conformance_class else (f", module={module}" if module else "")
         print(
             f"curator_verifier {status}: suites={len(vector_paths)}, cases={len(rows)}{cls_tag}, "
             f"failures={failures}, canonical_ndjson_sha256={ndjson_sha}"
@@ -17074,7 +17280,7 @@ def execute_suites(
 
 
 def _serve_trust_verifier_stdio(ctx: SpecContext) -> int:
-    """Reference trust-verifier/1 stdio-json provider serving verify-signature (DEC-02, DEC-16, W1.3)."""
+    """Signature helper and fail-closed recognition of reserved artifact requests."""
     max_provider_bytes = int(ctx.limits.get("max_provider_payload_bytes", 4194304))
     raw_in = sys.stdin.buffer.read(max_provider_bytes + 1)
     if not raw_in or len(raw_in) > max_provider_bytes:
@@ -17108,18 +17314,21 @@ def _serve_trust_verifier_stdio(ctx: SpecContext) -> int:
         preimage = raw
     echo_rd = "sha256:" + hashlib.sha256(preimage).hexdigest()
 
-    def _emit_refuse(code: str, details: str) -> int:
+    def _emit_refuse(code: str, details: str, *, operation: str = "verify-signature", reason: str | None = None) -> int:
         resp_env: dict[str, Any] = {
             "type": "curator-provider-envelope/2",
             "direction": "response",
             "role": "trust-verifier/1",
             "provider_id": "reference-trust-verifier",
-            "operation": "verify-signature",
+            "operation": operation,
             "operation_id": op_id,
             "verdict": "refuse",
             "refusal_code": code,
             "payload": {"details": details[:1024]},
         }
+        if reason is not None:
+            resp_env["reason"] = reason
+            resp_env["payload"] = {}
         resp_env["binding"] = {"request_digest": echo_rd}
         sys.stdout.buffer.write(jcs_encode(resp_env).encode("utf-8") + b"\n")
         sys.stdout.buffer.flush()
@@ -17130,6 +17339,15 @@ def _serve_trust_verifier_stdio(ctx: SpecContext) -> int:
             return _emit_refuse("WIRE_NOT_CANONICAL", "request must be compact Restricted RFC 8785 JCS")
     except ValueError:
         return _emit_refuse("WIRE_NOT_CANONICAL", "request cannot be canonicalized")
+
+    # Recognize reserved evidence modes even on a signature-only provider.
+    # The normal envelope validator checks canonical input and the binding.
+    if (req.get("role") == "trust-verifier/1" and req.get("direction") == "request"
+            and req.get("operation") in ("verify-artifact", "verify-bundle", "check-revocation", "sync-state")
+            and isinstance(req.get("payload"), dict) and _reserved_capability(req["role"], req["payload"])):
+        result = run_wire_validate(ctx, {"doc": req})
+        return _emit_refuse(result["refusal_code"], "invalid evidence request", operation=req["operation"],
+                            reason=result.get("outputs", {}).get("reason"))
 
     if (
         list(env_val.iter_errors(req))
@@ -17162,6 +17380,8 @@ def _serve_trust_verifier_stdio(ctx: SpecContext) -> int:
 
     anc = payload["anchor"]
     domain_prefix = payload["domain_prefix"]
+    if payload["domain_tag"] in WRAPPED_REGISTRY_TYPES and domain_prefix != "curator-v2":
+        return _emit_refuse("WIRE_MEMBER", "wrong registry signature context")
     cp = payload["crypto_policy"]
     cp_inp: dict[str, Any] = {
         "domain_prefix": domain_prefix,
@@ -17282,11 +17502,14 @@ def _run_self_test_delegation(root: Path = ROOT) -> int:
 
     vector_paths = sorted((root / "vectors").glob("*.json"))
     crypto_cases: list[tuple[str, dict[str, Any]]] = []
+    reserved_requests = []
     sample_kat_inp: dict[str, Any] | None = None
     for vp in vector_paths:
         doc = load_json(vp)
         suite = doc["suite"]
         for case in doc["cases"]:
+            if case["case_id"] in ("d14a-04-reserved-seallink-direct-release", "d14a-04-reserved-seallink-transparency"):
+                reserved_requests.append(case["inputs"]["doc"])
             if case.get("runner") == "crypto_policy" and _case_matches_class(case, "core-store"):
                 crypto_cases.append((suite, case))
                 if case.get("case_id") == "sec-d4-pqc-kat-real-ml-dsa-65-admit":
@@ -17636,6 +17859,28 @@ def _run_self_test_delegation(root: Path = ROOT) -> int:
                 )
                 return 1
 
+        # Both future modes must survive actual stdio framing as bound,
+        # effect-free refusals. A malformed binding must remain a wire error.
+        if len(reserved_requests) != 2:
+            print("delegation self-test FAILED: missing reserved mode fixtures", file=sys.stderr)
+            return 1
+        for request in reserved_requests:
+            for valid in (True, False):
+                probe = request if valid else {**request, "binding": {"request_digest": "sha256:" + "0" * 64}}
+                rc, raw, timeout, overflow = _run_bounded_subprocess(
+                    [sys.executable, "-B", str(verifier_py), "--serve-trust-verifier"],
+                    jcs_encode(probe).encode() + b"\n", timeout_s=5.0, max_stdout_bytes=65536,
+                )
+                reply, err = _parse_strict_json(raw)
+                if (rc or timeout or overflow or err or reply is None or reply.get("verdict") != "refuse"
+                        or reply.get("operation") != "verify-artifact" or reply.get("operation_id") != request["operation_id"]
+                        or reply.get("binding") != request["binding"]
+                        or reply.get("refusal_code") != ("MODULE_UNSUPPORTED" if valid else "WIRE_MEMBER")
+                        or (valid and (reply.get("reason") != "module_unimplemented" or reply.get("payload") != {}))
+                        or run_wire_validate(ctx_inproc, {"doc": reply})["verdict"] != "admit"):
+                    print("delegation self-test FAILED: reserved mode response or binding", file=sys.stderr)
+                    return 1
+
         # HIGH-2 (F-C1B-03): verify --serve-trust-verifier mandates binding.request_digest and runs semantic schema checks
         base_srv_payload = {
             "domain_tag": "seallink-kat/1",
@@ -17735,7 +17980,7 @@ def _run_self_test_delegation(root: Path = ROOT) -> int:
 
     print(
         f"curator_verifier --self-test-delegation OK: core_store_crypto_cases={len(crypto_cases)}, "
-        f"delegated_calls={deleg_calls}, custody_checks={len(custody_cases)}, "
+        f"delegated_calls={deleg_calls}, reserved_mode_probes={2 * len(reserved_requests)}, custody_checks={len(custody_cases)}, "
         f"fail_closed_rogue_shims={len(bad_scripts)}, schema_valid_negatives={len(srv_neg_reqs)}, ndjson_parity_sha256={deleg_sha[:16]}..."
     )
     return 0
@@ -17744,7 +17989,9 @@ def _run_self_test_delegation(root: Path = ROOT) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Curator v2 Pure-Function Reference Verifier")
     parser.add_argument("--emit-ndjson", action="store_true", help="Emit canonical JCS NDJSON stream to stdout")
-    parser.add_argument(
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--module", help="Run only a named optional module contract (in addition to separate class qualification)")
+    selection.add_argument(
         "--class",
         dest="conformance_class",
         choices=("core-store", "core-launch"),
@@ -17780,6 +18027,8 @@ def main() -> int:
         return _run_self_test_delegation(ROOT)
 
     ctx = SpecContext(ROOT)
+    if args.module is not None and ctx.modules.get(args.module, {}).get("kind") != "optional":
+        parser.error("--module requires a registered optional module")
     if args.serve_trust_verifier:
         return _serve_trust_verifier_stdio(ctx)
     if args.trust_verifier_bin is not None:
@@ -17793,7 +18042,7 @@ def main() -> int:
     if not paths:
         print("ERROR: no vector suites found under vectors/", file=sys.stderr)
         return 1
-    return execute_suites(ctx, paths, emit_ndjson=args.emit_ndjson, conformance_class=args.conformance_class)
+    return execute_suites(ctx, paths, emit_ndjson=args.emit_ndjson, conformance_class=args.conformance_class, module=args.module)
 
 
 if __name__ == "__main__":

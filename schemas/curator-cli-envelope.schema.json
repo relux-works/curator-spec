@@ -18,8 +18,12 @@
     "data"
   ],
   "properties": {
-    "type": { "const": "curator-cli-envelope/2" },
-    "spec_version": { "$ref": "curator-common.schema.json#/$defs/Semver" },
+    "type": {
+      "const": "curator-cli-envelope/2"
+    },
+    "spec_version": {
+      "$ref": "curator-common.schema.json#/$defs/Semver"
+    },
     "verb": {
       "type": "string",
       "enum": [
@@ -126,7 +130,9 @@
         "local-model recommend"
       ]
     },
-    "verdict": { "$ref": "curator-common.schema.json#/$defs/Verdict" },
+    "verdict": {
+      "$ref": "curator-common.schema.json#/$defs/Verdict"
+    },
     "exit_code": {
       "type": "integer",
       "minimum": 0,
@@ -135,24 +141,46 @@
     },
     "refusal_code": {
       "oneOf": [
-        { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{2,63}$" },
-        { "type": "null" }
+        {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{2,63}$"
+        },
+        {
+          "type": "null"
+        }
       ]
     },
     "secondary_refusal_code": {
       "oneOf": [
-        { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{2,63}$" },
-        { "type": "null" }
+        {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{2,63}$"
+        },
+        {
+          "type": "null"
+        }
       ],
       "description": "Optional secondary diagnostic refusal code when a primary refusal or closure accompanies a secondary error (e.g. commit_failed alongside TRUST_LOG_COMPROMISED)."
     },
     "reason": {
       "oneOf": [
-        { "type": "string", "pattern": "^[a-z0-9_]{1,64}$" },
-        { "type": "null" }
+        {
+          "type": "string",
+          "pattern": "^[a-z0-9_]{1,64}$"
+        },
+        {
+          "type": "null"
+        }
       ]
     },
-    "recovery_class": { "type": "string", "enum": ["none", "retry_safe", "reconcile_first"] },
+    "recovery_class": {
+      "type": "string",
+      "enum": [
+        "none",
+        "retry_safe",
+        "reconcile_first"
+      ]
+    },
     "observation": {
       "$ref": "curator-common.schema.json#/$defs/ObservationKind",
       "description": "Explicit unified 3-valued observation status (present | absent | unavailable) for inspection verbs (`status`, `doctor`, `session status`)."
@@ -161,23 +189,63 @@
       "type": "boolean",
       "description": "Set to true when an unrecovered crash journal or unreconciled start_requested lease was observed."
     },
-    "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
-    "evidence_class": { "type": "string", "enum": ["observed", "declared"] },
-    "complete": { "type": "boolean" },
-    "truncation_bound": { "type": "string", "minLength": 1, "maxLength": 128 },
-    "test_mode": { "type": "boolean" },
+    "fencing_token": {
+      "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+    },
+    "evidence_class": {
+      "type": "string",
+      "enum": [
+        "observed",
+        "declared"
+      ]
+    },
+    "complete": {
+      "type": "boolean"
+    },
+    "truncation_bound": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "test_mode": {
+      "type": "boolean"
+    },
     "obligations": {
       "type": "array",
       "maxItems": 32,
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["kind", "closure_scope", "refusal_code", "status"],
+        "required": [
+          "kind",
+          "closure_scope",
+          "refusal_code",
+          "status"
+        ],
         "properties": {
-          "kind": { "const": "durable_close" },
-          "closure_scope": { "type": "string", "pattern": "^(log|target|rel|act|cred):[0-9a-f]{64}$" },
-          "refusal_code": { "type": "string", "enum": ["TRUST_LOG_COMPROMISED", "TRUST_REVOKED_PERMANENT"] },
-          "status": { "type": "string", "enum": ["committed", "pending_readonly", "pending_close", "commit_failed"] }
+          "kind": {
+            "const": "durable_close"
+          },
+          "closure_scope": {
+            "type": "string",
+            "pattern": "^(log|target|rel|act|cred):[0-9a-f]{64}$"
+          },
+          "refusal_code": {
+            "type": "string",
+            "enum": [
+              "TRUST_LOG_COMPROMISED",
+              "TRUST_REVOKED_PERMANENT"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "committed",
+              "pending_readonly",
+              "pending_close",
+              "commit_failed"
+            ]
+          }
         }
       }
     },
@@ -187,83 +255,154 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["code", "message"],
+        "required": [
+          "code",
+          "message"
+        ],
         "properties": {
-          "code": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{2,63}$" },
-          "message": { "type": "string", "maxLength": 1024 }
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{2,63}$"
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 1024
+          }
         }
       }
     },
-    "remedy": { "type": "string", "minLength": 1, "maxLength": 1024 },
-    "data": {
-      "oneOf": [
-        { "type": "null" },
-        {
-          "type": "object",
-          "maxProperties": 64,
-          "additionalProperties": {}
-        }
-      ]
+    "remedy": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024
     },
-    "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+    "data": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "maxProperties": 64,
+      "description": "Every successful command binds exactly one closed result schema. A refusal carries null or CliRefusalData."
+    },
+    "extensions": {
+      "$ref": "curator-common.schema.json#/$defs/Extensions"
+    }
   },
   "allOf": [
     {
-      "if": { "required": ["verdict"], "properties": { "verdict": { "const": "admit" } } },
+      "if": {
+        "required": [
+          "verdict"
+        ],
+        "properties": {
+          "verdict": {
+            "const": "admit"
+          }
+        }
+      },
       "then": {
         "properties": {
-          "refusal_code": { "type": "null" },
-          "obligations": { "maxItems": 0 },
-          "data": { "not": { "type": "null" } }
+          "refusal_code": {
+            "type": "null"
+          },
+          "obligations": {
+            "maxItems": 0
+          },
+          "data": {
+            "not": {
+              "type": "null"
+            }
+          }
         },
         "allOf": [
           {
             "if": {
-              "required": ["verb", "data"],
+              "required": [
+                "verb",
+                "data"
+              ],
               "properties": {
-                "verb": { "enum": ["exec", "run", "resume", "profile exec"] },
+                "verb": {
+                  "enum": [
+                    "exec",
+                    "run",
+                    "resume",
+                    "profile exec"
+                  ]
+                },
                 "data": {
-                  "not": { "type": "null" },
-                  "required": ["classified_as"],
+                  "not": {
+                    "type": "null"
+                  },
+                  "required": [
+                    "classified_as"
+                  ],
                   "properties": {
-                    "classified_as": { "const": "child_exit" }
+                    "classified_as": {
+                      "const": "child_exit"
+                    }
                   }
                 }
               }
             },
             "then": {
               "properties": {
-                "exit_code": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+                "exit_code": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                },
                 "data": {
-                  "required": ["child_exit_code"],
+                  "required": [
+                    "child_exit_code"
+                  ],
                   "properties": {
-                    "child_exit_code": { "type": "integer", "minimum": 0, "maximum": 4294967295 }
+                    "child_exit_code": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 4294967295
+                    }
                   }
                 }
               }
             },
             "else": {
               "if": {
-                "required": ["verb", "data"],
+                "required": [
+                  "verb",
+                  "data"
+                ],
                 "properties": {
-                  "verb": { "const": "gc" },
+                  "verb": {
+                    "const": "gc"
+                  },
                   "data": {
-                    "not": { "type": "null" },
-                    "required": ["outcome"],
+                    "not": {
+                      "type": "null"
+                    },
+                    "required": [
+                      "outcome"
+                    ],
                     "properties": {
-                      "outcome": { "const": "incomplete" }
+                      "outcome": {
+                        "const": "incomplete"
+                      }
                     }
                   }
                 }
               },
               "then": {
                 "properties": {
-                  "exit_code": { "const": 1 }
+                  "exit_code": {
+                    "const": 1
+                  }
                 }
               },
               "else": {
                 "properties": {
-                  "exit_code": { "const": 0 }
+                  "exit_code": {
+                    "const": 0
+                  }
                 }
               }
             }
@@ -272,30 +411,74 @@
       }
     },
     {
-      "if": { "required": ["verdict"], "properties": { "verdict": { "enum": ["refuse", "close", "pending_close"] } } },
+      "if": {
+        "required": [
+          "verdict"
+        ],
+        "properties": {
+          "verdict": {
+            "enum": [
+              "refuse",
+              "close",
+              "pending_close"
+            ]
+          }
+        }
+      },
       "then": {
         "properties": {
-          "exit_code": { "type": "integer", "minimum": 1, "maximum": 6 },
-          "refusal_code": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{2,63}$" },
+          "exit_code": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 6
+          },
+          "refusal_code": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{2,63}$"
+          },
           "data": {
             "oneOf": [
-              { "type": "null" },
-              { "$ref": "#/$defs/CliRefusalData" }
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/CliRefusalData"
+              }
             ]
           }
         }
       }
     },
     {
-      "if": { "required": ["verdict"], "properties": { "verdict": { "const": "refuse" } } },
+      "if": {
+        "required": [
+          "verdict"
+        ],
+        "properties": {
+          "verdict": {
+            "const": "refuse"
+          }
+        }
+      },
       "then": {
-        "if": { "required": ["refusal_code"], "properties": { "refusal_code": { "const": "OUTCOME_UNKNOWN" } } },
+        "if": {
+          "required": [
+            "refusal_code"
+          ],
+          "properties": {
+            "refusal_code": {
+              "const": "OUTCOME_UNKNOWN"
+            }
+          }
+        },
         "then": {
           "properties": {
             "obligations": {
               "items": {
                 "properties": {
-                  "status": { "const": "commit_failed" }
+                  "status": {
+                    "const": "commit_failed"
+                  }
                 }
               }
             }
@@ -303,19 +486,32 @@
         },
         "else": {
           "properties": {
-            "obligations": { "maxItems": 0 }
+            "obligations": {
+              "maxItems": 0
+            }
           }
         }
       }
     },
     {
-      "if": { "required": ["verdict"], "properties": { "verdict": { "const": "close" } } },
+      "if": {
+        "required": [
+          "verdict"
+        ],
+        "properties": {
+          "verdict": {
+            "const": "close"
+          }
+        }
+      },
       "then": {
         "properties": {
           "obligations": {
             "items": {
               "properties": {
-                "status": { "const": "committed" }
+                "status": {
+                  "const": "committed"
+                }
               }
             }
           }
@@ -323,13 +519,26 @@
       }
     },
     {
-      "if": { "required": ["verdict"], "properties": { "verdict": { "const": "pending_close" } } },
+      "if": {
+        "required": [
+          "verdict"
+        ],
+        "properties": {
+          "verdict": {
+            "const": "pending_close"
+          }
+        }
+      },
       "then": {
         "properties": {
           "obligations": {
             "items": {
               "properties": {
-                "status": { "not": { "const": "commit_failed" } }
+                "status": {
+                  "not": {
+                    "const": "commit_failed"
+                  }
+                }
               }
             }
           }
@@ -337,162 +546,593 @@
       }
     },
     {
-      "if": { "required": ["refusal_code"], "properties": { "refusal_code": { "enum": ["OUTCOME_UNKNOWN", "SESSION_LIVENESS_UNKNOWN"] } } },
+      "if": {
+        "required": [
+          "refusal_code"
+        ],
+        "properties": {
+          "refusal_code": {
+            "enum": [
+              "OUTCOME_UNKNOWN",
+              "SESSION_LIVENESS_UNKNOWN"
+            ]
+          }
+        }
+      },
       "then": {
         "properties": {
-          "exit_code": { "const": 6 }
+          "exit_code": {
+            "const": 6
+          }
         }
       }
     },
     {
-      "if": { "required": ["verdict"], "properties": { "verdict": { "enum": ["close", "pending_close"] } } },
+      "if": {
+        "required": [
+          "verdict"
+        ],
+        "properties": {
+          "verdict": {
+            "enum": [
+              "close",
+              "pending_close"
+            ]
+          }
+        }
+      },
       "then": {
         "properties": {
-          "refusal_code": { "enum": ["TRUST_LOG_COMPROMISED", "TRUST_REVOKED_PERMANENT"] },
-          "obligations": { "minItems": 1 }
+          "refusal_code": {
+            "enum": [
+              "TRUST_LOG_COMPROMISED",
+              "TRUST_REVOKED_PERMANENT"
+            ]
+          },
+          "obligations": {
+            "minItems": 1
+          }
         }
       }
     },
     {
-      "if": { "required": ["complete"], "properties": { "complete": { "const": false } } },
-      "then": { "required": ["truncation_bound"] }
-    },
-    {
       "if": {
-        "required": ["verdict", "verb"],
+        "required": [
+          "complete"
+        ],
         "properties": {
-          "verdict": { "const": "admit" },
-          "verb": { "enum": ["status", "profile status", "project status", "env status"] }
-        }
-      },
-      "then": { "properties": { "data": { "$ref": "#/$defs/CliDataStatus" } } }
-    },
-    {
-      "if": {
-        "required": ["verdict", "verb"],
-        "properties": {
-          "verdict": { "const": "admit" },
-          "verb": { "const": "doctor" }
-        }
-      },
-      "then": { "properties": { "data": { "$ref": "#/$defs/CliDataDoctor" } } }
-    },
-    {
-      "if": {
-        "required": ["verdict", "verb"],
-        "properties": {
-          "verdict": { "const": "admit" },
-          "verb": { "enum": ["install", "update", "profile install", "profile update", "project install", "project update"] }
-        }
-      },
-      "then": { "properties": { "data": { "$ref": "#/$defs/CliDataInstallOrUpdate" } } }
-    },
-    {
-      "if": {
-        "required": ["verdict", "verb"],
-        "properties": {
-          "verdict": { "const": "admit" },
-          "verb": { "const": "plan" }
-        }
-      },
-      "then": { "properties": { "data": { "$ref": "#/$defs/CliDataPlan" } } }
-    },
-    {
-      "if": {
-        "required": ["verdict", "verb"],
-        "properties": {
-          "verdict": { "const": "admit" },
-          "verb": { "enum": ["exec", "run", "resume", "profile exec"] }
-        }
-      },
-      "then": { "properties": { "data": { "$ref": "#/$defs/CliDataExecOrRun" } } }
-    },
-    {
-      "if": {
-        "required": ["verdict", "verb"],
-        "properties": {
-          "verdict": { "const": "admit" },
-          "verb": { "const": "gc" }
-        }
-      },
-      "then": { "properties": { "data": { "$ref": "#/$defs/CliDataGc" } } }
-    },
-    {
-      "if": {
-        "required": ["verdict", "verb"],
-        "properties": {
-          "verdict": { "const": "admit" },
-          "verb": { "const": "recover" }
-        }
-      },
-      "then": { "properties": { "data": { "$ref": "#/$defs/CliDataRecover" } } }
-    },
-    {
-      "if": {
-        "required": ["verdict", "verb"],
-        "properties": {
-          "verdict": { "const": "admit" },
-          "verb": { "enum": ["session status", "session reconcile"] }
-        }
-      },
-      "then": { "properties": { "data": { "$ref": "#/$defs/CliDataSessionStatus" } } }
-    },
-    {
-      "if": {
-        "required": ["verdict", "verb"],
-        "properties": {
-          "verdict": { "const": "admit" },
-          "verb": { "const": "session deliver" }
-        }
-      },
-      "then": { "properties": { "data": { "$ref": "#/$defs/CliDataSessionDeliver" } } }
-    },
-    {
-      "if": {
-        "required": ["verdict", "verb"],
-        "properties": {
-          "verdict": { "const": "admit" },
-          "verb": { "enum": ["session convert", "session adopt"] }
-        }
-      },
-      "then": { "properties": { "data": { "$ref": "#/$defs/CliDataSessionConvert" } } }
-    },
-    {
-      "if": {
-        "required": ["verdict", "verb"],
-        "properties": {"verdict": {"const": "admit"}, "verb": {"enum": ["catalog list"]}}
-      },
-      "then": {"required": ["data"], "properties": {"data": {"$ref": "#/$defs/CliDataCatalog", "required": ["items"]}}}
-    },
-    {
-      "if": {
-        "required": ["verdict", "verb"],
-        "properties": {
-          "verdict": {"const": "admit"},
-          "verb": {"enum": ["catalog add", "catalog update", "catalog install", "catalog status", "catalog remove"]}
+          "complete": {
+            "const": false
+          }
         }
       },
       "then": {
-        "required": ["data"],
-        "properties": {"data": {"$ref": "#/$defs/CliDataCatalog", "required": ["catalog_id"]}}
+        "required": [
+          "truncation_bound"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "truncation_bound"
+          ]
+        }
       }
     },
     {
       "if": {
-        "required": ["verdict", "verb"],
-        "properties": {"verdict": {"const": "admit"}, "verb": {"enum": ["gateway list"]}}
+        "required": [
+          "verdict",
+          "verb"
+        ],
+        "properties": {
+          "verdict": {
+            "const": "admit"
+          },
+          "verb": {
+            "enum": [
+              "status",
+              "profile status",
+              "profile fork",
+              "profile prune-slots",
+              "project status",
+              "env status"
+            ]
+          }
+        }
       },
-      "then": {"required": ["data"], "properties": {"data": {"$ref": "#/$defs/CliDataGateway", "required": ["items"]}}}
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/CliDataStatus"
+          }
+        }
+      }
     },
     {
       "if": {
-        "required": ["verdict", "verb"],
+        "required": [
+          "verdict",
+          "verb"
+        ],
         "properties": {
-          "verdict": {"const": "admit"},
+          "verdict": {
+            "const": "admit"
+          },
+          "verb": {
+            "enum": [
+              "install",
+              "update",
+              "profile install",
+              "profile update",
+              "project install",
+              "project update"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/CliDataInstallOrUpdate"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "verdict",
+          "verb"
+        ],
+        "properties": {
+          "verdict": {
+            "const": "admit"
+          },
+          "verb": {
+            "enum": [
+              "config get",
+              "config effective"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/CliDataConfig"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "verdict",
+          "verb"
+        ],
+        "properties": {
+          "verdict": {
+            "const": "admit"
+          },
+          "verb": {
+            "enum": [
+              "config set",
+              "config unset",
+              "profile rollback",
+              "profile remove",
+              "project init",
+              "project add",
+              "project set",
+              "project rebind",
+              "project remove",
+              "project trust",
+              "project context approve",
+              "mcp restore",
+              "trust import-bundle",
+              "trust reanchor",
+              "env repair",
+              "env materialize",
+              "env migrate-credentials",
+              "env trust-hooks",
+              "tool prune",
+              "runtime pin",
+              "runtime qualify",
+              "migrate",
+              "migrate v1-to-v2"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/CliDataMutation"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "verdict",
+          "verb"
+        ],
+        "properties": {
+          "verdict": {
+            "const": "admit"
+          },
+          "verb": {
+            "enum": [
+              "profile list",
+              "mcp status",
+              "trust status",
+              "tool list",
+              "tool status",
+              "runtime list",
+              "runtime status",
+              "provider list",
+              "provider status",
+              "session list",
+              "session events",
+              "schema",
+              "schema list"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/CliDataInventory"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "verdict",
+          "verb"
+        ],
+        "properties": {
+          "verdict": {
+            "const": "admit"
+          },
+          "verb": {
+            "enum": [
+              "profile exec",
+              "exec",
+              "run",
+              "resume"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/CliDataExecOrRun"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "verdict",
+          "verb"
+        ],
+        "properties": {
+          "verdict": {
+            "const": "admit"
+          },
+          "verb": {
+            "const": "profile slots"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/CliDataSlots"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "verdict",
+          "verb"
+        ],
+        "properties": {
+          "verdict": {
+            "const": "admit"
+          },
+          "verb": {
+            "enum": [
+              "provider verify",
+              "skill check",
+              "audit"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/CliDataInspection"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "verdict",
+          "verb"
+        ],
+        "properties": {
+          "verdict": {
+            "const": "admit"
+          },
+          "verb": {
+            "const": "plan"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/CliDataPlan"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "verdict",
+          "verb"
+        ],
+        "properties": {
+          "verdict": {
+            "const": "admit"
+          },
+          "verb": {
+            "enum": [
+              "session show",
+              "session status",
+              "session attach",
+              "session stop",
+              "session close",
+              "session reconcile"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/CliDataSessionStatus"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "verdict",
+          "verb"
+        ],
+        "properties": {
+          "verdict": {
+            "const": "admit"
+          },
+          "verb": {
+            "const": "session deliver"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/CliDataSessionDeliver"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "verdict",
+          "verb"
+        ],
+        "properties": {
+          "verdict": {
+            "const": "admit"
+          },
+          "verb": {
+            "enum": [
+              "session adopt",
+              "session convert",
+              "session import"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/CliDataSessionConvert"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "verdict",
+          "verb"
+        ],
+        "properties": {
+          "verdict": {
+            "const": "admit"
+          },
+          "verb": {
+            "const": "gc"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/CliDataGc"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "verdict",
+          "verb"
+        ],
+        "properties": {
+          "verdict": {
+            "const": "admit"
+          },
+          "verb": {
+            "const": "recover"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/CliDataRecover"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "verdict",
+          "verb"
+        ],
+        "properties": {
+          "verdict": {
+            "const": "admit"
+          },
+          "verb": {
+            "const": "doctor"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/CliDataDoctor"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "verdict",
+          "verb"
+        ],
+        "properties": {
+          "verdict": {
+            "const": "admit"
+          },
+          "verb": {
+            "const": "schema show"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/CliDataSchema"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "verdict",
+          "verb"
+        ],
+        "properties": {
+          "verdict": {
+            "const": "admit"
+          },
+          "verb": {
+            "enum": [
+              "catalog add",
+              "catalog update",
+              "catalog install",
+              "catalog status",
+              "catalog remove"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/CliDataCatalog",
+            "required": [
+              "catalog_id"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "verdict",
+          "verb"
+        ],
+        "properties": {
+          "verdict": {
+            "const": "admit"
+          },
+          "verb": {
+            "const": "catalog list"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/CliDataCatalog",
+            "required": [
+              "items"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "verdict",
+          "verb"
+        ],
+        "properties": {
+          "verdict": {
+            "const": "admit"
+          },
           "verb": {
             "enum": [
               "gateway add",
-              "gateway status",
               "gateway login",
               "gateway logout",
               "gateway sync",
@@ -500,38 +1140,146 @@
               "gateway remove",
               "gateway set-secret",
               "gateway start",
-              "gateway stop"
+              "gateway stop",
+              "gateway usage"
             ]
           }
         }
       },
       "then": {
-        "required": ["data"],
-        "properties": {"data": {"$ref": "#/$defs/CliDataGateway", "required": ["gateway_id"]}}
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/CliDataGateway",
+            "required": [
+              "gateway_id"
+            ]
+          }
+        }
       }
     },
     {
       "if": {
-        "required": ["verdict", "verb"],
-        "properties": {"verdict": {"const": "admit"}, "verb": {"const": "gateway usage"}}
+        "required": [
+          "verdict",
+          "verb"
+        ],
+        "properties": {
+          "verdict": {
+            "const": "admit"
+          },
+          "verb": {
+            "const": "gateway list"
+          }
+        }
       },
       "then": {
-        "required": ["data"],
-        "properties": {"data": {"$ref": "#/$defs/CliDataGateway"}}
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/CliDataGateway",
+            "required": [
+              "items"
+            ]
+          }
+        }
       }
     },
     {
       "if": {
-        "required": ["verdict", "verb"],
-        "properties": {"verdict": {"const": "admit"}, "verb": {"enum": ["local-model list", "local-model recommend"]}}
+        "required": [
+          "verdict",
+          "verb"
+        ],
+        "properties": {
+          "verdict": {
+            "const": "admit"
+          },
+          "verb": {
+            "const": "gateway status"
+          }
+        }
       },
-      "then": {"required": ["data"], "properties": {"data": {"$ref": "#/$defs/CliDataLocalModel", "required": ["items"]}}}
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/CliDataGateway",
+            "required": [
+              "gateway_id",
+              "running",
+              "custody_tier",
+              "available_capabilities"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "request_count"
+                  ]
+                },
+                {
+                  "required": [
+                    "total_input_tokens"
+                  ]
+                },
+                {
+                  "required": [
+                    "total_output_tokens"
+                  ]
+                },
+                {
+                  "required": [
+                    "alias"
+                  ]
+                },
+                {
+                  "required": [
+                    "changed"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
     },
     {
       "if": {
-        "required": ["verdict", "verb"],
+        "required": [
+          "verdict",
+          "verb"
+        ],
         "properties": {
-          "verdict": {"const": "admit"},
+          "verdict": {
+            "const": "admit"
+          },
+          "verb": {
+            "enum": [
+              "local-model list",
+              "local-model recommend"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/CliDataLocalModel",
+            "required": [
+              "items"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "verdict",
+          "verb"
+        ],
+        "properties": {
+          "verdict": {
+            "const": "admit"
+          },
           "verb": {
             "enum": [
               "local-model status",
@@ -545,8 +1293,218 @@
         }
       },
       "then": {
-        "required": ["data"],
-        "properties": {"data": {"$ref": "#/$defs/CliDataLocalModel", "required": ["model_profile_id"]}}
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/CliDataLocalModel",
+            "required": [
+              "model_profile_id"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "verdict": {
+            "const": "admit"
+          },
+          "verb": {
+            "enum": [
+              "gateway add",
+              "gateway list",
+              "gateway login",
+              "gateway logout",
+              "gateway sync",
+              "gateway alias",
+              "gateway remove",
+              "gateway set-secret",
+              "gateway start",
+              "gateway stop",
+              "gateway usage"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "session_id"
+                  ]
+                },
+                {
+                  "required": [
+                    "launch_id"
+                  ]
+                },
+                {
+                  "required": [
+                    "containment_status"
+                  ]
+                },
+                {
+                  "required": [
+                    "realized_containment_tier"
+                  ]
+                },
+                {
+                  "required": [
+                    "realized_custody_tier"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "verdict": {
+            "const": "admit"
+          },
+          "verb": {
+            "const": "gc"
+          }
+        }
+      },
+      "then": {
+        "if": {
+          "properties": {
+            "data": {
+              "required": [
+                "outcome"
+              ],
+              "properties": {
+                "outcome": {
+                  "const": "incomplete"
+                }
+              }
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "complete": {
+              "const": false
+            },
+            "data": {
+              "properties": {
+                "deleted_count": {
+                  "const": 0
+                }
+              }
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "complete": {
+              "const": true
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "verb",
+          "verdict"
+        ],
+        "properties": {
+          "verdict": {
+            "const": "admit"
+          },
+          "verb": {
+            "enum": [
+              "install",
+              "update",
+              "project install",
+              "project update",
+              "project status"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "properties": {
+              "scope": {
+                "const": "project"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "verb",
+          "verdict"
+        ],
+        "properties": {
+          "verdict": {
+            "const": "admit"
+          },
+          "verb": {
+            "enum": [
+              "status",
+              "profile status",
+              "profile install",
+              "profile update",
+              "profile fork",
+              "profile prune-slots"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "properties": {
+              "scope": {
+                "const": "profile"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "verb",
+          "verdict"
+        ],
+        "properties": {
+          "verdict": {
+            "const": "admit"
+          },
+          "verb": {
+            "enum": [
+              "env status"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "properties": {
+              "scope": {
+                "const": "home"
+              }
+            }
+          }
+        }
       }
     }
   ],
@@ -555,145 +1513,536 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "catalog_id": {"$ref": "curator-common.schema.json#/$defs/SafeName"},
-        "catalog_digest": {"$ref": "curator-common.schema.json#/$defs/TaggedDigest"},
-        "currentness": {"enum": ["current", "stale", "drifted", "unavailable"]},
-        "profile_name": {"$ref": "curator-common.schema.json#/$defs/SafeName"},
-        "gateway_id": {"$ref": "curator-common.schema.json#/$defs/SafeName"},
-        "changed": {"type": "boolean"},
+        "catalog_id": {
+          "$ref": "curator-common.schema.json#/$defs/SafeName"
+        },
+        "catalog_digest": {
+          "$ref": "curator-common.schema.json#/$defs/TaggedDigest"
+        },
+        "currentness": {
+          "enum": [
+            "current",
+            "stale",
+            "drifted",
+            "unavailable"
+          ]
+        },
+        "profile_name": {
+          "$ref": "curator-common.schema.json#/$defs/SafeName"
+        },
+        "gateway_id": {
+          "$ref": "curator-common.schema.json#/$defs/SafeName"
+        },
+        "changed": {
+          "type": "boolean"
+        },
         "items": {
           "type": "array",
           "maxItems": 256,
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["catalog_id"],
+            "required": [
+              "catalog_id"
+            ],
             "properties": {
-              "catalog_id": {"$ref": "curator-common.schema.json#/$defs/SafeName"},
-              "catalog_digest": {"$ref": "curator-common.schema.json#/$defs/TaggedDigest"},
-              "currentness": {"enum": ["current", "stale", "drifted", "unavailable"]},
-              "profile_name": {"$ref": "curator-common.schema.json#/$defs/SafeName"},
-              "gateway_id": {"$ref": "curator-common.schema.json#/$defs/SafeName"},
-              "changed": {"type": "boolean"}
+              "catalog_id": {
+                "$ref": "curator-common.schema.json#/$defs/SafeName"
+              },
+              "catalog_digest": {
+                "$ref": "curator-common.schema.json#/$defs/TaggedDigest"
+              },
+              "currentness": {
+                "enum": [
+                  "current",
+                  "stale",
+                  "drifted",
+                  "unavailable"
+                ]
+              },
+              "profile_name": {
+                "$ref": "curator-common.schema.json#/$defs/SafeName"
+              },
+              "gateway_id": {
+                "$ref": "curator-common.schema.json#/$defs/SafeName"
+              },
+              "changed": {
+                "type": "boolean"
+              }
             }
           }
         }
       },
-      "oneOf": [{"required": ["catalog_id"], "not": {"required": ["items"]}}, {"required": ["items"], "maxProperties": 1}]
+      "oneOf": [
+        {
+          "required": [
+            "catalog_id"
+          ],
+          "not": {
+            "required": [
+              "items"
+            ]
+          }
+        },
+        {
+          "required": [
+            "items"
+          ],
+          "maxProperties": 1
+        }
+      ]
     },
     "CliDataGateway": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "gateway_id": {"$ref": "curator-common.schema.json#/$defs/SafeName"},
-        "ready": {"type": "boolean"},
-        "running": {"type": "boolean"},
-        "active_holders": {"$ref": "curator-common.schema.json#/$defs/Uint53"},
-        "auth_state": {"enum": ["not_required", "authenticated", "login_required", "expired", "revoked", "unavailable"]},
-        "revocation_epoch": {"$ref": "curator-common.schema.json#/$defs/Uint53"},
-        "custody_tier": {"type": "string", "enum": ["tier0_ephemeral_memory", "tier1_same_uid_scripting", "tier1_5_vault_proxy_no_export", "tier2_app_bound_keychain", "tier3_hardware_non_exportable"]},
-        "request_count": {"$ref": "curator-common.schema.json#/$defs/Uint53"},
-        "total_input_tokens": {"$ref": "curator-common.schema.json#/$defs/Uint53"},
-        "total_output_tokens": {"$ref": "curator-common.schema.json#/$defs/Uint53"},
-        "alias": {"$ref": "curator-common.schema.json#/$defs/SafeName"},
-        "changed": {"type": "boolean"},
+        "gateway_id": {
+          "$ref": "curator-common.schema.json#/$defs/SafeName"
+        },
+        "ready": {
+          "type": "boolean"
+        },
+        "running": {
+          "type": "boolean"
+        },
+        "active_holders": {
+          "$ref": "curator-common.schema.json#/$defs/Uint53"
+        },
+        "auth_state": {
+          "enum": [
+            "not_required",
+            "authenticated",
+            "login_required",
+            "expired",
+            "revoked",
+            "unavailable"
+          ]
+        },
+        "revocation_epoch": {
+          "$ref": "curator-common.schema.json#/$defs/Uint53"
+        },
+        "custody_tier": {
+          "type": "string",
+          "enum": [
+            "tier0_ephemeral_memory",
+            "tier1_same_uid_scripting",
+            "tier1_5_vault_proxy_no_export",
+            "tier2_app_bound_keychain",
+            "tier3_hardware_non_exportable"
+          ]
+        },
+        "request_count": {
+          "$ref": "curator-common.schema.json#/$defs/Uint53"
+        },
+        "total_input_tokens": {
+          "$ref": "curator-common.schema.json#/$defs/Uint53"
+        },
+        "total_output_tokens": {
+          "$ref": "curator-common.schema.json#/$defs/Uint53"
+        },
+        "alias": {
+          "$ref": "curator-common.schema.json#/$defs/SafeName"
+        },
+        "changed": {
+          "type": "boolean"
+        },
         "items": {
           "type": "array",
           "maxItems": 256,
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["gateway_id"],
+            "required": [
+              "gateway_id"
+            ],
             "properties": {
-              "gateway_id": {"$ref": "curator-common.schema.json#/$defs/SafeName"},
-              "ready": {"type": "boolean"},
-              "running": {"type": "boolean"},
-              "active_holders": {"$ref": "curator-common.schema.json#/$defs/Uint53"},
-              "auth_state": {"enum": ["not_required", "authenticated", "login_required", "expired", "revoked", "unavailable"]},
-              "revocation_epoch": {"$ref": "curator-common.schema.json#/$defs/Uint53"},
-              "custody_tier": {"type": "string", "enum": ["tier0_ephemeral_memory", "tier1_same_uid_scripting", "tier1_5_vault_proxy_no_export", "tier2_app_bound_keychain", "tier3_hardware_non_exportable"]},
-              "request_count": {"$ref": "curator-common.schema.json#/$defs/Uint53"},
-              "total_input_tokens": {"$ref": "curator-common.schema.json#/$defs/Uint53"},
-              "total_output_tokens": {"$ref": "curator-common.schema.json#/$defs/Uint53"},
-              "alias": {"$ref": "curator-common.schema.json#/$defs/SafeName"},
-              "changed": {"type": "boolean"}
+              "gateway_id": {
+                "$ref": "curator-common.schema.json#/$defs/SafeName"
+              },
+              "ready": {
+                "type": "boolean"
+              },
+              "running": {
+                "type": "boolean"
+              },
+              "active_holders": {
+                "$ref": "curator-common.schema.json#/$defs/Uint53"
+              },
+              "auth_state": {
+                "enum": [
+                  "not_required",
+                  "authenticated",
+                  "login_required",
+                  "expired",
+                  "revoked",
+                  "unavailable"
+                ]
+              },
+              "revocation_epoch": {
+                "$ref": "curator-common.schema.json#/$defs/Uint53"
+              },
+              "custody_tier": {
+                "type": "string",
+                "enum": [
+                  "tier0_ephemeral_memory",
+                  "tier1_same_uid_scripting",
+                  "tier1_5_vault_proxy_no_export",
+                  "tier2_app_bound_keychain",
+                  "tier3_hardware_non_exportable"
+                ]
+              },
+              "request_count": {
+                "$ref": "curator-common.schema.json#/$defs/Uint53"
+              },
+              "total_input_tokens": {
+                "$ref": "curator-common.schema.json#/$defs/Uint53"
+              },
+              "total_output_tokens": {
+                "$ref": "curator-common.schema.json#/$defs/Uint53"
+              },
+              "alias": {
+                "$ref": "curator-common.schema.json#/$defs/SafeName"
+              },
+              "changed": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "available_capabilities": {
+          "$ref": "#/$defs/AvailableCapabilities"
+        },
+        "session_id": {
+          "type": "string",
+          "pattern": "^ses-[0-9a-f]{16,64}$"
+        },
+        "launch_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32,64}$"
+        },
+        "containment_status": {
+          "type": "string",
+          "enum": [
+            "realized",
+            "unavailable"
+          ]
+        },
+        "realized_containment_tier": {
+          "type": "string",
+          "enum": [
+            "tier0_uncontained",
+            "tier1_cooperative",
+            "tier2_os_sandbox",
+            "tier3_microvm"
+          ]
+        },
+        "realized_custody_tier": {
+          "type": "string",
+          "enum": [
+            "tier0_ephemeral_memory",
+            "tier1_same_uid_scripting",
+            "tier1_5_vault_proxy_no_export",
+            "tier2_app_bound_keychain",
+            "tier3_hardware_non_exportable"
+          ]
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "gateway_id"
+          ],
+          "not": {
+            "required": [
+              "items"
+            ]
+          }
+        },
+        {
+          "required": [
+            "items"
+          ],
+          "maxProperties": 1
+        }
+      ],
+      "allOf": [
+        {
+          "if": {
+            "anyOf": [
+              {
+                "required": [
+                  "session_id"
+                ]
+              },
+              {
+                "required": [
+                  "launch_id"
+                ]
+              },
+              {
+                "required": [
+                  "containment_status"
+                ]
+              },
+              {
+                "required": [
+                  "realized_containment_tier"
+                ]
+              },
+              {
+                "required": [
+                  "realized_custody_tier"
+                ]
+              }
+            ]
+          },
+          "then": {
+            "required": [
+              "session_id",
+              "launch_id",
+              "containment_status"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "containment_status"
+            ],
+            "properties": {
+              "containment_status": {
+                "const": "realized"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "realized_containment_tier",
+              "running"
+            ],
+            "properties": {
+              "running": {
+                "const": true
+              }
+            }
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "realized_containment_tier"
+                  ]
+                },
+                {
+                  "required": [
+                    "realized_custody_tier"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "running"
+            ],
+            "properties": {
+              "running": {
+                "const": false
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "active_holders": {
+                "const": 0
+              }
             }
           }
         }
-      },
-      "oneOf": [{"required": ["gateway_id"], "not": {"required": ["items"]}}, {"required": ["items"], "maxProperties": 1}]
+      ]
     },
     "CliDataLocalModel": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "model_profile_id": {"$ref": "curator-common.schema.json#/$defs/SafeName"},
-        "engine": {"$ref": "curator-common.schema.json#/$defs/SafeName"},
-        "running": {"type": "boolean"},
-        "active_holders": {"$ref": "curator-common.schema.json#/$defs/Uint53"},
-        "bundle_sha256": {"$ref": "curator-common.schema.json#/$defs/TaggedDigest"},
-        "total_bytes": {"$ref": "curator-common.schema.json#/$defs/Uint53"},
-        "changed": {"type": "boolean"},
+        "model_profile_id": {
+          "$ref": "curator-common.schema.json#/$defs/SafeName"
+        },
+        "engine": {
+          "$ref": "curator-common.schema.json#/$defs/SafeName"
+        },
+        "running": {
+          "type": "boolean"
+        },
+        "active_holders": {
+          "$ref": "curator-common.schema.json#/$defs/Uint53"
+        },
+        "bundle_sha256": {
+          "$ref": "curator-common.schema.json#/$defs/TaggedDigest"
+        },
+        "total_bytes": {
+          "$ref": "curator-common.schema.json#/$defs/Uint53"
+        },
+        "changed": {
+          "type": "boolean"
+        },
         "items": {
           "type": "array",
           "maxItems": 256,
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["model_profile_id"],
+            "required": [
+              "model_profile_id"
+            ],
             "properties": {
-              "model_profile_id": {"$ref": "curator-common.schema.json#/$defs/SafeName"},
-              "engine": {"$ref": "curator-common.schema.json#/$defs/SafeName"},
-              "running": {"type": "boolean"},
-              "active_holders": {"$ref": "curator-common.schema.json#/$defs/Uint53"},
-              "bundle_sha256": {"$ref": "curator-common.schema.json#/$defs/TaggedDigest"},
-              "total_bytes": {"$ref": "curator-common.schema.json#/$defs/Uint53"},
-              "changed": {"type": "boolean"}
+              "model_profile_id": {
+                "$ref": "curator-common.schema.json#/$defs/SafeName"
+              },
+              "engine": {
+                "$ref": "curator-common.schema.json#/$defs/SafeName"
+              },
+              "running": {
+                "type": "boolean"
+              },
+              "active_holders": {
+                "$ref": "curator-common.schema.json#/$defs/Uint53"
+              },
+              "bundle_sha256": {
+                "$ref": "curator-common.schema.json#/$defs/TaggedDigest"
+              },
+              "total_bytes": {
+                "$ref": "curator-common.schema.json#/$defs/Uint53"
+              },
+              "changed": {
+                "type": "boolean"
+              }
             }
           }
         }
       },
-      "oneOf": [{"required": ["model_profile_id"], "not": {"required": ["items"]}}, {"required": ["items"], "maxProperties": 1}]
+      "oneOf": [
+        {
+          "required": [
+            "model_profile_id"
+          ],
+          "not": {
+            "required": [
+              "items"
+            ]
+          }
+        },
+        {
+          "required": [
+            "items"
+          ],
+          "maxProperties": 1
+        }
+      ]
     },
     "CliRefusalData": {
       "description": "Closed structured diagnostic data payload permitted on non-admit CLI verdicts (refuse, close, pending_close) alongside null (SPEC-07 CR-CLI-002, DEC-10).",
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "recovery_class": { "type": "string", "enum": ["none", "retry_safe", "reconcile_first"] },
-        "reason": { "type": "string", "pattern": "^[a-z0-9_]{1,64}$" },
-        "detail": { "type": "string", "maxLength": 1024 },
+        "recovery_class": {
+          "type": "string",
+          "enum": [
+            "none",
+            "retry_safe",
+            "reconcile_first"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]{1,64}$"
+        },
+        "detail": {
+          "type": "string",
+          "maxLength": 1024
+        },
         "actions": {
           "type": "array",
           "maxItems": 256,
-          "items": { "$ref": "curator-common.schema.json#/$defs/RecoveryAction" }
-        },
-        "custody_tier": { "type": "string", "enum": ["tier0_ephemeral_memory", "tier1_same_uid_scripting", "tier1_5_vault_proxy_no_export", "tier2_app_bound_keychain", "tier3_hardware_non_exportable"] },
-        "containment_tier": { "type": "string", "enum": ["tier0_uncontained", "tier1_cooperative", "tier2_os_sandbox", "tier3_microvm"] }
+          "items": {
+            "$ref": "curator-common.schema.json#/$defs/RecoveryAction"
+          }
+        }
       }
     },
     "CliDataStatus": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["scope", "currentness", "pending_recovery"],
+      "required": [
+        "scope",
+        "currentness",
+        "pending_recovery"
+      ],
       "properties": {
-        "scope": { "type": "string", "enum": ["project", "profile", "home"] },
-        "profile_name": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
-        "slot_tag": { "allOf": [{ "$ref": "curator-common.schema.json#/$defs/SafeName" }, { "maxLength": 48 }] },
-        "project_id": { "$ref": "curator-common.schema.json#/$defs/ProjectID" },
-        "currentness": { "type": "string", "enum": ["current", "stale", "drifted", "corrupt", "unavailable"] },
-        "lock_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
-        "generation_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
-        "pending_recovery": { "type": "boolean" },
-        "home_bytes_written": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
-        "custody_tier": { "type": "string", "enum": ["tier0_ephemeral_memory", "tier1_same_uid_scripting", "tier1_5_vault_proxy_no_export", "tier2_app_bound_keychain", "tier3_hardware_non_exportable"] },
-        "containment_tier": { "type": "string", "enum": ["tier0_uncontained", "tier1_cooperative", "tier2_os_sandbox", "tier3_microvm"] }
+        "scope": {
+          "type": "string",
+          "enum": [
+            "project",
+            "profile",
+            "home"
+          ]
+        },
+        "profile_name": {
+          "$ref": "curator-common.schema.json#/$defs/SafeName"
+        },
+        "slot_tag": {
+          "allOf": [
+            {
+              "$ref": "curator-common.schema.json#/$defs/SafeName"
+            },
+            {
+              "maxLength": 48
+            }
+          ]
+        },
+        "project_id": {
+          "$ref": "curator-common.schema.json#/$defs/ProjectID"
+        },
+        "currentness": {
+          "type": "string",
+          "enum": [
+            "current",
+            "stale",
+            "drifted",
+            "corrupt",
+            "unavailable"
+          ]
+        },
+        "lock_digest": {
+          "$ref": "curator-common.schema.json#/$defs/TaggedDigest"
+        },
+        "generation_digest": {
+          "$ref": "curator-common.schema.json#/$defs/TaggedDigest"
+        },
+        "pending_recovery": {
+          "type": "boolean"
+        },
+        "home_bytes_written": {
+          "$ref": "curator-common.schema.json#/$defs/Uint53"
+        },
+        "requested_policy": {
+          "$ref": "#/$defs/RequestedPolicy"
+        },
+        "available_capabilities": {
+          "$ref": "#/$defs/AvailableCapabilities"
+        }
       }
     },
     "CliDataDoctor": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["checks", "pending_recovery"],
+      "required": [
+        "checks",
+        "pending_recovery"
+      ],
       "properties": {
         "checks": {
           "type": "array",
@@ -701,146 +2050,800 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["name", "status"],
+            "required": [
+              "name",
+              "status"
+            ],
             "properties": {
-              "name": { "type": "string", "minLength": 1, "maxLength": 128 },
-              "status": { "type": "string", "enum": ["ok", "warn", "fail", "unavailable"] },
-              "detail": { "type": "string", "maxLength": 512 }
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "ok",
+                  "warn",
+                  "fail",
+                  "unavailable"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "maxLength": 512
+              }
             }
           }
         },
-        "pending_recovery": { "type": "boolean" },
-        "custody_tier": { "type": "string", "enum": ["tier0_ephemeral_memory", "tier1_same_uid_scripting", "tier1_5_vault_proxy_no_export", "tier2_app_bound_keychain", "tier3_hardware_non_exportable"] },
-        "containment_tier": { "type": "string", "enum": ["tier0_uncontained", "tier1_cooperative", "tier2_os_sandbox", "tier3_microvm"] }
+        "pending_recovery": {
+          "type": "boolean"
+        },
+        "requested_policy": {
+          "$ref": "#/$defs/RequestedPolicy"
+        },
+        "available_capabilities": {
+          "$ref": "#/$defs/AvailableCapabilities"
+        }
       }
     },
     "CliDataInstallOrUpdate": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["scope", "lock_digest", "entries_written"],
+      "required": [
+        "scope",
+        "lock_digest",
+        "entries_written"
+      ],
       "properties": {
-        "scope": { "$ref": "curator-common.schema.json#/$defs/Scope" },
-        "profile_name": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
-        "project_id": { "$ref": "curator-common.schema.json#/$defs/ProjectID" },
-        "lock_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
-        "generation_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
-        "entries_written": { "type": "integer", "minimum": 0, "maximum": 16384 },
+        "scope": {
+          "$ref": "curator-common.schema.json#/$defs/Scope"
+        },
+        "profile_name": {
+          "$ref": "curator-common.schema.json#/$defs/SafeName"
+        },
+        "project_id": {
+          "$ref": "curator-common.schema.json#/$defs/ProjectID"
+        },
+        "lock_digest": {
+          "$ref": "curator-common.schema.json#/$defs/TaggedDigest"
+        },
+        "generation_digest": {
+          "$ref": "curator-common.schema.json#/$defs/TaggedDigest"
+        },
+        "entries_written": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16384
+        },
         "recovered_tx_ids": {
           "type": "array",
           "maxItems": 64,
-          "items": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" }
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32,64}$"
+          }
         }
       }
     },
     "CliDataPlan": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["plan_digest", "launch_id", "generation_digest", "lock_digest"],
+      "required": [
+        "plan_digest",
+        "launch_id",
+        "generation_digest",
+        "lock_digest",
+        "requested_policy",
+        "available_capabilities"
+      ],
       "properties": {
-        "plan_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
-        "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
-        "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
-        "generation_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
-        "lock_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
-        "worktree_mode": { "type": "string", "enum": ["in-place", "worktree"] },
-        "slot_tag": { "allOf": [{ "$ref": "curator-common.schema.json#/$defs/SafeName" }, { "maxLength": 48 }] },
-        "custody_tier": { "type": "string", "enum": ["tier0_ephemeral_memory", "tier1_same_uid_scripting", "tier1_5_vault_proxy_no_export", "tier2_app_bound_keychain", "tier3_hardware_non_exportable"] },
-        "containment_tier": { "type": "string", "enum": ["tier0_uncontained", "tier1_cooperative", "tier2_os_sandbox", "tier3_microvm"] }
+        "plan_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "launch_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32,64}$"
+        },
+        "session_id": {
+          "type": "string",
+          "pattern": "^ses-[0-9a-f]{16,64}$"
+        },
+        "generation_digest": {
+          "$ref": "curator-common.schema.json#/$defs/TaggedDigest"
+        },
+        "lock_digest": {
+          "$ref": "curator-common.schema.json#/$defs/TaggedDigest"
+        },
+        "worktree_mode": {
+          "type": "string",
+          "enum": [
+            "in-place",
+            "worktree"
+          ]
+        },
+        "slot_tag": {
+          "allOf": [
+            {
+              "$ref": "curator-common.schema.json#/$defs/SafeName"
+            },
+            {
+              "maxLength": 48
+            }
+          ]
+        },
+        "requested_policy": {
+          "$ref": "#/$defs/RequestedPolicy"
+        },
+        "available_capabilities": {
+          "$ref": "#/$defs/AvailableCapabilities"
+        },
+        "pending_gateway_confirmation_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
       }
     },
     "CliDataExecOrRun": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["session_id", "launch_id", "lease_state"],
+      "required": [
+        "session_id",
+        "launch_id",
+        "lease_state"
+      ],
       "properties": {
-        "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
-        "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
-        "operation_id": { "type": "string", "minLength": 16, "maxLength": 128, "pattern": "^[A-Za-z0-9._-]{16,128}$" },
-        "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
-        "generation_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
+        "session_id": {
+          "type": "string",
+          "pattern": "^ses-[0-9a-f]{16,64}$"
+        },
+        "launch_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32,64}$"
+        },
+        "operation_id": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9._-]{16,128}$"
+        },
+        "fencing_token": {
+          "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+        },
+        "generation_digest": {
+          "$ref": "curator-common.schema.json#/$defs/TaggedDigest"
+        },
         "lease_state": {
           "type": "string",
-          "enum": ["prepared", "start_requested", "bound_pending_native_id", "bound", "releasing", "released"]
+          "enum": [
+            "prepared",
+            "start_requested",
+            "bound_pending_native_id",
+            "bound",
+            "releasing",
+            "released"
+          ]
         },
-        "child_exit_code": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
-        "classified_as": { "const": "child_exit" },
-        "slot_tag": { "allOf": [{ "$ref": "curator-common.schema.json#/$defs/SafeName" }, { "maxLength": 48 }] },
-        "custody_tier": { "type": "string", "enum": ["tier0_ephemeral_memory", "tier1_same_uid_scripting", "tier1_5_vault_proxy_no_export", "tier2_app_bound_keychain", "tier3_hardware_non_exportable"] },
-        "containment_tier": { "type": "string", "enum": ["tier0_uncontained", "tier1_cooperative", "tier2_os_sandbox", "tier3_microvm"] }
-      }
+        "child_exit_code": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "classified_as": {
+          "const": "child_exit"
+        },
+        "slot_tag": {
+          "allOf": [
+            {
+              "$ref": "curator-common.schema.json#/$defs/SafeName"
+            },
+            {
+              "maxLength": 48
+            }
+          ]
+        },
+        "realized_containment_tier": {
+          "type": "string",
+          "enum": [
+            "tier0_uncontained",
+            "tier1_cooperative",
+            "tier2_os_sandbox",
+            "tier3_microvm"
+          ]
+        },
+        "realized_custody_tier": {
+          "type": "string",
+          "enum": [
+            "tier0_ephemeral_memory",
+            "tier1_same_uid_scripting",
+            "tier1_5_vault_proxy_no_export",
+            "tier2_app_bound_keychain",
+            "tier3_hardware_non_exportable"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "lease_state": {
+                "enum": [
+                  "bound_pending_native_id",
+                  "bound",
+                  "releasing",
+                  "released"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "realized_containment_tier",
+              "realized_custody_tier"
+            ]
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "realized_containment_tier"
+                  ]
+                },
+                {
+                  "required": [
+                    "realized_custody_tier"
+                  ]
+                },
+                {
+                  "required": [
+                    "child_exit_code"
+                  ]
+                },
+                {
+                  "required": [
+                    "classified_as"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
     },
     "CliDataGc": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["outcome", "deleted_count", "retained_count"],
+      "required": [
+        "outcome",
+        "deleted_count",
+        "retained_count"
+      ],
       "properties": {
-        "outcome": { "type": "string", "enum": ["complete", "complete-with-retention", "incomplete"] },
-        "deleted_count": { "type": "integer", "minimum": 0, "maximum": 100000 },
-        "retained_count": { "type": "integer", "minimum": 0, "maximum": 100000 },
-        "dry_run": { "type": "boolean" }
-      }
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "complete",
+            "complete-with-retention",
+            "incomplete"
+          ]
+        },
+        "deleted_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "retained_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "dry_run": {
+          "type": "boolean"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "dry_run"
+            ],
+            "properties": {
+              "dry_run": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "deleted_count": {
+                "const": 0
+              }
+            }
+          }
+        }
+      ]
     },
     "CliDataRecover": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["recovered_tx_ids", "retained_tx_ids"],
+      "required": [
+        "recovered_tx_ids",
+        "retained_tx_ids"
+      ],
       "properties": {
         "recovered_tx_ids": {
           "type": "array",
           "maxItems": 256,
-          "items": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" }
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32,64}$"
+          }
         },
         "retained_tx_ids": {
           "type": "array",
           "maxItems": 256,
-          "items": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" }
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32,64}$"
+          }
         },
         "actions": {
           "type": "array",
           "maxItems": 256,
-          "items": { "$ref": "curator-common.schema.json#/$defs/RecoveryAction" }
+          "items": {
+            "$ref": "curator-common.schema.json#/$defs/RecoveryAction"
+          }
         }
       }
     },
     "CliDataSessionStatus": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["session_id", "state"],
+      "required": [
+        "session_id",
+        "state"
+      ],
       "properties": {
-        "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
-        "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
-        "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
-        "state": { "type": "string", "enum": ["not_started", "running", "exited", "unknown"] },
-        "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
-        "exit_code": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
-        "slot_tag": { "allOf": [{ "$ref": "curator-common.schema.json#/$defs/SafeName" }, { "maxLength": 48 }] },
-        "custody_tier": { "type": "string", "enum": ["tier0_ephemeral_memory", "tier1_same_uid_scripting", "tier1_5_vault_proxy_no_export", "tier2_app_bound_keychain", "tier3_hardware_non_exportable"] },
-        "containment_tier": { "type": "string", "enum": ["tier0_uncontained", "tier1_cooperative", "tier2_os_sandbox", "tier3_microvm"] }
-      }
+        "session_id": {
+          "type": "string",
+          "pattern": "^ses-[0-9a-f]{16,64}$"
+        },
+        "launch_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32,64}$"
+        },
+        "operation_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32,64}$"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "not_started",
+            "running",
+            "exited",
+            "unknown"
+          ]
+        },
+        "fencing_token": {
+          "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+        },
+        "exit_code": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "slot_tag": {
+          "allOf": [
+            {
+              "$ref": "curator-common.schema.json#/$defs/SafeName"
+            },
+            {
+              "maxLength": 48
+            }
+          ]
+        },
+        "realized_containment_tier": {
+          "type": "string",
+          "enum": [
+            "tier0_uncontained",
+            "tier1_cooperative",
+            "tier2_os_sandbox",
+            "tier3_microvm"
+          ]
+        },
+        "realized_custody_tier": {
+          "type": "string",
+          "enum": [
+            "tier0_ephemeral_memory",
+            "tier1_same_uid_scripting",
+            "tier1_5_vault_proxy_no_export",
+            "tier2_app_bound_keychain",
+            "tier3_hardware_non_exportable"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "anyOf": [
+              {
+                "required": [
+                  "realized_containment_tier"
+                ]
+              },
+              {
+                "required": [
+                  "realized_custody_tier"
+                ]
+              }
+            ]
+          },
+          "then": {
+            "required": [
+              "launch_id"
+            ],
+            "properties": {
+              "state": {
+                "const": "running"
+              }
+            }
+          }
+        }
+      ]
     },
     "CliDataSessionDeliver": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["session_id", "operation_id", "accepted", "delivery_state"],
+      "required": [
+        "session_id",
+        "operation_id",
+        "accepted",
+        "delivery_state"
+      ],
       "properties": {
-        "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
-        "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
-        "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
-        "accepted": { "type": "boolean" },
-        "delivery_state": { "type": "string", "enum": ["submitted", "queued", "turn_completed"] },
-        "replayed": { "type": "boolean" }
+        "session_id": {
+          "type": "string",
+          "pattern": "^ses-[0-9a-f]{16,64}$"
+        },
+        "operation_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32,64}$"
+        },
+        "fencing_token": {
+          "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+        },
+        "accepted": {
+          "type": "boolean"
+        },
+        "delivery_state": {
+          "type": "string",
+          "enum": [
+            "submitted",
+            "queued",
+            "turn_completed"
+          ]
+        },
+        "replayed": {
+          "type": "boolean"
+        }
       }
     },
     "CliDataSessionConvert": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["operation_id", "bundle_digest", "target_home_id", "target_generation_digest"],
+      "required": [
+        "operation_id",
+        "bundle_digest",
+        "target_home_id",
+        "target_generation_digest"
+      ],
       "properties": {
-        "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
-        "bundle_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
-        "target_home_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
-        "target_generation_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
-        "native_session_id": { "type": "string", "minLength": 1, "maxLength": 128 }
+        "operation_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32,64}$"
+        },
+        "bundle_digest": {
+          "$ref": "curator-common.schema.json#/$defs/TaggedDigest"
+        },
+        "target_home_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32,64}$"
+        },
+        "target_generation_digest": {
+          "$ref": "curator-common.schema.json#/$defs/TaggedDigest"
+        },
+        "native_session_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      }
+    },
+    "RequestedPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "requested_containment_tier",
+        "requested_custody_tier"
+      ],
+      "properties": {
+        "requested_containment_tier": {
+          "type": "string",
+          "enum": [
+            "tier0_uncontained",
+            "tier1_cooperative",
+            "tier2_os_sandbox",
+            "tier3_microvm"
+          ]
+        },
+        "requested_custody_tier": {
+          "type": "string",
+          "enum": [
+            "tier0_ephemeral_memory",
+            "tier1_same_uid_scripting",
+            "tier1_5_vault_proxy_no_export",
+            "tier2_app_bound_keychain",
+            "tier3_hardware_non_exportable"
+          ]
+        }
+      }
+    },
+    "AvailableCapabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "containment_tiers",
+        "custody_tiers"
+      ],
+      "properties": {
+        "containment_tiers": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "tier0_uncontained",
+              "tier1_cooperative",
+              "tier2_os_sandbox",
+              "tier3_microvm"
+            ]
+          },
+          "maxItems": 4,
+          "uniqueItems": true
+        },
+        "custody_tiers": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "tier0_ephemeral_memory",
+              "tier1_same_uid_scripting",
+              "tier1_5_vault_proxy_no_export",
+              "tier2_app_bound_keychain",
+              "tier3_hardware_non_exportable"
+            ]
+          },
+          "maxItems": 5,
+          "uniqueItems": true
+        }
+      }
+    },
+    "CliDataMutation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "changed"
+      ],
+      "properties": {
+        "changed": {
+          "type": "boolean"
+        },
+        "id": {
+          "$ref": "curator-common.schema.json#/$defs/SafeName"
+        }
+      }
+    },
+    "CliDataInventory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "items"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "state": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
+            }
+          },
+          "maxItems": 256
+        }
+      }
+    },
+    "CliDataSlots": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profile_name",
+        "items"
+      ],
+      "properties": {
+        "profile_name": {
+          "$ref": "curator-common.schema.json#/$defs/SafeName"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "slot_tag",
+              "active"
+            ],
+            "properties": {
+              "slot_tag": {
+                "allOf": [
+                  {
+                    "$ref": "curator-common.schema.json#/$defs/SafeName"
+                  },
+                  {
+                    "maxLength": 48
+                  }
+                ]
+              },
+              "active": {
+                "type": "boolean"
+              }
+            }
+          },
+          "maxItems": 256
+        }
+      }
+    },
+    "CliDataInspection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "checks"
+      ],
+      "properties": {
+        "checks": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "status"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "ok",
+                  "warn",
+                  "fail",
+                  "unavailable"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "maxLength": 512
+              }
+            }
+          }
+        }
+      }
+    },
+    "CliDataConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "items"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "namespace",
+              "key",
+              "value_jcs",
+              "origin",
+              "overridden_layers"
+            ],
+            "properties": {
+              "namespace": {
+                "$ref": "curator-common.schema.json#/$defs/SafeName"
+              },
+              "key": {
+                "$ref": "curator-common.schema.json#/$defs/SafeName"
+              },
+              "value_jcs": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 65536
+              },
+              "origin": {
+                "type": "string",
+                "enum": [
+                  "builtin",
+                  "system",
+                  "system-locked",
+                  "machine",
+                  "profile",
+                  "project",
+                  "cli"
+                ]
+              },
+              "overridden_layers": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                },
+                "maxItems": 8
+              }
+            }
+          },
+          "maxItems": 256
+        }
+      }
+    },
+    "CliDataSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "object_type",
+        "schema_json"
+      ],
+      "properties": {
+        "object_type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "schema_json": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1048576
+        }
+      }
+    }
+  },
+  "not": {
+    "properties": {
+      "verb": {
+        "enum": [
+          "completion",
+          "__complete"
+        ]
       }
     }
   }

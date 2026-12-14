@@ -2,7 +2,7 @@
 
 ## Scope
 
-This repository contains the normative Curator Protocol Specification (v2.0), 16 machine-readable SSOT registries, closed Draft 2020-12 JSON Schemas (RE2-safe regex subset), and executable conformance tooling.
+This repository contains the normative Curator Protocol Specification (v2.0), 17 machine-readable SSOT registries, closed Draft 2020-12 JSON Schemas (RE2-safe regex subset), and executable conformance tooling.
 
 ## Cryptographic Posture (Algorithm-Agile, PQC-First)
 

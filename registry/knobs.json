@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Typed Configuration Knob Registry (SPEC-04, CRIT-04, H-03, HIGH-02). 100% synchronized with schemas/curator-config-system.schema.json#/$defs/SystemKnobs (enforced by tools/speclint.py). Every non-unrestricted knob set in System Policy enforces monotone_direction unconditionally regardless of locks[].",
   "protocol": "Curator",
-  "version": "2.0.0-draft.13",
+  "version": "2.0.0-draft.14",
   "knobs": [
     {"address": ["security", "posture"], "type": "enum", "values": ["standard", "hardened"], "default": "standard", "hardened_default": "hardened", "monotone_direction": "ascending", "module": "core", "description": "Overall security posture (standard < hardened)."},
     {"address": ["security", "min_custody_tier"], "type": "enum", "values": ["tier0_ephemeral_memory", "tier1_same_uid_scripting", "tier1_5_vault_proxy_no_export", "tier2_app_bound_keychain", "tier3_hardware_non_exportable"], "default": "tier0_ephemeral_memory", "hardened_default": "tier2_app_bound_keychain", "monotone_direction": "ascending", "module": "custody-signer-v1", "description": "Minimum required secret/key custody tier (tier0_ephemeral_memory < tier1_same_uid_scripting < tier1_5_vault_proxy_no_export < tier2_app_bound_keychain < tier3_hardware_non_exportable); preserves Safe Absence when custody-signer-v1 is disabled."},

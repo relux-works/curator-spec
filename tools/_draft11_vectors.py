@@ -9,7 +9,7 @@ import json
 from typing import Any, Callable
 
 import curator_pqc as pqc
-from _pqc_kats import PQC_KATS
+from _pqc_kats import DRAFT14_WIRE, PQC_KATS
 from _vector_expectations import digest, launch_descriptor, launcher
 
 
@@ -136,12 +136,12 @@ def _trust(c: _Cases) -> None:
               bad, like=good, error="CRYPTO_KEY_INVALID")
     # Wire structure alone cannot establish m <= n, component independence or decoded lengths.
     wire = c.inputs("sec-med02-seallink-release-admitted-under-registry-service-alone")
-    ss = wire["doc"]["signatures"]
-    ss["policy"] = {"alg": "p256+ml-dsa-65", "m": 2, "pks": [hybrid(7, 1), hybrid(17, 2)]}
-    ss["sigs"] = [{"i": i, "sig": PQC_KATS["p256+ml-dsa-65"]["sig"]} for i in range(2)]
+    ss = wire["doc"]["signatures"] = copy.deepcopy(DRAFT14_WIRE["hybrid"])
+    pk1, pk2 = (base64.urlsafe_b64decode(value + "==") for value in ss["policy"]["pks"])
     wire_ok = c.add("wire-hybrid-policy", "Two distinct hybrid components satisfy Step 8 wire semantics",
-                    wire, like="sec-med02-seallink-release-admitted-under-registry-service-alone", out={"type": "seallink-release/1"})
-    for label, value in (("negation", hybrid(pqc.P256_N - 7, 2)), ("duplicate-ml", hybrid(17, 1)),
+                    wire, like="sec-med02-seallink-release-admitted-under-registry-service-alone", out={"type": "curator-registry-release/2"})
+    for label, value in (("negation", _b64(bytes([pk1[0] ^ 1]) + pk1[1:33] + pk2[33:])),
+                         ("duplicate-ml", _b64(pk2[:33] + pk1[33:])),
                          ("short", _b64(bytes(1984))), ("off-curve", _b64(b"\x03" + b"\xff" * 1984))):
         bad = c.inputs(wire_ok)
         bad["doc"]["signatures"]["policy"]["pks"][1] = value
@@ -617,7 +617,7 @@ def _wire_types(c: _Cases) -> None:
     ck = ticket["checkpoint"]
     bundle = {"type": "curator-offline-bundle/2", "bundle_id": "a" * 32, "log_id": ck["log_id"],
               "created_at_unix": ck["issued_at_unix"], "checkpoints": [ck], "tickets": [ticket],
-              "bundle_signatures": ck["witness_signatures"]}
+              "bundle_signatures": copy.deepcopy(DRAFT14_WIRE["bundle_signatures"])}
     offline = c.add("offline-bundle", "An offline envelope and nested policy satisfy structural and Step 8 checks",
                     {"doc": bundle, "enabled_modules": ["core", "registry-service-v1"]}, runner="wire_validate",
                     module="registry-service-v1", rules=["PR-REGS-006"], out={"type": bundle["type"]})
@@ -636,6 +636,8 @@ def _state(c: _Cases) -> None:
         for action in actions.split():
             inp = c.inputs("w4b-wire-cli-envelope-gateway-status-admit")
             row = {key: "local-a"}
+            if family == "gateway" and action == "status":
+                row.update({"running": False, "custody_tier": "tier0_ephemeral_memory", "available_capabilities": {"containment_tiers": ["tier0_uncontained"], "custody_tiers": ["tier0_ephemeral_memory"]}})
             many = action in ("list", "recommend")
             inp["doc"].update(verb=family + " " + action, data={"items": [row]} if many else row)
             ok = c.add(f"cli-{family}-{action}", f"Admit closed {family} {action} output", inp,
@@ -724,10 +726,10 @@ def _coverage(c: _Cases) -> None:
     ec["batch_root"] = _sha(tag * 2)
     ec.pop("witness_signatures")
     msg = _tagged("curator-registry-checkpoint/2", ec)
-    ec["witness_signatures"] = [{"key_id": "wit-empty", "alg": "p256", "sig": pqc.p256_sign_prehash(19, msg).hex()}]
+    ec["witness_signatures"] = [{"key_id": "wit-empty", "alg": "p256", "sig": pqc.p256_sign_prehash(23, msg).hex()}]
     empty.update(min_suite="transitional", enabled_modules=["core", "legacy-ecc-v1", "registry-service-v1"])
     empty["trust_anchors"].append({"key_id": "wit-empty", "alg": "p256", "roles": ["registry_witness"],
-                                   "pubkey": pqc.p256_pubkey_from_priv(19).hex()})
+                                   "pubkey": pqc.p256_pubkey_from_priv(23).hex()})
     c.add("entry-checkpoint-zero", "An empty signed batch cannot prove inclusion, even with the canonical empty root",
           empty, like="sec-d9-w1-vtt-base-valid-admit", error="TICKET_PROOF_INVALID")
 
@@ -749,7 +751,7 @@ def _controls(c: _Cases) -> None:
     # A nested record in a ticket does not replace a top-level wire witness.
     ticket = c.inputs("sec-d6-verify-trust-ticket-entry-ckpt-empty-head-revoked-notary-admit")["ticket"]
     for name, typ, doc in (("ticket", "curator-trust-ticket/2", ticket),
-                           ("revocation", "seallink-log-revocation/1", ticket["state_records"][0])):
+                           ("revocation", "curator-registry-log-revocation/2", ticket["state_records"][0])):
         c.add("wire-direct-" + name, "Top-level " + name + " validates under the registry module",
               {"doc": doc, "enabled_modules": ["core", "registry-service-v1"]}, runner="wire_validate",
               module="registry-service-v1", rules=["PR-REGS-002"], out={"type": typ})

@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Unified Out-of-Process Provider Role Registry (SPEC-05). Every single operation across all 12 roles (70 operations) declares explicit request_schema and response_schema $ref pointers into schemas/curator-provider-ops.schema.json (enforced 100% by tools/speclint.py).",
   "protocol": "Curator",
-  "version": "2.0.0-draft.13",
+  "version": "2.0.0-draft.14",
   "envelope_type": "curator-provider-envelope/2",
   "ops_schema": "schemas/curator-provider-ops.schema.json",
   "max_payload_bytes": 4194304,
@@ -11,6 +11,7 @@
       "id": "runtime-provider",
       "protocol": "runtime-provider/1",
       "module": "core",
+      "operation_kind_requires": [],
       "transports": ["stdio-json"],
       "operations": ["describe", "detect", "inspect", "resolve", "probe-readiness", "probe-capabilities", "plan-projection", "plan-launch", "plan-import", "export-snapshot", "health"],
       "operation_schemas": {
@@ -33,6 +34,7 @@
       "id": "build-driver",
       "protocol": "build-driver/1",
       "module": "core",
+      "operation_kind_requires": [],
       "transports": ["stdio-json"],
       "operations": ["describe", "probe", "plan-build", "build"],
       "operation_schemas": {
@@ -48,6 +50,7 @@
       "id": "tool-provider",
       "protocol": "tool-provider/1",
       "module": "tool-provisioning-v1",
+      "operation_kind_requires": [],
       "transports": ["stdio-json"],
       "operations": ["describe", "resolve", "fetch"],
       "operation_schemas": {
@@ -62,6 +65,49 @@
       "id": "trust-verifier",
       "protocol": "trust-verifier/1",
       "module": "core",
+      "operation_kind_requires": [
+        {
+          "op": "verify-artifact",
+          "member_present": "seallink_ticket",
+          "requires_modules": [
+            "seallink-artifact-v1"
+          ]
+        },
+        {
+          "op": "verify-artifact",
+          "member_present": "ticket",
+          "requires_modules": [
+            "registry-service-v1"
+          ]
+        },
+        {
+          "op": "verify-bundle",
+          "requires_modules": [
+            "registry-service-v1"
+          ]
+        },
+        {
+          "op": "verify-artifact",
+          "evidence_mode": "curator_registry",
+          "requires_modules": [
+            "registry-service-v1"
+          ]
+        },
+        {
+          "op": "check-revocation",
+          "evidence_mode": "curator_registry",
+          "requires_modules": [
+            "registry-service-v1"
+          ]
+        },
+        {
+          "op": "sync-state",
+          "evidence_mode": "curator_registry",
+          "requires_modules": [
+            "registry-service-v1"
+          ]
+        }
+      ],
       "transports": ["stdio-json", "uds-ndjson", "named-pipe-ndjson"],
       "operations": ["describe", "verify-artifact", "verify-bundle", "verify-signature", "check-revocation", "sync-state"],
       "operation_schemas": {
@@ -73,12 +119,13 @@
         "sync-state": {"request": "TrustVerifierSyncStateRequest", "response": "TrustVerifierSyncStateResponse"}
       },
       "default_timeout_ms": 30000,
-      "description": "Unified 3-valued cryptographic trust verifier returning full anti-equivocation roots, verification_tier, algorithms_used, witness_key_ids, notary_key_ids, and optional release_issuer_key_id across signed-git-registry, registry-service-v1, and seallink-trust-v1."
+      "description": "Artifact and proof observations, signature checks and typed revocation evidence. Only Core makes the final local admission and persists closures."
     },
     {
       "id": "session-host",
       "protocol": "session-host/1",
       "module": "session-host-v1",
+      "operation_kind_requires": [],
       "transports": ["stdio-json", "uds-ndjson", "named-pipe-ndjson"],
       "operations": ["describe", "spawn", "status", "attach", "events", "read-tail", "deliver", "send", "keys", "stop", "reconcile"],
       "operation_schemas": {
@@ -101,6 +148,7 @@
       "id": "credential-broker",
       "protocol": "credential-broker/1",
       "module": "core",
+      "operation_kind_requires": [],
       "transports": ["uds-ndjson", "named-pipe-ndjson"],
       "operations": ["describe", "prepare-lease", "revoke-lease", "resolve-env-secret", "health"],
       "operation_schemas": {
@@ -117,6 +165,7 @@
       "id": "session-converter",
       "protocol": "session-converter/1",
       "module": "session-import-v1",
+      "operation_kind_requires": [],
       "transports": ["stdio-json"],
       "operations": ["describe", "probe", "plan", "stage", "validate"],
       "operation_schemas": {
@@ -133,6 +182,7 @@
       "id": "network-gateway",
       "protocol": "network-gateway/1",
       "module": "network-gateway-v1",
+      "operation_kind_requires": [],
       "transports": ["stdio-json", "uds-ndjson", "named-pipe-ndjson"],
       "operations": ["describe", "status", "acquire", "inspect", "release", "health"],
       "operation_schemas": {
@@ -150,6 +200,7 @@
       "id": "model-fetcher",
       "protocol": "model-fetcher/1",
       "module": "model-fetcher-v1",
+      "operation_kind_requires": [],
       "transports": ["stdio-json", "uds-ndjson", "named-pipe-ndjson"],
       "operations": ["describe", "probe", "fetch", "cancel"],
       "operation_schemas": {
@@ -165,6 +216,7 @@
       "id": "sandbox-runtime",
       "protocol": "sandbox-runtime/1",
       "module": "sandbox-runtime-v1",
+      "operation_kind_requires": [],
       "transports": ["stdio-json", "uds-ndjson"],
       "operations": ["describe", "probe", "plan-sandbox", "wrap-exec", "health"],
       "operation_schemas": {
@@ -181,6 +233,7 @@
       "id": "custody-signer",
       "protocol": "custody-signer/1",
       "module": "custody-signer-v1",
+      "operation_kind_requires": [],
       "transports": ["uds-ndjson", "named-pipe-ndjson"],
       "operations": ["describe", "list-keys", "get-public-key", "sign", "health"],
       "operation_schemas": {
@@ -197,6 +250,30 @@
       "id": "service-broker",
       "protocol": "service-broker/1",
       "module": "service-broker-v1",
+      "operation_kind_requires": [
+        {
+          "op": "acquire-endpoint",
+          "broker_kind": "seallink_invocation_broker",
+          "requires_modules": [
+            "custody-signer-v1",
+            "seallink-authority-v1"
+          ]
+        },
+        {
+          "op": "acquire-endpoint",
+          "broker_kind": "signing_broker",
+          "requires_modules": [
+            "custody-signer-v1"
+          ]
+        },
+        {
+          "op": "acquire-endpoint",
+          "broker_kind": "mcp_bridge",
+          "requires_modules": [
+            "mcp-v1"
+          ]
+        }
+      ],
       "transports": ["uds-ndjson", "named-pipe-ndjson"],
       "operations": ["describe", "register-session", "acquire-endpoint", "revoke-session", "health"],
       "operation_schemas": {

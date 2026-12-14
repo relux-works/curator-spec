@@ -970,10 +970,10 @@ def build_draft8_security_cases(
         case_fn(
             "sec-d8-seallink-disabled-module-refused",
             "wire_validate",
-            "Draft.8 W4.3 (PR-SLNK-001): seallink-ticket/1 with seallink-trust-v1 disabled refuses MODULE_UNSUPPORTED",
+            "Draft.8 W4.3 (PR-SLNK-001): curator-trust-ticket-ref/2 with seallink-artifact-v1 disabled refuses MODULE_UNSUPPORTED",
             {
                 "doc": {
-                    "type": "seallink-ticket/1",
+                    "type": "curator-trust-ticket-ref/2",
                     "seallink_spec_version": "1.0.0",
                     "verification_tier": "tier2_spv",
                     "target_sha256": h_a,
@@ -985,7 +985,7 @@ def build_draft8_security_cases(
                 "enabled_modules": ["core", "registry-service-v1"],
             },
             {"verdict": "refuse", "refusal_code": "MODULE_UNSUPPORTED"},
-            module="seallink-trust-v1",
+            module="seallink-artifact-v1",
             rule_ids=["PR-SLNK-001"],
             positive_control_id="seallink-ticket-ref-valid-schema",
         ),
@@ -1001,7 +1001,7 @@ def build_draft8_security_cases(
                 }
             },
             {"verdict": "admit", "refusal_code": None},
-            module="seallink-trust-v1",
+            module="seallink-artifact-v1",
             rule_ids=["PR-SLNK-002"],
         ),
         # verdict_compose, DoS-safe SemVer, system_policy_layer, CLI envelope
@@ -3372,7 +3372,7 @@ def build_draft8_security_cases(
                 {"verdict": "refuse", "refusal_code": "PROVIDER_PROTOCOL_ERROR"}, rule_ids=["CR-PROV-008"], positive_control_id="sec-d8-session-host-win65b-pipe-handshake-admit"),
         case_fn("sec-d8-session-host-numeric-string-payload-bytes-refused", "provider_gate", "Draft.8 W3.4: session_host_op rejects string payload_bytes=1.5 with WIRE_MEMBER",
                 {"op": "session_host_op", "host_op": "status", "payload_bytes": "1.5"},
-                {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"}, rule_ids=["CR-PROV-008"], positive_control_id="d11-host-status"),
+                {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"}, rule_ids=["CR-PROV-008"], positive_control_id="session-host-admit-exact-65536-byte-payload"),
         case_fn("sec-d8-lease-reconcile-unknown-refused", "home_launch_gate", "Draft.8 W3.4 (ST-H4): lease_and_exec reconcile_state='unknown' refuses SESSION_LIVENESS_UNKNOWN",
                 {"op": "lease_and_exec", "existing_lease_phase": "start_requested", "reconcile_state": "unknown", "host_admin_authenticated": True},
                 {"verdict": "refuse", "refusal_code": "SESSION_LIVENESS_UNKNOWN", "outputs": {"lease_retained": True}}, rule_ids=["CR-HOME-006"], positive_control_id="sec-d8-lease-reconcile-not-started-releases-admit"),
@@ -3484,7 +3484,7 @@ def build_draft8_security_cases(
 
     _completed_res_env = _cli_env(
         "run",
-        {"session_id": "ses-0123456789abcdef", "launch_id": "b" * 32, "lease_state": "bound", "fencing_token": 1, "operation_id": "op-mc-completed-0001"},
+        {"session_id": "ses-0123456789abcdef", "launch_id": "b" * 32, "lease_state": "bound", "realized_custody_tier": "tier0_ephemeral_memory", "realized_containment_tier": "tier0_uncontained", "fencing_token": 1, "operation_id": "op-mc-completed-0001"},
     )
     _completed_res_dig = "sha256:" + hashlib.sha256(
         b"curator-run-result-digest/2\x00" + vx.jcs_encode(_completed_res_env).encode("utf-8")

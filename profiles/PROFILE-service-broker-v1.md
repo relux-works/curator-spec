@@ -1,14 +1,18 @@
 # PROFILE-service-broker-v1: Out-of-Sandbox Service Broker, Declarative Auth Adapters & Platform Peer Binding
 
-- **Version:** `2.0.0-draft.13`
+- **Version:** `2.0.0-draft.14`
 - **Status:** `decided`
 - **Module ID:** `service-broker-v1` (registered in [`registry/modules.json`](../registry/modules.json))
 - **Provider Role:** `service-broker/1` (12th registered role in [`registry/provider-roles.json`](../registry/provider-roles.json))
-- **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-02`](../spec/SPEC-02-manifests-and-scopes.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md), [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md), [`SPEC-06`](../spec/SPEC-06-homes-generations-and-run.md), [`PROFILE-sandbox-runtime-v1`](PROFILE-sandbox-runtime-v1.md), [`PROFILE-custody-signer-v1`](PROFILE-custody-signer-v1.md), [`PROFILE-seallink-trust-v1`](PROFILE-seallink-trust-v1.md), [`PROFILE-mcp-v1`](PROFILE-mcp-v1.md)
+- **Related specifications:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-02`](../spec/SPEC-02-manifests-and-scopes.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md), [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md), [`SPEC-06`](../spec/SPEC-06-homes-generations-and-run.md), [`PROFILE-sandbox-runtime-v1`](PROFILE-sandbox-runtime-v1.md), [`PROFILE-custody-signer-v1`](PROFILE-custody-signer-v1.md), [`PROFILE-seallink-authority-v1`](PROFILE-seallink-authority-v1.md), [`PROFILE-mcp-v1`](PROFILE-mcp-v1.md)
+
+Dependency links are informational unless named in the registries. The role's own module gates every operation. Only `service-broker/1 acquire-endpoint` with `broker_kind == "seallink_invocation_broker"` additionally requires `custody-signer-v1` and `seallink-authority-v1`. A `tool_auth_gateway` request needs neither. The classical draft.27 `seallink_v1` compatibility profile is explicit. A well-formed `seallink_v2` signing request MUST refuse `MODULE_UNSUPPORTED` with `reason: "module_unimplemented"`, without accessing a key, opening an endpoint or falling back.
 
 ---
 
 ## 1. Scope, Module Tag & Explicit Non-Goals
+
+Coordinate slot updates and crash recovery under [SPEC-03 §4.5.1](../spec/SPEC-03-state-locks-and-store.md). When using the envelope vault, follow [PR-CUST-002](PROFILE-custody-signer-v1.md) as a storage format without enabling a live signing service.
 
 This profile specifies Curator v2's out-of-sandbox **`service-broker/1`** provider role, the declarative **`curator-auth-adapter/2`** wire contract for skill-declared `dependencies.auth`, subject-scoped `auth_delta` consent, honest platform peer binding, and the five hosted broker kinds (`tool_auth_gateway`, `seallink_invocation_broker`, `signing_broker`, `mcp_bridge`, and `mailbox_gateway`).
 
@@ -70,9 +74,9 @@ This profile specifies Curator v2's out-of-sandbox **`service-broker/1`** provid
      - **Rung 2 `dummy_carrier`:** Admits strictly `"bearer"`, `"header:<name>"`, and `"basic_password"`. Every `(session, service)` pair binds a **dedicated listener** where the 256-bit CSPRNG dummy credential IS the per-`(session, service)` capability `cap_k`; the listener verifies `SHA256(cap_k)` in constant time (`403` on mismatch), strips the dummy carrier, and injects the real service credential strictly outside Tier 2.
      - **Fail-Closed Unsupported Auth Schemes:** Requests targeting protocols requiring client-side cryptographic signing with the raw secret — specifically **AWS SigV4, custom HMAC signing, or client certificate pinning** — MUST fail closed (`TRANSPORT_ENDPOINT_DENIED` / `POLICY_WIDENING_FORBIDDEN`) rather than exposing real credentials inside Tier 2.
      - **Decoupled Request Scope Enforcement:** Enforces declarative `allowed_methods[]` and `allowed_path_prefixes[]` independently on every request BEFORE upstream forwarding (`TRANSPORT_ENDPOINT_DENIED` on violation).
-  2. **`seallink_invocation_broker`:** Mediates SealLink `v1.0-draft.27` invocations out-of-sandbox (`PROFILE-seallink-trust-v1`): maintains a live Tier-1 `ChainView` with **at least ONE independent comparison peer**, authenticates remote executors via `service.tls_spki_sha256` or verified `transport-binding` in `manifest.sets.certs`, dials operator-local UDS executors strictly from local config (never `manifest.service.endpoint`), signs via `custody-signer/1` (`profile: "seallink_v1"`), and verifies `seallink-receipt/1` against `service.receipt_key`.
-  3. **`signing_broker`:** Mediates policy-checked signing workflows over `custody-signer/1` (`PROFILE-custody-signer-v1`) with zero raw private-key exposure and zero untagged raw-hash signing.
-  4. **`mcp_bridge`:** Hosts `curator-mcp-bridge` (`PROFILE-mcp-v1`) out-of-sandbox so sandboxed MCP clients communicate exclusively over an allowlisted endpoint without in-sandbox secrets.
+  2. **`seallink_invocation_broker`:** Mediates SealLink `v1.0-draft.27` invocations out-of-sandbox (`PROFILE-seallink-authority-v1`): maintains a live Tier-1 `ChainView` with **at least ONE independent comparison peer**, authenticates remote executors via `service.tls_spki_sha256` or verified `transport-binding` in `manifest.sets.certs`, dials operator-local UDS executors strictly from local config (never `manifest.service.endpoint`), signs via `custody-signer/1` (`profile: "seallink_v1"`), and verifies `seallink-receipt/1` against `service.receipt_key`.
+  3. **`signing_broker`:** Endpoint acquisition requires only `custody-signer-v1` beyond the broker. Mediates policy-checked signing workflows over `custody-signer/1` (`PROFILE-custody-signer-v1`) with zero raw private-key exposure and zero untagged raw-hash signing.
+  4. **`mcp_bridge`:** Endpoint acquisition additionally requires `mcp-v1` alone. Hosts `curator-mcp-bridge` (`PROFILE-mcp-v1`) out-of-sandbox so sandboxed MCP clients communicate exclusively over an allowlisted endpoint without in-sandbox secrets.
   5. **`mailbox_gateway`:** External station/messaging broker profile admitted strictly through `sandbox.allowed_service_brokers`.
 
 - `PR-SBRK-004` (`decided`) **Declarative `curator-auth-adapter/2` Contract, `dependencies.auth`, `auth_adapter` Dependency Pin & `auth_delta` Consent Preimage:**

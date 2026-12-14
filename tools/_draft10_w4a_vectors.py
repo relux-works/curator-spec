@@ -95,7 +95,7 @@ def build_draft10_w4a_security_cases(
         {
             "session_id": sid_1,
             "launch_id": lid_1,
-            "lease_state": "released",
+            "lease_state": "released", "realized_custody_tier": "tier0_ephemeral_memory", "realized_containment_tier": "tier0_uncontained",
             "operation_id": op_id_32,
         },
         fencing_token=1,
@@ -220,7 +220,7 @@ def build_draft10_w4a_security_cases(
                     {
                         "session_id": sid_1,
                         "launch_id": lid_1,
-                        "lease_state": "released",
+                        "lease_state": "released", "realized_custody_tier": "tier0_ephemeral_memory", "realized_containment_tier": "tier0_uncontained",
                         "classified_as": "child_exit",
                         "child_exit_code": 42,
                     },
@@ -240,7 +240,7 @@ def build_draft10_w4a_security_cases(
                     {
                         "session_id": sid_1,
                         "launch_id": lid_1,
-                        "lease_state": "released",
+                        "lease_state": "released", "realized_custody_tier": "tier0_ephemeral_memory", "realized_containment_tier": "tier0_uncontained",
                         "unexpected_extra": True,
                     },
                     exit_code=0,
@@ -260,7 +260,7 @@ def build_draft10_w4a_security_cases(
                     {
                         "session_id": sid_1,
                         "launch_id": lid_1,
-                        "lease_state": "released",
+                        "lease_state": "released", "realized_custody_tier": "tier0_ephemeral_memory", "realized_containment_tier": "tier0_uncontained",
                         "classified_as": "child_exit",
                         "child_exit_code": 42,
                     },
@@ -281,7 +281,7 @@ def build_draft10_w4a_security_cases(
                     {
                         "session_id": sid_1,
                         "launch_id": lid_1,
-                        "lease_state": "released",
+                        "lease_state": "released", "realized_custody_tier": "tier0_ephemeral_memory", "realized_containment_tier": "tier0_uncontained",
                         "classified_as": "curator_refusal",
                     },
                     exit_code=0,

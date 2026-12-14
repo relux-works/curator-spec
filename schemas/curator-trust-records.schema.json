@@ -12,7 +12,7 @@
     { "$ref": "#/$defs/ArtifactNotarization" },
     { "$ref": "#/$defs/LogRevocation" },
     { "$ref": "#/$defs/LogReinstatement" },
-    { "$ref": "#/$defs/SealLinkTicketRef" }
+    { "$ref": "#/$defs/TrustTicketRef" }
   ],
   "$defs": {
     "BatchMerkleProof": {
@@ -65,7 +65,7 @@
         "state": { "type": "string", "enum": ["absent", "included"] },
         "state_record_content_addr": {
           "$ref": "curator-common.schema.json#/$defs/Hex64",
-          "description": "32-byte content_addr (SHA256(JCS(envelope))) of the signed seallink-log-revocation/1 or seallink-log-reinstatement/1 record stored at leaf k (required iff state == 'included')."
+          "description": "32-byte content_addr (SHA256(JCS(envelope))) of the signed curator-registry-log-revocation/2 or curator-registry-log-reinstatement/2 record stored at leaf k (required iff state == 'included')."
         },
         "bitmap_hex": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
         "siblings": { "type": "array", "maxItems": 256, "items": { "$ref": "curator-common.schema.json#/$defs/Hex64" } }
@@ -148,7 +148,7 @@
       }
     },
     "ReleaseRecord": {
-      "description": "Curator PQC v4 (H_tag512, DEC-28) wrapped envelope {payload, signatures} for seallink-release/1 (zero re-sign parity between https-witness and seallink-trust-v1).",
+      "description": "Curator PQC v4 (H_tag512, DEC-28) wrapped envelope {payload, signatures} for curator-registry-release/2 under curator-v2.",
       "type": "object",
       "additionalProperties": false,
       "required": ["payload", "signatures"],
@@ -158,7 +158,7 @@
           "additionalProperties": false,
           "required": ["type", "log_id", "release_id", "publisher_key_id", "artifact", "issued_at_unix"],
           "properties": {
-            "type": { "const": "seallink-release/1" },
+            "type": { "const": "curator-registry-release/2" },
             "log_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
             "release_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
             "publisher_key_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
@@ -171,7 +171,7 @@
       }
     },
     "ArtifactNotarization": {
-      "description": "Curator PQC v4 (H_tag512, DEC-28) wrapped envelope {payload, signatures} for seallink-notary/1.",
+      "description": "Curator PQC v4 (H_tag512, DEC-28) wrapped envelope {payload, signatures} for curator-registry-notary/2.",
       "type": "object",
       "additionalProperties": false,
       "required": ["payload", "signatures"],
@@ -181,7 +181,7 @@
           "additionalProperties": false,
           "required": ["type", "log_id", "act_id", "notary_key_id", "target_sha256", "claims", "issued_at_unix"],
           "properties": {
-            "type": { "const": "seallink-notary/1" },
+            "type": { "const": "curator-registry-notary/2" },
             "log_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
             "act_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
             "notary_key_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
@@ -208,7 +208,7 @@
       }
     },
     "LogRevocation": {
-      "description": "Curator PQC v4 (H_tag512, DEC-28) wrapped envelope {payload, signatures} for seallink-log-revocation/1 (state_seq >= 1; prev_record_id required iff state_seq >= 2).",
+      "description": "Curator PQC v4 (H_tag512, DEC-28) wrapped envelope {payload, signatures} for curator-registry-log-revocation/2 (state_seq >= 1; prev_record_id required iff state_seq >= 2).",
       "type": "object",
       "additionalProperties": false,
       "required": ["payload", "signatures"],
@@ -218,7 +218,7 @@
           "additionalProperties": false,
           "required": ["type", "log_id", "denial_key", "state_seq", "reason", "issued_at_unix"],
           "properties": {
-            "type": { "const": "seallink-log-revocation/1" },
+            "type": { "const": "curator-registry-log-revocation/2" },
             "log_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
             "denial_key": { "$ref": "#/$defs/DenialKey" },
             "state_seq": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
@@ -238,7 +238,7 @@
       }
     },
     "LogReinstatement": {
-      "description": "Curator PQC v4 (H_tag512, DEC-28) wrapped envelope {payload, signatures} for seallink-log-reinstatement/1 (state_seq >= 2 and prev_record_id mandatory; authorized strictly by revocation_authority role).",
+      "description": "Curator PQC v4 (H_tag512, DEC-28) wrapped envelope {payload, signatures} for curator-registry-log-reinstatement/2 (state_seq >= 2 and prev_record_id mandatory; authorized strictly by revocation_authority role).",
       "type": "object",
       "additionalProperties": false,
       "required": ["payload", "signatures"],
@@ -248,7 +248,7 @@
           "additionalProperties": false,
           "required": ["type", "log_id", "denial_key", "state_seq", "prev_record_id", "issued_at_unix"],
           "properties": {
-            "type": { "const": "seallink-log-reinstatement/1" },
+            "type": { "const": "curator-registry-log-reinstatement/2" },
             "log_id": { "$ref": "curator-common.schema.json#/$defs/Hex64" },
             "denial_key": { "$ref": "#/$defs/DenialKey" },
             "state_seq": { "type": "integer", "minimum": 2, "maximum": 9007199254740991 },
@@ -305,7 +305,7 @@
               { "$ref": "#/$defs/LogReinstatement" }
             ]
           },
-          "description": "Signed seallink-log-revocation/1 or seallink-log-reinstatement/1 envelopes matching state_record_content_addr whenever any denial_proofs[] entry carries state == 'included'."
+          "description": "Signed curator-registry-log-revocation/2 or curator-registry-log-reinstatement/2 envelopes matching state_record_content_addr whenever any denial_proofs[] entry carries state == 'included'."
         },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       },
@@ -347,12 +347,12 @@
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
       }
     },
-    "SealLinkTicketRef": {
+    "TrustTicketRef": {
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "seallink_spec_version", "verification_tier", "target_sha256", "log_id", "anchor_height", "checkpoint_root", "ticket_digest"],
       "properties": {
-        "type": { "const": "seallink-ticket/1" },
+        "type": { "const": "curator-trust-ticket-ref/2" },
         "seallink_spec_version": { "type": "string", "maxLength": 64, "pattern": "^1\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$" },
         "verification_tier": { "type": "string", "enum": ["tier1_chainview", "tier2_spv"] },
         "custody_mode": { "type": "string", "enum": ["rolling", "static"] },

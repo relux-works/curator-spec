@@ -121,7 +121,7 @@ def build_draft5_security_cases(
     kat_hyb = PQC_KATS["p256+ml-dsa-65"]
     kat_ssh = PQC_KATS["ssh-mldsa44-ed25519"]
     kat_cv2: Any = DRAFT5_KATS["curator_v2_ml_dsa_65"]
-    kat_e2e: Any = DRAFT5_KATS["e2e_seallink_release"]
+    kat_e2e: Any = DRAFT5_KATS["e2e_registry_release"]
     kat_p384: Any = DRAFT5_KATS["legacy_p384"]
     kat_rsa: Any = DRAFT5_KATS["legacy_rsa_pss_3072"]
     kat_tp: Any = DRAFT5_KATS["threshold_2of3_ml_dsa_65"]
@@ -244,14 +244,14 @@ def build_draft5_security_cases(
         case_fn(
             "sec-d5-pqc-kat-e2e-seallink-release-admit",
             "crypto_policy",
-            "Draft.5 W1.1: Real end-to-end signed seallink-release/1 (H_tag -> ML-DSA-65) verifies cleanly",
+            "Draft.5 W1.1: Real end-to-end signed curator-registry-release/2 (H_tag -> ML-DSA-65) verifies cleanly",
             {
                 "alg": "ml-dsa-65",
                 "min_suite": "pqc-only",
-                "domain_prefix": "seallink-v1",
+                "domain_prefix": "curator-v2",
                 "pubkey": kat_e2e["pubkey"],
                 "sig": kat_e2e["sig"],
-                "digest_hex": pqc.h_tag512("seallink-release/1", vx.jcs_encode(kat_e2e["body"]).encode("utf-8")).hex(),
+                "digest_hex": pqc.h_tag512("curator-registry-release/2", vx.jcs_encode(kat_e2e["body"]).encode("utf-8")).hex(),
             },
             {"verdict": "admit", "refusal_code": None},
             rule_ids=["CR-WIRE-007"],
@@ -2393,16 +2393,16 @@ def build_draft5_security_cases(
         case_fn(
             "sec-d5-wire-wrapped-non-seallink-type-refused",
             "wire_validate",
-            "Draft.5 W3.4: wire object-type extraction rejects wrapped payload.type for non-wrapped seallink-ticket/1 with WIRE_TYPE",
+            "Draft.5 W3.4: wire object-type extraction rejects wrapped payload.type for non-wrapped curator-trust-ticket-ref/2 with WIRE_TYPE",
             {
                 "doc": {
-                    "payload": {"type": "seallink-ticket/1", "log_id": h_a},
-                    "signatures": {"policy": {"alg": "ml-dsa-65", "m": 1, "pks": [kat_m65["pubkey"]]}, "sigs": [{"i": 0, "sig": kat_m65["sig"]}]},
+                    "payload": {"type": "curator-trust-ticket-ref/2", "log_id": h_a},
+                    "signatures": {},
                 },
-                "enabled_modules": ["core", "registry-service-v1", "seallink-trust-v1"],
+                "enabled_modules": ["core", "registry-service-v1", "seallink-artifact-v1"],
             },
             {"verdict": "refuse", "refusal_code": "WIRE_TYPE"},
-            module="seallink-trust-v1",
+            module="seallink-artifact-v1",
             rule_ids=["CR-WIRE-009"],
             positive_control_id="seallink-ticket-ref-valid-schema",
         ),

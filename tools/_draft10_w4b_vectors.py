@@ -1414,7 +1414,7 @@ def build_draft10_w4b_security_cases(
         "complete": True,
         "obligations": [],
         "warnings": [],
-        "data": {"gateway_id": "corp-llm", "ready": True},
+        "data": {"gateway_id": "corp-llm", "ready": True, "running": False, "custody_tier": "tier0_ephemeral_memory", "available_capabilities": {"containment_tiers": ["tier0_uncontained"], "custody_tiers": ["tier0_ephemeral_memory"]}},
     }
 
     cases.extend([
@@ -1665,25 +1665,25 @@ def build_draft10_w4b_security_cases(
             rule_ids=["CR-CLI-001", "CR-CLI-002"],
         ),
         case_fn(
-            "w4b-wire-min-spec-ver-exact-draft13-admit",
+            "w4b-wire-min-spec-ver-exact-draft14-admit",
             "wire_validate",
-            "wire_validate min_spec_version='2.0.0-draft.13' matches default supported_spec_version and admits",
-            {"doc": {"type": "curator-skill/2", "name": "s", "version": "1.0.0", "min_spec_version": "2.0.0-draft.13"}},
+            "wire_validate min_spec_version='2.0.0-draft.14' matches default supported_spec_version and admits",
+            {"doc": {"type": "curator-skill/2", "name": "s", "version": "1.0.0", "min_spec_version": "2.0.0-draft.14"}},
             {"verdict": "admit", "refusal_code": None},
             module="core",
             conformance_class="core-store",
             rule_ids=["CR-MNFT-003"],
         ),
         case_fn(
-            "w4b-wire-min-spec-ver-future-draft14-refused",
+            "w4b-wire-min-spec-ver-future-draft15-refused",
             "wire_validate",
-            "wire_validate min_spec_version='2.0.0-draft.14' > default 2.0.0-draft.13 refuses MANIFEST_INVALID",
-            {"doc": {"type": "curator-skill/2", "name": "s", "version": "1.0.0", "min_spec_version": "2.0.0-draft.14"}},
+            "wire_validate min_spec_version='2.0.0-draft.15' > default 2.0.0-draft.14 refuses MANIFEST_INVALID",
+            {"doc": {"type": "curator-skill/2", "name": "s", "version": "1.0.0", "min_spec_version": "2.0.0-draft.15"}},
             {"verdict": "refuse", "refusal_code": "MANIFEST_INVALID"},
             module="core",
             conformance_class="core-store",
             rule_ids=["CR-MNFT-003"],
-            positive_control_id="w4b-wire-min-spec-ver-exact-draft13-admit",
+            positive_control_id="w4b-wire-min-spec-ver-exact-draft14-admit",
         ),
     ])
 

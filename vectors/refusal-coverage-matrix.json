@@ -2171,7 +2171,8 @@
         "windows"
       ],
       "rule_ids": [
-        "CR-WIRE-007"
+        "CR-WIRE-007",
+        "CR-PLCY-007"
       ],
       "runner": "trust_proof_gate"
     },
@@ -2197,7 +2198,7 @@
       "rule_ids": [
         "CR-ARCH-002",
         "CR-PLCY-006",
-        "CR-WIRE-007"
+        "CR-PLCY-007"
       ],
       "runner": "trust_proof_gate"
     },
@@ -2286,7 +2287,7 @@
     },
     {
       "case_id": "rcm-pos-registry-smt256-absent-admits",
-      "conformance_class": "core-store",
+      "conformance_class": "optional-module",
       "description": "Valid Fixed-Depth-256 SMT non-inclusion proof confirms denial key is absent (N-B4, CRIT-01)",
       "expected": {
         "outputs": {
@@ -2304,7 +2305,7 @@
         "siblings": [],
         "state": "absent"
       },
-      "module": "core",
+      "module": "registry-service-v1",
       "platforms": [
         "linux",
         "darwin",
@@ -2312,13 +2313,13 @@
       ],
       "rule_ids": [
         "PR-REGS-002",
-        "CR-WIRE-007"
+        "PR-REGS-003"
       ],
       "runner": "trust_proof_gate"
     },
     {
       "case_id": "rcm-ticket-proof-invalid",
-      "conformance_class": "core-store",
+      "conformance_class": "optional-module",
       "description": "Tampered 256-depth SMT256 denial proof failing root match refuses TICKET_PROOF_INVALID (N-B4, CRIT-01)",
       "expected": {
         "refusal_code": "TICKET_PROOF_INVALID",
@@ -2332,7 +2333,7 @@
         "siblings": [],
         "state": "absent"
       },
-      "module": "core",
+      "module": "registry-service-v1",
       "platforms": [
         "linux",
         "darwin",
@@ -2341,8 +2342,7 @@
       "positive_control_id": "rcm-pos-registry-smt256-absent-admits",
       "rule_ids": [
         "PR-REGS-002",
-        "PR-REGS-003",
-        "CR-WIRE-007"
+        "PR-REGS-003"
       ],
       "runner": "trust_proof_gate"
     },
@@ -2557,9 +2557,9 @@
       "runner": "provider_gate"
     },
     {
-      "case_id": "rcm-pos-session-host-admit-exact-launch",
+      "case_id": "rcm-pos-d14a-03-host-frame-exact",
       "conformance_class": "core-launch",
-      "description": "Exact-argv session-host/1 launch within 64 KiB cap and frozen capabilities admitted",
+      "description": "Client validates a bounded frame and exact ordered argv before host operation",
       "expected": {
         "outputs": {
           "argv_exact": true,
@@ -2574,18 +2574,13 @@
           "--a",
           "--b"
         ],
-        "frozen_capabilities": [
-          "launch-exact",
-          "status/1"
-        ],
-        "op": "session_host_op",
+        "op": "host_client_frame",
         "payload_bytes": 512,
         "recorded_argv": [
           "claude",
           "--a",
           "--b"
-        ],
-        "required_capability": "launch-exact"
+        ]
       },
       "module": "core",
       "platforms": [
@@ -2612,7 +2607,7 @@
           "--b",
           "--a"
         ],
-        "op": "session_host_op",
+        "op": "host_client_frame",
         "payload_bytes": 512,
         "recorded_argv": [
           "claude",
@@ -2626,7 +2621,7 @@
         "darwin",
         "windows"
       ],
-      "positive_control_id": "rcm-pos-session-host-admit-exact-launch",
+      "positive_control_id": "rcm-pos-d14a-03-host-frame-exact",
       "rule_ids": [
         "CR-PROV-008"
       ],
@@ -3130,8 +3125,51 @@
       "runner": "home_launch_gate"
     },
     {
+      "case_id": "rcm-pos-session-host-admit-exact-launch",
+      "conformance_class": "optional-module",
+      "description": "Exact-argv session-host/1 launch within 64 KiB cap and frozen capabilities admitted",
+      "expected": {
+        "outputs": {
+          "argv_exact": true,
+          "idempotent_replay": false
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "executed_argv": [
+          "claude",
+          "--a",
+          "--b"
+        ],
+        "frozen_capabilities": [
+          "launch-exact",
+          "status/1"
+        ],
+        "op": "session_host_op",
+        "payload_bytes": 512,
+        "recorded_argv": [
+          "claude",
+          "--a",
+          "--b"
+        ],
+        "required_capability": "launch-exact"
+      },
+      "module": "session-host-v1",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-PROV-008",
+        "PR-SESS-002"
+      ],
+      "runner": "provider_gate"
+    },
+    {
       "case_id": "rcm-lease-conflict",
-      "conformance_class": "core-launch",
+      "conformance_class": "optional-module",
       "description": "Mutating host deliver/1 with stale fencing_token refuses LEASE_CONFLICT",
       "expected": {
         "refusal_code": "LEASE_CONFLICT",
@@ -3149,7 +3187,7 @@
           "claude"
         ]
       },
-      "module": "core",
+      "module": "session-host-v1",
       "platforms": [
         "linux",
         "darwin",
@@ -3157,7 +3195,8 @@
       ],
       "positive_control_id": "rcm-pos-session-host-admit-exact-launch",
       "rule_ids": [
-        "CR-PROV-008"
+        "CR-PROV-008",
+        "PR-SESS-002"
       ],
       "runner": "provider_gate"
     },
@@ -3377,7 +3416,7 @@
     },
     {
       "case_id": "rcm-pos-session-host-idempotent-replay-same-digest",
-      "conformance_class": "core-launch",
+      "conformance_class": "optional-module",
       "description": "Replaying same operation_id with identical JCS digest returns idempotent replay (R11)",
       "expected": {
         "outputs": {
@@ -3398,20 +3437,21 @@
         ],
         "request_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
       },
-      "module": "core",
+      "module": "session-host-v1",
       "platforms": [
         "linux",
         "darwin",
         "windows"
       ],
       "rule_ids": [
-        "CR-PROV-008"
+        "CR-PROV-008",
+        "PR-SESS-002"
       ],
       "runner": "provider_gate"
     },
     {
       "case_id": "rcm-session-operation-conflict",
-      "conformance_class": "core-launch",
+      "conformance_class": "optional-module",
       "description": "Replaying same operation_id with different JCS digest refuses SESSION_OPERATION_CONFLICT (R11)",
       "expected": {
         "refusal_code": "SESSION_OPERATION_CONFLICT",
@@ -3429,7 +3469,7 @@
         ],
         "request_digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
       },
-      "module": "core",
+      "module": "session-host-v1",
       "platforms": [
         "linux",
         "darwin",
@@ -3437,7 +3477,8 @@
       ],
       "positive_control_id": "rcm-pos-session-host-idempotent-replay-same-digest",
       "rule_ids": [
-        "CR-PROV-008"
+        "CR-PROV-008",
+        "PR-SESS-002"
       ],
       "runner": "provider_gate"
     },
@@ -3494,7 +3535,7 @@
     },
     {
       "case_id": "rcm-session-capability-missing",
-      "conformance_class": "core-launch",
+      "conformance_class": "optional-module",
       "description": "Session operation requiring capability absent from frozen set refuses SESSION_CAPABILITY_MISSING",
       "expected": {
         "refusal_code": "SESSION_CAPABILITY_MISSING",
@@ -3514,7 +3555,7 @@
         ],
         "required_capability": "process-observation/1"
       },
-      "module": "core",
+      "module": "session-host-v1",
       "platforms": [
         "linux",
         "darwin",
@@ -3522,7 +3563,8 @@
       ],
       "positive_control_id": "rcm-pos-session-host-admit-exact-launch",
       "rule_ids": [
-        "CR-PROV-008"
+        "CR-PROV-008",
+        "PR-SESS-002"
       ],
       "runner": "provider_gate"
     },
@@ -4315,8 +4357,7 @@
         "dialed_from_local_config": false,
         "enabled_modules": [
           "core",
-          "registry-service-v1",
-          "seallink-trust-v1"
+          "seallink-authority-v1"
         ],
         "executor_kind": "remote_https",
         "forbid_ward": true,
@@ -4331,7 +4372,7 @@
         "tls_spki_verified": true,
         "transport_binding_verified": false
       },
-      "module": "seallink-trust-v1",
+      "module": "seallink-authority-v1",
       "platforms": [
         "linux",
         "darwin",
@@ -4362,8 +4403,7 @@
         "dialed_from_local_config": false,
         "enabled_modules": [
           "core",
-          "registry-service-v1",
-          "seallink-trust-v1"
+          "seallink-authority-v1"
         ],
         "executor_kind": "remote_https",
         "forbid_ward": true,
@@ -4378,7 +4418,7 @@
         "tls_spki_verified": true,
         "transport_binding_verified": false
       },
-      "module": "seallink-trust-v1",
+      "module": "seallink-authority-v1",
       "platforms": [
         "linux",
         "darwin",
@@ -5179,5 +5219,5 @@
   ],
   "protocol": "Curator",
   "suite": "refusal-coverage-matrix",
-  "version": "2.0.0-draft.13"
+  "version": "2.0.0-draft.14"
 }

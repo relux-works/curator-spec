@@ -1,7 +1,7 @@
 {
-  "$comment": "Curator v2 Authoritative Conformance Module Registry (CONFORMANCE.md §1.1). Every optional profile maps 1-to-1 to a module ID here with explicit dependency graph (`requires`). Disabled modules MUST fail closed with MODULE_UNSUPPORTED and preserve safe absence.",
+  "$comment": "Module requires lists are unconditional. operation_kind_requires applies only to the exact selected provider request. owning_doc and descriptive links create no edges.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.13",
+  "version": "2.0.0-draft.14",
   "disabled_refusal_code": "MODULE_UNSUPPORTED",
   "modules": [
     {
@@ -9,154 +9,265 @@
       "kind": "core",
       "requires": [],
       "owning_doc": "spec/SPEC-00-architecture.md",
-      "description": "Mandatory Curator v2 Core (SPEC-00..07): Restricted JCS, self-contained PQC-first crypto (7 Core MTI PQC algorithms over 64B H_tag512 per DEC-28), 2-scope algebra (project + profile with reserved 'default'), byte-compatible locks/ownership/journals/store GC, immutable generations + leased-live homes + Depth-1 HomeSlot + CoW worktrees, typed monotone config, 12 provider contracts, plan/exec/run/resume, and CLI contract."
+      "description": "Mandatory Curator v2 Core (SPEC-00..07): Restricted JCS, self-contained PQC-first crypto (7 Core MTI PQC algorithms over 64B H_tag512 per DEC-28), 2-scope algebra (project + profile with reserved 'default'), byte-compatible locks/ownership/journals/store GC, immutable generations + leased-live homes + Depth-1 HomeSlot + CoW worktrees, typed monotone config, 12 provider contracts, plan/exec/run/resume, and CLI contract.",
+      "operation_kind_requires": [
+        {
+          "role": "trust-verifier/1",
+          "op": "verify-artifact",
+          "member_present": "seallink_ticket",
+          "requires_modules": [
+            "seallink-artifact-v1"
+          ]
+        },
+        {
+          "role": "trust-verifier/1",
+          "op": "verify-artifact",
+          "member_present": "ticket",
+          "requires_modules": [
+            "registry-service-v1"
+          ]
+        },
+        {
+          "role": "trust-verifier/1",
+          "op": "verify-bundle",
+          "requires_modules": [
+            "registry-service-v1"
+          ]
+        },
+        {
+          "role": "trust-verifier/1",
+          "op": "verify-artifact",
+          "evidence_mode": "curator_registry",
+          "requires_modules": [
+            "registry-service-v1"
+          ]
+        },
+        {
+          "role": "trust-verifier/1",
+          "op": "check-revocation",
+          "evidence_mode": "curator_registry",
+          "requires_modules": [
+            "registry-service-v1"
+          ]
+        },
+        {
+          "role": "trust-verifier/1",
+          "op": "sync-state",
+          "evidence_mode": "curator_registry",
+          "requires_modules": [
+            "registry-service-v1"
+          ]
+        }
+      ]
     },
     {
       "id": "v1-compat-v1",
       "kind": "optional",
       "requires": [],
       "owning_doc": "spec/SPEC-02-manifests-and-scopes.md",
-      "description": "Optional deterministic legacy Curator v1 manifest translation (agent-skill.json schema 1..9, Skillfile.json schema 1..3, agent-context.json schema 1..5 -> canonical v2 JCS; agents/runtime.json refused; DEC-11, DEC-17, DEC-29). Included in standard-manager; NOT required by pure v2 core-store or core-launch implementations."
+      "description": "Optional deterministic legacy Curator v1 manifest translation (agent-skill.json schema 1..9, Skillfile.json schema 1..3, agent-context.json schema 1..5 -> canonical v2 JCS; agents/runtime.json refused; DEC-11, DEC-17, DEC-29). Included in standard-manager; NOT required by pure v2 core-store or core-launch implementations.",
+      "operation_kind_requires": []
     },
     {
       "id": "tool-provisioning-v1",
       "kind": "optional",
       "requires": [],
       "owning_doc": "profiles/PROFILE-tool-provisioning-v1.md",
-      "description": "Declarative prebuilt CLI tool dependencies (name@version), availability-only Aqua & curated PyPI (uv) providers, Core digest + trust-verifier/1 verification, tools.builtin_catalog hardened switch."
+      "description": "Declarative prebuilt CLI tool dependencies (name@version), availability-only Aqua & curated PyPI (uv) providers, Core digest + trust-verifier/1 verification, tools.builtin_catalog hardened switch.",
+      "operation_kind_requires": []
     },
     {
       "id": "script-worker-v1",
       "kind": "optional",
       "requires": [],
       "owning_doc": "profiles/PROFILE-script-worker-v1.md",
-      "description": "White-box skill scripts (python3-v1): python -E -s -B -P -X utf8 -X pycache_prefix=<empty-dir> (plus -S when site-packages is user-writable), read-only skill trees, stripped inherited PATH, bounded capabilities."
+      "description": "White-box skill scripts (python3-v1): python -E -s -B -P -X utf8 -X pycache_prefix=<empty-dir> (plus -S when site-packages is user-writable), read-only skill trees, stripped inherited PATH, bounded capabilities.",
+      "operation_kind_requires": []
     },
     {
       "id": "build-go-v1",
       "kind": "optional",
       "requires": [],
       "owning_doc": "profiles/PROFILE-build-go-v1.md",
-      "description": "Go source builds (go-v1 / go-repository-v1) over build-driver/1 with toolchain-floors.json pinning, -mod=vendor reproducibility, unified vendored assembly/x-sys policy, and explicit OS containment."
+      "description": "Go source builds (go-v1 / go-repository-v1) over build-driver/1 with toolchain-floors.json pinning, -mod=vendor reproducibility, unified vendored assembly/x-sys policy, and explicit OS containment.",
+      "operation_kind_requires": []
     },
     {
       "id": "build-swiftpm-v1",
       "kind": "optional",
       "requires": [],
       "owning_doc": "profiles/PROFILE-build-swiftpm-v1.md",
-      "description": "Native macOS SwiftPM source builds over build-driver/1 with explicit opt-in Package.swift execution containment and signed-source policy."
+      "description": "Native macOS SwiftPM source builds over build-driver/1 with explicit opt-in Package.swift execution containment and signed-source policy.",
+      "operation_kind_requires": []
     },
     {
       "id": "build-rust-v1",
       "kind": "optional",
       "requires": [],
       "owning_doc": "profiles/PROFILE-build-rust-v1.md",
-      "description": "Offline Cargo builds (--locked --offline) over build-driver/1 with explicit OS containment for build.rs and proc macros."
+      "description": "Offline Cargo builds (--locked --offline) over build-driver/1 with explicit OS containment for build.rs and proc macros.",
+      "operation_kind_requires": []
     },
     {
       "id": "session-host-v1",
       "kind": "optional",
       "requires": [],
       "owning_doc": "profiles/PROFILE-session-host-v1.md",
-      "description": "Persistent PTY session hosting over herdr-core / Rex, OSC 7501 Program Status, OSC 7577 MAC resume, and closed Class A prompt allowlist watchdog primitives."
+      "description": "Persistent PTY session hosting over herdr-core / Rex, OSC 7501 Program Status, OSC 7577 MAC resume, and closed Class A prompt allowlist watchdog primitives.",
+      "operation_kind_requires": []
     },
     {
       "id": "gui-host-v1",
       "kind": "optional",
-      "requires": ["session-host-v1", "harness-qualification-v1"],
+      "requires": [
+        "session-host-v1",
+        "harness-qualification-v1"
+      ],
       "owning_doc": "profiles/PROFILE-gui-host-v1.md",
-      "description": "GUI-host managed sessions (isolated user-data-dir, codesign check, exclusive lease, CAP_ORDER delivery) and session surface projection."
+      "description": "GUI-host managed sessions (isolated user-data-dir, codesign check, exclusive lease, CAP_ORDER delivery) and session surface projection.",
+      "operation_kind_requires": []
     },
     {
       "id": "harness-qualification-v1",
       "kind": "optional",
       "requires": [],
       "owning_doc": "profiles/PROFILE-harness-qualification-v1.md",
-      "description": "Automated harness qualification registry, sealed binary custody, argv/settings allowlists, throwaway-HOME capability drift probing, and D-RESUME semver policy."
+      "description": "Automated harness qualification registry, sealed binary custody, argv/settings allowlists, throwaway-HOME capability drift probing, and D-RESUME semver policy.",
+      "operation_kind_requires": []
     },
     {
       "id": "mcp-v1",
       "kind": "optional",
       "requires": [],
       "owning_doc": "profiles/PROFILE-mcp-v1.md",
-      "description": "Unified profile requires.mcp and project Skillfile.json MCP: package/endpoint declarations, digest-bound consent, cumulative exposure, entry-level ownership, machine-local project_id binding."
+      "description": "Unified profile requires.mcp and project Skillfile.json MCP: package/endpoint declarations, digest-bound consent, cumulative exposure, entry-level ownership, machine-local project_id binding.",
+      "operation_kind_requires": []
     },
     {
       "id": "project-context-v1",
       "kind": "optional",
       "requires": [],
       "owning_doc": "profiles/PROFILE-project-context-v1.md",
-      "description": "Permanently additive project-context composition, candidate vs approved protected copies, explicit checkout registration/approval, protected dispatcher, and external kernel-liveness leases."
+      "description": "Permanently additive project-context composition, candidate vs approved protected copies, explicit checkout registration/approval, protected dispatcher, and external kernel-liveness leases.",
+      "operation_kind_requires": []
     },
     {
       "id": "registry-service-v1",
       "kind": "optional",
       "requires": [],
       "owning_doc": "profiles/PROFILE-registry-service-v1.md",
-      "description": "Centralized/federated PQC-native HTTPS transparency & revocation registry using Curator PQC v4 (H_tag512) canonical log/SMT256 proofs and https-witness checkpoints (DEC-28)."
+      "description": "Centralized/federated PQC-native HTTPS transparency & revocation registry using Curator PQC v4 (H_tag512) canonical log/SMT256 proofs and https-witness checkpoints (DEC-28).",
+      "operation_kind_requires": []
     },
     {
-      "id": "seallink-trust-v1",
+      "id": "seallink-artifact-v1",
       "kind": "optional",
-      "requires": ["registry-service-v1"],
-      "owning_doc": "profiles/PROFILE-seallink-trust-v1.md",
-      "description": "Optional decentralized PQC-ledger (seallink-ledger) PROFILE-artifact-v1 verification (Tier-1 ChainView & Tier-2 SPV) behind trust-verifier/1 (DEC-28) plus SealLink invocation interoperability mediated by service-broker/1 and custody-signer/1."
+      "requires": [],
+      "owning_doc": "profiles/PROFILE-seallink-artifact-v1.md",
+      "description": "Artifact identity and external evidence via trust-verifier/1 verify-artifact. No invocation authority.",
+      "operation_kind_requires": []
+    },
+    {
+      "id": "seallink-authority-v1",
+      "kind": "optional",
+      "requires": [],
+      "owning_doc": "profiles/PROFILE-seallink-authority-v1.md",
+      "description": "Delegated invocation and guardian intake, without package admission or witness requirements.",
+      "operation_kind_requires": []
     },
     {
       "id": "attended-ssh-v1",
       "kind": "optional",
-      "requires": ["harness-qualification-v1"],
+      "requires": [
+        "harness-qualification-v1"
+      ],
       "owning_doc": "profiles/PROFILE-attended-ssh-v1.md",
-      "description": "Interactive attended hardware-key (FIDO2/CTAP2) and passphrase Git-over-SSH: off by default, protected-policy gated, controlling TTY required, qualified OpenSSH >= 10.6, terminal-mode save/restore, per-variant qualification records. Included in standard-manager."
+      "description": "Interactive attended hardware-key (FIDO2/CTAP2) and passphrase Git-over-SSH: off by default, protected-policy gated, controlling TTY required, qualified OpenSSH >= 10.6, terminal-mode save/restore, per-variant qualification records. Included in standard-manager.",
+      "operation_kind_requires": []
     },
     {
       "id": "session-import-v1",
       "kind": "optional",
-      "requires": ["harness-qualification-v1"],
+      "requires": [
+        "harness-qualification-v1"
+      ],
       "owning_doc": "profiles/PROFILE-session-import-v1.md",
-      "description": "Cross-harness session conversion and explicit native session adoption via staging-only session-converter/1, Core-written curator-import-receipt/2, official qualified target import, and monotone session_import.cross_vendor policy."
+      "description": "Cross-harness session conversion and explicit native session adoption via staging-only session-converter/1, Core-written curator-import-receipt/2, official qualified target import, and monotone session_import.cross_vendor policy.",
+      "operation_kind_requires": []
     },
     {
       "id": "legacy-ecc-v1",
       "kind": "optional",
       "requires": [],
       "owning_doc": "profiles/PROFILE-legacy-ecc-v1.md",
-      "description": "Transitional verification of classical algorithms (p384, rsa-pss-3072, ssh-ed25519, ed25519, p256) strictly under crypto.min_suite='transitional'."
+      "description": "Transitional verification of classical algorithms (p384, rsa-pss-3072, ssh-ed25519, ed25519, p256) strictly under crypto.min_suite='transitional'.",
+      "operation_kind_requires": []
     },
     {
       "id": "network-gateway-v1",
       "kind": "optional",
       "requires": [],
       "owning_doc": "profiles/PROFILE-network-gateway-v1.md",
-      "description": "Managed egress network gateway, multi-hop gateway_chains, brokered_placeholder swap, rpm_policy, telemetry_sink, shared_pool lifecycle, phase-split authenticated optional CONNECT relay, catalog gateway-slot dependency injection, and local loopback model serving over network-gateway/1 (oauth2-device-gateway, local-loopback-backend, external-uds-gateway, static-secret-gateway, policy-proxy)."
+      "description": "Managed egress network gateway, multi-hop gateway_chains, brokered_placeholder swap, rpm_policy, telemetry_sink, shared_pool lifecycle, phase-split authenticated optional CONNECT relay, catalog gateway-slot dependency injection, and local loopback model serving over network-gateway/1 (oauth2-device-gateway, local-loopback-backend, external-uds-gateway, static-secret-gateway, policy-proxy).",
+      "operation_kind_requires": []
     },
     {
       "id": "model-fetcher-v1",
       "kind": "optional",
       "requires": [],
       "owning_doc": "profiles/PROFILE-model-fetcher-v1.md",
-      "description": "Zero-trust local model weight acquisition over model-fetcher/1 (https, huggingface, local_file, opt-in hardened bittorrent forbidden under sensitive_egress, and external plugins) into a SHA-256 content-addressed model store with curator-model-bundle-sha256/2 verification and complete GC roots."
+      "description": "Zero-trust local model weight acquisition over model-fetcher/1 (https, huggingface, local_file, opt-in hardened bittorrent forbidden under sensitive_egress, and external plugins) into a SHA-256 content-addressed model store with curator-model-bundle-sha256/2 verification and complete GC roots.",
+      "operation_kind_requires": []
     },
     {
       "id": "sandbox-runtime-v1",
       "kind": "optional",
       "requires": [],
       "owning_doc": "profiles/PROFILE-sandbox-runtime-v1.md",
-      "description": "Orthogonal Tier 2 OS sandbox containment over sandbox-runtime/1 (macOS sandbox-exec and Linux bwrap with dedicated SESSION_PROJECTION_RO, default-deny egress except allowed_endpoints[], outside-sandbox leases, and sandboxed_bypass gating)."
+      "description": "Orthogonal Tier 2 OS sandbox containment over sandbox-runtime/1 (macOS sandbox-exec and Linux bwrap with dedicated SESSION_PROJECTION_RO, default-deny egress except allowed_endpoints[], outside-sandbox leases, and sandboxed_bypass gating).",
+      "operation_kind_requires": []
     },
     {
       "id": "custody-signer-v1",
       "kind": "optional",
       "requires": [],
       "owning_doc": "profiles/PROFILE-custody-signer-v1.md",
-      "description": "Five-tier secret custody, crash-safe two-phase AES-256-GCM envelope vault, and non-exportable custody-signer/1 signing enforcing strict profile separation (curator_v2 PQC artifact/git trust vs seallink_v1 invocation interop) and trusted IPC caller/policy authorization."
+      "description": "Five-tier secret custody, crash-safe two-phase AES-256-GCM envelope vault, and non-exportable custody-signer/1 signing enforcing strict profile separation (curator_v2 PQC artifact/git trust vs seallink_v1 invocation interop) and trusted IPC caller/policy authorization.",
+      "operation_kind_requires": []
     },
     {
       "id": "service-broker-v1",
       "kind": "optional",
       "requires": [],
       "owning_doc": "profiles/PROFILE-service-broker-v1.md",
-      "description": "Scoped outbound service mediation over service-broker/1 (tool_auth_gateway with curator-auth-adapter/2, seallink_invocation_broker, signing_broker, mcp_bridge, and external station profiles) governed by sandbox.allowed_service_brokers and platform peer binding."
+      "description": "Scoped outbound service mediation over service-broker/1 (tool_auth_gateway with curator-auth-adapter/2, seallink_invocation_broker, signing_broker, mcp_bridge, and external station profiles) governed by sandbox.allowed_service_brokers and platform peer binding.",
+      "operation_kind_requires": [
+        {
+          "role": "service-broker/1",
+          "op": "acquire-endpoint",
+          "broker_kind": "seallink_invocation_broker",
+          "requires_modules": [
+            "custody-signer-v1",
+            "seallink-authority-v1"
+          ]
+        },
+        {
+          "role": "service-broker/1",
+          "op": "acquire-endpoint",
+          "broker_kind": "signing_broker",
+          "requires_modules": [
+            "custody-signer-v1"
+          ]
+        },
+        {
+          "role": "service-broker/1",
+          "op": "acquire-endpoint",
+          "broker_kind": "mcp_bridge",
+          "requires_modules": [
+            "mcp-v1"
+          ]
+        }
+      ]
     }
   ]
 }

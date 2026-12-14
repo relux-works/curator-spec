@@ -536,7 +536,7 @@ def _d12_03_crypto_and_notary(c: _Cases) -> None:
 
     rel_env = _hyb_env(
         {
-            "type": "seallink-release/1",
+            "type": "curator-registry-release/2",
             "log_id": log_id,
             "release_id": "33" * 32,
             "publisher_key_id": "rel-hyb",
@@ -551,7 +551,7 @@ def _d12_03_crypto_and_notary(c: _Cases) -> None:
     def _not_env(act_hex: str, kid: str, pk_b64: str, sig_b64: str) -> dict[str, Any]:
         return _hyb_env(
             {
-                "type": "seallink-notary/1",
+                "type": "curator-registry-notary/2",
                 "log_id": log_id,
                 "act_id": act_hex,
                 "notary_key_id": kid,
@@ -880,6 +880,8 @@ def _d12_07_wire_and_schemas(c: _Cases) -> None:
         good = c.inputs(cli_base)
         good["doc"]["verb"] = verb
         good["doc"]["data"] = {id_key: id_val}
+        if verb == "gateway status":
+            good["doc"]["data"].update({"running": False, "custody_tier": "tier0_ephemeral_memory", "available_capabilities": {"containment_tiers": ["tier0_uncontained"], "custody_tiers": ["tier0_ephemeral_memory"]}})
         ctrl = c.add(
             f"cli-{slug}-single-admit",
             f"D12-07: Closed {verb} envelope carrying {id_key} admits",
@@ -1093,7 +1095,7 @@ def _d12_09_pqc_sshsig_and_boundaries(c: _Cases) -> None:
         hdr = header_override or (
             "object 0123456789abcdef0123456789abcdef01234567\n"
             "type commit\n"
-            "tag v2.0.0-draft.13\n"
+            "tag v2.0.0-draft.14\n"
             "tagger Curator Spec <spec@curator.example> 1767225600 +0000\n\n"
             "signed tag\n"
         )

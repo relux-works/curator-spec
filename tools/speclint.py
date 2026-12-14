@@ -96,6 +96,7 @@ FORBIDDEN_AMENDMENT_GLOBS = ("*-amendments.md", "*-proposal.md", "rc*-carriers.m
 EXPECTED_REGISTRIES = (
     "artifact-schemes.json",
     "capabilities.json",
+    "commands.json",
     "credential-channels.json",
     "crypto-algorithms.json",
     "env-allowlist.json",
@@ -135,7 +136,7 @@ def load_json(path: Path) -> Any:
         path.read_text(encoding="utf-8"),
         object_pairs_hook=_reject_duplicate_json_keys,
         parse_constant=_reject_json_constant,
-        parse_float=float if path.parent.name == "conformance" else _reject_float,
+        parse_float=float if path.parts[-2:] == ("conformance", "floor.json") else _reject_float,
     )
 
 
@@ -222,7 +223,7 @@ DISPATCHED_RUNNERS: frozenset[str] = frozenset({
 DIRECT_NON_WIRE_INPUT_KEYS: dict[str, frozenset[str]] = {
     "jcs_canonical": frozenset({"doc"}),
     "jcs_pretty": frozenset({"doc"}),
-    "artifact_target_id": frozenset({"artifact_identity"}),
+    "artifact_target_id": frozenset({"artifact_identity", "boundary"}),
     "repo_cache_key": frozenset({"endpoint"}),
     "v1_translate": frozenset({"default_name", "enabled_modules", "legacy_kind", "raw_doc", "raw_text"}),
     "dir_tree_digest": frozenset({"alg", "entries", "max_tree_file_bytes", "max_tree_files", "max_tree_total_bytes", "source_mode"}),
@@ -249,7 +250,7 @@ DIRECT_NON_WIRE_INPUT_KEYS: dict[str, frozenset[str]] = {
         "missing_system_commands", "new_version", "observed_tag_commit", "old_lock_member",
         "remote_unreachable", "repo_tags", "requested_name", "resolved_ip", "resolved_ips",
         "skill_md_present", "ssh_host_key_alias", "ssh_path_options", "tag_prefix", "timeout_kind",
-        "transport_child_env", "url",
+        "transport_child_env", "url", "resolution_mode", "commit_trees",
     }),
     "dependency_resolve": frozenset({"roots", "sources"}),
     "crash_recover": frozenset({
@@ -365,7 +366,16 @@ DISPATCHED_INPUT_KEYS: dict[tuple[str, str], frozenset[str]] = {
     ("provider_gate", "admin_token_bootstrap"): frozenset({
         "role", "admin_token_fd", "admin_token_file", "fd_readonly", "fd_disjoint", "frame_hex", "eof",
     }),
+    ("provider_gate", "host_client_frame"): frozenset({"host_op", "recorded_argv", "executed_argv", "payload_bytes"}),
+    ("provider_gate", "host_client"): frozenset({"enabled_modules", "operation_id", "reply_operation_id", "reconcile_state"}),
+    ("policy_eval", "shared_home_gc"): frozenset({"complete", "dormant_references", "active_leases", "generation_pins", "store"}),
+    ("trust_proof_gate", "provider_verdict"): frozenset({
+        "enabled_modules", "response", "operation_id", "request_digest", "provider_id", "log_id", "witness_key_ids",
+        "persisted_hwm", "checkpoint_max_age_seconds", "min_pq_category", "required_notaries",
+        "require_complete_veto", "consent", "read_only", "witness_threshold", "other_source_unavailable",
+    }),
     ("provider_gate", "session_host_op"): frozenset({
+        "enabled_modules",
         "host_op", "read_only", "payload_bytes", "enforce_auth", "host_admin_token",
         "expected_host_admin_token", "observed_host_admin_token", "wal_state", "wal_in_flight",
         "read_capability_token", "control_capability_token", "expected_read_capability_token",
@@ -439,6 +449,8 @@ DISPATCHED_INPUT_KEYS: dict[tuple[str, str], frozenset[str]] = {
         "clock_skew_seconds", "session_private_projection",
     }),
     ("home_launch_gate", "render_root_context"): frozenset({"modules"}),
+    ("cli_contract_gate", "plan_preview"): frozenset({"launch_spec_utf8", "preview"}),
+    ("cli_contract_gate", "command_effects"): frozenset({"verb", "flags", "events", "before", "after", "scratch_removed"}),
     ("cli_contract_gate", "headless_and_confirm"): frozenset({
         "env", "non_interactive_flag", "tty_all_three", "requires_confirm", "digest_bound_consent",
         "yes_flag", "confirm_digest_matches", "tty_answer",
@@ -586,15 +598,11 @@ DISPATCHED_INPUT_KEYS: dict[tuple[str, str], frozenset[str]] = {
         "dialed_from_local_config", "receipt_verified", "grant_present", "grant_revoked",
         "grant_not_after_unix", "decision_now", "depth2_preprovisioned",
         "depth2_member_entry_proof", "depth2_child_seal_key_separated", "notary_mode",
-        "has_stop_coin", "session_op", "session_id", "grant_revocation_mode", "iat", "exp",
-        "slot_binding_matches", "target", "required_quotas", "quotas", "current_session_exists",
-        "current_session_closed", "current_session_exp", "current_session_quotas",
-        "opener_seals_intact", "member_class_seals_intact", "bearer_token", "token_sha256",
-        "historical_token_sha256s", "active_session_token_sha256", "delivery_mode",
+        "has_stop_coin", "grant_revocation_mode", "delivery_mode",
         "is_bearer_session", "event_class", "pinned_ward_origin_matches",
         "live_revision_matches", "guardian_keys_disjoint", "raw_message_digest_matches",
         "frame_sha256_matches", "fenced_journal_active", "cas_witness_active",
-        "settlement_state", "all_12_steps_local",
+        "settlement_state",
     }),
     ("profile_gate", "attended_ssh"): frozenset({
         "enabled_modules", "policy_enabled", "headless", "tty_available", "builtin_fido_provider",
@@ -602,13 +610,16 @@ DISPATCHED_INPUT_KEYS: dict[tuple[str, str], frozenset[str]] = {
     }),
     ("profile_gate", "skill_content_audit"): frozenset({"files", "description", "posture", "mode"}),
     ("trust_proof_gate", "merkle_inclusion"): frozenset({
+        "enabled_modules",
         "tree_domain", "leaf_payload_hex", "leaf_index", "tree_size", "audit_path", "expected_root",
     }),
     ("trust_proof_gate", "merkle_consistency"): frozenset({
+        "enabled_modules",
         "first_size", "second_size", "first_root", "second_root", "proof_hashes", "proof",
         "witness_signed", "read_only",
     }),
     ("trust_proof_gate", "smt256_verify"): frozenset({
+        "enabled_modules",
         "denial_key", "state", "state_record_content_addr", "state_record_kind", "state_seq",
         "prev_record_id", "checkpoint_revocation_state_seq", "signer_roles", "local_tombstone_active",
         "local_tombstones", "cred_role", "checkpoint_issued_at", "now_utc", "clock_skew_seconds",
@@ -617,6 +628,7 @@ DISPATCHED_INPUT_KEYS: dict[tuple[str, str], frozenset[str]] = {
         "notary_policies", "ticket_provided_keys", "read_only",
     }),
     ("trust_proof_gate", "witness_quorum"): frozenset({
+        "enabled_modules",
         "trust_anchors", "witness_signatures", "object_log_id", "now_utc", "clock_skew_seconds",
         "witness_threshold",
     }),
@@ -765,6 +777,80 @@ def check_wire_string_hygiene(node: Any, path_str: str, errors: list[str]) -> No
             check_wire_string_hygiene(item, f"{path_str}[{i}]", errors)
 
 
+def _check_evidence_shapes(validator, errors):
+    """Probe only the discriminated result shape. These are not live SealLink vectors."""
+    base = dict(observation="present", admission="admit", obligations=[], algorithms_used=["ml-dsa-65"],
+                witness_key_ids=[], notary_key_ids=[], witness_verified=False)
+    logs = dict(log_id="a" * 64, checkpoint_seq=1, tree_size=1, checkpoints_root="b" * 64,
+                batch_root="c" * 64, denials_root="d" * 64, revocation_state_seq=0,
+                checkpoint_digest="sha256:" + "e" * 64, checkpoint_age_seconds=1)
+    ledger = dict(base, anchor_type="seallink-ledger", verification_tier="tier1_chainview", anchor_height=1,
+                  evidence_mode="seallink_direct_release", release_id="1" * 64, content_addr="2" * 64,
+                  presented_acts=[], per_authority_status=[], veto_coverage="none",
+                  subject_mapping_version="seallink-payload-sha256", break_status="none")
+    witnessed = dict(witness_key_ids=["witness"], witness_verified=True)
+    log_result = dict(ledger, **logs, **witnessed, evidence_mode="seallink_transparency")
+    # Positive controls distinguish valid direct, witnessed, offline and generic results.
+    controls = [ledger, log_result, dict(base, anchor_type="signed-git-registry"),
+                dict(base, anchor_type="offline-bundle", **witnessed),
+                dict(base, anchor_type="offline-bundle", **witnessed, evidence_mode="curator_registry",
+                     subject_mapping_version="curator-registry-id-v2"),
+                dict(base, anchor_type="https-witness", **witnessed),
+                dict(base, anchor_type="https-witness", **witnessed, **logs,
+                     evidence_mode="curator_registry", subject_mapping_version="curator-registry-id-v2")]
+    invalid = [dict(ledger, veto_coverage="complete"), dict(ledger, **witnessed),
+               dict(ledger, subject_mapping_version="curator-registry-id-v2")]
+    for obs in ("unavailable", "absent"):
+        controls.append(dict(base, admission="refuse", anchor_type="seallink-ledger", observation=obs))
+        for valid in (ledger, log_result):
+            invalid.append(dict(valid, admission="refuse", observation=obs))
+    for name in ("signed-git-registry", "offline-bundle", "https-witness"):
+        for valid in (ledger, log_result):
+            invalid.append(dict(valid, anchor_type=name, **witnessed))
+    for field in logs:
+        invalid.append(dict(ledger, **{field: logs[field]}))
+        invalid.append({k: v for k, v in log_result.items() if k != field})
+    for field in ("release_id", "content_addr", "presented_acts", "per_authority_status", "veto_coverage",
+                  "subject_mapping_version", "break_status", "anchor_height", "verification_tier"):
+        invalid.extend({k: v for k, v in valid.items() if k != field} for valid in (ledger, log_result))
+    for wanted, examples in ((True, controls), (False, invalid)):
+        for index, example in enumerate(examples):
+            if validator.is_valid(example) != wanted:
+                errors.append(f"TrustVerifierResultBody: expected valid={wanted} for shape probe {index}")
+
+
+def _check_branch_domains(node, path, errors):
+    """Find discriminators outside a closed parent or its finite domains."""
+    props = node.get("properties", {})
+    if not isinstance(props, dict):
+        return
+
+    def inspect(pred, where):
+        if not isinstance(pred, dict):
+            return
+        for key in set(pred.get("required", ())) | set(pred.get("properties", {})):
+            if key not in props:
+                errors.append(f"{where}: unreachable required property {key!r}")
+                continue
+            domain = props[key]
+            guard = pred.get("properties", {}).get(key, {})
+            if not isinstance(guard, dict) or not isinstance(domain, dict):
+                continue
+            allowed = domain.get("enum", [domain["const"]] if "const" in domain else None)
+            tested = guard.get("enum", [guard["const"]] if "const" in guard else ())
+            if allowed is not None and any(value not in allowed for value in tested):
+                errors.append(f"{where}: unreachable discriminator for {key!r}")
+        for j, branch in enumerate(pred.get("allOf", [])):
+            inspect(branch, f"{where}.allOf[{j}]")
+        if "if" in pred:
+            inspect(pred["if"], where + ".if")
+
+    if "if" in node:
+        inspect(node["if"], path + ".if")
+    for j, clause in enumerate(node.get("allOf", [])):
+        inspect(clause, f"{path}.allOf[{j}]")
+
+
 def check_schema_rules(node: Any, path_str: str, errors: list[str]) -> None:
     """Enforce closed objects, ASCII property keys, and RE2-safe regex patterns."""
     if isinstance(node, dict):
@@ -777,6 +863,7 @@ def check_schema_rules(node: Any, path_str: str, errors: list[str]) -> None:
                         "(or bounded typed map with maxProperties)"
                     )
             else:
+                _check_branch_domains(node, path_str, errors)
                 # Guard against Draft 2020-12 additionalProperties:false + oneOf/anyOf properties trap!
                 parent_props = set(node.get("properties", {}).keys()) if isinstance(node.get("properties"), dict) else set()
                 for comb in ("oneOf", "anyOf"):
@@ -1124,10 +1211,9 @@ def _check_module_owners(rows, modules, cases, errors):
     # Core primitives declared immediately below the table have no module gate.
     for runner, ops in {
         "profile_gate": ("skill_content_audit",),
-        "provider_gate": ("register_provider", "admin_token_bootstrap", "session_host_op",
+        "provider_gate": ("register_provider", "admin_token_bootstrap", "host_client", "host_client_frame",
                           "env_and_secret_check", "line_secret_encode", "broker_tombstone"),
-        "trust_proof_gate": ("merkle_inclusion", "merkle_consistency", "smt256_verify",
-                             "witness_quorum", "gatekeeper_eval"),
+        "trust_proof_gate": ("gatekeeper_eval", "provider_verdict"),
     }.items():
         for op in ops:
             owners[runner, op, None] = "core"
@@ -1184,8 +1270,16 @@ def _check_prose_launch_descriptors(
     norm_md = sorted((ROOT / "spec").glob("*.md")) + sorted(
         p for p in (ROOT / "profiles").glob("*.md") if p.is_file()
     )
+    # Reproduced tool examples must agree with the single portability owner,
+    # including the POSIX strings that have no schema.
+    port_path = ROOT / "spec/PORTABILITY-launchers.md"
+    port_text = port_path.read_text(encoding="utf-8") if port_path.is_file() else ""
+    tool_text = (ROOT / "profiles/PROFILE-tool-provisioning-v1.md").read_text(encoding="utf-8")
+    for snippet in re.findall(r'`(#!/bin/sh[^`]+|import os, sys, importlib[^`]+|\{"descriptor_version":[^`]+)`', tool_text):
+        if f"`{snippet}`" not in port_text:
+            errors.append("PROFILE-tool-provisioning-v1: example differs from PORTABILITY-launchers")
     found_total = 0
-    spec03_kinds: set[str] = set()
+    portability_kinds: set[str] = set()
     for md_path in norm_md:
         rel = md_path.relative_to(ROOT).as_posix()
         for lineno, line in enumerate(md_path.read_text(encoding="utf-8").splitlines(), start=1):
@@ -1228,8 +1322,8 @@ def _check_prose_launch_descriptors(
                         errors.append(
                             f"{rel}:{lineno}: launch descriptor template violates curator-launch-descriptor.schema.json: {schema_errs[0].message}"
                         )
-                if rel == "spec/SPEC-03-state-locks-and-store.md" and isinstance(parsed.get("kind"), str):
-                    spec03_kinds.add(parsed["kind"])
+                if rel == "spec/PORTABILITY-launchers.md" and isinstance(parsed.get("kind"), str):
+                    portability_kinds.add(parsed["kind"])
     expected_kinds = {
         "generation_binary",
         "generation_wheel",
@@ -1238,11 +1332,11 @@ def _check_prose_launch_descriptors(
         "project_bin_wheel",
         "project_bin_script_worker",
     }
-    missing_kinds = sorted(expected_kinds - spec03_kinds)
+    missing_kinds = sorted(expected_kinds - portability_kinds)
     if missing_kinds:
-        errors.append(f"spec/SPEC-03-state-locks-and-store.md: missing prose launch descriptor template(s) for kinds {missing_kinds!r}")
+        errors.append(f"spec/PORTABILITY-launchers.md: missing prose launch descriptor template(s) for kinds {missing_kinds!r}")
     if found_total < 9:
-        errors.append(f"prose launch descriptor template check expected >= 9 templates across SPEC-03 & PROFILE-tool-provisioning-v1, found {found_total}")
+        errors.append(f"prose launch descriptor template check expected >= 9 templates across PORTABILITY-launchers & PROFILE-tool-provisioning-v1, found {found_total}")
 
 
 def lint(
@@ -1276,7 +1370,7 @@ def lint(
     base_url = cfg["spec_base_url"].rstrip("/")
     schema_draft = cfg["schema_draft"]
 
-    # 1. Load & validate all 16 registries
+    # 1. Load & validate all 17 registries
     reg_dir = ROOT / "registry"
     registries: dict[str, Any] = {}
     actual_regs = sorted(p.name for p in reg_dir.glob("*.json")) if reg_dir.is_dir() else []
@@ -1328,7 +1422,10 @@ def lint(
                 errors.append(f"registry/modules.json: cyclic requires involving {u!r}")
                 return
             visiting.add(u)
-            for v in modules[u].get("requires", []):
+            deps = list(modules[u].get("requires", []))
+            for rule in modules[u].get("operation_kind_requires", []):
+                deps.extend(rule["requires_modules"])
+            for v in deps:
                 if v in modules:
                     _dfs_mod(v)
             visiting.remove(u)
@@ -1336,6 +1433,34 @@ def lint(
 
         for mid in modules:
             _dfs_mod(mid)
+
+    # Operation edges are mirrored on the provider for dispatch. Documentation
+    # links are never edges and no conditional requirement is lifted to a role.
+    roles = registries.get("provider-roles.json", {}).get("roles", [])
+    by_module = {mid: [] for mid in modules}
+    for role in roles:
+        for rule in role.get("operation_kind_requires", []):
+            if (rule.get("op") not in role["operations"] or set(rule) - {"op", "broker_kind", "member_present", "evidence_mode", "requires_modules"}
+                    or not rule.get("requires_modules") or set(rule["requires_modules"]) - modules.keys()):
+                errors.append(f"{role['protocol']}: invalid operation predicate")
+                continue
+            by_module[role["module"]].append({"role": role["protocol"], **rule})
+    for mid, ruleset in by_module.items():
+        if modules[mid].get("operation_kind_requires") != ruleset:
+            errors.append(f"{mid}: module and provider operation predicates differ")
+    for independent in ("service-broker-v1", "seallink-authority-v1", "seallink-artifact-v1"):
+        if modules.get(independent, {}).get("requires") != []:
+            errors.append(f"{independent}: unconditional dependency forbidden")
+    broker_rules = by_module.get("service-broker-v1", [])
+    expected_kinds = {
+        "seallink_invocation_broker": ["custody-signer-v1", "seallink-authority-v1"],
+        "signing_broker": ["custody-signer-v1"],
+        "mcp_bridge": ["mcp-v1"],
+    }
+    if len(broker_rules) != len(expected_kinds) or any(
+            {"role": "service-broker/1", "op": "acquire-endpoint", "broker_kind": kind,
+             "requires_modules": deps} not in broker_rules for kind, deps in expected_kinds.items()):
+        errors.append("service-broker/1: incorrect operation or kind dependency")
 
     refusal_codes: dict[str, dict[str, Any]] = {}
     if "refusal-codes.json" in registries:
@@ -1521,6 +1646,29 @@ def lint(
                     errors.append(
                         f"registry/{reg_name}: entry {key!r} unknown module {item.get('module')!r}"
                     )
+
+    # The external namespace never creates a local type or changes a signing context.
+    local_registry = {f"curator-registry-{part}/2" for part in (
+        "release", "notary", "log-revocation", "log-reinstatement")}
+    for name in local_registry:
+        record = object_types.get(name, {})
+        if (record.get("signed") is not True or record.get("module") != "registry-service-v1" or
+                record.get("subject_mapping_version") != "curator-registry-id-v2" or "modules" in record):
+            errors.append(f"{name}: wrong signing, mapping or ownership")
+    local_ref = object_types.get("curator-trust-ticket-ref/2", {})
+    if local_ref.get("signed") is not False or local_ref.get("module") != "seallink-artifact-v1":
+        errors.append("invalid unsigned artifact reference")
+    if any(t.startswith("seallink-") for t in object_types):
+        errors.append("external type in Curator wire namespace")
+    if not {"seallink-*/1", "seallink-*/2"} <= external_interop_types.keys():
+        errors.append("missing external interop namespace")
+    if not {"curator-differential-pair/2", "seallink-artifact-id/1"} <= internal_domains:
+        errors.append("missing interop or pair domain")
+    tiers = registries.get("trust-tiers.json", {}).get("tiers", [])
+    if [(t["rank"], t["id"]) for t in tiers] != [
+            (1, "builtin-catalog"), (2, "signed-git-registry"),
+            (3, "registry-service-v1"), (4, "seallink-artifact-v1")] or tiers[-1].get("module") != "seallink-artifact-v1":
+        errors.append("trust tier identity or ranking drift")
 
     if "resource-kinds.json" in registries:
         valid_rc = set(registries["resource-kinds.json"].get("resume_classes", []))
@@ -1730,9 +1878,11 @@ def lint(
                 "jsonschema not installed; --allow-no-jsonschema enabled: skipping Draft 2020-12 meta-schema and Gate 3 vector schema parity checks"
             )
         else:
-            errors.append(
-                "jsonschema is required for Draft 2020-12 schema and Gate 3 vector validation (DEC-24 fail-closed; install jsonschema or pass --allow-no-jsonschema for non-release local lint)"
-            )
+            # There is no meaningful graph to compare without schema coverage.
+            print("ERROR: jsonschema is required for Draft 2020-12 schema and Gate 3 vector validation "
+                  "(DEC-24 fail-closed; install jsonschema or pass --allow-no-jsonschema for non-release local lint)",
+                  file=sys.stderr)
+            return 1
 
     schema_docs: dict[str, dict[str, Any]] = {}
     for sp in schema_files:
@@ -2048,17 +2198,18 @@ def lint(
                         dname = sref.split("#/$defs/", 1)[1]
                         if dname not in cli_defs:
                             errors.append(f"conformance/differential-scenarios.json: verb_data_schema_refs[{vname!r}] missing $defs/{dname} in curator-cli-envelope.schema.json")
-            # W4.2 Gate 5: DEC-06 differential-scenario guard (valid impl_a_class/impl_b_class, core-store forbids generation_publish & home_lease, valid refusal codes)
-            valid_diff_classes = {"core-store", "core-launch", "standard-manager"}
+            from differential_matrix import catalog_variants
+            try:
+                module_ids = {m["id"] for m in load_json(ROOT / "registry/modules.json")["modules"] if m["kind"] == "optional"}
+                catalog_variants(ds_doc, module_ids)
+            except (KeyError, TypeError, ValueError, IndexError) as exc:
+                errors.append(f"differential-scenarios.json: invalid variant catalog ({exc})")
+                ds_doc["scenarios"] = []
             forbidden_core_store_ops = ("generation_publish", "home_lease")
-            for scen in ds_doc.get("scenarios", []):
-                sid = scen.get("id", "<unknown>")
-                cls_a = scen.get("impl_a_class")
-                cls_b = scen.get("impl_b_class")
-                if cls_a not in valid_diff_classes:
-                    errors.append(f"conformance/differential-scenarios.json: {sid} invalid impl_a_class={cls_a!r} (DEC-06)")
-                if cls_b not in valid_diff_classes:
-                    errors.append(f"conformance/differential-scenarios.json: {sid} invalid impl_b_class={cls_b!r} (DEC-06)")
+            for scen in ds_doc["scenarios"]:
+                sid = scen["id"]
+                cls_a = scen["variants"][0]["side_a"]["class"]
+                cls_b = scen["variants"][0]["side_b"]["class"]
                 fix = scen.get("fixture") if isinstance(scen.get("fixture"), dict) else {}
                 kind_s = scen.get("kind")
 
@@ -2087,10 +2238,10 @@ def lint(
                     for forb in forbidden_core_store_ops:
                         if forb in b_txt:
                             errors.append(f"conformance/differential-scenarios.json: {sid} impl_b_class='core-store' forbids {forb!r} (DEC-06)")
-                exp_s = scen.get("expect") if isinstance(scen.get("expect"), dict) else {}
-                for ek, ev in exp_s.items():
-                    if "refusal_code" in ek and ev is not None and ev not in refusal_codes:
-                        errors.append(f"conformance/differential-scenarios.json: {sid} expect.{ek} references unregistered refusal_code {ev!r}")
+                for variant in scen["variants"]:
+                    for ek, ev in variant["expect"].items():
+                        if "refusal_code" in ek and ev is not None and ev not in refusal_codes:
+                            errors.append(f"differential-scenarios.json: {sid} expect.{ek} references unregistered refusal_code {ev!r}")
                 # W4.2 Gate 5 (T-8): validate CLI verbs, --operation-id grammar, and --test-crash-at tokens in scenario fixtures
                 cli_verbs_set = set(
                     schema_docs.get("schemas/curator-cli-envelope.schema.json", {})
@@ -2227,6 +2378,7 @@ def lint(
     normative_mds: list[Path] = []
     if (ROOT / "spec").is_dir():
         normative_mds.extend(sorted((ROOT / "spec").glob("SPEC-*.md")))
+        normative_mds.extend(sorted((ROOT / "spec").glob("PORTABILITY-*.md")))
     if (ROOT / "profiles").is_dir():
         normative_mds.extend(sorted((ROOT / "profiles").glob("PROFILE-*.md")))
 
@@ -2440,7 +2592,7 @@ def lint(
                         ("digest_compute", "system_digest", "files[]"): (frozenset({"path", "mode", "digest", "resume_class"}), frozenset()),
                         ("dir_tree_digest", "", "entries[]"): (frozenset({"path", "kind", "content", "content_hex", "executable", "nlink"}), frozenset({"content_utf8", "mode"})),
                         ("git_resolve_and_delta", "", "constraint"): (frozenset({"range", "tag", "revision", "tag_prefix"}), frozenset()),
-                        ("git_resolve_and_delta", "", "old_lock_member"): (frozenset({"commit", "dir", "version"}), frozenset()),
+                        ("git_resolve_and_delta", "", "old_lock_member"): (frozenset({"commit", "dir", "version", "tag", "tree_digest"}), frozenset()),
                         ("home_launch_gate", "gateway_and_passthrough", "allowlisted_native_tail[]"): (frozenset({"flag", "arity", "value_pattern"}), frozenset()),
                         ("home_launch_gate", "gateway_and_passthrough", "qualified_provider_flags[]"): (frozenset({"flag", "arity", "value_pattern"}), frozenset()),
                         ("home_launch_gate", "home_origin_check", "provisioning_origin"): (frozenset({"credential_domain", "initial_lock_digest", "profile_name"}), frozenset()),
@@ -2561,7 +2713,7 @@ def lint(
                             }), None),
                             ("profile_gate", "custody_signer"): ("action", frozenset({"check_custody", "sign", "vault_recover"}), None),
                             ("profile_gate", "service_broker"): ("action", frozenset({"authorize_broker", "peer_bind", "adapter_check", "request_scope"}), None),
-                            ("profile_gate", "seallink_interop"): ("action", frozenset({"autonomous_invoke", "session_open", "guardian_intake", "sovereign_wallet"}), None),
+                            ("profile_gate", "seallink_interop"): ("action", frozenset({"autonomous_invoke", "guardian_intake"}), None),
                         }
                         _sub_rule = _subop_rules.get((c_runner, _cop_pc))
                         if _sub_rule is not None:
@@ -2618,12 +2770,19 @@ def lint(
             )
 
     # 6b. W4.2 / W4.3 Anti-Drift Guards: Column-by-column RUNNERS.md parser, per-runner output keys, 3 canonical_ndjson_sha256 digests, domain tags, & transitive enabled_modules closure
+    migration = {}
     computed_ndjson: dict[str, tuple[int, str]] = {}
     runners_md_path = ROOT / "vectors" / "RUNNERS.md"
     if not runners_md_path.is_file():
         errors.append("vectors/RUNNERS.md: missing")
     else:
         runners_md_text = runners_md_path.read_text(encoding="utf-8")
+        import fixture_migration
+        try:
+            migration = fixture_migration.check(
+                runners_md_text, all_suite_cases, load_json(ROOT / "profiles/drafts/seallink-examples.json"))
+        except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+            errors.append(f"vectors/RUNNERS.md migration: {exc}")
         # Guard A: Every curator-*/2 & seallink-*/1 domain tag cited in RUNNERS.md MUST exist in registry/object-types.json
         for m in OBJ_TYPE_RE.finditer(runners_md_text):
             ot = m.group(1)
@@ -2746,6 +2905,13 @@ def lint(
             elif section_id == "s4_5_overrides":
                 s45_override_rows.append((lineno, cols[0], cols[1], cols[2]))
 
+        import command_contract
+        try:
+            command_contract.check(registries["commands.json"]["commands"], modules,
+                                   schema_docs["schemas/curator-cli-envelope.schema.json"], ROOT, all_vector_ids,
+                                   load_json(ROOT / "conformance/differential-scenarios.json"))
+        except (TypeError, KeyError, ValueError, AttributeError) as exc:
+            errors.append(f"registry/commands.json: {exc}")
         _check_module_owners(ownership_rows, modules, all_vector_ids, errors)
         # Enforce per-runner (and per-(runner, op) / per-kind) Exact Output Keys documentation (D8-B01/D8-B03/D8-T08)
         missing_out_key_reports: set[str] = set()
@@ -3057,8 +3223,16 @@ def lint(
         if m_brand:
             errors.append(f"{nrel}: forbidden pre-DEC-29 brand/legacy identifier {m_brand.group(0)!r} (DEC-29, B-T07f)")
         if nfp in normative_md_set:
+            prose = ntext
+            if nfp == runners_md_path and migration:
+                # Two immutable predecessor IDs contain a language type name.
+                # Opaque IDs in the verified appendix are not explanatory prose.
+                lead, appendix = ntext.split(fixture_migration.HEADING)
+                appendix = re.sub(r"`([a-z0-9-]+-dict-[a-z0-9-]+)`",
+                                  lambda m: "`case-id`" if m[1] in all_vector_ids else m[0], appendix)
+                prose = lead + fixture_migration.HEADING + appendix
             for p_re, p_desc in shared_language_hygiene_checks + prose_only_stale_checks:
-                if p_re.search(ntext):
+                if p_re.search(prose):
                     errors.append(f"{nrel}: forbidden prose hygiene / stale leak ({p_desc})")
     # B-T07(f): Also scan all vectors/*.json case descriptions for language/private-helper leaks
     for cid_g2, case_g2 in sorted(all_vector_ids.items()):
@@ -3078,6 +3252,10 @@ def lint(
             for _sdoc in schema_docs.values():
                 if isinstance(_sdoc, dict) and isinstance(_sdoc.get("$id"), str):
                     _schema_reg = _schema_reg.with_resource(_sdoc["$id"], _RefResource.from_contents(_sdoc))
+            _check_evidence_shapes(jsonschema.Draft202012Validator({
+                "$schema": schema_draft,
+                "$ref": f"{base_url}/schemas/curator-provider-ops.schema.json#/$defs/TrustVerifierResultBody",
+            }, registry=_schema_reg), errors)
             _prov_role_by_proto = {
                 r.get("protocol"): r for r in registries.get("provider-roles.json", {}).get("roles", []) if isinstance(r, dict)
             }
@@ -3230,7 +3408,7 @@ def lint(
             sys.path.insert(0, tools_dir_str)
         import curator_pqc as _pqc  # type: ignore
 
-        def _verify_seallink_sig_lint(rec: dict[str, Any], allow_lf: bool = False) -> str | None:
+        def _verify_registry_sig_lint(rec: dict[str, Any], allow_lf: bool = False) -> str | None:
             if not isinstance(rec, dict) or not isinstance(rec.get("payload"), dict) or not isinstance(rec.get("signatures"), dict):
                 return "missing payload/signatures"
             pol = rec["signatures"].get("policy")
@@ -3251,7 +3429,7 @@ def lint(
                 if not isinstance(se, dict) or type(se.get("i")) is not int or not (0 <= se["i"] < len(pks)):
                     return "invalid sig index"
                 ok, reason = _pqc.verify_encoded_signature(
-                    alg, pks[se["i"]], se.get("sig", ""), dig, encoding="base64url", domain_prefix="seallink-v1"
+                    alg, pks[se["i"]], se.get("sig", ""), dig, encoding="base64url", domain_prefix="curator-v2"
                 )
                 if not ok:
                     return f"{rtype} sig[{se['i']}] failed ({reason})"
@@ -3321,15 +3499,15 @@ def lint(
             anchors_by_id = {
                 a["key_id"]: a for a in anchors_list if isinstance(a, dict) and isinstance(a.get("key_id"), str)
             }
-            rel_err = _verify_seallink_sig_lint(ticket.get("release"), allow_lf=False)
+            rel_err = _verify_registry_sig_lint(ticket.get("release"), allow_lf=False)
             if rel_err:
                 errors.append(f"verify_trust_ticket refusal {cid} ({exp.get('refusal_code')}): un-resigned release ({rel_err})")
             for ni, nrec in enumerate(ticket.get("notarizations", [])):
-                nerr = _verify_seallink_sig_lint(nrec, allow_lf=True)
+                nerr = _verify_registry_sig_lint(nrec, allow_lf=True)
                 if nerr:
                     errors.append(f"verify_trust_ticket refusal {cid} ({exp.get('refusal_code')}): un-resigned notarizations[{ni}] ({nerr})")
             for si, srec in enumerate(ticket.get("state_records", [])):
-                serr = _verify_seallink_sig_lint(srec, allow_lf=False)
+                serr = _verify_registry_sig_lint(srec, allow_lf=False)
                 if serr:
                     errors.append(f"verify_trust_ticket refusal {cid} ({exp.get('refusal_code')}): un-resigned state_records[{si}] ({serr})")
             ck_err = _verify_ckpt_sigs_lint(ticket.get("checkpoint"), anchors_by_id, "checkpoint")
@@ -3489,12 +3667,19 @@ def lint(
             "wire_types_covered": len(wire_types_seen),
             "refusal_codes": len(refusal_codes),
             "provider_roles": len(provider_roles),
+            "provider_operations": sum(len(r["operations"]) for r in provider_roles.values()),
+            "commands": len(registries.get("commands.json", {}).get("commands", [])),
+            "profiles": len(list((ROOT / "profiles").glob("PROFILE-*.md"))),
+            "trust_tiers": len(registries.get("trust-tiers.json", {}).get("tiers", [])),
+            "core_refusal_codes": sum(c.get("module") == "core" for c in refusal_codes.values()),
+            "optional_refusal_codes": sum(c.get("module") != "core" for c in refusal_codes.values()),
             "schemas": len(schema_files),
             "rules": len(rules),
             "vector_suites": len(vector_files),
             "vector_cases": len(all_vector_ids),
             "refusal_coverage_pct": int(refusal_coverage_pct) if refusal_coverage_pct == 100 else refusal_coverage_pct,
         },
+        "fixture_dispositions": migration,
         "legacy_p1_obligations": p1_summary,
         "modules": sorted(modules.keys()),
         "rules": {k: rules[k] for k in sorted(rules.keys())},
@@ -3573,6 +3758,9 @@ def lint(
         f"modules={len(modules)}, provider_roles={len(provider_roles)}, mti_pqc_sigs={pqc_sig_count}, "
         f"refusal_codes={len(refusal_codes)}, object_types={len(object_types)}, "
         f"schemas={len(schema_files)}, wire_coverage={len(wire_types_seen)}/{len(object_types)}, rules={len(rules)}, "
+        f"operations={graph['counts']['provider_operations']}, profiles={graph['counts']['profiles']}, "
+        f"commands={graph['counts']['commands']}, trust_tiers={graph['counts']['trust_tiers']}, "
+        f"core_codes={graph['counts']['core_refusal_codes']}, optional_codes={graph['counts']['optional_refusal_codes']}, "
         f"legacy_p1={p1_summary}, normative_tree_sha256={graph['normative_tree_sha256'][:16]}..."
     )
     return 0

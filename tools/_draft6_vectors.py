@@ -18,7 +18,7 @@ from typing import Any
 
 import _vector_expectations as vx
 from _go_vendor_fixtures import XSYS_CPU_V0430_FILES
-from _pqc_kats import DRAFT5_KATS, DRAFT6_KATS, DRAFT6_TRUST_TICKET_KAT, DRAFT7_TRUST_TICKET_KATS, PQC_KATS
+from _pqc_kats import DRAFT14_WIRE, DRAFT5_KATS, DRAFT6_KATS, DRAFT6_TRUST_TICKET_KAT, DRAFT7_TRUST_TICKET_KATS, PQC_KATS
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -36,6 +36,13 @@ def _with_req_digest(op: str, payload: dict[str, Any]) -> str:
     return "sha256:" + hashlib.sha256(
         vx.jcs_encode({"operation": op, "payload": payload}).encode("utf-8")
     ).hexdigest()
+
+
+def _damaged_witness(encoded: str) -> str:
+    """Corrupt one bit after re-signing, preserving length and canonical encoding."""
+    raw = bytearray(base64.urlsafe_b64decode(encoded + "=="))
+    raw[0] ^= 1
+    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
 
 
 def build_draft6_security_cases(
@@ -1055,7 +1062,7 @@ def build_draft6_security_cases(
         case_fn(
             "sec-d6-wire-step7b-embedded-seallink-ticket-module-gated",
             "wire_validate",
-            "Draft.6 W2.1 (D6-HIGH-12): Step 7b gates embedded trust-verifier/1 seallink_ticket on seallink-trust-v1 module",
+            "Draft.6 W2.1 (D6-HIGH-12): Step 7b gates embedded trust-verifier/1 seallink_ticket on seallink-artifact-v1 module",
             {
                 "doc": (lambda _p: {
                     "type": "curator-provider-envelope/2",
@@ -1070,7 +1077,7 @@ def build_draft6_security_cases(
                 })({
                     "artifact_identity": {"scheme": "sha256", "digest": h_a},
                     "seallink_ticket": {
-                        "type": "seallink-ticket/1",
+                        "type": "curator-trust-ticket-ref/2",
                         "seallink_spec_version": "1.0.0",
                         "verification_tier": "tier1_chainview",
                         "target_sha256": h_a,
@@ -1091,7 +1098,7 @@ def build_draft6_security_cases(
                 }),
                 "enabled_modules": ["core"],
             },
-            {"verdict": "refuse", "refusal_code": "MODULE_UNSUPPORTED"},
+            {"verdict": "refuse", "refusal_code": "MODULE_UNSUPPORTED", "outputs": {"reason": "module_disabled"}},
             rule_ids=["CR-WIRE-009"],
             positive_control_id="sec-d4-provider-op-trust-verifier-verify-signature-request-valid",
         ),
@@ -1176,22 +1183,8 @@ def build_draft6_security_cases(
                         {
                             "index": 0,
                             "kind": "issue",
-                            "content_addr": h_b,
-                            "record": {
-                                "payload": {
-                                    "type": "seallink-notary/1",
-                                    "log_id": h_a,
-                                    "act_id": h_b,
-                                    "notary_key_id": "not-1",
-                                    "target_sha256": h_a,
-                                    "claims": [{"claim_id": "scan", "verdict": "pass", "summary": "line1\nline2"}],
-                                    "issued_at_unix": 1765000000,
-                                },
-                                "signatures": {
-                                    "policy": {"alg": "ml-dsa-65", "m": 1, "pks": [kat_m65["pubkey"]]},
-                                    "sigs": [{"i": 0, "sig": kat_m65["sig"]}],
-                                },
-                            },
+                            "content_addr": hashlib.sha256(vx.jcs(DRAFT14_WIRE["multiline"])).hexdigest(),
+                            "record": copy.deepcopy(DRAFT14_WIRE["multiline"]),
                         }
                     ],
                 },
@@ -2456,7 +2449,7 @@ def build_draft6_security_cases(
                     "data": {
                         "session_id": "ses-0123456789abcdef",
                         "launch_id": "b" * 32,
-                        "lease_state": "bound",
+                        "lease_state": "bound", "realized_custody_tier": "tier0_ephemeral_memory", "realized_containment_tier": "tier0_uncontained",
                     },
                 })
             },
@@ -3259,7 +3252,7 @@ def build_draft6_security_cases(
                 {"op": "verify_trust_ticket", "ticket": tf, "trust_anchors": ta, "now_utc": 1765000020 + 200000},
                 {"verdict": "refuse", "refusal_code": "TRUST_VERIFICATION_UNAVAILABLE"}, module="registry-service-v1", rule_ids=["PR-REGS-003"], positive_control_id="sec-d6-verify-trust-ticket-fresh-mldsa65-admit"),
         case_fn("sec-d6-vtt-bad-witness-sig-refused", "trust_proof_gate", "verify_trust_ticket rejects corrupted witness signature with CRYPTO_SIGNATURE_INVALID",
-                {"op": "verify_trust_ticket", "ticket": _mut_ticket(tf, lambda t: t["checkpoint"]["witness_signatures"][0].__setitem__("sig", "A" * len(t["checkpoint"]["witness_signatures"][0]["sig"]))), "trust_anchors": ta, "now_utc": 1765000100},
+                {"op": "verify_trust_ticket", "ticket": _mut_ticket(tf, lambda t: t["checkpoint"]["witness_signatures"][0].__setitem__("sig", _damaged_witness(t["checkpoint"]["witness_signatures"][0]["sig"]))), "trust_anchors": ta, "now_utc": 1765000100},
                 {"verdict": "refuse", "refusal_code": "CRYPTO_SIGNATURE_INVALID"}, module="registry-service-v1", rule_ids=["PR-REGS-003"], positive_control_id="sec-d6-verify-trust-ticket-fresh-mldsa65-admit"),
         case_fn("sec-d6-gatekeeper-zero-quorum-refused", "trust_proof_gate", "gatekeeper_eval rejects quorum=0 with ARTIFACT_POLICY_DENIED",
                 {"op": "gatekeeper_eval", "notary_verdicts": ["pass"], "quorum": 0},
@@ -3350,7 +3343,7 @@ def build_draft6_security_cases(
                 {"verdict": "refuse", "refusal_code": "TREE_UNSAFE"}, rule_ids=["CR-LOCK-005"], positive_control_id="sec-d9-pos-marker-check-admit"),
         case_fn("sec-d6-session-host-unknown-op-refused", "provider_gate", "session_host_op rejects unregistered host_op with PROVIDER_PROTOCOL_ERROR",
                 {"op": "session_host_op", "host_op": "evil-op"},
-                {"verdict": "refuse", "refusal_code": "PROVIDER_PROTOCOL_ERROR"}, rule_ids=["CR-PROV-008"], positive_control_id="sec-d7-session-host-fresh-spawn-session-not-exists-admit"),
+                {"verdict": "refuse", "refusal_code": "PROVIDER_PROTOCOL_ERROR"}, rule_ids=["CR-PROV-008"], positive_control_id="session-host-admit-exact-65536-byte-payload"),
         case_fn("sec-d6-session-host-spawn-equal-tokens-refused", "provider_gate", "session_host_op spawn rejects equal read/control tokens with PROVIDER_PROTOCOL_ERROR",
                 {"op": "session_host_op", "host_op": "spawn", "read_capability_token": "a" * 64, "control_capability_token": "a" * 64},
                 {"verdict": "refuse", "refusal_code": "PROVIDER_PROTOCOL_ERROR"}, rule_ids=["CR-PROV-008"], positive_control_id="sec-d7-session-host-fresh-spawn-session-not-exists-admit"),
@@ -3414,9 +3407,9 @@ def build_draft6_security_cases(
         case_fn("sec-d6-wire-spawn-launch-id-mismatch-refused", "wire_validate", "Step 8 rejects SessionHostSpawnRequest where launch_spec.launch_id != payload.launch_id (WIRE_MEMBER)",
                 {"doc": {"type": "curator-provider-envelope/2", "direction": "request", "role": "session-host/1", "provider_id": "rex-host", "operation": "spawn", "operation_id": "a" * 32, "deadline_ms": 15000, "payload": {**spawn_payload_fd_ok, "launch_spec": _base_launch_spec(launch_id="f" * 32)}}, "enabled_modules": ["core", "session-host-v1"]},
                 {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"}, module="session-host-v1", rule_ids=["CR-PROV-008"], positive_control_id="sec-d5-wire-session-host-spawn-scm-rights-admit"),
-        case_fn("sec-d6-wire-step7b-seallink-ticket-module-refused", "wire_validate", "Step 7b refuses MODULE_UNSUPPORTED on TrustVerifierVerifyArtifactRequest carrying seallink_ticket without registry-service-v1",
-                {"doc": (lambda _p: {"type": "curator-provider-envelope/2", "direction": "request", "role": "trust-verifier/1", "provider_id": "sl", "operation": "verify-artifact", "operation_id": "a" * 32, "deadline_ms": 5000, "binding": {"request_digest": _with_req_digest("verify-artifact", _p)}, "payload": _p})({"artifact_identity": {"scheme": "sha256", "digest": h_a}, "seallink_ticket": {"type": "seallink-ticket/1", "seallink_spec_version": "1.0.0", "verification_tier": "tier1_chainview", "target_sha256": h_a, "log_id": h_a, "anchor_height": 1, "checkpoint_root": h_a, "ticket_digest": d_a}, "trust_anchors": [{"key_id": "k1", "alg": "ml-dsa-65", "pubkey": kat_m65["pubkey"], "roles": ["release_issuer"]}], "trust_state": {"type": "curator-trust-state/2", "anchor_set_digest": d_a, "log_high_water_marks": [], "durable_closures": []}, "crypto_policy": {"min_suite": "pqc-or-hybrid"}, "now_utc": 1765000100}), "enabled_modules": ["core"]},
-                {"verdict": "refuse", "refusal_code": "MODULE_UNSUPPORTED"}, rule_ids=["CR-WIRE-009", "PR-REGS-001"], positive_control_id="sec-d4-provider-op-trust-verifier-verify-signature-request-valid"),
+        case_fn("sec-d6-wire-step7b-seallink-ticket-module-refused", "wire_validate", "Step 7b refuses MODULE_UNSUPPORTED on TrustVerifierVerifyArtifactRequest carrying seallink_ticket without seallink-artifact-v1",
+                {"doc": (lambda _p: {"type": "curator-provider-envelope/2", "direction": "request", "role": "trust-verifier/1", "provider_id": "sl", "operation": "verify-artifact", "operation_id": "a" * 32, "deadline_ms": 5000, "binding": {"request_digest": _with_req_digest("verify-artifact", _p)}, "payload": _p})({"artifact_identity": {"scheme": "sha256", "digest": h_a}, "seallink_ticket": {"type": "curator-trust-ticket-ref/2", "seallink_spec_version": "1.0.0", "verification_tier": "tier1_chainview", "target_sha256": h_a, "log_id": h_a, "anchor_height": 1, "checkpoint_root": h_a, "ticket_digest": d_a}, "trust_anchors": [{"key_id": "k1", "alg": "ml-dsa-65", "pubkey": kat_m65["pubkey"], "roles": ["release_issuer"]}], "trust_state": {"type": "curator-trust-state/2", "anchor_set_digest": d_a, "log_high_water_marks": [], "durable_closures": []}, "crypto_policy": {"min_suite": "pqc-or-hybrid"}, "now_utc": 1765000100}), "enabled_modules": ["core"]},
+                {"verdict": "refuse", "refusal_code": "MODULE_UNSUPPORTED", "outputs": {"reason": "module_disabled"}}, rule_ids=["CR-WIRE-009", "PR-REGS-001"], positive_control_id="sec-d4-provider-op-trust-verifier-verify-signature-request-valid"),
         case_fn("sec-d6-wire-trust-anchors-inverted-window-refused", "wire_validate", "Step 8 rejects TrustAnchor with not_before_unix > not_after_unix (CRYPTO_KEY_INVALID)",
                 {"doc": {"type": "curator-config-system/2", "knobs": {}, "trust_anchors": [{"key_id": "k1", "alg": "ml-dsa-65", "pubkey": kat_m65["pubkey"], "roles": ["release_issuer"], "not_before_unix": 2000, "not_after_unix": 1000}]}},
                 {"verdict": "refuse", "refusal_code": "CRYPTO_KEY_INVALID"}, rule_ids=["CR-PLCY-010"], positive_control_id="sec-d3-wire-pretty-jcs-lockfile-admit"),
@@ -3648,7 +3641,7 @@ def build_draft6_security_cases(
                 {"verdict": "refuse", "refusal_code": "WIRE_MEMBER"}, rule_ids=["CR-WIRE-009"], positive_control_id="sec-d4-provider-op-trust-verifier-verify-signature-request-valid"),
         case_fn("sec-d6-wire-step7b-trust-ticket-without-registry-module-refused", "wire_validate", "Step 7b refuses MODULE_UNSUPPORTED on TrustVerifierVerifyArtifactRequest carrying ticket without registry-service-v1",
                 {"doc": (lambda _p: {"type": "curator-provider-envelope/2", "direction": "request", "role": "trust-verifier/1", "provider_id": "sl", "operation": "verify-artifact", "operation_id": "a" * 32, "deadline_ms": 5000, "binding": {"request_digest": _with_req_digest("verify-artifact", _p)}, "payload": _p})({"artifact_identity": {"scheme": "sha256", "digest": h_a}, "ticket": tf, "trust_anchors": ta, "trust_state": {"type": "curator-trust-state/2", "anchor_set_digest": d_a, "log_high_water_marks": [], "durable_closures": []}, "crypto_policy": {"min_suite": "pqc-or-hybrid"}, "now_utc": 1765000100}), "enabled_modules": ["core"]},
-                {"verdict": "refuse", "refusal_code": "MODULE_UNSUPPORTED"}, rule_ids=["CR-WIRE-009", "PR-REGS-001"], positive_control_id="sec-d4-provider-op-trust-verifier-verify-signature-request-valid"),
+                {"verdict": "refuse", "refusal_code": "MODULE_UNSUPPORTED", "outputs": {"reason": "module_disabled"}}, rule_ids=["CR-WIRE-009", "PR-REGS-001"], positive_control_id="sec-d4-provider-op-trust-verifier-verify-signature-request-valid"),
         case_fn("sec-d6-wire-lock-duplicate-mcp-name-refused", "wire_validate", "Step 8 rejects curator-lock/2 carrying duplicate MCP resource_id.name (WIRE_MEMBER)",
                 {"doc": _with_lock_digest({
                     **valid_core_lock,

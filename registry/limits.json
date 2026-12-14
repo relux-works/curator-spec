@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Authoritative Numeric Bounds & Resource Limit Registry (SPEC-01, SPEC-02, SPEC-03, SPEC-05, SPEC-06). Every limit carries an explicit unit and scope in metadata; tree byte limits are charged PER MATERIALIZED PATH (never deduplicated by blob OID) and oversized inputs refuse without truncation. Encrypted AES-256-GCM vault entry ciphertext ceiling (max_vault_ciphertext_bytes = 262144 B = 256 KiB) is explicitly distinct from the file_0600 secret-carrier ceiling (max_secret_file_bytes = 65536 B).",
   "protocol": "Curator",
-  "version": "2.0.0-draft.13",
+  "version": "2.0.0-draft.14",
   "limits": {
     "max_encoded_line_bytes": 4094,
     "uds_max_bytes": 96,

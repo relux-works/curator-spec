@@ -1811,8 +1811,8 @@ def _d13_02_wire_gateway_chains_and_schemas(c: _Cases) -> None:
 
     # New CLI envelope verbs + custody_tier / containment_tier / slot_tag diagnostics
     for slug, verb, data in (
-        ("profile-fork", "profile fork", {"scope": "profile", "profile_name": "relux", "slot_tag": "blue", "currentness": "current", "pending_recovery": False, "custody_tier": "tier2_app_bound_keychain", "containment_tier": "tier2_os_sandbox"}),
-        ("profile-slots", "profile slots", {"scope": "profile", "profile_name": "relux", "currentness": "current", "pending_recovery": False}),
+        ("profile-fork", "profile fork", {"scope": "profile", "profile_name": "relux", "slot_tag": "blue", "currentness": "current", "pending_recovery": False}),
+        ("profile-slots", "profile slots", {"profile_name": "relux", "items": [{"slot_tag": "blue", "active": False}]}),
         ("profile-prune-slots", "profile prune-slots", {"scope": "profile", "profile_name": "relux", "currentness": "current", "pending_recovery": False}),
         ("gw-set-secret", "gateway set-secret", {"gateway_id": "corp-llm", "custody_tier": "tier2_app_bound_keychain", "changed": True}),
         ("gw-start", "gateway start", {"gateway_id": "corp-llm", "running": True, "active_holders": 0}),
@@ -1820,7 +1820,7 @@ def _d13_02_wire_gateway_chains_and_schemas(c: _Cases) -> None:
         ("gw-usage", "gateway usage", {"gateway_id": "corp-llm", "request_count": 42, "total_input_tokens": 1200, "total_output_tokens": 350}),
     ):
         env_i = c.inputs(cli_base)
-        env_i["doc"]["spec_version"] = "2.0.0-draft.13"
+        env_i["doc"]["spec_version"] = "2.0.0-draft.14"
         env_i["doc"]["verb"] = verb
         env_i["doc"]["data"] = data
         c.add(
@@ -3757,8 +3757,8 @@ def _d13_06_custody_and_service_broker(c: _Cases) -> None:
 
 
 def _d13_07_seallink_interop(c: _Cases) -> None:
-    """D13-04: seallink_interop (autonomous_invoke, session_open, guardian_intake, sovereign_wallet)."""
-    sl_mods = ["core", "registry-service-v1", "seallink-trust-v1"]
+    """D13-04: seallink_interop (autonomous_invoke and guardian_intake)."""
+    sl_mods = ["core", "seallink-authority-v1"]
 
     # --- 1. autonomous_invoke (Pattern 1 + ward + Depth-2 + Tier-1 ChainView comparison peer) ---
     ai_base = {
@@ -3787,7 +3787,7 @@ def _d13_07_seallink_interop(c: _Cases) -> None:
         "D13-04: Pattern 1 autonomous invocation admits with recipient_auth_proof, recipient_manifest, >=1 comparison peer, TLS SPKI, and verified receipt",
         ai_base,
         runner="profile_gate",
-        module="seallink-trust-v1",
+        module="seallink-authority-v1",
         rules=["PR-SLNK-005"],
         out={"seallink_admitted": True, "action": "autonomous_invoke"},
     )
@@ -3819,11 +3819,11 @@ def _d13_07_seallink_interop(c: _Cases) -> None:
         like=ai_ok,
         out={"seallink_admitted": True, "action": "autonomous_invoke"},
     )
-    # Module closure refusal (missing registry-service-v1!)
+    # Invocation requires its own module, even with a registry.
     c.add(
-        "seallink-module-closure-missing-regsvc-refused",
-        "D13-04: seallink_interop refuses MODULE_UNSUPPORTED when registry-service-v1 prerequisite is absent",
-        dict(ai_base, enabled_modules=["core", "seallink-trust-v1"]),
+        "seallink-invocation-without-authority-refused",
+        "D13-04: seallink_interop refuses MODULE_UNSUPPORTED when the authority module is absent",
+        dict(ai_base, enabled_modules=["core", "registry-service-v1"]),
         like=ai_ok,
         error="MODULE_UNSUPPORTED",
     )
@@ -3852,134 +3852,6 @@ def _d13_07_seallink_interop(c: _Cases) -> None:
             out={"reason": reason},
         )
 
-    # --- 2. session_open (Pattern 2b PR-SLNK-006: open, 4-step extend, close, token_sha256 non-reuse) ---
-    bearer = "1" * 64
-    bearer_sha = _sha(bearer.encode("utf-8"))
-    bearer2 = "2" * 64
-    bearer2_sha = _sha(bearer2.encode("utf-8"))
-    q_tok = {"kind": "seallink/tokens", "resource": "compute:gpu", "unit": "tokens", "window": "session", "limit": 10000}
-    q_cost = {"kind": "seallink/cost", "resource": "compute:gpu", "unit": "usd_micros", "window": "session", "limit": 500000}
-
-    so_open_base = {
-        "op": "seallink_interop",
-        "action": "session_open",
-        "enabled_modules": sl_mods,
-        "session_op": "open",
-        "grant_revocation_mode": "seal",
-        "decision_now": 1765000000,
-        "iat": 1765000000,
-        "exp": 1765003600,
-        "grant_not_after_unix": 1765010000,
-        "slot_binding_matches": True,
-        "target": "compute:gpu",
-        "required_quotas": ["seallink/tokens", "seallink/cost"],
-        "quotas": [q_tok, q_cost],
-        "bearer_token": bearer,
-        "token_sha256": bearer_sha,
-        "historical_token_sha256s": ["9" * 64],
-    }
-    so_ok = c.add(
-        "seallink-session-open-admit",
-        "D13-04: Pattern 2b seallink-session-open/1 op='open' admits valid seal-revoked grant, quotas, and fresh token_sha256",
-        so_open_base,
-        runner="profile_gate",
-        module="seallink-trust-v1",
-        rules=["PR-SLNK-006"],
-        out={"seallink_admitted": True, "action": "session_open"},
-    )
-    so_extend_base = {
-        **so_open_base,
-        "session_op": "extend",
-        "session_id": "slses-1",
-        "current_session_exists": True,
-        "current_session_closed": False,
-        "current_session_exp": 1765001800,
-        "current_session_quotas": [q_tok, q_cost],
-        "opener_seals_intact": True,
-        "member_class_seals_intact": True,
-        "quotas": [dict(q_tok, limit=8000), q_cost],
-        "active_session_token_sha256": bearer_sha,
-        "historical_token_sha256s": [bearer_sha, "9" * 64],
-    }
-    c.add(
-        "seallink-session-extend-nonrotating-active-token-admit",
-        "D13-04: Pattern 2b op='extend' admits non-rotating active token_sha256 with preserved non-widened quota tuples",
-        so_extend_base,
-        like=so_ok,
-        out={"seallink_admitted": True, "action": "session_open"},
-    )
-    c.add(
-        "seallink-session-extend-rotated-fresh-token-admit",
-        "D13-04: Pattern 2b op='extend' admits rotated fresh token_sha256",
-        dict(so_extend_base, bearer_token=bearer2, token_sha256=bearer2_sha),
-        like=so_ok,
-        out={"seallink_admitted": True, "action": "session_open"},
-    )
-    c.add(
-        "seallink-session-close-empty-quotas-admit",
-        "D13-04: Pattern 2b op='close' admits quotas=[] and is exempt from +3600 / not_after_unix",
-        {
-            "op": "seallink_interop",
-            "action": "session_open",
-            "enabled_modules": sl_mods,
-            "session_op": "close",
-            "session_id": "slses-1",
-            "grant_revocation_mode": "seal",
-            "decision_now": 1765020000,
-            "iat": 1765000000,
-            "exp": 1765050000,
-            "grant_not_after_unix": 1765010000,
-            "quotas": [],
-        },
-        like=so_ok,
-        out={"seallink_admitted": True, "action": "session_open"},
-    )
-    # ALL Pattern 2b seallink_session_invalid negatives
-    for slug, base_d, mut in (
-        ("open-has-session-id", so_open_base, {"session_id": "slses-1"}),
-        ("open-non-seal-revocation", so_open_base, {"grant_revocation_mode": "window_only"}),
-        ("open-exp-over-3600", so_open_base, {"exp": 1765003601}),
-        ("open-exp-over-not-after", so_open_base, {"grant_not_after_unix": 1765002000}),
-        ("open-iat-in-future", so_open_base, {"iat": 1765000001}),
-        ("open-slot-binding-mismatch", so_open_base, {"slot_binding_matches": False}),
-        ("open-missing-required-quota", so_open_base, {"quotas": [q_tok]}),
-        ("open-resource-ne-target", so_open_base, {"quotas": [dict(q_tok, resource="compute:other"), q_cost]}),
-        ("open-historical-token-reuse", so_open_base, {"bearer_token": "9" * 64, "token_sha256": _sha(b"9" * 64), "historical_token_sha256s": [_sha(b"9" * 64)]}),
-        ("open-token-sha-mismatch", so_open_base, {"token_sha256": "0" * 64}),
-        ("extend-missing-session-id", so_extend_base, {"session_id": None}),
-        ("extend-session-not-found", so_extend_base, {"current_session_exists": False}),
-        ("extend-session-closed", so_extend_base, {"current_session_closed": True}),
-        ("extend-session-expired", so_extend_base, {"current_session_exp": 1765000000}),
-        ("extend-drops-quota-tuple", so_extend_base, {"quotas": [q_tok]}),
-        ("extend-widens-quota-ceiling", so_extend_base, {"quotas": [dict(q_tok, limit=10001), q_cost]}),
-        ("extend-reuses-older-token", so_extend_base, {"bearer_token": bearer2, "token_sha256": bearer2_sha, "historical_token_sha256s": [bearer_sha, bearer2_sha]}),
-        ("close-nonempty-quotas", {**so_open_base, "session_op": "close", "session_id": "slses-1", "quotas": [q_tok]}, {}),
-        ("close-missing-session-id", {**so_open_base, "session_op": "close", "quotas": []}, {}),
-    ):
-        d = copy.deepcopy(base_d)
-        for k, v in mut.items():
-            if v is None:
-                d.pop(k, None)
-            else:
-                d[k] = v
-        c.add(
-            f"seallink-session-{slug}-refused",
-            f"D13-04: Pattern 2b session_open rejects {slug} with DELEGATION_VERIFICATION_FAILED (seallink_session_invalid)",
-            d,
-            like=so_ok,
-            error="DELEGATION_VERIFICATION_FAILED",
-            out={"reason": "seallink_session_invalid"},
-        )
-    for slug, key in (("extend-opener-seal-revoked", "opener_seals_intact"), ("extend-member-seal-revoked", "member_class_seals_intact")):
-        c.add(
-            f"seallink-session-{slug}-refused",
-            f"D13-04: Pattern 2b op='extend' Step 2 seal revocation ({slug}) refuses DELEGATION_VERIFICATION_FAILED (delegation_revoked)",
-            dict(so_extend_base, **{key: False}),
-            like=so_ok,
-            error="DELEGATION_VERIFICATION_FAILED",
-            out={"reason": "delegation_revoked"},
-        )
-
     # --- 3. guardian_intake (stateful strict_drop + BUG-001 settlement_replay_or_orphan) ---
     gi_base = {
         "op": "seallink_interop",
@@ -4004,7 +3876,7 @@ def _d13_07_seallink_interop(c: _Cases) -> None:
         "D13-04: Stateful guardian_intake admits strict_drop effect_grant with FencedJournal, CAS witness, comparison peer, and BIP-340 receipt omitting alg",
         gi_base,
         runner="profile_gate",
-        module="seallink-trust-v1",
+        module="seallink-authority-v1",
         rules=["PR-SLNK-005"],
         out={"seallink_admitted": True, "action": "guardian_intake", "receipt_alg_omitted": True},
     )
@@ -4038,40 +3910,6 @@ def _d13_07_seallink_interop(c: _Cases) -> None:
             error="DELEGATION_VERIFICATION_FAILED",
             out={"reason": reason},
         )
-
-    # --- 4. sovereign_wallet (PR-SLNK-007) ---
-    sw_ok = c.add(
-        "seallink-sovereign-wallet-12steps-admit",
-        "D13-04: Sovereign local wallet (PR-SLNK-007) admits independent all-12-steps execution without bearer sessions",
-        {
-            "op": "seallink_interop",
-            "action": "sovereign_wallet",
-            "enabled_modules": sl_mods,
-            "is_bearer_session": False,
-            "all_12_steps_local": True,
-            "comparison_peer_count": 1,
-        },
-        runner="profile_gate",
-        module="seallink-trust-v1",
-        rules=["PR-SLNK-007"],
-        out={"seallink_admitted": True, "action": "sovereign_wallet"},
-    )
-    c.add(
-        "seallink-sovereign-wallet-bearer-refused",
-        "D13-04: Sovereign local wallet forbids bearer sessions (seallink_session_invalid)",
-        {**c.inputs(sw_ok), "is_bearer_session": True},
-        like=sw_ok,
-        error="DELEGATION_VERIFICATION_FAILED",
-        out={"reason": "seallink_session_invalid"},
-    )
-    c.add(
-        "seallink-sovereign-wallet-incomplete-steps-refused",
-        "D13-04: Sovereign local wallet refuses delegating away any of the 12 verification steps",
-        {**c.inputs(sw_ok), "all_12_steps_local": False},
-        like=sw_ok,
-        error="DELEGATION_VERIFICATION_FAILED",
-        out={"reason": "delegation_missing"},
-    )
 
 
 def _d13_08_boundary_and_mutation_killers(c: _Cases) -> None:
@@ -4167,6 +4005,12 @@ def _d13_08_boundary_and_mutation_killers(c: _Cases) -> None:
     sbrk_acq_ok = "d13-wire-sbrk-acquire-req-admit"
     for bk in ("tool_auth_gateway", "seallink_invocation_broker", "signing_broker", "mcp_bridge", "mailbox_gateway", "external_broker"):
         inp = c.inputs(sbrk_acq_ok)
+        if bk == "seallink_invocation_broker":
+            inp["enabled_modules"] += ["custody-signer-v1", "seallink-authority-v1"]
+        elif bk == "signing_broker":
+            inp["enabled_modules"].append("custody-signer-v1")
+        elif bk == "mcp_bridge":
+            inp["enabled_modules"].append("mcp-v1")
         inp["doc"]["payload"]["broker_kind"] = bk
         inp["doc"] = _request(inp["doc"])
         c.add(
@@ -4984,7 +4828,7 @@ def _d13_08_boundary_and_mutation_killers(c: _Cases) -> None:
         error="TRANSPORT_ENDPOINT_DENIED",
     )
 
-    # SealLink boundary killers (transport_binding, ward group, exp boundaries, quota unit/window mutation, guardian live_revision & raw_message)
+    # SealLink boundary killers (transport_binding, ward group, guardian live_revision & raw_message)
     ai_ok = "d13-seallink-autonomous-invoke-admit"
     c.add(
         "seallink-auto-transport-binding-admit",
@@ -5013,26 +4857,6 @@ def _d13_08_boundary_and_mutation_killers(c: _Cases) -> None:
             out={"reason": "delegation_missing"},
         )
 
-    so_ok = "d13-seallink-session-open-admit"
-    so_ext_inp = c.inputs("d13-seallink-session-extend-nonrotating-active-token-admit")
-    q_tok = so_ext_inp["current_session_quotas"][0]
-    q_cost = so_ext_inp["current_session_quotas"][1]
-    c.add(
-        "seallink-session-extend-mutated-window-refused",
-        "D13-04: Pattern 2b op='extend' mutating quota tuple window refuses seallink_session_invalid",
-        dict(so_ext_inp, quotas=[dict(q_tok, window="daily"), q_cost]),
-        like=so_ok,
-        error="DELEGATION_VERIFICATION_FAILED",
-        out={"reason": "seallink_session_invalid"},
-    )
-    c.add(
-        "seallink-session-extend-adds-unauthorized-quota-refused",
-        "D13-04: Pattern 2b op='extend' adding unauthorized extra quota tuple refuses seallink_session_invalid",
-        dict(so_ext_inp, quotas=[q_tok, q_cost, {"kind": "seallink/extra", "resource": "compute:gpu", "unit": "calls", "window": "session", "limit": 10}]),
-        like=so_ok,
-        error="DELEGATION_VERIFICATION_FAILED",
-        out={"reason": "seallink_session_invalid"},
-    )
     gi_ok = "d13-seallink-guardian-intake-strict-drop-admit"
     for slug, key in (("live-revision", "live_revision_matches"), ("raw-message-digest", "raw_message_digest_matches")):
         c.add(
@@ -5614,41 +5438,6 @@ def _d13_09_mutation_snipers(c: _Cases) -> None:
         out={"broker_admitted": True, "action": "authorize_broker"},
     )
 
-    # seallink_interop session_open: missing/revoked/expired grant, zero-limit quota, duplicate extend tuple
-    so_ok = "d13-seallink-session-open-admit"
-    for slug, mut, reason in (
-        ("grant-missing", {"grant_present": False}, "delegation_missing"),
-        ("grant-revoked", {"grant_revoked": True}, "delegation_revoked"),
-        ("grant-expired", {"decision_now": 1765010000, "exp": 1765010100}, "delegation_expired"),
-    ):
-        c.add(
-            f"seallink-session-open-{slug}-refused",
-            f"D13-04: Pattern 2b session_open rejects {slug} with DELEGATION_VERIFICATION_FAILED ({reason})",
-            dict(c.inputs(so_ok), **mut),
-            like=so_ok,
-            error="DELEGATION_VERIFICATION_FAILED",
-            out={"reason": reason},
-        )
-    so_zero_lim = c.inputs(so_ok)
-    so_zero_lim["quotas"][0]["limit"] = 0
-    c.add(
-        "seallink-session-open-zero-limit-quota-admit",
-        "D13-04: Pattern 2b session_open admits non-negative limit=0 quota boundary",
-        so_zero_lim,
-        like=so_ok,
-        out={"seallink_admitted": True, "action": "session_open"},
-    )
-    so_ext_dup = c.inputs("d13-seallink-session-extend-nonrotating-active-token-admit")
-    so_ext_dup["quotas"].append(dict(so_ext_dup["quotas"][0]))
-    c.add(
-        "seallink-session-extend-dup-quota-tuple-refused",
-        "D13-04: Pattern 2b op='extend' rejects duplicate quota tuple with seallink_session_invalid",
-        so_ext_dup,
-        like=so_ok,
-        error="DELEGATION_VERIFICATION_FAILED",
-        out={"reason": "seallink_session_invalid"},
-    )
-
     # policy_eval system_policy_layer sandboxed_bypass branches
     spl_sb_ok = "d13-pe-spl-sandboxed-bypass-valid-admit"
     for slug, mut, reason in (
@@ -5783,15 +5572,15 @@ def _d13_10_adversarial_audit_pocs(c: _Cases) -> None:
         "log_id": "11" * 32,
         "reason": "compromised_key",
         "state_seq": 1,
-        "type": "seallink-log-revocation/1",
+        "type": "curator-registry-log-revocation/2",
     }
     rev_valid_b64 = _b64_std(_canonical(rev_valid))
-    rev_pre = pqc.h_tag512("seallink-log-revocation/1", _canonical(rev_valid)).hex()
+    rev_pre = pqc.h_tag512("curator-registry-log-revocation/2", _canonical(rev_valid)).hex()
     sl_inv_valid = {"type": "seallink-invocation/1", "action": "compute"}
     sl_inv_b64 = _b64_std(_canonical(sl_inv_valid))
     sl_inv_pre = pqc.h_tag("seallink-invocation/1", _canonical(sl_inv_valid)).hex()
 
-    # Wire positives for curator_v2 (direct schema curator-skill/2 + wrapped #/$defs PQ L2 seallink-log-revocation/1)
+    # Wire positives for curator_v2 (direct schema curator-skill/2 + wrapped #/$defs PQ L2 curator-registry-log-revocation/2)
     cs_wire_base = "d13-wire-cs-sign-seallink-bip340-req-admit"
     cs_cur_skill = c.inputs(cs_wire_base)
     cs_cur_skill["doc"]["payload"].update(
@@ -5816,25 +5605,25 @@ def _d13_10_adversarial_audit_pocs(c: _Cases) -> None:
     cs_cur_rev = copy.deepcopy(cs_cur_skill)
     cs_cur_rev["doc"]["payload"].update(
         {
-            "key_id": "notary-pq-1",
-            "key_role": "notary",
-            "object_type": "seallink-log-revocation/1",
+            "key_id": "revoker-pq-1",
+            "key_role": "revocation_authority",
+            "object_type": "curator-registry-log-revocation/2",
             "jcs_payload_b64": rev_valid_b64,
-            "domain_separator": "seallink-v1",
+            "domain_separator": "curator-v2",
             "preimage_mode": "h_tag512_64",
         }
     )
     cs_cur_rev["doc"] = _request(cs_cur_rev["doc"])
     cs_cur_rev_ok = c.add(
         "wire-cs-sign-curator-v2-seallink-revocation-req-admit",
-        "D13-03 HIGH-01: custody-signer/1 sign request admits curator_v2 ml-dsa-65 for wrapped PQ L2 seallink-log-revocation/1 payload",
+        "D13-03 HIGH-01: custody-signer/1 sign request admits curator_v2 ml-dsa-65 for wrapped PQ L2 curator-registry-log-revocation/2 payload",
         cs_cur_rev,
         like=cs_cur_skill_ok,
     )
     # Wire schema-invalid payload PoCs (direct & wrapped #/$defs) + non-object JSON
     for slug, base_id, bad_b64, err in (
         ("invalid-skill-payload", cs_cur_skill_ok, _b64_std(_canonical({"type": "curator-skill/2"})), "WIRE_MEMBER"),
-        ("invalid-revocation-payload", cs_cur_rev_ok, _b64_std(_canonical({"type": "seallink-log-revocation/1"})), "WIRE_MEMBER"),
+        ("invalid-revocation-payload", cs_cur_rev_ok, _b64_std(_canonical({"type": "curator-registry-log-revocation/2"})), "WIRE_MEMBER"),
         ("non-object-json-payload", cs_wire_base, _b64_std(b"[]"), "WIRE_JSON"),
     ):
         bad = c.inputs(base_id)
@@ -5850,7 +5639,7 @@ def _d13_10_adversarial_audit_pocs(c: _Cases) -> None:
     # Wire cross-profile smuggling attacks (CustodySignerSignRequest.allOf -> WIRE_MEMBER, semantic alg -> CUSTODY_CALLER_UNAUTHORIZED)
     for slug, base_id, mut, err in (
         ("seallink-v1-forbids-curator-skill", cs_wire_base, {"object_type": "curator-skill/2", "jcs_payload_b64": skill_valid_b64}, "WIRE_MEMBER"),
-        ("seallink-v1-forbids-pq-revocation", cs_wire_base, {"object_type": "seallink-log-revocation/1", "jcs_payload_b64": rev_valid_b64}, "WIRE_MEMBER"),
+        ("seallink-v1-forbids-pq-revocation", cs_wire_base, {"object_type": "curator-registry-log-revocation/2", "jcs_payload_b64": rev_valid_b64}, "WIRE_MEMBER"),
         ("seallink-v1-bad-domain-sep", cs_wire_base, {"domain_separator": "curator-v2"}, "WIRE_MEMBER"),
         ("seallink-v1-bad-preimage-mode", cs_wire_base, {"preimage_mode": "h_tag512_64"}, "WIRE_MEMBER"),
         ("curator-v2-forbids-seallink-invocation", cs_cur_skill_ok, {"object_type": "seallink-invocation/1", "jcs_payload_b64": sl_inv_b64}, "WIRE_MEMBER"),
@@ -5886,24 +5675,24 @@ def _d13_10_adversarial_audit_pocs(c: _Cases) -> None:
     pg_cur_rev.pop("allowed_object_types", None)
     pg_cur_rev.update(
         {
-            "key_role": "notary",
-            "request_key_role": "notary",
-            "request_object_type": "seallink-log-revocation/1",
+            "key_role": "revocation_authority",
+            "request_key_role": "revocation_authority",
+            "request_object_type": "curator-registry-log-revocation/2",
             "jcs_payload_b64": rev_valid_b64,
-            "domain_separator": "seallink-v1",
+            "domain_separator": "curator-v2",
             "preimage_mode": "h_tag512_64",
         }
     )
     pg_cur_rev_ok = c.add(
         "custody-sign-curator-v2-seallink-revocation-admit",
-        "D13-03 HIGH-01: custody_signer sign admits curator_v2 ml-dsa-65 on wrapped PQ L2 seallink-log-revocation/1 without allowed_object_types",
+        "D13-03 HIGH-01: custody_signer sign admits curator_v2 ml-dsa-65 on wrapped PQ L2 curator-registry-log-revocation/2 without allowed_object_types",
         pg_cur_rev,
         like=pg_cur_base,
         out={"sign_admitted": True, "profile": "curator_v2", "preimage_digest": rev_pre, "preimage_bytes": 64, "alg": "ml-dsa-65"},
     )
     for slug, base_id, mut in (
         ("seallink-v1-curator-skill-no-allowlist", pg_sl_noal_ok, {"request_object_type": "curator-skill/2", "jcs_payload_b64": skill_valid_b64}),
-        ("seallink-v1-pq-revocation-no-allowlist", pg_sl_noal_ok, {"request_object_type": "seallink-log-revocation/1", "jcs_payload_b64": rev_valid_b64}),
+        ("seallink-v1-pq-revocation-no-allowlist", pg_sl_noal_ok, {"request_object_type": "curator-registry-log-revocation/2", "jcs_payload_b64": rev_valid_b64}),
         ("seallink-v1-wrong-domain-sep", pg_sl_noal_ok, {"domain_separator": "curator-v2"}),
         ("seallink-v1-wrong-preimage-mode", pg_sl_noal_ok, {"preimage_mode": "h_tag512_64"}),
         ("curator-v2-seallink-invocation-no-allowlist", pg_cur_rev_ok, {"request_object_type": "seallink-invocation/1", "jcs_payload_b64": sl_inv_b64}),

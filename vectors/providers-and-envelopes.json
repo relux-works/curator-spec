@@ -325,6 +325,43 @@
       "runner": "provider_gate"
     },
     {
+      "case_id": "d14a-03-host-frame-exact",
+      "conformance_class": "core-launch",
+      "description": "Client validates a bounded frame and exact ordered argv before host operation",
+      "expected": {
+        "outputs": {
+          "argv_exact": true,
+          "idempotent_replay": false
+        },
+        "refusal_code": null,
+        "verdict": "admit"
+      },
+      "inputs": {
+        "executed_argv": [
+          "claude",
+          "--a",
+          "--b"
+        ],
+        "op": "host_client_frame",
+        "payload_bytes": 512,
+        "recorded_argv": [
+          "claude",
+          "--a",
+          "--b"
+        ]
+      },
+      "module": "core",
+      "platforms": [
+        "linux",
+        "darwin",
+        "windows"
+      ],
+      "rule_ids": [
+        "CR-PROV-008"
+      ],
+      "runner": "provider_gate"
+    },
+    {
       "case_id": "session-host-refuse-payload-over-64kib",
       "conformance_class": "core-launch",
       "description": "session-host/1 message exceeding 64 KiB cap refuses WIRE_SIZE (HARVEST-CURATOR-RUN A2)",
@@ -336,7 +373,7 @@
         "executed_argv": [
           "a"
         ],
-        "op": "session_host_op",
+        "op": "host_client_frame",
         "payload_bytes": 65537,
         "recorded_argv": [
           "a"
@@ -348,7 +385,7 @@
         "darwin",
         "windows"
       ],
-      "positive_control_id": "session-host-admit-exact-launch",
+      "positive_control_id": "d14a-03-host-frame-exact",
       "rule_ids": [
         "CR-PROV-002",
         "CR-PROV-008"
@@ -357,7 +394,7 @@
     },
     {
       "case_id": "session-host-refuse-missing-frozen-capability",
-      "conformance_class": "core-launch",
+      "conformance_class": "optional-module",
       "description": "Session operation requiring capability absent from frozen set refuses SESSION_CAPABILITY_MISSING",
       "expected": {
         "refusal_code": "SESSION_CAPABILITY_MISSING",
@@ -377,7 +414,7 @@
         ],
         "required_capability": "process-observation/1"
       },
-      "module": "core",
+      "module": "session-host-v1",
       "platforms": [
         "linux",
         "darwin",
@@ -385,13 +422,14 @@
       ],
       "positive_control_id": "session-host-admit-exact-launch",
       "rule_ids": [
-        "CR-PROV-008"
+        "CR-PROV-008",
+        "PR-SESS-002"
       ],
       "runner": "provider_gate"
     },
     {
       "case_id": "session-host-idempotent-replay-same-digest",
-      "conformance_class": "core-launch",
+      "conformance_class": "optional-module",
       "description": "Replaying same operation_id with identical JCS digest returns idempotent replay (R11)",
       "expected": {
         "outputs": {
@@ -412,20 +450,21 @@
         ],
         "request_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
       },
-      "module": "core",
+      "module": "session-host-v1",
       "platforms": [
         "linux",
         "darwin",
         "windows"
       ],
       "rule_ids": [
-        "CR-PROV-008"
+        "CR-PROV-008",
+        "PR-SESS-002"
       ],
       "runner": "provider_gate"
     },
     {
       "case_id": "session-host-refuse-operation-id-digest-conflict",
-      "conformance_class": "core-launch",
+      "conformance_class": "optional-module",
       "description": "Replaying same operation_id with different JCS digest refuses SESSION_OPERATION_CONFLICT (R11)",
       "expected": {
         "refusal_code": "SESSION_OPERATION_CONFLICT",
@@ -443,7 +482,7 @@
         ],
         "request_digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
       },
-      "module": "core",
+      "module": "session-host-v1",
       "platforms": [
         "linux",
         "darwin",
@@ -451,7 +490,8 @@
       ],
       "positive_control_id": "session-host-idempotent-replay-same-digest",
       "rule_ids": [
-        "CR-PROV-008"
+        "CR-PROV-008",
+        "PR-SESS-002"
       ],
       "runner": "provider_gate"
     },
@@ -469,7 +509,7 @@
           "--b",
           "--a"
         ],
-        "op": "session_host_op",
+        "op": "host_client_frame",
         "payload_bytes": 512,
         "recorded_argv": [
           "claude",
@@ -483,7 +523,7 @@
         "darwin",
         "windows"
       ],
-      "positive_control_id": "session-host-admit-exact-launch",
+      "positive_control_id": "d14a-03-host-frame-exact",
       "rule_ids": [
         "CR-PROV-008"
       ],
@@ -491,7 +531,7 @@
     },
     {
       "case_id": "session-host-admit-exact-launch",
-      "conformance_class": "core-launch",
+      "conformance_class": "optional-module",
       "description": "Exact-argv session-host/1 launch within 64 KiB cap and frozen capabilities admitted",
       "expected": {
         "outputs": {
@@ -520,14 +560,15 @@
         ],
         "required_capability": "launch-exact"
       },
-      "module": "core",
+      "module": "session-host-v1",
       "platforms": [
         "linux",
         "darwin",
         "windows"
       ],
       "rule_ids": [
-        "CR-PROV-008"
+        "CR-PROV-008",
+        "PR-SESS-002"
       ],
       "runner": "provider_gate"
     },
@@ -748,7 +789,7 @@
     },
     {
       "case_id": "session-host-refuse-stale-fencing-token",
-      "conformance_class": "core-launch",
+      "conformance_class": "optional-module",
       "description": "Mutating host deliver/1 with stale fencing_token refuses LEASE_CONFLICT",
       "expected": {
         "refusal_code": "LEASE_CONFLICT",
@@ -766,7 +807,7 @@
           "claude"
         ]
       },
-      "module": "core",
+      "module": "session-host-v1",
       "platforms": [
         "linux",
         "darwin",
@@ -774,7 +815,8 @@
       ],
       "positive_control_id": "session-host-admit-exact-launch",
       "rule_ids": [
-        "CR-PROV-008"
+        "CR-PROV-008",
+        "PR-SESS-002"
       ],
       "runner": "provider_gate"
     },
@@ -1031,5 +1073,5 @@
   ],
   "protocol": "Curator",
   "suite": "providers-and-envelopes",
-  "version": "2.0.0-draft.13"
+  "version": "2.0.0-draft.14"
 }

@@ -1,10 +1,10 @@
 # PROFILE-model-fetcher-v1: Zero-Trust Model Weight Acquisition, Confinement & Content-Addressed Model Store
 
-- **Version:** `2.0.0-draft.13`
+- **Version:** `2.0.0-draft.14`
 - **Status:** `decided`
 - **Module ID:** `model-fetcher-v1` (registered in [`registry/modules.json`](../registry/modules.json))
 - **Provider Role:** `model-fetcher/1` (9th registered role in [`registry/provider-roles.json`](../registry/provider-roles.json))
-- **Normative Dependencies:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-02`](../spec/SPEC-02-manifests-and-scopes.md), [`SPEC-03`](../spec/SPEC-03-state-locks-and-store.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md), [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md), [`SPEC-07`](../spec/SPEC-07-cli-contract.md)
+- **Related specifications:** [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-02`](../spec/SPEC-02-manifests-and-scopes.md), [`SPEC-03`](../spec/SPEC-03-state-locks-and-store.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md), [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md), [`SPEC-07`](../spec/SPEC-07-cli-contract.md)
 
 ---
 

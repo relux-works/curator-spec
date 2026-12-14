@@ -1,10 +1,12 @@
 # PROFILE-custody-signer-v1: Five-Tier Key Custody, Crash-Safe Envelope Vault & Isolated Cryptographic Signer
 
-- **Version:** `2.0.0-draft.13`
+- **Version:** `2.0.0-draft.14`
 - **Status:** `decided`
 - **Module ID:** `custody-signer-v1` (registered in [`registry/modules.json`](../registry/modules.json))
 - **Provider Role:** `custody-signer/1` (11th registered role in [`registry/provider-roles.json`](../registry/provider-roles.json))
-- **Normative Dependencies:** [`SPEC-00`](../spec/SPEC-00-architecture.md), [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-03`](../spec/SPEC-03-state-locks-and-store.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md), [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md), [`SPEC-07`](../spec/SPEC-07-cli-contract.md), [`PROFILE-seallink-trust-v1`](PROFILE-seallink-trust-v1.md), [`PROFILE-legacy-ecc-v1`](PROFILE-legacy-ecc-v1.md), [`PROFILE-service-broker-v1`](PROFILE-service-broker-v1.md)
+- **Related specifications:** [`SPEC-00`](../spec/SPEC-00-architecture.md), [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-03`](../spec/SPEC-03-state-locks-and-store.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md), [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md), [`SPEC-07`](../spec/SPEC-07-cli-contract.md), [`PROFILE-seallink-authority-v1`](PROFILE-seallink-authority-v1.md), [`PROFILE-legacy-ecc-v1`](PROFILE-legacy-ecc-v1.md), [`PROFILE-service-broker-v1`](PROFILE-service-broker-v1.md)
+
+Dependency links are informational unless named in the registries. The role's own module gates every operation. Only `service-broker/1 acquire-endpoint` with `broker_kind == "seallink_invocation_broker"` additionally requires `custody-signer-v1` and `seallink-authority-v1`. A `tool_auth_gateway` request needs neither. The classical draft.27 `seallink_v1` compatibility profile is explicit. A well-formed `seallink_v2` signing request MUST refuse `MODULE_UNSUPPORTED` with `reason: "module_unimplemented"`, without accessing a key, opening an endpoint or falling back.
 
 ---
 
@@ -99,9 +101,10 @@ This profile specifies Curator v2's five-tier key custody taxonomy (`security.mi
        - `ed25519`,
        - `ssh-ed25519` *(OpenSSH SSHSIG namespace `"seallink-v1"`)*,
        - optional WebAuthn/FIDO2 `fido2-es256` and `fido2-eddsa`, carrying exact SealLink parameters **`rp_id`** and **`presence`** (`"up" | "uv"`) and returning **`authenticator_data_hex`** and **`client_data_hex`**.
-     - Computes the exact **32-byte** tagged digest `H_tag(payload.type, UTF8(JCS(payload)))` for invocation, session, and receipt payloads, and computes the separate **slot-bound preimage** for guardian approvals (`PROFILE-seallink-trust-v1`).
+     - Computes the exact **32-byte** tagged digest `H_tag(payload.type, UTF8(JCS(payload)))` for invocation, session, and receipt payloads, and computes the separate **slot-bound preimage** for guardian approvals (`PROFILE-seallink-authority-v1`).
      - Keys scoped to `profile: "seallink_v1"` MUST NEVER sign Curator v2 artifact, release, qualification, or Git objects (`CUSTODY_CALLER_UNAUTHORIZED`, `reason: "signer_profile_role_mismatch"`).
   2. **`profile: "curator_v2"` (Curator PQC Artifact & Git Trust):**
+     - Sign Curator registry records only in the `curator-v2` domain using the release issuer, notary or revocation authority role respectively. Both log-state record families require `revocation_authority`. Never use the Git preimage for a registry record. Reject a request to turn an unsigned local ticket reference into signed trust evidence.
      - Preserves 64-byte **`H_tag512`** (`signing_digest_512`) and ALL **7 MTI algorithms** (`ml-dsa-44`, `ml-dsa-65`, `ml-dsa-87`, `slh-dsa-sha2-128s`, `slh-dsa-sha2-192s`, `p256+ml-dsa-65`, `ssh-mldsa44-ed25519`) plus Git SSHSIG (`domain_separator: "git"`).
      - Standalone classical `ed25519` / `ssh-ed25519` stays restricted strictly to `legacy-ecc-v1` under `crypto.min_suite == "transitional"`; `bip340` is unconditionally forbidden under `profile: "curator_v2"` (`CRYPTO_ALG_UNSUPPORTED` / `CUSTODY_CALLER_UNAUTHORIZED`, `reason: "signer_profile_role_mismatch"`).
 
@@ -109,7 +112,7 @@ This profile specifies Curator v2's five-tier key custody taxonomy (`security.mi
 
 ## 5. Exact Refusal Precedence Order
 
-1. `MODULE_UNSUPPORTED` — `custody-signer-v1` disabled.
+1. `MODULE_UNSUPPORTED` — a recognized reserved profile uses `module_unimplemented`. An otherwise supported request to a disabled module uses `module_disabled`. An enabled but unreachable credential channel uses `CREDENTIAL_CHANNEL_UNAVAILABLE`.
 2. `WIRE_NOT_CANONICAL` / `WIRE_MEMBER` / `WIRE_SIZE` / `RESOURCE_LIMIT_EXCEEDED` — malformed `custody-signer/1` envelope, missing explicit `profile`, invalid `jcs_payload_b64` for `object_type`, raw-hash signing attempt, or vault ciphertext exceeding `max_vault_ciphertext_bytes` (`262144` bytes).
 3. `CUSTODY_TIER_INSUFFICIENT` — `provider_below_min_custody_tier` or `tier1_5_refused_for_tier2_floor` when realized custody tier is below effective `security.min_custody_tier`.
 4. `CUSTODY_CALLER_UNAUTHORIZED` — `caller_signature_invalid`, `caller_debugged_or_unhardened`, `caller_peer_cred_mismatch`, `signer_profile_role_mismatch`, or `signer_policy_unauthorized`.

@@ -10,3 +10,5 @@ All 8 Core normative chapters (`SPEC-00`..`SPEC-07`):
 - [`SPEC-05-providers-and-drivers.md`](SPEC-05-providers-and-drivers.md) — Bundled vs. External Custody, Uniform `curator-provider-envelope/2`, Core ↔ Provider Authority Matrix & All 12 Provider Roles
 - [`SPEC-06-homes-generations-and-run.md`](SPEC-06-homes-generations-and-run.md) — Managed Homes, Immutable Generations, Core `env materialize`, CoW Worktrees, Credentials, Gateway Contract A, Two-Phase Leases & `plan`/`exec`/`run`/`resume`
 - [`SPEC-07-cli-contract.md`](SPEC-07-cli-contract.md) — Canonical Verb Grammar, `--json` Envelope, Claims Registry, Non-Interactive Contract, Tab Completion, Child Exit Propagation & Zero-Write Read-Only Laws
+
+The [launcher portability contract](PORTABILITY-launchers.md) specifies the exact qualified POSIX and Windows templates for project exports and immutable generations.

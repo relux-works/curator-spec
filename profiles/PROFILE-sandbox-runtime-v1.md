@@ -1,10 +1,10 @@
 # PROFILE-sandbox-runtime-v1: Orthogonal Tier 2 OS Sandbox, Containment Policy & Autonomous Sandboxed Bypass
 
-- **Version:** `2.0.0-draft.13`
+- **Version:** `2.0.0-draft.14`
 - **Status:** `decided`
 - **Module ID:** `sandbox-runtime-v1` (registered in [`registry/modules.json`](../registry/modules.json))
 - **Provider Role:** `sandbox-runtime/1` (10th registered role in [`registry/provider-roles.json`](../registry/provider-roles.json))
-- **Normative Dependencies:** [`SPEC-00`](../spec/SPEC-00-architecture.md), [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md), [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md), [`SPEC-06`](../spec/SPEC-06-homes-generations-and-run.md), [`SPEC-07`](../spec/SPEC-07-cli-contract.md), [`PROFILE-harness-qualification-v1`](PROFILE-harness-qualification-v1.md), [`PROFILE-network-gateway-v1`](PROFILE-network-gateway-v1.md), [`PROFILE-service-broker-v1`](PROFILE-service-broker-v1.md)
+- **Related specifications:** [`SPEC-00`](../spec/SPEC-00-architecture.md), [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md), [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md), [`SPEC-06`](../spec/SPEC-06-homes-generations-and-run.md), [`SPEC-07`](../spec/SPEC-07-cli-contract.md), [`PROFILE-harness-qualification-v1`](PROFILE-harness-qualification-v1.md), [`PROFILE-network-gateway-v1`](PROFILE-network-gateway-v1.md), [`PROFILE-service-broker-v1`](PROFILE-service-broker-v1.md)
 
 ---
 
@@ -31,7 +31,7 @@ This profile specifies Curator v2's orthogonal Tier 2 OS process sandbox (`sandb
 | **`tier1_cooperative`** | Cooperative proxy/harness flags without OS sandbox | Harness-level route and path discipline. | Compromised agent or child shell can bypass flags, read host files, or dial arbitrary external networks. |
 | **`tier2_os_sandbox` (macOS `sandbox-exec`)** | Qualified best-available macOS Seatbelt profile gated per macOS release in CI | Default-deny network except explicit `allowed_endpoints[]`; blocks sibling `process-info*` and `KERN_PROCARGS2` (`[1, 49, pid]`) via `(deny sysctl-read)` + closed safe allowlist; narrows `/opt/homebrew`; enforces post-RW last-match-wins `(deny file-write*)` on nested managed RO paths and `.git` metadata/hooks/config; confines RO harness projections strictly to `SESSION_PROJECTION_RO`. | Shares host kernel and OS UID; Apple Seatbelt profile syntax is platform-private and requires per-release CI re-qualification; does not defend against macOS kernel exploits or hardware side channels (`tier3_microvm` is the long-term path). |
 | **`tier2_os_sandbox` (Linux `bwrap`)** | Unprivileged Linux user/mount/PID/net namespaces (`--unshare-all --die-with-parent --new-session --cap-drop ALL --proc /proc --dev /dev`) | Kernel-enforced mount/PID/network namespace isolation; zero ambient capabilities; `.git` mountpoint pin before `.git/hooks`/`.git/config` `--ro-bind`; post-RW `--ro-bind` of nested managed RO files; persistent `PR_SET_DUMPABLE=0` init-shim bridging in-netns `127.0.0.1:<p>` strictly to `0700` host UDS dir `/run/curator/endpoints/*.sock`; host `SO_PEERPIDFD`/`SO_PEERCRED` peer verification. | Shares host Linux kernel; does not defend against host kernel privilege-escalation vulnerabilities (`tier3_microvm` long-term path). |
-| **`tier2_os_sandbox` (Windows)** | Windows host (`2.0.0-draft.13`) | Fails closed before launch (`CONTAINMENT_UNAVAILABLE`, `reason: "sandbox_platform_unsupported"`). | No Tier 2 Windows backend is admitted in `2.0.0-draft.13`. |
+| **`tier2_os_sandbox` (Windows)** | Windows host (`2.0.0-draft.14`) | Fails closed before launch (`CONTAINMENT_UNAVAILABLE`, `reason: "sandbox_platform_unsupported"`). | No Tier 2 Windows backend is admitted in `2.0.0-draft.14`. |
 | **`tier3_microvm`** | Hardware-virtualized microVM (long-term path) | Separate guest kernel, virtual memory boundary, and `vsock`-mediated broker channels. | Host hypervisor or custody-host root compromise. |
 
 ---

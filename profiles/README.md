@@ -4,6 +4,8 @@ Standard Profiles extend Curator Core (`spec/SPEC-00..07`) with optional, domain
 
 ---
 
+The related-specification links are reading aids. Only the unconditional and operation-dependent edges in [the module registry](../registry/modules.json) create module requirements.
+
 ## Profile Rules
 
 1. **Fail-Closed Isolation & Safe Absence:** Implementations that do not enable a profile's module MUST refuse its wire objects, manifest fields, and provider actions with `MODULE_UNSUPPORTED` and zero side effects ([`CONFORMANCE.md`](../CONFORMANCE.md)). Disabling a module MUST NEVER allow a managed launch to silently load unapproved native workspace configs or hooks.
@@ -19,7 +21,7 @@ Standard Profiles extend Curator Core (`spec/SPEC-00..07`) with optional, domain
 
 ---
 
-## Standard Profile Index (20 Decided Profiles)
+## Standard Profile Index (21 Decided Profiles)
 
 | Profile | Module ID | Status | Summary |
 | --- | --- | --- | --- |
@@ -34,7 +36,8 @@ Standard Profiles extend Curator Core (`spec/SPEC-00..07`) with optional, domain
 | [`PROFILE-mcp-v1.md`](PROFILE-mcp-v1.md) | `mcp-v1` | `decided` | Unified profile `requires.mcp` + project `Skillfile.json` MCP folded into `curator-lock/2` + `curator-ownership/2`, Tier 2 Mode C `AUTH_SCOPED_ENV_REFUSED` & out-of-sandbox `curator-mcp-bridge` on `service-broker/1` (closes `G07-C05`, `G07-C13`) |
 | [`PROFILE-project-context-v1.md`](PROFILE-project-context-v1.md) | `project-context-v1` | `decided` | Permanently additive project-context composition, candidate vs approved copies, honest native isolation claims, kernel-liveness `external_lease_id` |
 | [`PROFILE-registry-service-v1.md`](PROFILE-registry-service-v1.md) | `registry-service-v1` | `decided` | Centralized/federated Post-Quantum Native HTTPS transparency & revocation registry using Curator PQC v4 wrapped types (`https-witness`), RFC 9162 + SMT256 proofs, offline bundles |
-| [`PROFILE-seallink-trust-v1.md`](PROFILE-seallink-trust-v1.md) | `seallink-trust-v1` | `decided` | Strictly separated Domain (A) decentralized PQC-ledger (`seallink-ledger`) `PROFILE-artifact-v1` verification behind `trust-verifier/1` AND Domain (B) SealLink `v1.0-draft.27` invocation interop (`autonomous`, `ward`, pre-provisioned Depth-2, Pattern 2b `seallink-session-open/1`, sovereign `wallet`, stateful guardian intake) |
+| [`PROFILE-seallink-artifact-v1.md`](PROFILE-seallink-artifact-v1.md) | `seallink-artifact-v1` | `decided` | Artifact identity and external verifier evidence. |
+| [`PROFILE-seallink-authority-v1.md`](PROFILE-seallink-authority-v1.md) | `seallink-authority-v1` | `decided` | Invocation grants, receipts and guardian intake. |
 | [`PROFILE-attended-ssh-v1.md`](PROFILE-attended-ssh-v1.md) | `attended-ssh-v1` | `decided` | Interactive attended hardware-key (FIDO2/CTAP2) & passphrase Git-over-SSH: off by default, controlling TTY, qualified OpenSSH >= 10.6, `stty` restore |
 | [`PROFILE-session-import-v1.md`](PROFILE-session-import-v1.md) | `session-import-v1` | `decided` | 3-stage offline staging-only `session-converter/1`, create-only seed + `official_harness_import`, Core-written `curator-import-receipt/2`, monotone `session_import.cross_vendor`, `session adopt` |
 | [`PROFILE-legacy-ecc-v1.md`](PROFILE-legacy-ecc-v1.md) | `legacy-ecc-v1` | `decided` | Transitional verification of classical algorithms (`p384`, `rsa-pss-3072`, `ssh-ed25519`, `ed25519`, `p256`; zero `bip340`) strictly under `crypto.min_suite = "transitional"` |
