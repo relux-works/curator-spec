@@ -1,6 +1,6 @@
 # Curator Protocol Specification (v2.0)
 
-- **Version:** `2.0.0-draft.11`
+- **Version:** `2.0.0-draft.12`
 - **Status:** `draft` (normative rules tagged `decided` or `open`; open items tracked in [`OPEN-QUESTIONS.md`](OPEN-QUESTIONS.md))
 - **Evidence / Maturity:** `vectors` (All 8 Core chapters `SPEC-00..07`, 17 Standard Profiles + optional `v1-compat-v1`, 16 SSOT registries, 19 conformance modules, 7 Core MTI Post-Quantum signature algorithms with self-contained Curator PQC v4 `H_tag512` parity per `DEC-28`, 53 object types, 42 knobs, 32 closed Draft 2020-12 schemas with 55/55 typed provider operations across 9 roles, 22 pure-function runners, executable vectors with 100% exact `expected.outputs` equality, 5-mode AST mutation audit (incl. `ast.BoolOp` `and`/`or`) across all 22 runners & security helpers, 19/19 legacy P1s vectored, real OpenSSL 3.5+ & OpenSSH 10.6+ PQC + Git SSHSIG + 5/5 `legacy-ecc-v1` + end-to-end re-signed ML-DSA-65 `verify_trust_ticket` KAT vectors, 100% refusal coverage across 77/77 orthogonal codes)
 - **Authors:** Ivan Oparin, Alexey Grigorev

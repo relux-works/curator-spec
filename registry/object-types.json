@@ -1,7 +1,7 @@
 {
   "$comment": "Curator v2 Authoritative Canonical Object Type Registry (SPEC-01..07 & Standard Profiles; 53 types, Curator PQC v4 H_tag512 aligned per DEC-28). Every type declares its exact on-disk/wire encoding: 'compact_jcs' (Restricted RFC 8785 JCS UTF-8, no BOM, no trailing LF), 'pretty_jcs' (Git-committed curator-lock/2: RFC 8785 key order, 2-space indent, single LF; lock_digest always computed over compact JCS), or 'authored' (human-edited manifests/configs accepting RFC 8259 formatting).",
   "protocol": "Curator",
-  "version": "2.0.0-draft.11",
+  "version": "2.0.0-draft.12",
   "reserved_internal_domains": [
     "curator-dir-tree-sha256/2",
     "curator-dir-tree-sha512/2",

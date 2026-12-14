@@ -1,6 +1,6 @@
 # SPEC-00: Curator v2 Architecture, Ontology, Threat Model, and Governance
 
-- **Version:** `2.0.0-draft.11`
+- **Version:** `2.0.0-draft.12`
 - **Status:** `draft` (normative rules tagged `decided` or `open`; open items tracked in [`OPEN-QUESTIONS.md`](../OPEN-QUESTIONS.md))
 - **Evidence / Maturity:** `vectors`
 - **Authors:** Ivan Oparin, Alexey Grigorev
@@ -15,9 +15,9 @@
 **Curator** is an open, implementation-neutral protocol for declarative, reproducible, security-gated management of AI agent skills, context overlays, CLI tools, managed homes, and harness launches across macOS, Linux, and Windows.
 
 Curator v2 is factored into three strictly bounded layers:
-1. **Curator Core (`SPEC-00`..`SPEC-07`):** Canonical wire encoding, digests, algorithm-agile cryptography, unified 2-scope manifests (`project`, `profile` with reserved `"default"`), byte-compatible store/locks/ownership/journals/GC, typed monotone configuration, seven uniform out-of-process provider contracts, immutable generation-digest generations + `leased-live` managed homes + `env materialize`, built-in `plan`/`exec`/`run`, and a canonical CLI contract.
+1. **Curator Core (`SPEC-00`..`SPEC-07`):** Canonical wire encoding, digests, algorithm-agile cryptography, unified 2-scope manifests (`project`, `profile` with reserved `"default"`), byte-compatible store/locks/ownership/journals/GC, typed monotone configuration, nine uniform out-of-process provider contracts, immutable generation-digest generations + `leased-live` managed homes + `env materialize`, built-in `plan`/`exec`/`run`, and a canonical CLI contract.
 2. **Standard Profiles (`profiles/PROFILE-*.md`):** Opt-in domain extensions mapped 1-to-1 to fail-closed Optional Conformance Modules in [`registry/modules.json`](../registry/modules.json).
-3. **Out-of-Process Providers (`SPEC-05`):** Read-only vendor harness adapters, isolated language build drivers, availability-only tool catalog fetchers, cryptographic trust verifiers, persistent session hosts (including GUI hosts via `gui_host` capability), local-IPC credential brokers, and cross-vendor session converters.
+3. **Out-of-Process Providers (`SPEC-05`):** Read-only vendor harness adapters, isolated language build drivers, availability-only tool catalog fetchers, cryptographic trust verifiers, persistent session hosts (including GUI hosts via `gui_host` capability), local-IPC credential brokers, cross-vendor session converters, managed network gateways (`network-gateway/1`), and zero-trust model weight fetchers (`model-fetcher/1`).
 
 ### 1.1 Explicit Non-Goals (`CR-ARCH-011`, `decided`)
 
@@ -91,14 +91,14 @@ Every conforming Core implementation and Standard Profile **MUST** uphold these 
 | **Session** | A durable logical conversation identified by a Core-minted cross-runtime `session_id` (`curator-session-record/2`, one private file per session), tracking physical incarnations (`launch_id`), attested `native_session_ids[]`, `owner` (`operator`, `station:<id>`, or reverse-DNS namespace), `last_fencing_token`, and `resume_policy`. |
 | **ProjectionPlan** | A declarative `curator-projection-plan/2` emitted by `runtime-provider/1 plan-projection` (carrying explicit `content_utf8`, `content_base64`, `entry_value`, or `store_ref` payloads) and applied exclusively by Core under unified `curator-ownership/2`. |
 | **LaunchSpec** | A first-class, digest-bound, secret-free `curator-launch-spec/2` binding profile lock digest, pinned generation, `project_id`, `workspace_file_id`, final `D-PATH`, argv, effective permission level, network route, containment, env allowlist, `dependency_pins[]`, and opaque `credential_ref`. Produced by `curator plan` and verified/executed verbatim by `curator exec --plan-fd` and `session-host/1 spawn`. |
-| **Provider** | A `bundled` or `external` component implementing one of the seven role protocols in [`registry/provider-roles.json`](../registry/provider-roles.json). |
+| **Provider** | A `bundled` or `external` component implementing one of the nine role protocols in [`registry/provider-roles.json`](../registry/provider-roles.json). |
 
 ### 4.1 Core Specification Layer Map
 
 | Chapter | Layer | Owns |
 | --- | --- | --- |
 | **`SPEC-00`** | Foundation | Principles `CR-ARCH-001..013`, ontology, honest threat model, governance. |
-| **`SPEC-01`** | Wire & Crypto | Restricted JCS, no-sniff JSON, per-OS `KernelFileID` & `KernelProcessIdentity` encoding, platform matrix, canonical digest & `H_tag512` signing preimages, pinned Unicode 15.1.0 tree folding, 7 Core MTI Post-Quantum algorithms (self-contained Curator PQC v4, `DEC-28`), observation, admission and obligations (CR-WIRE-008)s, 8-step wire pipeline. |
+| **`SPEC-01`** | Wire & Crypto | Restricted JCS, no-sniff JSON, per-OS `KernelFileID` & `KernelProcessIdentity` encoding, platform matrix, canonical digest & `H_tag512` signing preimages, pinned Unicode 15.1.0 tree folding, 7 Core MTI Post-Quantum algorithms (self-contained Curator PQC v4, `DEC-28`), observation, admission, and obligations (`CR-WIRE-008`), 8-step wire pipeline. |
 | **`SPEC-02`** | Manifests & Scopes | Unified 2 scopes (`project` / `profile`), `curator-skill/2` (local `sources`, reserved `"source": "self"`, manifestless, no Core `locale`), `curator-skillfile/2`, `curator-context-manifest/2` (`weight`, `requires.contexts[]`), critical/non-critical extensions, optional `v1-compat-v1` legacy v1 input translation, hardened ASCII/A-label Git/HTTP & attended FIDO SSH transport. |
 | **`SPEC-03`** | State, Store & GC | Canonical `<manager-home>` path layout (keeping `.agents/` 100% portable with machine-local `.agents/bin/` never committed and scope `.lock` mutexes + per-root `projects/<project_id>/roots/<root_hash32>/{ownership,project-context}.json` under `<manager-home>`), `curator-lock/2`, unified `curator-ownership/2` (4 projection classes), `curator-journal/2` (`CP-1..CP-10`), `curator-consumer-registry/2`, internal state records (`curator-store-meta/2`, `curator-trust-state/2`, `curator-generation-pointer/2`, `curator-lock-holder/2`, `curator-consumed-launches/2`, `curator-claims-index/2`), store L1–L4, filesystem adversary rules, protected commands, 6-level global lock hierarchy, store GC & crash recovery. |
 | **`SPEC-04`** | Config, Policy & Trust | Typed `KnobAddress` (42 knobs, incl. `nullable_string_set` `M20`), unconditional monotone compile-time System Policy floor, `TrustAnchor[]` with roles (`revocation_authority`, etc.) & expiry, two-axis permissions (`level` + `mapping` + `allow_destructive_bypass`), `network.route`/`network.gateway`/`allow_local_models`, `defaults.harness` & `curator-launch-defaults/2`, `crypto.min_suite` & `denied_algorithms`, workspace trust ledger, subject-scoped digest-bound consent, 4-tier trust ladder. |

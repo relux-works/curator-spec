@@ -167,6 +167,14 @@
         {
           "if": { "properties": { "mode": { "const": "vsock-http" } } },
           "then": { "properties": { "bind_host": { "const": "vsock" } } }
+        },
+        {
+          "if": { "properties": { "mode": { "const": "loopback-https-ephemeral" } } },
+          "then": { "properties": { "service_tls": { "const": true } } }
+        },
+        {
+          "if": { "properties": { "mode": { "enum": ["loopback-http-header-cap", "uds-http", "vsock-http"] } } },
+          "then": { "properties": { "service_tls": { "const": false } } }
         }
       ],
       "properties": {

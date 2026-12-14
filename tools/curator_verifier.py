@@ -517,7 +517,7 @@ def _es6_format_float(x: float) -> str:
     k = len(digits)
     if k <= n <= 21:
         return digits + ("0" * (n - k))
-    if 0 < n <= 21:
+    if 0 < n < k:
         return digits[:n] + "." + digits[n:]
     if -6 < n <= 0:
         return "0." + ("0" * (-n)) + digits
@@ -1563,7 +1563,7 @@ def _compare_prerelease_safe(pa: str | None, pb: str | None) -> int:
         if y_num:
             return 1
         return 1 if x > y else -1
-    return (len(ia) > len(ib)) - (len(ia) < len(ib))
+    return 1 if len(ia) > len(ib) else -1
 
 
 def _compare_semver_safe(a: Any, b: Any, *, allow_build: bool = True) -> int | None:
@@ -2517,7 +2517,7 @@ def _validate_endpoint(ctx: SpecContext, ep: str, *, allow_http: bool = False) -
 
     # Check scp-like SSH form: [user@]host:path (strict SSH userinfo, requires '.' in non-IPv6 host, no trailing dot, no leading '-', no shell metachars, no %)
     if ":" in ep:
-        m_scp = SCP_LIKE_RE.match(ep) if not ("@" in ep and ep.index(":") < ep.index("@")) else None
+        m_scp = SCP_LIKE_RE.match(ep) if "@" not in ep.split(":", 1)[1] else None
         if not m_scp:
             return "SCOPE_SOURCE_INVALID", None
         user, host, path_part = m_scp.group(1), m_scp.group(2), m_scp.group(3)
@@ -2745,6 +2745,9 @@ def run_digest_compute(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                 if "json_text" in inp:
                     text = inp["json_text"]
                     _dreq(isinstance(text, str))
+                    pre_err = _lexical_prepass(text.encode("utf-8"))
+                    if pre_err is not None:
+                        return _refuse(pre_err)
                     try:
                         value = json.loads(text, object_pairs_hook=_reject_duplicate_keys, parse_constant=_reject_non_finite)
                     except (ValueError, RecursionError):
@@ -5474,7 +5477,7 @@ def _quorum_materials(
                 return invalid
             return None, alg, materials
         if "policy_sha256" in entry:
-            if _decode_hex_exact(entry["policy_sha256"], 32) is None:
+            if "pubkey" in anchor or _decode_hex_exact(entry["policy_sha256"], 32) is None:
                 return invalid
             return None, alg, (("policy", entry["policy_sha256"]),)
         return None, alg, ()
@@ -6327,6 +6330,11 @@ def run_crypto_policy(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                 for w in res.get("outputs", {}).get("warnings", []):
                     all_warnings.add(w)
                 sub_mats = _extract_sub_verified_materials(merged)
+                if (
+                    any(k in merged for k in ("signature_set", "threshold_policy", "pubkey", "pubkey_hex", "anchor_pubkey"))
+                    and not sub_mats
+                ):
+                    return _refuse("CRYPTO_KEY_INVALID")
                 if lineage_map is not None and isinstance(kid, str):
                     lin_root = lineage_map[kid]["lineage_root_id"]
                     mats = tuple(set(lineage_map[kid]["key_materials"]) | set(sub_mats))
@@ -6634,12 +6642,15 @@ def run_crypto_policy(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
     sig_raw: bytes | None = None
     if alg_enc == "base64url" and "pubkey_hex" in inp:
         return _refuse("CRYPTO_KEY_INVALID")
+    pk_str: str | None = None
     if "pubkey" in inp:
-        pk_raw = pqc.b64url_decode_strict(inp["pubkey"], exp_pk_len) if alg_enc == "base64url" else _decode_hex_exact(inp["pubkey"], exp_pk_len or -1)
+        pk_str = inp["pubkey"]
+        pk_raw = pqc.b64url_decode_strict(pk_str, exp_pk_len) if alg_enc == "base64url" else _decode_hex_exact(pk_str, exp_pk_len or -1)
         if pk_raw is None:
             return _refuse("CRYPTO_KEY_INVALID")
     elif "pubkey_hex" in inp and isinstance(meta.get("pubkey_bytes"), int):
-        pk_raw = _decode_hex_exact(inp["pubkey_hex"], meta["pubkey_bytes"])
+        pk_str = inp["pubkey_hex"]
+        pk_raw = _decode_hex_exact(pk_str, meta["pubkey_bytes"])
         if pk_raw is None:
             return _refuse("CRYPTO_KEY_INVALID")
     # HIGH-1 (C1A-H1): strictly enforce anchor_pubkey in ALL single-sig branches
@@ -6654,8 +6665,11 @@ def run_crypto_policy(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             return _refuse("CRYPTO_KEY_INVALID")
         if pk_raw is None:
             pk_raw = anchor_pk_raw
+            pk_str = inp["anchor_pubkey"]
         elif not hmac.compare_digest(pk_raw, anchor_pk_raw):
             return _refuse("CRYPTO_KEY_INVALID")
+    if pk_str is not None and not _canonical_pk_materials(alg, pk_str):
+        return _refuse("CRYPTO_KEY_INVALID")
 
     if alg_enc == "base64url" and "sig_hex" in inp:
         return _refuse("CRYPTO_SIGNATURE_INVALID")
@@ -7093,35 +7107,10 @@ def _parse_strict_semver(s: str) -> tuple[int, int, int, str | None] | None:
     return int(m.group(1)), int(m.group(2)), int(m.group(3)), pre
 
 
-def _compare_prerelease(pa: str | None, pb: str | None) -> int:
-    """SemVer 2.0.0 §11 prerelease precedence comparison (MED-06, DoS-safe via _cmp_dec_str)."""
-    if pa == pb:
-        return 0
-    if pa is None:
-        return 1
-    if pb is None:
-        return -1
-    ia = pa.split(".")
-    ib = pb.split(".")
-    for x, y in zip(ia, ib):
-        if x == y:
-            continue
-        x_num = x.isascii() and x.isdigit()
-        y_num = y.isascii() and y.isdigit()
-        if x_num and y_num:
-            return _cmp_dec_str(x, y)
-        if x_num:
-            return -1
-        if y_num:
-            return 1
-        return (x > y) - (x < y)
-    return (len(ia) > len(ib)) - (len(ia) < len(ib))
-
-
 def _compare_semver_tuple(a: tuple[int, int, int, str | None], b: tuple[int, int, int, str | None]) -> int:
     if a[:3] != b[:3]:
-        return (a[:3] > b[:3]) - (a[:3] < b[:3])
-    return _compare_prerelease(a[3], b[3])
+        return 1 if a[:3] > b[:3] else -1
+    return _compare_prerelease_safe(a[3], b[3])
 
 
 def _parse_comparator(tok: str) -> tuple[str, int, int, int, str | None, int] | None:
@@ -7425,7 +7414,9 @@ def _cmp_candidate(
         c = _compare_semver_tuple(a[1], b[1])
         if c != 0:
             return c
-    return (a[0] > b[0]) - (a[0] < b[0])
+    if a[0] == b[0]:
+        return 0
+    return 1 if a[0] > b[0] else -1
 
 
 def run_dependency_resolve(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
@@ -9539,8 +9530,6 @@ def _validate_projection_xml_escaping(text: str) -> bool:
             if m is None:
                 break
             i = m.start()
-            if avail_blocks >= 1:
-                return False
         # Now at a tag opener '<' (outer or nested) OR inside an active XML block
         if text[i] == "<":
             if text.startswith(("<!--", "<![CDATA[", "<!", "<?"), i):
@@ -9678,6 +9667,14 @@ _GATEWAY_FORBIDDEN_HEADERS = frozenset({
 })
 _PSL = load_json(ROOT / "data" / "public-suffix-list.json")
 _PSL_RULES = frozenset(_PSL["icann_suffixes"] + _PSL["private_suffixes"])
+_PSL_WILDCARD_PARENTS = frozenset(r[2:] for r in _PSL_RULES if r.startswith("*."))
+_PSL_STRICT_ANCESTORS = frozenset(
+    ".".join(parts[i:])
+    for r in _PSL_RULES
+    if not r.startswith("!")
+    for parts in ((r[2:] if r.startswith("*.") else r).split("."),)
+    for i in range(1, len(parts) - 1)
+)
 _FETCHER_ID = re.compile(r"[a-z][a-z0-9_-]{0,63}")
 _LLAMA_SWITCHES = frozenset({"--mlock", "--no-mmap"})
 _LLAMA_VALUES = {
@@ -9701,11 +9698,13 @@ _GATEWAY_PROXY_AUTH_VARS = frozenset({
 
 def _is_valid_psl_host_rule(rule: Any) -> bool:
     """Validate lowercase DNS hostname or leading-dot suffix against bare public suffixes and IP literals."""
-    if not isinstance(rule, str) or len(rule) > 254 or not _PSL_HOST_RULE_RE.fullmatch(rule):
+    if not isinstance(rule, str) or not _PSL_HOST_RULE_RE.fullmatch(rule):
         return False
     host = rule.removeprefix(".")
     labels = host.split(".")
-    if len(host) > 253 or labels[-1] == "localhost" or labels[-1].isdigit() or HEX_LABEL_RE.fullmatch(labels[-1]):
+    if labels[-1] == "localhost" or _validate_ascii_a_label_host(host, allow_trailing_dot=False) is None:
+        return False
+    if host in _PSL_WILDCARD_PARENTS or (rule.startswith(".") and host in _PSL_STRICT_ANCESTORS):
         return False
     # Only a rule matching every label can make this whole host a
     # public suffix. An exception overrides its matching wildcard.
@@ -9803,13 +9802,17 @@ def _model_source_error(source: dict[str, Any], allowed: list[str] | None = None
             err = _model_url_error(source[key], allowed)
             if err:
                 return err
-    if source["fetcher"] == "huggingface" and allowed == []:
+    if source["fetcher"] == "huggingface" and allowed is not None and not any(
+        _psl_host_subsumed("huggingface.co", h) for h in allowed
+    ):
         return "TRANSPORT_ENDPOINT_DENIED"
     if "magnet" in source:
         found = False
         for param in source["magnet"].split("&")[1:]:
             key, _, value = param.partition("=")
-            if unquote(key).lower() != "tr":
+            if key not in ("tr", "dn", "xl"):
+                return "TRANSPORT_ENDPOINT_DENIED"
+            if key != "tr":
                 continue
             tracker = unquote(value)
             if not tracker.startswith("https://") or _model_url_error(tracker, allowed):
@@ -9817,6 +9820,8 @@ def _model_source_error(source: dict[str, Any], allowed: list[str] | None = None
             found = True
         if not found:
             return "TRANSPORT_ENDPOINT_DENIED"
+    if "path" not in source and allowed == []:
+        return "TRANSPORT_ENDPOINT_DENIED"
     return None
 
 
@@ -10107,13 +10112,15 @@ def _validate_w3_wire_semantics(ctx: SpecContext, obj: dict[str, Any], obj_type:
         elif direction == "request" and role == "model-fetcher/1":
             if operation in ("fetch", "cancel") and payload.get("operation_id") != obj.get("operation_id"):
                 return "WIRE_MEMBER"
+            if "staging_dir" in payload and _model_path(payload["staging_dir"]) is None:
+                return "WIRE_MEMBER"
             hosts = payload.get("allowed_model_hosts")
             roots = payload.get("local_file_allowed_roots", [])
             if any(not _is_valid_psl_host_rule(rule) for rule in hosts or []) or any(_model_path(r) is None for r in roots):
                 return "WIRE_MEMBER"
             if operation == "fetch":
                 source = payload["source"]
-                if payload["fetcher"] != source["fetcher"] or _model_path(payload["staging_dir"]) is None:
+                if payload["fetcher"] != source["fetcher"]:
                     return "WIRE_MEMBER"
                 files = payload["expected_files"]
                 _, error = _compute_model_bundle_digest(ctx, files)
@@ -10170,6 +10177,11 @@ def _validate_w3_wire_semantics(ctx: SpecContext, obj: dict[str, Any], obj_type:
                 if role == "network-gateway/1" and operation in ("acquire", "status"):
                     uds = payload.get("uds_socket_path")
                     if uds is not None and (_is_shared_tmp_path(uds) or len(uds.encode("utf-8")) > ctx.limits["uds_max_bytes"]):
+                        return "WIRE_MEMBER"
+                    if any(
+                        desc["channel"] == "file_0600" and _is_shared_tmp_path(desc["handle_or_ref"])
+                        for desc in payload.get("secret_channel_descriptors", [])
+                    ):
                         return "WIRE_MEMBER"
                     if _check_gateway_headers(None, None, payload.get("capability_header")):
                         return "WIRE_MEMBER"
@@ -10486,6 +10498,13 @@ def _validate_w3_wire_semantics(ctx: SpecContext, obj: dict[str, Any], obj_type:
                 env_err = _validate_passthrough_env_name(ctx, pvar)
                 if env_err:
                     return env_err
+            gp = obj.get("gateway_policies") or {}
+            seen_gw_names: set[str] = set(gp.keys())
+            for pol in gp.values():
+                for alias in pol["aliases"]:
+                    if alias in seen_gw_names:
+                        return "WIRE_MEMBER"
+                    seen_gw_names.add(alias)
         elif obj_type == "curator-config-machine/2":
             ovs = obj.get("overlays")
             if isinstance(ovs, dict):
@@ -10769,7 +10788,8 @@ def _validate_w3_wire_semantics(ctx: SpecContext, obj: dict[str, Any], obj_type:
         for key in ("executable", "weights_path", "uds_path"):
             if obj.get(key) is not None and _is_shared_tmp_path(obj[key]):
                 return "WIRE_MEMBER"
-        if not _valid_tuning_args(obj.get("runtime_params", {}).get("operator_extra_args", [])):
+        extra_args = obj.get("runtime_params", {}).get("operator_extra_args", [])
+        if (obj["engine"] != "llama.cpp" and extra_args) or not _valid_tuning_args(extra_args):
             return "POLICY_WIDENING_FORBIDDEN"
         rp_obj = obj.get("readiness_probe")
         if isinstance(rp_obj, dict) and _has_dot_path_segment(rp_obj["path"]):
@@ -11520,10 +11540,17 @@ def run_home_launch_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
                     | set(ctx.env_allowlist.get("allowlist_gui_host", []))
                 )
             }
+            reserved_model_creds = {
+                _ascii_upper(str(v))
+                for v in ctx.env_allowlist.get("reserved_model_credential_vars", [])
+            }
             deny_pats_upper = tuple(_ascii_upper(str(p)) for p in ctx.env_allowlist.get("explicit_denylist_patterns", []))
             for s in secret_vars_all:
                 su = _ascii_upper(s)
-                if su in secret_blocked_exact or any(_ascii_star_glob_match(su, pat) for pat in deny_pats_upper):
+                if su in secret_blocked_exact or (
+                    su not in reserved_model_creds
+                    and any(_ascii_star_glob_match(su, pat) for pat in deny_pats_upper)
+                ):
                     return _refuse("ENV_RESERVED_NAME")
             allow_sec = inp.get("allowlisted_env_secret_vars")
             if not isinstance(allow_sec, list):
@@ -11679,12 +11706,11 @@ def run_home_launch_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
             and inp.get("host_admin_authenticated") is True
             and phase in ("prepared", "start_requested")
             and isinstance(inp.get("previous_request_digest"), str)
-            and len(inp["previous_request_digest"]) > 0
+            and bool(inp["previous_request_digest"])
             and inp["previous_request_digest"] == inp.get("request_digest")
             and isinstance(ex_lid, str)
-            and len(ex_lid) > 0
+            and bool(ex_lid)
             and isinstance(req_lid, str)
-            and len(req_lid) > 0
             and ex_lid == req_lid
         )
         if phase == "start_requested" and not spawn_retry_ok:
@@ -11764,8 +11790,7 @@ def run_home_launch_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
                 if expired_ts:
                     t_exp = max(expired_ts)
                     remaining = [(eiss, elid) for eiss, elid in remaining if eiss > t_exp]
-                    if t_exp > new_pb:
-                        new_pb = t_exp
+                    new_pb = max(new_pb, t_exp)
                 # Step 2: if still at/over capacity OR force_prune evicted 0 entries, evict oldest bucket(s) strictly < now_utc one-by-one
                 while len(remaining) >= cap_val or (force_prune and len(remaining) == len(ce_parsed)):
                     evictable_ts = [eiss for eiss, _ in remaining if eiss < now_i]
@@ -11773,8 +11798,7 @@ def run_home_launch_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
                         return _refuse("RESOURCE_LIMIT_EXCEEDED")
                     t_bucket = min(evictable_ts)
                     remaining = [(eiss, elid) for eiss, elid in remaining if eiss > t_bucket]
-                    if t_bucket > new_pb:
-                        new_pb = t_bucket
+                    new_pb = max(new_pb, t_bucket)
                 if "issued_at_unix" in ts_vals and ts_vals["issued_at_unix"] <= new_pb:
                     return _refuse("SESSION_OPERATION_CONFLICT")
                 prune_out = {
@@ -12205,7 +12229,7 @@ def run_cli_contract_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, An
             parsed_all.sort()
             out_cc: dict[str, Any] = {"conflict": False, "sorted_keys": [k for _, k, _ in parsed_all]}
             all_entries = existing + [inc]
-            if all(isinstance(e.get("lease_id"), str) and len(e["lease_id"]) > 0 for e in all_entries):
+            if all(isinstance(e.get("lease_id"), str) and e["lease_id"] for e in all_entries):
                 out_cc["sorted_lease_ids"] = [lid for _, _, lid in parsed_all]
             return _ok(out_cc)
 
@@ -14240,6 +14264,8 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                 err = _model_url_error(inp["target_url"], allowed_hosts)
                 if err:
                     return _refuse(err)
+            elif allowed_hosts == []:
+                return _refuse("TRANSPORT_ENDPOINT_DENIED")
         if exp_files and sum(f["bytes"] for f in exp_files) > quota:
             return _refuse("RESOURCE_LIMIT_EXCEEDED")
         if "staged_files" in inp:
@@ -14846,13 +14872,14 @@ def run_trust_proof_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
         revoked_acts = set(inp.get("revoked_act_ids", []))
         revoked_creds = set(inp.get("revoked_cred_ids", []))
         revoked_keys = set(inp.get("revoked_key_ids", []))
+        publisher_materials: set[tuple[str, ...]] = set()
         seen_lineages: set[str] = set()
-        seen_materials: set[tuple[str, ...]] = set()
+        seen_notary_materials: set[tuple[str, ...]] = set()
         pub_kid = inp.get("publisher_key_id")
         if pub_kid is not None:
             if lineage_map is not None and pub_kid in lineage_map:
                 seen_lineages.add(lineage_map[pub_kid]["lineage_root_id"])
-                seen_materials.update(lineage_map[pub_kid]["key_materials"])
+                publisher_materials.update(lineage_map[pub_kid]["key_materials"])
             else:
                 cur = pub_kid
                 while cur in inline_sup:
@@ -14924,12 +14951,15 @@ def run_trust_proof_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
             if vv == "fail":
                 return _refuse("ARTIFACT_POLICY_DENIED")
             # "inconclusive" neither triggers fail-veto nor counts toward notary_quorum
-            if vv == "pass" and _nist_collision(seen_materials, mats):
-                return _refuse("CRYPTO_KEY_INVALID")
-            if vv == "pass" and lin_root not in seen_lineages and not any(m in seen_materials for m in mats):
-                seen_lineages.add(lin_root)
-                seen_materials.update(mats)
-                passes += 1
+            if vv == "pass":
+                if _nist_collision(publisher_materials, mats) or (
+                    lin_root not in seen_lineages and _nist_collision(seen_notary_materials, mats)
+                ):
+                    return _refuse("CRYPTO_KEY_INVALID")
+                if lin_root not in seen_lineages and not any(m in (publisher_materials | seen_notary_materials) for m in mats):
+                    seen_lineages.add(lin_root)
+                    seen_notary_materials.update(mats)
+                    passes += 1
         if passes < req_quorum:
             return _refuse("CRYPTO_SIGNATURE_INVALID")
         out: dict[str, Any] = {"passes": passes, "gatekeeper_admitted": True}
@@ -15531,9 +15561,10 @@ def run_trust_proof_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
             return _refuse("TRUST_REVOKED_PERMANENT", verdict="pending_close" if read_only else "close")
 
         # Step 10: Gatekeeper notary evaluation
-        # Seed seen_lineages & seen_materials with release publisher's lineage + key materials (D7-CRIT-02: prevents self-notarization!)
+        # Seed publisher_materials & seen_lineages with release publisher's lineage + key materials (D7-CRIT-02: prevents self-notarization!)
+        publisher_materials: set[tuple[str, ...]] = set(rel_key_materials)
         seen_lineages: set[str] = {rel_lineage_root}
-        seen_materials: set[tuple[str, ...]] = set(rel_key_materials)
+        seen_notary_materials: set[tuple[str, ...]] = set()
         passes = 0
         disqualified = 0
         for n_env, n_info, (a_dk, c_dk) in zip(notarizations, notary_infos, notary_dks):
@@ -15551,12 +15582,14 @@ def run_trust_proof_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
             # "inconclusive" neither triggers fail-veto nor counts toward notary_quorum
             if all(cl["verdict"] == "pass" for cl in claims):
                 lin_root = n_info[1]
-                if _nist_collision(seen_materials, n_info[2]):
-                    return _refuse("CRYPTO_KEY_INVALID")
                 mats = n_info[2]
-                if lin_root not in seen_lineages and not any(m in seen_materials for m in mats):
+                if _nist_collision(publisher_materials, mats) or (
+                    lin_root not in seen_lineages and _nist_collision(seen_notary_materials, mats)
+                ):
+                    return _refuse("CRYPTO_KEY_INVALID")
+                if lin_root not in seen_lineages and not any(m in (publisher_materials | seen_notary_materials) for m in mats):
                     seen_lineages.add(lin_root)
-                    seen_materials.update(mats)
+                    seen_notary_materials.update(mats)
                     passes += 1
 
         if passes < notary_quorum:

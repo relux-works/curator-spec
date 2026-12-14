@@ -1081,6 +1081,96 @@ def _check_module_owners(rows, modules, cases, errors):
             errors.append(f"{cid}: §4.4 {runner}/{op}/{kind} requires module {required}, got {case['module']}/{cls}")
 
 
+def _check_prose_launch_descriptors(
+    schema_docs: dict[str, dict[str, Any]],
+    jsonschema_mod: Any,
+    errors: list[str],
+) -> None:
+    """Validate every inline curator-launch-descriptor/1 JSON template in normative prose against its schema (D12-05)."""
+    desc_schema = schema_docs.get("schemas/curator-launch-descriptor.schema.json")
+    if not isinstance(desc_schema, dict):
+        errors.append("missing schemas/curator-launch-descriptor.schema.json for prose template check")
+        return
+    validator = jsonschema_mod.Draft202012Validator(desc_schema) if jsonschema_mod is not None else None
+    placeholders = (
+        ("<abs-store-target-win>", r"C:\\Curator\\store\\sha256\\" + ("a" * 64) + r"\\bin\\tool.exe"),
+        ("<qualified-python3-win>", r"C:\\Python311\\python.exe"),
+        (
+            "<abs-entrypoint-win>",
+            r"C:\\Curator\\projects\\proj-" + ("a" * 32) + r"\\roots\\" + ("b" * 32) + r"\\tool-libs\\demo\\entrypoint.py",
+        ),
+        ("<abs-store-script-win>", r"C:\\Curator\\store\\sha256\\" + ("a" * 64) + r"\\scripts\\run.py"),
+        ("<alg>", "sha256"),
+        ("<hex>", "a" * 64),
+        ("<rel_win_path>", r"bin\\tool.exe"),
+        ("<entry_rel_win>", r"scripts\\run.py"),
+        ("<tool>", "demo"),
+    )
+    inline_json_re = re.compile(r"`(\{[^`\n]+\})`")
+    norm_md = sorted((ROOT / "spec").glob("*.md")) + sorted(
+        p for p in (ROOT / "profiles").glob("*.md") if p.is_file()
+    )
+    found_total = 0
+    spec03_kinds: set[str] = set()
+    for md_path in norm_md:
+        rel = md_path.relative_to(ROOT).as_posix()
+        for lineno, line in enumerate(md_path.read_text(encoding="utf-8").splitlines(), start=1):
+            for m in inline_json_re.finditer(line):
+                snippet = m.group(1)
+                if not any(tok in snippet for tok in ('"descriptor_version"', '"curator-launch-descriptor/1"', '"create_process_w"')):
+                    continue
+                found_total += 1
+                if "trampoline_sha256" in snippet or "[," in snippet:
+                    errors.append(
+                        f"{rel}:{lineno}: launch descriptor template contains forbidden trampoline_sha256 or optional bracket syntax"
+                    )
+                    continue
+                substituted = snippet
+                for ph, sample in placeholders:
+                    substituted = substituted.replace(ph, sample)
+                try:
+                    parsed = json.loads(
+                        substituted,
+                        object_pairs_hook=_reject_duplicate_json_keys,
+                        parse_constant=_reject_json_constant,
+                        parse_float=_reject_float,
+                    )
+                except Exception as exc:
+                    errors.append(f"{rel}:{lineno}: invalid JSON in launch descriptor template: {exc}")
+                    continue
+                if not isinstance(parsed, dict):
+                    errors.append(f"{rel}:{lineno}: launch descriptor template must be a JSON object")
+                    continue
+                try:
+                    canon = _jcs_encode_lint(parsed)
+                except ValueError as exc:
+                    errors.append(f"{rel}:{lineno}: launch descriptor template not valid Restricted JCS ({exc})")
+                    continue
+                if substituted != canon:
+                    errors.append(f"{rel}:{lineno}: launch descriptor template must be exact compact JCS key order")
+                if validator is not None:
+                    schema_errs = sorted(validator.iter_errors(parsed), key=lambda e: list(e.path))
+                    if schema_errs:
+                        errors.append(
+                            f"{rel}:{lineno}: launch descriptor template violates curator-launch-descriptor.schema.json: {schema_errs[0].message}"
+                        )
+                if rel == "spec/SPEC-03-state-locks-and-store.md" and isinstance(parsed.get("kind"), str):
+                    spec03_kinds.add(parsed["kind"])
+    expected_kinds = {
+        "generation_binary",
+        "generation_wheel",
+        "generation_script_worker",
+        "project_bin",
+        "project_bin_wheel",
+        "project_bin_script_worker",
+    }
+    missing_kinds = sorted(expected_kinds - spec03_kinds)
+    if missing_kinds:
+        errors.append(f"spec/SPEC-03-state-locks-and-store.md: missing prose launch descriptor template(s) for kinds {missing_kinds!r}")
+    if found_total < 9:
+        errors.append(f"prose launch descriptor template check expected >= 9 templates across SPEC-03 & PROFILE-tool-provisioning-v1, found {found_total}")
+
+
 def lint(
     emit_graph: bool = False,
     check_graph: bool = False,
@@ -1563,6 +1653,7 @@ def lint(
                 errors.append(f"{rel}: Draft 2020-12 meta-schema error: {exc}")
 
     _check_definition_reachability(schema_docs, object_types, provider_roles, errors)
+    _check_prose_launch_descriptors(schema_docs, jsonschema if has_jsonschema else None, errors)
     if isinstance(floor_doc, dict):
         minimum = floor_doc.get("floors", {}).get("min_schemas")
         if type(minimum) is not int or minimum < 1 or len(schema_files) < minimum:
@@ -2262,7 +2353,7 @@ def lint(
                         ("trust_proof_gate", "verify_trust_ticket", "persisted_hwm"): (frozenset({"log_id", "checkpoint_seq", "tree_size", "checkpoints_root", "batch_root", "revocation_state_seq", "denials_root"}), frozenset()),
                         ("trust_proof_gate", "verify_trust_ticket", "trust_anchors[]"): (frozenset({"key_id", "alg", "pubkey", "policy_sha256", "roles", "log_id", "not_before_unix", "not_after_unix", "revoked_at_unix", "supersedes_key_id"}), frozenset()),
                         ("trust_proof_gate", "witness_quorum", "trust_anchors[]"): (frozenset({"key_id", "alg", "pubkey", "policy_sha256", "roles", "log_id", "not_before_unix", "not_after_unix", "revoked_at_unix", "supersedes_key_id"}), frozenset()),
-                        ("trust_proof_gate", "witness_quorum", "witness_signatures[]"): (frozenset({"key_id", "alg", "signature_set", "threshold_policy", "sigs", "valid"}), frozenset()),
+                        ("trust_proof_gate", "witness_quorum", "witness_signatures[]"): (frozenset({"key_id", "alg", "signature_set", "threshold_policy", "sigs", "valid", "policy_sha256"}), frozenset()),
                         ("verdict_compose", "", "checks[]"): (frozenset({"observation", "verdict", "refusal_code", "commit_failed", "scope"}), frozenset()),
                     }
                     for nk, nv in cinp.items():
@@ -3013,6 +3104,7 @@ def lint(
         "CRYPTO_ALG_DENIED",
         "CRYPTO_ALG_UNSUPPORTED",
         "WIRE_MEMBER",
+        "WIRE_STRING",
     }
     try:
         tools_dir_str = str(ROOT / "tools")

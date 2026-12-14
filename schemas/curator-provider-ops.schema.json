@@ -1533,7 +1533,16 @@
         "bound_account_id": { "type": "string", "minLength": 1, "maxLength": 256 },
         "expires_at_unix": { "$ref": "curator-common.schema.json#/$defs/Uint53" },
         "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
-      }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "data_plane_mode": { "const": "uds-http" } } },
+          "then": {
+            "required": ["uds_socket_path"],
+            "not": { "required": ["reverse_proxy_url"] }
+          }
+        }
+      ]
     },
     "NetworkGatewayInspectRequest": {
       "type": "object",

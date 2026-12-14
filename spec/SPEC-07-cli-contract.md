@@ -1,6 +1,6 @@
 # SPEC-07: Canonical CLI Contract, Machine Envelopes, Claims, and Exit Semantics
 
-- **Version:** `2.0.0-draft.11`
+- **Version:** `2.0.0-draft.12`
 - **Status:** `draft` (all normative rules tagged `decided`)
 - **Evidence / Maturity:** `vectors`
 - **Normative Language:** RFC 2119 and RFC 8174

@@ -1,7 +1,7 @@
 {
   "$comment": "Monotonic conformance floor enforced by CI. Thresholds may only increase across drafts/releases; silent suite gutting fails CI.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.11",
+  "version": "2.0.0-draft.12",
   "maturity": "vectors",
   "floors": {
     "min_registries": 16,

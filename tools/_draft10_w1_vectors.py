@@ -1,4 +1,4 @@
-"""Deterministic 2.0.0-draft.11 Wave 1 Security, Conformance & Regression Vectors.
+"""Deterministic 2.0.0-draft.12 Wave 1 Security, Conformance & Regression Vectors.
 
 Covers Wave 1 deliverables:
 - DEC-28: Self-contained PQC v4 parity (H_tag512 64B signing_digest_512 across all 7 MTI PQ
@@ -90,7 +90,7 @@ def build_draft10_w1_security_cases(
     proj_id: str,
     valid_core_lock: dict[str, Any],
 ) -> list[dict[str, Any]]:
-    """Build deterministic 2.0.0-draft.11 Wave 1 security & conformance cases."""
+    """Build deterministic 2.0.0-draft.12 Wave 1 security & conformance cases."""
     del ctx, d_a, d_b, h_b, h_bin, proj_id, valid_core_lock
     cases: list[dict[str, Any]] = []
 

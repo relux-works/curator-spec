@@ -67,7 +67,10 @@ jobs:
                       continue
                   if "unicodedata" in mods:
                       errors.append(f"{p}:{node.lineno}: forbidden unicodedata import")
-                  if p.name in ("speclint.py", "curator_pqc.py") and "curator_verifier" in mods:
+                  if (
+                      p.name in ("speclint.py", "curator_pqc.py", "generate_vectors.py", "_vector_expectations.py")
+                      or (p.name.startswith("_draft") and p.name.endswith("_vectors.py"))
+                  ) and "curator_verifier" in mods:
                       errors.append(f"{p}:{node.lineno}: forbidden curator_verifier import")
           if errors:
               for e in errors:

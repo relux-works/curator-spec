@@ -91,7 +91,7 @@ HELPER_TO_RUNNERS: dict[str, tuple[str, ...]] = {
     "_iter_toml_bare_value_tokens": ("digest_compute",),
     "_check_string_hygiene": ("jcs_canonical", "digest_compute", "v1_translate", "profile_gate", "wire_validate"),
     "_decode_hex_exact": ("digest_compute", "provider_gate", "profile_gate", "crypto_policy", "trust_proof_gate", "wire_validate"),
-    "_lexical_prepass": ("v1_translate", "profile_gate", "wire_validate"),
+    "_lexical_prepass": ("digest_compute", "v1_translate", "profile_gate", "wire_validate"),
     "_has_lone_surrogate_escape": ("v1_translate", "profile_gate", "wire_validate"),
     "_check_depth_and_values": ("v1_translate", "profile_gate", "wire_validate"),
     "_has_bad_number_tokens": ("v1_translate", "profile_gate", "wire_validate"),
@@ -121,7 +121,6 @@ HELPER_TO_RUNNERS: dict[str, tuple[str, ...]] = {
     "_ssrf_blocked_for_target": ("http_redirects", "git_resolve_and_delta", "profile_gate", "v1_translate", "wire_validate"),
     "_endpoint_in_allowlist": ("http_redirects", "v1_translate", "wire_validate"),
     "_parse_strict_semver": ("git_resolve_and_delta", "dependency_resolve", "policy_eval", "v1_translate", "wire_validate"),
-    "_compare_prerelease": ("git_resolve_and_delta", "dependency_resolve"),
     "_matches_comparator": ("git_resolve_and_delta", "dependency_resolve"),
     "_matches_range": ("git_resolve_and_delta", "dependency_resolve"),
     "_norm_cmd": ("ownership_and_commands",),
@@ -260,6 +259,17 @@ HELPER_TO_RUNNERS: dict[str, tuple[str, ...]] = {
     "_serve_trust_verifier_stdio": ("__delegation__",),
 }
 
+# Core verification functions audited in tools/curator_pqc.py (D12-09 / D11-MED-05)
+PQC_TARGET_TO_RUNNERS: dict[str, tuple[str, ...]] = {
+    "p256_decompress": ("crypto_policy", "trust_proof_gate", "wire_validate"),
+    "p384_decompress": ("crypto_policy", "trust_proof_gate", "wire_validate"),
+    "ed25519_pubkey_valid": ("crypto_policy", "trust_proof_gate", "wire_validate"),
+    "ed25519_verify_strict": ("crypto_policy", "trust_proof_gate"),
+    "extract_git_armored_sshsig": ("crypto_policy",),
+    "parse_sshsig_armor": ("crypto_policy",),
+    "verify_signature_bytes": ("crypto_policy", "trust_proof_gate"),
+}
+
 # Only the CLI/suite harness, result constructors, file loader and constant
 # table initializer have no callable path from a public runner.
 _INFRASTRUCTURE = frozenset({
@@ -273,7 +283,7 @@ _IPC = frozenset({
 _MODE_MIN = {"refusal-return": 97, "wrong-code": 95, "boundary": 88, "logic": 98, "boolop": 94}
 
 
-def _mapping_errors(tree: ast.Module) -> list[str]:
+def _mapping_errors(tree: ast.Module, pqc_tree: ast.Module | None = None) -> list[str]:
     functions = {n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
     runners = {"run_" + key for key in cv.RUNNERS}
     unmapped = functions - runners - HELPER_TO_RUNNERS.keys() - _INFRASTRUCTURE
@@ -289,6 +299,14 @@ def _mapping_errors(tree: ast.Module) -> list[str]:
                 errors.append(f"invalid IPC mapping for {name}")
         elif not keys or any(k not in cv.RUNNERS for k in keys):
             errors.append(f"invalid public-vector mapping for {name}: {keys}")
+    if pqc_tree is not None:
+        pqc_funcs = {n.name for n in pqc_tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+        missing_pqc = sorted(PQC_TARGET_TO_RUNNERS.keys() - pqc_funcs)
+        if missing_pqc:
+            errors.append(f"missing mapped curator_pqc functions: {missing_pqc}")
+        for name, keys in PQC_TARGET_TO_RUNNERS.items():
+            if not keys or any(k not in cv.RUNNERS for k in keys):
+                errors.append(f"invalid curator_pqc mapping for {name}: {keys}")
     return errors
 
 
@@ -343,16 +361,39 @@ def _is_err_pair(test: ast.BoolOp) -> bool:
     )
 
 
+def _is_bool_expr(expr: ast.expr) -> bool:
+    """Return True iff expr is a boolean predicate/combination (excluding value-coalescing `a or default`)."""
+    if isinstance(expr, ast.Compare):
+        return True
+    if isinstance(expr, ast.UnaryOp) and isinstance(expr.op, ast.Not):
+        return True
+    if isinstance(expr, ast.Constant) and type(expr.value) is bool:
+        return True
+    if (
+        isinstance(expr, ast.Call)
+        and isinstance(expr.func, ast.Name)
+        and expr.func.id in ("bool", "any", "all", "isinstance")
+    ):
+        return True
+    if isinstance(expr, ast.BoolOp):
+        return isinstance(expr.op, ast.And) or any(_is_bool_expr(v) for v in expr.values)
+    return False
+
+
 def _iter_mutants(
     tree: ast.Module,
     filename: str,
     valid_refusal_codes: frozenset[str],
     filter_func: str | None = None,
+    *,
+    target_module: str = "curator_verifier",
+    helper_map: dict[str, tuple[str, ...]] | None = None,
 ):
-    """Yield (mode, runner_keys, desc, func_name, code_obj, is_helper) for all run_* and security helpers.
+    """Yield (mode, runner_keys, desc, func_name, code_obj, is_helper, target_module).
 
-    Applies each single-node AST mutation in-place, compiles the mutated FunctionDef,
-    and restores the original AST node immediately (avoiding O(N^2) copy.deepcopy overhead).
+    Mutates ast.Return, ast.If.test, ast.IfExp, and boolean ast.Assign expressions across
+    all run_* runners, all mapped curator_verifier security helpers, and core curator_pqc
+    verification functions (D12-09 / D11-MED-05).
     """
     flip_map = {
         ast.Lt: ast.LtE,
@@ -366,10 +407,111 @@ def _iter_mutants(
         ast.In: ast.NotIn,
         ast.NotIn: ast.In,
     }
+    active_helpers = HELPER_TO_RUNNERS if helper_map is None else helper_map
+    desc_prefix = "pqc:" if target_module == "curator_pqc" else ""
 
     def _compile_func(fn_node: ast.FunctionDef) -> Any:
         ast.fix_missing_locations(fn_node)
         return compile(ast.Module(body=[fn_node], type_ignores=[]), filename, "exec")
+
+    def _yield_refusal_expr(
+        fn_node: ast.FunctionDef,
+        parent: ast.AST,
+        attr: str,
+        lineno: int,
+        runner_keys: tuple[str, ...],
+        func_name: str,
+        is_helper: bool,
+        *,
+        is_last_stmt: bool = False,
+    ):
+        expr = getattr(parent, attr)
+        if expr is None:
+            return
+        if (
+            isinstance(expr, ast.Call)
+            and isinstance(expr.func, ast.Name)
+            and expr.func.id == "_refuse"
+            and expr.args
+            and isinstance(expr.args[0], ast.Constant)
+            and isinstance(expr.args[0].value, str)
+        ):
+            orig_code = expr.args[0].value
+            if orig_code == "WIRE_MEMBER" and is_last_stmt:
+                return
+            setattr(parent, attr, ast.Call(func=ast.Name(id="_ok", ctx=ast.Load()), args=[], keywords=[]))
+            co1 = _compile_func(fn_node)
+            setattr(parent, attr, expr)
+            yield ("refusal-return", runner_keys, f"{desc_prefix}{func_name}:L{lineno} _refuse({orig_code!r})->_ok()", func_name, co1, is_helper, target_module)
+
+            alt = "WIRE_TYPE" if orig_code == "WIRE_JSON" else "WIRE_JSON"
+            orig_arg0 = expr.args[0]
+            expr.args[0] = ast.Constant(value=alt)
+            co2 = _compile_func(fn_node)
+            expr.args[0] = orig_arg0
+            yield ("wrong-code", runner_keys, f"{desc_prefix}{func_name}:L{lineno} {orig_code}->{alt}", func_name, co2, is_helper, target_module)
+
+        elif (
+            isinstance(expr, ast.Constant)
+            and isinstance(expr.value, str)
+            and expr.value in valid_refusal_codes
+        ):
+            orig_code = expr.value
+            setattr(parent, attr, ast.Constant(value=None))
+            co1 = _compile_func(fn_node)
+            setattr(parent, attr, expr)
+            yield ("refusal-return", runner_keys, f"{desc_prefix}{func_name}:L{lineno} {orig_code!r}->None", func_name, co1, is_helper, target_module)
+
+            alt = "WIRE_TYPE" if orig_code == "WIRE_JSON" else "WIRE_JSON"
+            setattr(parent, attr, ast.Constant(value=alt))
+            co2 = _compile_func(fn_node)
+            setattr(parent, attr, expr)
+            yield ("wrong-code", runner_keys, f"{desc_prefix}{func_name}:L{lineno} {orig_code}->{alt}", func_name, co2, is_helper, target_module)
+
+        elif isinstance(expr, ast.Tuple) and len(expr.elts) >= 2:
+            n_elts = len(expr.elts)
+            for elt_idx in range(n_elts):
+                elt = expr.elts[elt_idx]
+                if (
+                    isinstance(elt, ast.Constant)
+                    and isinstance(elt.value, str)
+                    and elt.value in valid_refusal_codes
+                ):
+                    orig_code = elt.value
+                    orig_e0 = expr.elts[0]
+                    is_false_err_tuple = (
+                        n_elts == 2
+                        and elt_idx == 1
+                        and isinstance(orig_e0, ast.Constant)
+                        and orig_e0.value is False
+                    )
+                    if is_false_err_tuple:
+                        expr.elts[0] = ast.Constant(value=True)
+                        expr.elts[1] = ast.Constant(value=None)
+                        co1 = _compile_func(fn_node)
+                        expr.elts[0] = orig_e0
+                        expr.elts[1] = elt
+                        desc_r = f"{desc_prefix}{func_name}:L{lineno} (False,{orig_code!r})->(True,None)"
+                    else:
+                        orig_elts = list(expr.elts)
+                        for k_idx in range(n_elts):
+                            if k_idx == elt_idx:
+                                expr.elts[k_idx] = ast.Constant(value=None)
+                            elif isinstance(orig_elts[k_idx], ast.Constant) and orig_elts[k_idx].value is None:
+                                expr.elts[k_idx] = ast.Dict(
+                                    keys=[ast.Constant(value="__mut__")],
+                                    values=[ast.Constant(value=1)],
+                                )
+                        co1 = _compile_func(fn_node)
+                        expr.elts[:] = orig_elts
+                        desc_r = f"{desc_prefix}{func_name}:L{lineno} tuple[{elt_idx}/{n_elts}]({orig_code!r})->admit"
+                    yield ("refusal-return", runner_keys, desc_r, func_name, co1, is_helper, target_module)
+
+                    alt = "WIRE_TYPE" if orig_code == "WIRE_JSON" else "WIRE_JSON"
+                    expr.elts[elt_idx] = ast.Constant(value=alt)
+                    co2 = _compile_func(fn_node)
+                    expr.elts[elt_idx] = elt
+                    yield ("wrong-code", runner_keys, f"{desc_prefix}{func_name}:L{lineno} tuple[{elt_idx}/{n_elts}] {orig_code}->{alt}", func_name, co2, is_helper, target_module)
 
     for node in tree.body:
         if not isinstance(node, ast.FunctionDef):
@@ -378,174 +520,140 @@ def _iter_mutants(
         if filter_func is not None and func_name != filter_func:
             continue
         is_helper = False
-        if func_name.startswith("run_"):
+        if target_module == "curator_verifier" and func_name.startswith("run_"):
             rk = func_name[len("run_"):]
             if rk not in cv.RUNNERS:
                 continue
             runner_keys: tuple[str, ...] = (rk,)
-        elif func_name in HELPER_TO_RUNNERS:
+        elif func_name in active_helpers:
             is_helper = True
-            runner_keys = HELPER_TO_RUNNERS[func_name]
+            runner_keys = active_helpers[func_name]
         else:
             continue
 
-        for sub in list(ast.walk(node)):
-            # Mode 1 & 2 across BOTH runners and helpers AND nested `def`s:
-            # (a) return _refuse("CODE", ...)
-            # (b) return "REGISTERED_REFUSAL_CODE"
-            # (c) return (..., "REGISTERED_REFUSAL_CODE", ...) for any >=2-tuple
-            if isinstance(sub, ast.Return) and sub.value is not None:
-                if (
-                    isinstance(sub.value, ast.Call)
-                    and isinstance(sub.value.func, ast.Name)
-                    and sub.value.func.id == "_refuse"
-                    and sub.value.args
-                    and isinstance(sub.value.args[0], ast.Constant)
-                    and isinstance(sub.value.args[0].value, str)
-                ):
-                    orig_code = sub.value.args[0].value
-                    if orig_code == "WIRE_MEMBER" and sub is node.body[-1]:
-                        continue
+        seen_cmp_ids: set[int] = set()
+        seen_bop_ids: set[int] = set()
+        seen_ifexp_ids: set[int] = set()
 
-                    orig_val = sub.value
-                    sub.value = ast.Call(func=ast.Name(id="_ok", ctx=ast.Load()), args=[], keywords=[])
-                    co1 = _compile_func(node)
-                    sub.value = orig_val
-                    yield ("refusal-return", runner_keys, f"{func_name}:L{sub.lineno} _refuse({orig_code!r})->_ok()", func_name, co1, is_helper)
-
-                    alt = "WIRE_TYPE" if orig_code == "WIRE_JSON" else "WIRE_JSON"
-                    orig_arg0 = orig_val.args[0]
-                    orig_val.args[0] = ast.Constant(value=alt)
-                    co2 = _compile_func(node)
-                    orig_val.args[0] = orig_arg0
-                    yield ("wrong-code", runner_keys, f"{func_name}:L{sub.lineno} {orig_code}->{alt}", func_name, co2, is_helper)
-
-                elif (
-                    isinstance(sub.value, ast.Constant)
-                    and isinstance(sub.value.value, str)
-                    and sub.value.value in valid_refusal_codes
-                ):
-                    orig_code = sub.value.value
-                    orig_val = sub.value
-                    sub.value = ast.Constant(value=None)
-                    co1 = _compile_func(node)
-                    sub.value = orig_val
-                    yield ("refusal-return", runner_keys, f"{func_name}:L{sub.lineno} {orig_code!r}->None", func_name, co1, is_helper)
-
-                    alt = "WIRE_TYPE" if orig_code == "WIRE_JSON" else "WIRE_JSON"
-                    sub.value = ast.Constant(value=alt)
-                    co2 = _compile_func(node)
-                    sub.value = orig_val
-                    yield ("wrong-code", runner_keys, f"{func_name}:L{sub.lineno} {orig_code}->{alt}", func_name, co2, is_helper)
-
-                elif isinstance(sub.value, ast.Tuple) and len(sub.value.elts) >= 2:
-                    n_elts = len(sub.value.elts)
-                    for elt_idx in range(n_elts):
-                        elt = sub.value.elts[elt_idx]
-                        if (
-                            isinstance(elt, ast.Constant)
-                            and isinstance(elt.value, str)
-                            and elt.value in valid_refusal_codes
-                        ):
-                            orig_code = elt.value
-                            orig_e0 = sub.value.elts[0]
-                            is_false_err_tuple = (
-                                n_elts == 2
-                                and elt_idx == 1
-                                and isinstance(orig_e0, ast.Constant)
-                                and orig_e0.value is False
+        def _walk_expr_guards(
+            expr_root: ast.expr,
+            *,
+            enclosing_if: ast.If | None = None,
+            check_bool_only: bool = False,
+        ):
+            for cmp_node in ast.walk(expr_root):
+                if not isinstance(cmp_node, ast.Compare) or id(cmp_node) in seen_cmp_ids:
+                    continue
+                seen_cmp_ids.add(id(cmp_node))
+                for op_idx, op in enumerate(cmp_node.ops):
+                    lhs = cmp_node.left if op_idx == 0 else cmp_node.comparators[op_idx - 1]
+                    loc_suffix = f"[{op_idx}]" if len(cmp_node.ops) > 1 else ""
+                    for src_cls, dst_cls in flip_map.items():
+                        if isinstance(op, src_cls):
+                            cmp_node.ops[op_idx] = dst_cls()
+                            co3 = _compile_func(node)
+                            cmp_node.ops[op_idx] = op
+                            yield (
+                                "boundary",
+                                runner_keys,
+                                f"{desc_prefix}{func_name}:L{cmp_node.lineno}{loc_suffix} {src_cls.__name__}->{dst_cls.__name__}",
+                                func_name,
+                                co3,
+                                is_helper,
+                                target_module,
                             )
-                            if is_false_err_tuple:
-                                sub.value.elts[0] = ast.Constant(value=True)
-                                sub.value.elts[1] = ast.Constant(value=None)
-                                co1 = _compile_func(node)
-                                sub.value.elts[0] = orig_e0
-                                sub.value.elts[1] = elt
-                                desc_r = f"{func_name}:L{sub.lineno} (False,{orig_code!r})->(True,None)"
-                            else:
-                                orig_elts = list(sub.value.elts)
-                                for k_idx in range(n_elts):
-                                    if k_idx == elt_idx:
-                                        sub.value.elts[k_idx] = ast.Constant(value=None)
-                                    elif isinstance(orig_elts[k_idx], ast.Constant) and orig_elts[k_idx].value is None:
-                                        sub.value.elts[k_idx] = ast.Dict(
-                                            keys=[ast.Constant(value="__mut__")],
-                                            values=[ast.Constant(value=1)],
-                                        )
-                                co1 = _compile_func(node)
-                                sub.value.elts[:] = orig_elts
-                                desc_r = f"{func_name}:L{sub.lineno} tuple[{elt_idx}/{n_elts}]({orig_code!r})->admit"
-                            yield ("refusal-return", runner_keys, desc_r, func_name, co1, is_helper)
+                            break
 
-                            alt = "WIRE_TYPE" if orig_code == "WIRE_JSON" else "WIRE_JSON"
-                            sub.value.elts[elt_idx] = ast.Constant(value=alt)
-                            co2 = _compile_func(node)
-                            sub.value.elts[elt_idx] = elt
-                            yield ("wrong-code", runner_keys, f"{func_name}:L{sub.lineno} tuple[{elt_idx}/{n_elts}] {orig_code}->{alt}", func_name, co2, is_helper)
-
-            # Modes 3 & 4: walk ALL ast.Compare nodes inside ast.If.test (including nested BoolOp, UnaryOp, and chained a <= b <= c)
-            if isinstance(sub, ast.If):
-                for cmp_node in ast.walk(sub.test):
-                    if not isinstance(cmp_node, ast.Compare):
-                        continue
-                    for op_idx, op in enumerate(cmp_node.ops):
-                        lhs = cmp_node.left if op_idx == 0 else cmp_node.comparators[op_idx - 1]
-                        loc_suffix = f"[{op_idx}]" if len(cmp_node.ops) > 1 else ""
-                        for src_cls, dst_cls in flip_map.items():
+                    is_pure_dispatch = (
+                        enclosing_if is not None
+                        and enclosing_if.test is cmp_node
+                        and len(cmp_node.ops) == 1
+                        and isinstance(op, ast.Eq)
+                        and isinstance(lhs, ast.Name)
+                        and lhs.id in _DISP_NAMES
+                        and isinstance(cmp_node.comparators[0], ast.Constant)
+                        and not (len(enclosing_if.body) == 1 and isinstance(enclosing_if.body[0], (ast.Return, ast.Raise)))
+                    )
+                    if not is_pure_dispatch:
+                        for src_cls, dst_cls in logic_map.items():
                             if isinstance(op, src_cls):
                                 cmp_node.ops[op_idx] = dst_cls()
-                                co3 = _compile_func(node)
+                                co4 = _compile_func(node)
                                 cmp_node.ops[op_idx] = op
                                 yield (
-                                    "boundary",
+                                    "logic",
                                     runner_keys,
-                                    f"{func_name}:L{cmp_node.lineno}{loc_suffix} {src_cls.__name__}->{dst_cls.__name__}",
+                                    f"{desc_prefix}{func_name}:L{cmp_node.lineno}{loc_suffix} {src_cls.__name__}->{dst_cls.__name__}",
                                     func_name,
-                                    co3,
+                                    co4,
                                     is_helper,
+                                    target_module,
                                 )
                                 break
 
-                        # Skip ONLY standalone pure equality sub-runner dispatch statements (`if op == "foo": <multi-stmt>`)
-                        is_pure_dispatch = (
-                            sub.test is cmp_node
-                            and len(cmp_node.ops) == 1
-                            and isinstance(op, ast.Eq)
-                            and isinstance(lhs, ast.Name)
-                            and lhs.id in _DISP_NAMES
-                            and isinstance(cmp_node.comparators[0], ast.Constant)
-                            and not (len(sub.body) == 1 and isinstance(sub.body[0], (ast.Return, ast.Raise)))
-                        )
-                        if not is_pure_dispatch:
-                            for src_cls, dst_cls in logic_map.items():
-                                if isinstance(op, src_cls):
-                                    cmp_node.ops[op_idx] = dst_cls()
-                                    co4 = _compile_func(node)
-                                    cmp_node.ops[op_idx] = op
-                                    yield (
-                                        "logic",
-                                        runner_keys,
-                                        f"{func_name}:L{cmp_node.lineno}{loc_suffix} {src_cls.__name__}->{dst_cls.__name__}",
-                                        func_name,
-                                        co4,
-                                        is_helper,
-                                    )
-                                    break
+            bops = [
+                b for b in ast.walk(expr_root)
+                if isinstance(b, ast.BoolOp)
+                and id(b) not in seen_bop_ids
+                and not _is_err_pair(b)
+                and (not check_bool_only or _is_bool_expr(b))
+            ]
+            for b_idx, bop in enumerate(bops):
+                seen_bop_ids.add(id(bop))
+                orig_bop = bop.op
+                new_bop = ast.Or() if isinstance(orig_bop, ast.And) else ast.And()
+                bname = "And->Or" if isinstance(orig_bop, ast.And) else "Or->And"
+                bsuffix = f"[b{b_idx}]" if len(bops) > 1 else ""
+                bop.op = new_bop
+                co5 = _compile_func(node)
+                bop.op = orig_bop
+                yield ("boolop", runner_keys, f"{desc_prefix}{func_name}:L{bop.lineno}{bsuffix} {bname}", func_name, co5, is_helper, target_module)
 
-            # Mode 5 (T-2, HIGH-3, B-T01): walk ALL ast.BoolOp nodes (top-level AND nested) inside EVERY ast.If.test
-            # including multi-line `if` bodies (e.g. `if host_op == "reconcile" and host_admin_verified:`),
-            # skipping ONLY strict 2-operand plain-Name `(err, val)` error-tuple pairs.
+        for sub in list(ast.walk(node)):
+            # Mode 1 & 2 across BOTH runners and helpers AND nested `def`s (incl. Return IfExp branches)
+            if isinstance(sub, ast.Return) and sub.value is not None:
+                if isinstance(sub.value, ast.IfExp):
+                    yield from _yield_refusal_expr(node, sub.value, "body", sub.lineno, runner_keys, func_name, is_helper)
+                    yield from _yield_refusal_expr(node, sub.value, "orelse", sub.lineno, runner_keys, func_name, is_helper)
+                else:
+                    yield from _yield_refusal_expr(
+                        node,
+                        sub,
+                        "value",
+                        sub.lineno,
+                        runner_keys,
+                        func_name,
+                        is_helper,
+                        is_last_stmt=(sub is node.body[-1]),
+                    )
+                # Mutate ast.Compare and boolean ast.BoolOp inside ast.Return expressions (D12-09)
+                yield from _walk_expr_guards(sub.value, check_bool_only=True)
+
+            # Modes 3, 4 & 5 inside ast.If.test
             if isinstance(sub, ast.If):
-                bops = [b for b in ast.walk(sub.test) if isinstance(b, ast.BoolOp) and not _is_err_pair(b)]
-                for b_idx, bop in enumerate(bops):
-                    orig_bop = bop.op
-                    new_bop = ast.Or() if isinstance(orig_bop, ast.And) else ast.And()
-                    bname = "And->Or" if isinstance(orig_bop, ast.And) else "Or->And"
-                    bsuffix = f"[b{b_idx}]" if len(bops) > 1 else ""
-                    bop.op = new_bop
-                    co5 = _compile_func(node)
-                    bop.op = orig_bop
-                    yield ("boolop", runner_keys, f"{func_name}:L{bop.lineno}{bsuffix} {bname}", func_name, co5, is_helper)
+                yield from _walk_expr_guards(sub.test, enclosing_if=sub)
+
+            # Modes 3, 4 & 5 inside ast.IfExp (plus branch swap when test is a direct predicate without Compare/BoolOp)
+            if isinstance(sub, ast.IfExp) and id(sub) not in seen_ifexp_ids:
+                seen_ifexp_ids.add(id(sub))
+                yield from _walk_expr_guards(sub.test)
+                if not any(isinstance(x, (ast.Compare, ast.BoolOp)) for x in ast.walk(sub.test)):
+                    sub.body, sub.orelse = sub.orelse, sub.body
+                    co_swap = _compile_func(node)
+                    sub.body, sub.orelse = sub.orelse, sub.body
+                    yield (
+                        "logic",
+                        runner_keys,
+                        f"{desc_prefix}{func_name}:L{sub.lineno} IfExp-swap",
+                        func_name,
+                        co_swap,
+                        is_helper,
+                        target_module,
+                    )
+
+            # Modes 3, 4 & 5 inside boolean ast.Assign / ast.AnnAssign expressions (D12-09)
+            if isinstance(sub, (ast.Assign, ast.AnnAssign)) and sub.value is not None and _is_bool_expr(sub.value):
+                yield from _walk_expr_guards(sub.value, check_bool_only=True)
 
 
 class _MutantTimeout(BaseException):
@@ -623,10 +731,13 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
 
     Pure-spec helpers are NEVER tested here; their negative tests live strictly in public vectors/*.json.
     """
-    from _pqc_kats import GIT_SSHSIG_KATS, PQC_KATS  # noqa: E402
+    from _pqc_kats import DRAFT5_KATS, DRAFT6_KATS, GIT_SSHSIG_KATS, PQC_KATS  # noqa: E402
 
     os.chmod(td, 0o700)
     kat = PQC_KATS["ml-dsa-65"]
+    kat_slh128 = PQC_KATS["slh-dsa-sha2-128s"]
+    kat_cv2 = DRAFT5_KATS["curator_v2_ml_dsa_65"]
+    kat_ed = DRAFT6_KATS["legacy_ed25519"]
     sample_kat_inp: dict[str, Any] = {
         "alg": "ml-dsa-65",
         "pubkey": kat["pubkey"],
@@ -641,6 +752,40 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
         "now_utc": 1765000000,
         "not_before_unix": 1764000000,
         "not_after_unix": 1766000000,
+    }
+    sample_slh128_inp: dict[str, Any] = {
+        "alg": "slh-dsa-sha2-128s",
+        "pubkey": kat_slh128["pubkey"],
+        "sig": kat_slh128["sig"],
+        "digest_hex": kat_slh128["digest_hex"],
+        "domain_prefix": kat_slh128["domain_prefix"],
+        "min_suite": "pqc-or-hybrid",
+        "key_id": "kat-slh128-key",
+        "anchor_roles": ["notary"],
+        "required_role": "notary",
+    }
+    sample_cv2_inp: dict[str, Any] = {
+        "alg": "ml-dsa-65",
+        "pubkey": kat_cv2["pubkey"],
+        "sig": kat_cv2["sig"],
+        "digest_hex": kat_cv2["digest_hex"],
+        "domain_prefix": "curator-v2",
+        "min_suite": "pqc-or-hybrid",
+        "key_id": "kat-cv2-key",
+        "anchor_roles": ["notary"],
+        "required_role": "notary",
+    }
+    sample_ed_inp: dict[str, Any] = {
+        "alg": "ed25519",
+        "pubkey": kat_ed["pubkey"],
+        "anchor_pubkey": kat_ed["pubkey"],
+        "sig": kat_ed["sig"],
+        "digest_hex": kat_ed["digest_hex"],
+        "min_suite": "transitional",
+        "enabled_modules": ["core", "legacy-ecc-v1"],
+        "key_id": "kat-ed-key",
+        "anchor_roles": ["notary"],
+        "required_role": "notary",
     }
     gkat = GIT_SSHSIG_KATS["commit_mldsa44_ed25519"]
     sample_git_inp: dict[str, Any] = {
@@ -665,8 +810,9 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
         "p=req[\"payload\"];"
         "alg=p[\"signature\"][\"alg\"] if \"signature\" in p else p[\"signature_set\"][\"policy\"][\"alg\"];"
         "kid=p[\"anchor\"][\"key_id\"];"
-        "assert p[\"domain_tag\"] in (\"seallink-kat/1\",\"curator-kat/2\",\"curator-git-sshsig/2\"), p[\"domain_tag\"];"
-        "assert p[\"domain_prefix\"]!=\"git\" or p[\"domain_tag\"]==\"curator-git-sshsig/2\";"
+        "assert (p[\"domain_prefix\"]!=\"seallink-v1\" or p[\"domain_tag\"]==\"seallink-kat/1\") and (p[\"domain_prefix\"]!=\"curator-v2\" or p[\"domain_tag\"]==\"curator-kat/2\") and (p[\"domain_prefix\"]!=\"git\" or p[\"domain_tag\"]==\"curator-git-sshsig/2\");"
+        "assert alg!=\"ml-dsa-65\" or \"signature\" not in p or (len(p[\"anchor\"][\"pubkey\"])==2603 and len(p[\"signature\"][\"sig\"])==4412);"
+        "assert alg!=\"ed25519\" or \"signature\" not in p or (len(p[\"anchor\"][\"pubkey\"])==64 and len(p[\"signature\"][\"sig\"])==128);"
         "assert kid!=\"zero-bounds\" or (p[\"anchor\"].get(\"not_before_unix\")==0 and p[\"anchor\"].get(\"not_after_unix\")==0 and p[\"anchor\"].get(\"revoked_at_unix\")==0 and p.get(\"now_utc\")==0 and p[\"crypto_policy\"].get(\"clock_skew_seconds\")==0);"
         "assert kid!=\"skew-max\" or p[\"crypto_policy\"].get(\"clock_skew_seconds\")==3600;"
         "assert kid!=\"with-pin\" or p.get(\"pinned_policy_sha256\")==p[\"anchor\"].get(\"policy_sha256\");"
@@ -1107,8 +1253,11 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
         {"kind": "subproc_ok", "argv": [sys.executable, "-B", "-S", "-c", "import sys; d=sys.stdin.buffer.read(); sys.stderr.buffer.write(b'e'*1024); sys.stdout.buffer.write(d)"], "stdin": b"abcd", "max_out": 4, "timeout_s": 2.0, "exp_rc": 0, "exp_out": b"abcd", "exp_to": False, "exp_ov": False},
         {"kind": "subproc_ov", "argv": [sys.executable, "-B", "-S", "-c", "import sys; sys.stdout.buffer.write(b'abcde')"], "stdin": b"", "max_out": 4, "timeout_s": 2.0, "exp_ov": True},
         {"kind": "subproc_to", "argv": [sys.executable, "-B", "-S", "-c", "import time; time.sleep(5)"], "stdin": b"", "max_out": 64, "timeout_s": 0.15, "exp_to": True},
-        # Positive delegation (PQC + Git SSHSIG + env={} secret isolation)
+        # Positive delegation (PQC cat-3/cat-1 + curator-v2 + hex classical + Git SSHSIG + env={} secret isolation)
         {"kind": "crypto", "bin": str(ok_shim), "sha": ok_sha, "inp": sample_kat_inp, "verdict": "admit", "code": None, "set_secret_env": True},
+        {"kind": "crypto", "bin": str(ok_shim), "sha": ok_sha, "inp": sample_slh128_inp, "verdict": "admit", "code": None},
+        {"kind": "crypto", "bin": str(ok_shim), "sha": ok_sha, "inp": sample_cv2_inp, "verdict": "admit", "code": None},
+        {"kind": "crypto", "bin": str(ok_shim), "sha": ok_sha, "inp": sample_ed_inp, "verdict": "admit", "code": None},
         {"kind": "crypto", "bin": str(ok_shim), "sha": ok_sha, "inp": sample_git_inp, "verdict": "admit", "code": None},
         {"kind": "crypto", "bin": str(refuse_valid_false_shim), "sha": refuse_valid_false_sha, "inp": sample_kat_inp, "verdict": "refuse", "code": "CRYPTO_SIGNATURE_INVALID"},
         {"kind": "crypto", "bin": str(env_refuse_shim), "sha": env_refuse_sha, "inp": sample_kat_inp, "verdict": "refuse", "code": "CRYPTO_KEY_INVALID"},
@@ -1133,15 +1282,28 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
            "message_bytes_b64": pqc.b64url_encode(bytes.fromhex(kat["digest_hex"])),
            "crypto_policy": {"min_suite": "pqc-or-hybrid"}, "anchor": anchor,
            "signature": {"key_id": anchor["key_id"], "alg": "ml-dsa-65", "sig": kat["sig"]}}
-    for variant, error in (("valid", None), ("unknown", "CRYPTO_ALG_UNSUPPORTED"),
-                           ("denied", "CRYPTO_ALG_DENIED"), ("key_id", "CRYPTO_KEY_INVALID"),
+    for variant, error in (("valid", None), ("valid_cat1", None), ("valid_ed25519", None),
+                           ("unknown", "CRYPTO_ALG_UNSUPPORTED"),
+                           ("denied", "CRYPTO_ALG_DENIED"), ("denied_known", "CRYPTO_ALG_DENIED"),
+                           ("key_id", "CRYPTO_KEY_INVALID"),
                            ("binding", "WIRE_MEMBER"), ("noncanonical", "WIRE_NOT_CANONICAL"),
                            ("wrong_digest", "WIRE_MEMBER"), ("bad_digest_type", "WIRE_MEMBER"),
                            ("bad_direction", "WIRE_MEMBER"), ("bad_role", "WIRE_MEMBER"),
                            ("bad_operation", "WIRE_MEMBER"), ("sigset_pol_pin", None),
                            ("sigset_pk_anchor", None), ("git_valid", None)):
         payload = dict(pay)
-        if variant in ("unknown", "denied"):
+        if variant == "valid_cat1":
+            payload["message_bytes_b64"] = pqc.b64url_encode(bytes.fromhex(kat_slh128["digest_hex"]))
+            payload["anchor"] = {"key_id": "kat-slh128-key", "pubkey": kat_slh128["pubkey"], "roles": ["notary"], "alg": "slh-dsa-sha2-128s"}
+            payload["signature"] = {"key_id": "kat-slh128-key", "alg": "slh-dsa-sha2-128s", "sig": kat_slh128["sig"]}
+        elif variant == "valid_ed25519":
+            payload["message_bytes_b64"] = pqc.b64url_encode(bytes.fromhex(kat_ed["digest_hex"]))
+            payload["crypto_policy"] = {"min_suite": "transitional", "enabled_modules": ["core", "legacy-ecc-v1"]}
+            payload["anchor"] = {"key_id": "kat-ed-key", "pubkey": kat_ed["pubkey"], "roles": ["notary"], "alg": "ed25519"}
+            payload["signature"] = {"key_id": "kat-ed-key", "alg": "ed25519", "sig": kat_ed["sig"]}
+        elif variant == "denied_known":
+            payload["crypto_policy"] = dict(pay["crypto_policy"], denied_algorithms=["ml-dsa-65"])
+        elif variant in ("unknown", "denied"):
             payload["signature"] = dict(pay["signature"], alg="unknown-pq")
             if variant == "denied":
                 payload["crypto_policy"] = dict(pay["crypto_policy"], denied_algorithms=["unknown-pq"])
@@ -1193,8 +1355,29 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
             req["binding"] = {"request_digest": rd}
         raw = cv.jcs_encode(req).encode()
         cases.append({"kind": "stdio", "input": (b" " if variant == "noncanonical" else b"") + raw + b"\n",
-                      "digest": rd, "error": error, "expect_suite": error is None})
-    for malformed in (b"", b"{}\n", b"[]", b"{\n}", b"{}\r", b"null", b"x" * 4194305, b'{"operation_id":"a"}\n'):
+                      "digest": rd, "error": error,
+                      "expect_suite": error is None or variant == "denied_known",
+                      "expect_no_suite": variant in ("unknown", "denied"),
+                      "expect_pq_cat": 1 if variant == "valid_cat1" else (0 if variant == "valid_ed25519" else None)})
+    # Exact max_provider_payload_bytes (4 MiB) boundary & valid-JSON oversize/multiline checks
+    _op_pfx = b'{"operation_id":"' + b"a" * 32 + b'","x":"'
+    _exact_4m = _op_pfx + b"x" * (4194304 - len(_op_pfx) - 2) + b'"}'
+    _over_4m = _op_pfx + b"x" * (4194305 - len(_op_pfx) - 2) + b'"}'
+    cases.append({
+        "kind": "stdio",
+        "input": _exact_4m,
+        "digest": "sha256:" + hashlib.sha256(b'{"operation":null,"payload":null}').hexdigest(),
+        "error": "WIRE_MEMBER",
+        "expect_suite": False,
+        "expect_no_suite": False,
+        "expect_pq_cat": None,
+    })
+    for malformed in (
+        b"", b"{}\n", b"[]", b"{\n}", b"{}\r", b"null",
+        b"x" * 4194305, _over_4m,
+        b'{\n"operation_id":"' + b"a" * 32 + b'"}',
+        b'{"operation_id":"a"}\n',
+    ):
         cases.append({"kind": "stdio", "input": malformed, "invalid": True})
     return cases
 
@@ -1224,7 +1407,9 @@ def _eval_delegation_case(base_ctx: cv.SpecContext, case: dict[str, Any]) -> boo
             return doc.get("verdict") == "refuse" and doc.get("refusal_code") == error
         if case.get("expect_suite") and "suite_tier" not in doc.get("payload", {}):
             return False
-        if error in ("CRYPTO_ALG_UNSUPPORTED", "CRYPTO_ALG_DENIED") and "suite_tier" in doc.get("payload", {}):
+        if case.get("expect_no_suite") and "suite_tier" in doc.get("payload", {}):
+            return False
+        if case.get("expect_pq_cat") is not None and doc.get("payload", {}).get("pq_category") != case["expect_pq_cat"]:
             return False
         return (doc.get("verdict") == "admit" and doc["payload"]["valid"] is (error is None)
                 and doc["payload"].get("refusal_code") == error)
@@ -1358,53 +1543,77 @@ def _is_killed_delegation(ctx: cv.SpecContext, deleg_cases: list[dict[str, Any]]
 
 
 # Shared read-only fork state populated right before spawning POSIX worker pool
-_FORK_MUTANTS: list[tuple[str, tuple[str, ...], str, str, Any, bool]] = []
+_FORK_MUTANTS: list[tuple[str, tuple[str, ...], str, str, Any, bool, str]] = []
 _FORK_BASE_NS: dict[str, Any] = {}
+_FORK_PQC_BASE_NS: dict[str, Any] = {}
 _FORK_CTX: Any = None
 _FORK_CASES: dict[str, list[dict[str, Any]]] = {}
 _FORK_DELEG_CASES: list[dict[str, Any]] = []
+_FORK_ORIG_VERIFY_SIG: Any = None
+_FORK_ORIG_VERIFY_GIT: Any = None
+_FORK_CACHED_VERIFY_SIG: Any = None
+_FORK_CACHED_VERIFY_GIT: Any = None
 
 
 _WORKER_HOT_CASES: dict[tuple[str, str], list[int]] = {}
 
 
-def _eval_mutant_chunk(indices: list[int]) -> list[tuple[int, str, str, bool, str]]:
-    """Evaluate a chunk of mutants and return (idx, mode, desc, is_deleg, outcome) with outcome in {killed, timeout, survived}."""
+def _eval_mutant_chunk(indices: list[int]) -> list[tuple[int, str, str, bool, str, str]]:
+    """Evaluate a chunk of mutants and return (idx, mode, desc, is_deleg, target_module, outcome)."""
     use_alarm = hasattr(signal, "SIGALRM") and hasattr(signal, "setitimer")
     if use_alarm:
         signal.signal(signal.SIGALRM, _alarm_handler)
-    results: list[tuple[int, str, str, bool, str]] = []
+    results: list[tuple[int, str, str, bool, str, str]] = []
     for idx in indices:
-        mode, runner_keys, desc, func_name, code_obj, is_helper = _FORK_MUTANTS[idx]
-        ns = dict(_FORK_BASE_NS)
+        mode, runner_keys, desc, func_name, code_obj, is_helper, target_module = _FORK_MUTANTS[idx]
         is_deleg = "__delegation__" in runner_keys
         if use_alarm:
             signal.setitimer(signal.ITIMER_REAL, 10.0)
         outcome = "survived"
         try:
-            exec(code_obj, ns)
-            mfn = ns[func_name]
-            if is_helper:
-                orig_helper = getattr(cv, func_name)
-                setattr(cv, func_name, mfn)
+            if target_module == "curator_pqc":
+                ns = dict(_FORK_PQC_BASE_NS)
+                exec(code_obj, ns)
+                mfn = ns[func_name]
+                orig_fn = getattr(pqc, func_name)
+                pqc.verify_signature_bytes = _FORK_ORIG_VERIFY_SIG
+                pqc.verify_git_sshsig_sha512_bytes = _FORK_ORIG_VERIFY_GIT
+                setattr(pqc, func_name, mfn)
                 try:
                     for rk in runner_keys:
-                        if rk == "__delegation__":
-                            if _is_killed_delegation(_FORK_CTX, _FORK_DELEG_CASES, func_name):
-                                outcome = "killed"
-                                break
-                        else:
-                            hot = _WORKER_HOT_CASES.setdefault((func_name, rk), [])
-                            if _is_killed(cv.RUNNERS[rk], _FORK_CTX, _FORK_CASES[rk], hot):
-                                outcome = "killed"
-                                break
+                        hot = _WORKER_HOT_CASES.setdefault(("pqc:" + func_name, rk), [])
+                        if _is_killed(cv.RUNNERS[rk], _FORK_CTX, _FORK_CASES[rk], hot):
+                            outcome = "killed"
+                            break
                 finally:
-                    setattr(cv, func_name, orig_helper)
+                    setattr(pqc, func_name, orig_fn)
+                    pqc.verify_signature_bytes = _FORK_CACHED_VERIFY_SIG
+                    pqc.verify_git_sshsig_sha512_bytes = _FORK_CACHED_VERIFY_GIT
             else:
-                rk0 = runner_keys[0]
-                hot = _WORKER_HOT_CASES.setdefault((func_name, rk0), [])
-                if _is_killed(mfn, _FORK_CTX, _FORK_CASES[rk0], hot):
-                    outcome = "killed"
+                ns = dict(_FORK_BASE_NS)
+                exec(code_obj, ns)
+                mfn = ns[func_name]
+                if is_helper:
+                    orig_helper = getattr(cv, func_name)
+                    setattr(cv, func_name, mfn)
+                    try:
+                        for rk in runner_keys:
+                            if rk == "__delegation__":
+                                if _is_killed_delegation(_FORK_CTX, _FORK_DELEG_CASES, func_name):
+                                    outcome = "killed"
+                                    break
+                            else:
+                                hot = _WORKER_HOT_CASES.setdefault((func_name, rk), [])
+                                if _is_killed(cv.RUNNERS[rk], _FORK_CTX, _FORK_CASES[rk], hot):
+                                    outcome = "killed"
+                                    break
+                    finally:
+                        setattr(cv, func_name, orig_helper)
+                else:
+                    rk0 = runner_keys[0]
+                    hot = _WORKER_HOT_CASES.setdefault((func_name, rk0), [])
+                    if _is_killed(mfn, _FORK_CTX, _FORK_CASES[rk0], hot):
+                        outcome = "killed"
         except _MutantTimeout:
             outcome = "timeout"
         except Exception:
@@ -1412,7 +1621,7 @@ def _eval_mutant_chunk(indices: list[int]) -> list[tuple[int, str, str, bool, st
         finally:
             if use_alarm:
                 signal.setitimer(signal.ITIMER_REAL, 0)
-        results.append((idx, mode, desc, is_deleg, outcome))
+        results.append((idx, mode, desc, is_deleg, target_module, outcome))
     return results
 
 
@@ -1431,7 +1640,10 @@ def main() -> int:
     verifier_path = ROOT / "tools" / "curator_verifier.py"
     source = verifier_path.read_text(encoding="utf-8")
     tree = ast.parse(source, filename=str(verifier_path))
-    errors = _mapping_errors(tree)
+    pqc_path = ROOT / "tools" / "curator_pqc.py"
+    pqc_source = pqc_path.read_text(encoding="utf-8")
+    pqc_tree = ast.parse(pqc_source, filename=str(pqc_path))
+    errors = _mapping_errors(tree, pqc_tree)
     if errors:
         for error in errors:
             print(f"mutation_audit FAILED: {error}", file=sys.stderr)
@@ -1446,11 +1658,32 @@ def main() -> int:
         for c in suite_doc["cases"]:
             cases_by_runner[c["runner"]].append(c)
 
-    # Memoize pure mathematical PQC signature verification across unchanged curator_pqc module
+    # Memoize unmutated FIPS 204/205 pure math primitives (always unchanged) AND
+    # high-level PQC verification across unchanged curator_pqc (bypassed when auditing curator_pqc!)
+    orig_mldsa = pqc.mldsa_verify
+    orig_slhdsa = pqc.slhdsa_verify
     orig_verify_sig = pqc.verify_signature_bytes
     orig_verify_git = pqc.verify_git_sshsig_sha512_bytes
+    mldsa_cache: dict[tuple[Any, ...], bool] = {}
+    slhdsa_cache: dict[tuple[Any, ...], bool] = {}
     sig_cache: dict[tuple[Any, ...], tuple[bool, str | None]] = {}
     git_sig_cache: dict[tuple[Any, ...], tuple[bool, str | None]] = {}
+
+    def _cached_mldsa(alg: str, pk: bytes, msg: bytes, sig: bytes, ctx_b: bytes = b"") -> bool:
+        key = (alg, bytes(pk), bytes(msg), bytes(sig), bytes(ctx_b))
+        res = mldsa_cache.get(key)
+        if res is None:
+            res = orig_mldsa(alg, pk, msg, sig, ctx_b)
+            mldsa_cache[key] = res
+        return res
+
+    def _cached_slhdsa(alg: str, pk: bytes, msg: bytes, sig: bytes, ctx_b: bytes = b"") -> bool:
+        key = (alg, bytes(pk), bytes(msg), bytes(sig), bytes(ctx_b))
+        res = slhdsa_cache.get(key)
+        if res is None:
+            res = orig_slhdsa(alg, pk, msg, sig, ctx_b)
+            slhdsa_cache[key] = res
+        return res
 
     def _cached_verify_sig(
         alg: str,
@@ -1486,6 +1719,8 @@ def main() -> int:
             git_sig_cache[key] = res
         return res
 
+    pqc.mldsa_verify = _cached_mldsa
+    pqc.slhdsa_verify = _cached_slhdsa
     pqc.verify_signature_bytes = _cached_verify_sig
     pqc.verify_git_sshsig_sha512_bytes = _cached_verify_git
     try:
@@ -1497,6 +1732,11 @@ def main() -> int:
                     return 1
 
             base_ns: dict[str, Any] = dict(vars(cv))
+            pqc_base_ns: dict[str, Any] = dict(vars(pqc))
+            pqc_base_ns["mldsa_verify"] = _cached_mldsa
+            pqc_base_ns["slhdsa_verify"] = _cached_slhdsa
+            pqc_base_ns["verify_signature_bytes"] = orig_verify_sig
+            pqc_base_ns["verify_git_sshsig_sha512_bytes"] = orig_verify_git
             # Sanity check + warm validator/PQC caches + sort cases fastest-first per runner
             for rk, fn in cv.RUNNERS.items():
                 timed_cases: list[tuple[float, dict[str, Any]]] = []
@@ -1525,6 +1765,10 @@ def main() -> int:
                 "boolop": [0, 0, 0],
             }
             vector_modes = {mode: [0, 0, 0] for mode in stats}
+            mod_stats: dict[str, list[int]] = {
+                "curator_verifier": [0, 0, 0],
+                "curator_pqc": [0, 0, 0],
+            }
             vec_killed = 0
             vec_timeouts = 0
             vec_total = 0
@@ -1534,13 +1778,30 @@ def main() -> int:
             survivors: list[tuple[str, str]] = []
             timed_out: list[tuple[str, str]] = []
 
-            mutants = list(_iter_mutants(tree, str(verifier_path), valid_refusal_codes, filter_func=args.filter_func))
-            global _FORK_MUTANTS, _FORK_BASE_NS, _FORK_CTX, _FORK_CASES, _FORK_DELEG_CASES
+            mutants = list(
+                _iter_mutants(tree, str(verifier_path), valid_refusal_codes, filter_func=args.filter_func)
+            ) + list(
+                _iter_mutants(
+                    pqc_tree,
+                    str(pqc_path),
+                    valid_refusal_codes,
+                    filter_func=args.filter_func,
+                    target_module="curator_pqc",
+                    helper_map=PQC_TARGET_TO_RUNNERS,
+                )
+            )
+            global _FORK_MUTANTS, _FORK_BASE_NS, _FORK_PQC_BASE_NS, _FORK_CTX, _FORK_CASES, _FORK_DELEG_CASES
+            global _FORK_ORIG_VERIFY_SIG, _FORK_ORIG_VERIFY_GIT, _FORK_CACHED_VERIFY_SIG, _FORK_CACHED_VERIFY_GIT
             _FORK_MUTANTS = mutants
             _FORK_BASE_NS = base_ns
+            _FORK_PQC_BASE_NS = pqc_base_ns
             _FORK_CTX = ctx
             _FORK_CASES = cases_by_runner
             _FORK_DELEG_CASES = deleg_cases
+            _FORK_ORIG_VERIFY_SIG = orig_verify_sig
+            _FORK_ORIG_VERIFY_GIT = orig_verify_git
+            _FORK_CACHED_VERIFY_SIG = _cached_verify_sig
+            _FORK_CACHED_VERIFY_GIT = _cached_verify_git
 
             njobs = max(1, int(args.jobs))
             can_fork = njobs > 1 and hasattr(os, "fork") and "fork" in mp.get_all_start_methods()
@@ -1554,8 +1815,9 @@ def main() -> int:
             else:
                 flat = _eval_mutant_chunk(list(range(len(mutants))))
 
-            for _, mode, desc, is_deleg, outcome in flat:
+            for _, mode, desc, is_deleg, tmod, outcome in flat:
                 stats[mode][2] += 1
+                mod_stats[tmod][2] += 1
                 if is_deleg:
                     deleg_total += 1
                 else:
@@ -1565,12 +1827,14 @@ def main() -> int:
                         vector_modes[mode][int(outcome == "timeout")] += 1
                 if outcome == "killed":
                     stats[mode][0] += 1
+                    mod_stats[tmod][0] += 1
                     if is_deleg:
                         deleg_killed += 1
                     else:
                         vec_killed += 1
                 elif outcome == "timeout":
                     stats[mode][1] += 1
+                    mod_stats[tmod][1] += 1
                     if is_deleg:
                         deleg_timeouts += 1
                     else:
@@ -1579,6 +1843,8 @@ def main() -> int:
                 else:
                     survivors.append((mode, desc))
     finally:
+        pqc.mldsa_verify = orig_mldsa
+        pqc.slhdsa_verify = orig_slhdsa
         pqc.verify_signature_bytes = orig_verify_sig
         pqc.verify_git_sshsig_sha512_bytes = orig_verify_git
 
@@ -1610,7 +1876,10 @@ def main() -> int:
         print(f"{mode}: vectors={vk}/{vt} ({100*vk/(vt or 1):.3f}%, to={vto}), "
               f"overall={k}/{t} ({100*k/(t or 1):.3f}%, to={to}), "
               f"delegation={k-vk}/{t-vt} (to={to-vto}), floor={floor}% {label}")
-    print(f"mapping: unmapped=0, delegation={len(_IPC)}, public_helpers={len(HELPER_TO_RUNNERS)-len(_IPC)}")
+    print(f"mapping: unmapped=0, delegation={len(_IPC)}, public_helpers={len(HELPER_TO_RUNNERS)-len(_IPC)}, pqc_core={len(PQC_TARGET_TO_RUNNERS)}")
+    for mod_name in ("curator_verifier", "curator_pqc"):
+        mk, mto, mt = mod_stats[mod_name]
+        print(f"module[{mod_name}]: killed={mk}/{mt} ({100*mk/(mt or 1):.2f}%, to={mto})")
     if args.show_survivors:
         if survivors:
             print(f"Surviving mutants ({len(survivors)}):", file=sys.stderr)

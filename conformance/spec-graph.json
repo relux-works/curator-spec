@@ -1,8 +1,8 @@
 {
   "canonical_ndjson_sha256": {
-    "all": "d17fd6b7f687ec320972348ce307b79720d8c733273c58f7e1f7d1c729cea2ed",
-    "core-launch": "bf2c58ee6762cf6885ae906db4a963fcf108a00575f28a4aa139311fa01c04da",
-    "core-store": "1c7a550886134fe2492fb812cc14ebbefbc0f52e471972d50cedabeec4f184df"
+    "all": "47a42af8a222987371fe63782f449c42a19266d612a04005fbdc71bf5edefc8f",
+    "core-launch": "aa1512fa955db3719709f1e9be8242913defbaea9723e0d6bce33b2d2359b617",
+    "core-store": "e3b08c0c765d4a169ff540955248b6eec9d252766fdad3974094c6fcc82e2ab3"
   },
   "counts": {
     "crypto_algorithms": 27,
@@ -15,7 +15,7 @@
     "registries": 16,
     "rules": 165,
     "schemas": 32,
-    "vector_cases": 5403,
+    "vector_cases": 5688,
     "vector_suites": 9,
     "wire_types_covered": 53
   },
@@ -46,7 +46,7 @@
     "tool-provisioning-v1",
     "v1-compat-v1"
   ],
-  "normative_tree_sha256": "391b0fe0b0434e4e900db203c112846e487922e531b7b814fdd6ae08de161d98",
+  "normative_tree_sha256": "64dbfba95d66474bfaf434c1471b2b557741caccd1e23cf37d0d0eab7ac117ce",
   "protocol": "Curator",
   "rules": {
     "CR-ARCH-001": {
@@ -711,6 +711,6 @@
     }
   },
   "spec_base_url": "https://curator.example/spec/v2",
-  "vectors_tree_sha256": "b0ac9aa5d10fd4bc0ae8e87b6b5d08cf574a24740df21accaf86cf69a4750058",
-  "version": "2.0.0-draft.11"
+  "vectors_tree_sha256": "a5e154ddf5d44a435dfb2988e018fd26e869a85586e088d361973c6f83f0a6fd",
+  "version": "2.0.0-draft.12"
 }

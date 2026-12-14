@@ -1442,6 +1442,38 @@ def verify_git_object_sshsig(
     return (ok, err, meta)
 
 
+_SIG_ALG_SPEC: dict[str, tuple[int, int, int]] = {
+    "ml-dsa-44": (64, MLDSA_PARAMS["ml-dsa-44"]["pk_len"], MLDSA_PARAMS["ml-dsa-44"]["sig_len"]),
+    "ml-dsa-65": (64, MLDSA_PARAMS["ml-dsa-65"]["pk_len"], MLDSA_PARAMS["ml-dsa-65"]["sig_len"]),
+    "ml-dsa-87": (64, MLDSA_PARAMS["ml-dsa-87"]["pk_len"], MLDSA_PARAMS["ml-dsa-87"]["sig_len"]),
+    "slh-dsa-sha2-128s": (64, SLHDSA_PARAMS["slh-dsa-sha2-128s"]["pk_len"], SLHDSA_PARAMS["slh-dsa-sha2-128s"]["sig_len"]),
+    "slh-dsa-sha2-192s": (64, SLHDSA_PARAMS["slh-dsa-sha2-192s"]["pk_len"], SLHDSA_PARAMS["slh-dsa-sha2-192s"]["sig_len"]),
+    "p256+ml-dsa-65": (64, 1985, 3373),
+    "ssh-mldsa44-ed25519": (64, 1344, 2484),
+    "p256": (32, 33, 64),
+    "ed25519": (32, 32, 64),
+    "ssh-ed25519": (32, 32, 64),
+    "p384": (32, 49, 96),
+    "rsa-pss-3072": (32, RSA_PSS_3072_MOD_BYTES, RSA_PSS_3072_MOD_BYTES),
+}
+
+
+def _pk_structurally_valid(alg: str, pk_raw: bytes) -> bool:
+    if alg == "p256":
+        return p256_decompress(pk_raw) is not None
+    if alg == "p256+ml-dsa-65":
+        return p256_decompress(pk_raw[:33]) is not None
+    if alg == "p384":
+        return p384_decompress(pk_raw) is not None
+    if alg in ("ed25519", "ssh-ed25519"):
+        return ed25519_pubkey_valid(pk_raw)
+    if alg == "ssh-mldsa44-ed25519":
+        return ed25519_pubkey_valid(pk_raw[1312:])
+    if alg == "rsa-pss-3072":
+        return rsa_pss_3072_pubkey_n(pk_raw) is not None
+    return True
+
+
 def verify_signature_bytes(
     alg: str,
     pk_raw: bytes,
@@ -1457,110 +1489,57 @@ def verify_signature_bytes(
     Returns (ok, error_code) where error_code is None on success or
     'CRYPTO_KEY_INVALID' / 'CRYPTO_SIGNATURE_INVALID' / 'CRYPTO_DIGEST_MISMATCH' / 'CRYPTO_ALG_UNSUPPORTED'.
     """
-    if alg in PQ_SIGNATURE_ALGS:
-        expected_digest_len = 64
-    elif alg in CLASSICAL_SIGNATURE_ALGS:
-        expected_digest_len = 32
-    else:
+    spec = _SIG_ALG_SPEC.get(alg)
+    if spec is None:
         return (False, "CRYPTO_ALG_UNSUPPORTED")
+    expected_digest_len, expected_pk_len, expected_sig_len = spec
     if not isinstance(digest, (bytes, bytearray)) or len(digest) != expected_digest_len:
         return (False, "CRYPTO_DIGEST_MISMATCH")
     if not isinstance(domain_prefix, str) or domain_prefix not in VALID_DOMAIN_PREFIXES:
         return (False, "CRYPTO_SIGNATURE_INVALID")
     if not isinstance(pk_raw, (bytes, bytearray)):
         return (False, "CRYPTO_KEY_INVALID")
-    if not isinstance(sig_raw, (bytes, bytearray)):
-        return (False, "CRYPTO_SIGNATURE_INVALID")
     pk_raw = bytes(pk_raw)
+    if len(pk_raw) != expected_pk_len or not _pk_structurally_valid(alg, pk_raw):
+        return (False, "CRYPTO_KEY_INVALID")
+    if not isinstance(sig_raw, (bytes, bytearray)) or len(sig_raw) != expected_sig_len:
+        return (False, "CRYPTO_SIGNATURE_INVALID")
     sig_raw = bytes(sig_raw)
     digest_bytes = bytes(digest)
 
     if alg in ("ml-dsa-44", "ml-dsa-65", "ml-dsa-87"):
-        if len(pk_raw) != MLDSA_PARAMS[alg]["pk_len"]:
-            return (False, "CRYPTO_KEY_INVALID")
-        if len(sig_raw) != MLDSA_PARAMS[alg]["sig_len"]:
-            return (False, "CRYPTO_SIGNATURE_INVALID")
         ctx = f"{domain_prefix}:{alg}".encode("ascii")
-        return (True, None) if mldsa_verify(alg, pk_raw, digest_bytes, sig_raw, ctx) else (False, "CRYPTO_SIGNATURE_INVALID")
-
-    if alg in ("slh-dsa-sha2-128s", "slh-dsa-sha2-192s"):
-        if len(pk_raw) != SLHDSA_PARAMS[alg]["pk_len"]:
-            return (False, "CRYPTO_KEY_INVALID")
-        if len(sig_raw) != SLHDSA_PARAMS[alg]["sig_len"]:
-            return (False, "CRYPTO_SIGNATURE_INVALID")
+        ok = mldsa_verify(alg, pk_raw, digest_bytes, sig_raw, ctx)
+    elif alg in ("slh-dsa-sha2-128s", "slh-dsa-sha2-192s"):
         ctx = f"{domain_prefix}:{alg}".encode("ascii")
-        return (True, None) if slhdsa_verify(alg, pk_raw, digest_bytes, sig_raw, ctx) else (False, "CRYPTO_SIGNATURE_INVALID")
-
-    if alg == "p256+ml-dsa-65":
-        if len(pk_raw) != 1985:
-            return (False, "CRYPTO_KEY_INVALID")
-        p256_pk, mldsa_pk = pk_raw[:33], pk_raw[33:]
-        if p256_decompress(p256_pk) is None:
-            return (False, "CRYPTO_KEY_INVALID")
-        if len(sig_raw) != 3373:
-            return (False, "CRYPTO_SIGNATURE_INVALID")
-        p256_sig, mldsa_sig = sig_raw[:64], sig_raw[64:]
+        ok = slhdsa_verify(alg, pk_raw, digest_bytes, sig_raw, ctx)
+    elif alg == "p256+ml-dsa-65":
         ctx = f"{domain_prefix}:p256+ml-dsa-65".encode("ascii")
         # DEC-28: P-256 low-S verifies SHA256(ctx || signing_digest_512) (90B for seallink-v1, 89B for curator-v2),
         # and ML-DSA-65 verifies 64B signing_digest_512 with ctx.
         p256_digest = hashlib.sha256(ctx + digest_bytes).digest()
-        ok_p256 = p256_verify_prehash(p256_pk, p256_digest, p256_sig)
-        ok_pq = mldsa_verify("ml-dsa-65", mldsa_pk, digest_bytes, mldsa_sig, ctx)
-        return (True, None) if (ok_p256 and ok_pq) else (False, "CRYPTO_SIGNATURE_INVALID")
-
-    if alg == "ssh-mldsa44-ed25519":
-        if len(pk_raw) != 1344:
-            return (False, "CRYPTO_KEY_INVALID")
-        mldsa_pk, ed_pk = pk_raw[:1312], pk_raw[1312:]
-        if not ed25519_pubkey_valid(ed_pk):
-            return (False, "CRYPTO_KEY_INVALID")
-        if len(sig_raw) != 2484:
-            return (False, "CRYPTO_SIGNATURE_INVALID")
-        mldsa_sig, ed_sig = sig_raw[:2420], sig_raw[2420:]
+        ok = p256_verify_prehash(pk_raw[:33], p256_digest, sig_raw[:64]) and mldsa_verify(
+            "ml-dsa-65", pk_raw[33:], digest_bytes, sig_raw[64:], ctx
+        )
+    elif alg == "ssh-mldsa44-ed25519":
         # DEC-28: non-Git SSHSIG composite embeds payload_sha512_64B = SHA512(signing_digest_512) inside M_sshsig.
         m_prime = sshsig_composite_preimage(domain_prefix, digest_bytes)
-        ok_pq = mldsa_verify("ml-dsa-44", mldsa_pk, m_prime, mldsa_sig, b"COMPSIG-MLDSA44-Ed25519-SHA512")
-        ok_ed = ed25519_verify_strict(ed_pk, m_prime, ed_sig)
-        return (True, None) if (ok_pq and ok_ed) else (False, "CRYPTO_SIGNATURE_INVALID")
-
-    if alg == "p256":
-        if p256_decompress(pk_raw) is None:
-            return (False, "CRYPTO_KEY_INVALID")
-        if len(sig_raw) != 64:
-            return (False, "CRYPTO_SIGNATURE_INVALID")
-        return (True, None) if p256_verify_prehash(pk_raw, digest_bytes, sig_raw) else (False, "CRYPTO_SIGNATURE_INVALID")
-
-    if alg == "ed25519":
-        if not ed25519_pubkey_valid(pk_raw):
-            return (False, "CRYPTO_KEY_INVALID")
-        if len(sig_raw) != 64:
-            return (False, "CRYPTO_SIGNATURE_INVALID")
-        return (True, None) if ed25519_verify_strict(pk_raw, digest_bytes, sig_raw) else (False, "CRYPTO_SIGNATURE_INVALID")
-
-    if alg == "ssh-ed25519":
-        if not ed25519_pubkey_valid(pk_raw):
-            return (False, "CRYPTO_KEY_INVALID")
-        if len(sig_raw) != 64:
-            return (False, "CRYPTO_SIGNATURE_INVALID")
+        ok = mldsa_verify(
+            "ml-dsa-44", pk_raw[:1312], m_prime, sig_raw[:2420], b"COMPSIG-MLDSA44-Ed25519-SHA512"
+        ) and ed25519_verify_strict(pk_raw[1312:], m_prime, sig_raw[2420:])
+    elif alg == "p256":
+        ok = p256_verify_prehash(pk_raw, digest_bytes, sig_raw)
+    elif alg == "ed25519":
+        ok = ed25519_verify_strict(pk_raw, digest_bytes, sig_raw)
+    elif alg == "ssh-ed25519":
         m_sshsig = sshsig_ed25519_preimage(domain_prefix, digest_bytes)
-        return (True, None) if ed25519_verify_strict(pk_raw, m_sshsig, sig_raw) else (False, "CRYPTO_SIGNATURE_INVALID")
-
-    if alg == "p384":
-        if p384_decompress(pk_raw) is None:
-            return (False, "CRYPTO_KEY_INVALID")
-        if len(sig_raw) != 96:
-            return (False, "CRYPTO_SIGNATURE_INVALID")
+        ok = ed25519_verify_strict(pk_raw, m_sshsig, sig_raw)
+    elif alg == "p384":
         digest_48b = hashlib.sha384(digest_bytes).digest()
-        return (True, None) if p384_verify_prehash(pk_raw, digest_48b, sig_raw) else (False, "CRYPTO_SIGNATURE_INVALID")
-
-    if alg == "rsa-pss-3072":
-        if rsa_pss_3072_pubkey_n(pk_raw) is None:
-            return (False, "CRYPTO_KEY_INVALID")
-        if len(sig_raw) != RSA_PSS_3072_MOD_BYTES:
-            return (False, "CRYPTO_SIGNATURE_INVALID")
-        return (True, None) if rsa_pss_3072_verify(pk_raw, digest_bytes, sig_raw) else (False, "CRYPTO_SIGNATURE_INVALID")
-
-    return (False, "CRYPTO_ALG_UNSUPPORTED")
+        ok = p384_verify_prehash(pk_raw, digest_48b, sig_raw)
+    else:
+        ok = rsa_pss_3072_verify(pk_raw, digest_bytes, sig_raw)
+    return (True, None) if ok else (False, "CRYPTO_SIGNATURE_INVALID")
 
 
 def verify_encoded_signature(

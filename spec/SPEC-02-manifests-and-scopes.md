@@ -1,6 +1,6 @@
 # SPEC-02: Manifests, Unified Two-Scope Algebra, and Hardened Transport
 
-- **Version:** `2.0.0-draft.11`
+- **Version:** `2.0.0-draft.12`
 - **Status:** `draft` (normative rules tagged `decided` or `open`; open items tracked in [`OPEN-QUESTIONS.md`](../OPEN-QUESTIONS.md))
 - **Evidence / Maturity:** `vectors`
 - **Normative Language:** RFC 2119 and RFC 8174

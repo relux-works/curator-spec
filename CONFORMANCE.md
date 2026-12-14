@@ -1,6 +1,6 @@
 # Curator Specification v2 Conformance Contract
 
-- **Version:** `2.0.0-draft.11`
+- **Version:** `2.0.0-draft.12`
 - **Status:** `decided`
 - **Normative Language:** RFC 2119 and RFC 8174
 
@@ -59,7 +59,7 @@ To avoid creating a separate stateful implementation inside `tools/`:
    - 5-mode AST mutation audit (`refusal-return`, `wrong-code`, `boundary`, `logic`, `boolop`) on `tools/curator_verifier.py` meets or exceeds every threshold in [`conformance/floor.json`](conformance/floor.json).
 2. **`vectors` -> `multi-impl` (`v2.0.0-rc.1` Gate):**
    - At least two independent conforming implementations (with at least one covering `conformance_class == "all"`) pass 100% of their claimed conformance class vectors (`vectors/*.json`) with byte-identical `canonical_ndjson_sha256` AND pass 100% of executable live differential + cross-over relay scenarios in `tools/differential_gate.py` across supported platforms (with any platform skip drawn from a closed skip-class registry).
-   - `tools/verify_rc1_gate.py` runs `tools/speclint.py`, validates all 31 `schemas/*.schema.json#$id` URIs and closed `curator-rc1-evidence.schema.json`, and binds authoritative `normative_tree_sha256` (excluding `profiles/drafts/`), `vectors_tree_sha256`, per-class `canonical_ndjson_sha256`, `differential_digest_sha256` (treating SHA-1 `repo_commit` strictly as a locator, never a security root!), and detached PQC + SSH attestations in `conformance/implementer-signers`.
+   - `tools/verify_rc1_gate.py` runs `tools/speclint.py`, validates all 32 `schemas/*.schema.json#$id` URIs and closed `curator-rc1-evidence.schema.json`, and binds authoritative `normative_tree_sha256` (excluding `profiles/drafts/`), `vectors_tree_sha256`, per-class `canonical_ndjson_sha256`, `differential_digest_sha256` (treating SHA-1 `repo_commit` strictly as a locator, never a security root!), and detached PQC + SSH attestations in `conformance/implementer-signers`.
 
 ---
 

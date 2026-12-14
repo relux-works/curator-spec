@@ -1,6 +1,6 @@
 # SPEC-06: Managed Homes, Immutable Generations, Leases, Worktrees, and `plan` / `exec` / `run`
 
-- **Version:** `2.0.0-draft.11`
+- **Version:** `2.0.0-draft.12`
 - **Status:** `draft` (all normative rules tagged `decided`)
 - **Evidence / Maturity:** `vectors`
 - **Normative Language:** RFC 2119 and RFC 8174

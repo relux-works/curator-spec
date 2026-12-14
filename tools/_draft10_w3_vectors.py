@@ -1,4 +1,4 @@
-"""Deterministic 2.0.0-draft.11 Wave 3 Conformance & Regression Vectors.
+"""Deterministic 2.0.0-draft.12 Wave 3 Conformance & Regression Vectors.
 
 Covers:
   - HIGH-8 (F-C2-03): Stale selected_meta on downward re-selection (monorepo dir switch + fork source switch)

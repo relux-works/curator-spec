@@ -559,7 +559,7 @@
           }
         }
       },
-      "oneOf": [{"required": ["catalog_id"]}, {"required": ["items"], "maxProperties": 1}]
+      "oneOf": [{"required": ["catalog_id"], "not": {"required": ["items"]}}, {"required": ["items"], "maxProperties": 1}]
     },
     "CliDataGateway": {
       "type": "object",
@@ -589,7 +589,7 @@
           }
         }
       },
-      "oneOf": [{"required": ["gateway_id"]}, {"required": ["items"], "maxProperties": 1}]
+      "oneOf": [{"required": ["gateway_id"], "not": {"required": ["items"]}}, {"required": ["items"], "maxProperties": 1}]
     },
     "CliDataLocalModel": {
       "type": "object",
@@ -621,7 +621,7 @@
           }
         }
       },
-      "oneOf": [{"required": ["model_profile_id"]}, {"required": ["items"], "maxProperties": 1}]
+      "oneOf": [{"required": ["model_profile_id"], "not": {"required": ["items"]}}, {"required": ["items"], "maxProperties": 1}]
     },
     "CliRefusalData": {
       "description": "Closed structured diagnostic data payload permitted on non-admit CLI verdicts (refuse, close, pending_close) alongside null (SPEC-07 CR-CLI-002, DEC-10).",

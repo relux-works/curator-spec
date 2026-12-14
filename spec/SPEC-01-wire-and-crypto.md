@@ -1,6 +1,6 @@
 # SPEC-01: Wire Format, Path Identity, Digests, and PQC-First Cryptography
 
-- **Version:** `2.0.0-draft.11`
+- **Version:** `2.0.0-draft.12`
 - **Status:** `draft` (normative rules tagged `decided` or `open`; `CR-WIRE-001` tracks `OQ-001` in [`OPEN-QUESTIONS.md`](../OPEN-QUESTIONS.md))
 - **Evidence / Maturity:** `vectors`
 - **Normative Language:** RFC 2119 and RFC 8174
