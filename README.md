@@ -4,9 +4,9 @@
 
 | Property | Value |
 | --- | --- |
-| **Version & Status** | `2.0.0-draft.14` · `draft` ([`OQ-001`](OPEN-QUESTIONS.md) open; Wave `14B` external SealLink `draft.29` exchanges deferred) |
+| **Version & Status** | `2.0.0-draft.15` · `draft` ([`OQ-001`](OPEN-QUESTIONS.md) open) · Wave 14B Part A |
 | **Conformance Scope** | Core classes `core-store` and `core-launch` (+ `standard-manager`, `trust-verifier`, `registry-service`, `provider`) · `21` Standard Profiles (`22` optional modules incl. `v1-compat-v1`) |
-| **Verification Corpus** | `6,699` executable vectors across `9` suites · `91/91` refusal codes (`73` core + `18` optional) · `33` closed RE2-safe Draft 2020-12 schemas (`54/54` wire types) · `17` SSOT registries · `182` rules · 5-mode AST mutation audit |
+| **Verification Corpus** | `7,294` executable vectors across `9` suites · `91/91` refusal codes (`73` core + `18` optional) · `33` closed RE2-safe Draft 2020-12 schemas (`55/55` wire types, `35` Core) · `17` SSOT registries · `183` rules · 5-mode AST mutation audit |
 | **Cryptography** | `7` Core MTI Post-Quantum signature suites (`ml-dsa-44/65/87`, `slh-dsa-sha2-128s/192s`, `p256+ml-dsa-65`, `ssh-mldsa44-ed25519`) over 64-byte `H_tag512` (`signing_digest_512`) |
 | **Authors & License** | Ivan Oparin, Alexey Grigorev · MIT ([`LICENSE`](LICENSE)) |
 | **Legacy v1 Archive** | Frozen on branch `v1-legacy` (`v1.0.0-rc.14` / `015993d`) |
@@ -69,7 +69,7 @@ Operating AI coding agents across real engineering teams exposes six recurring f
 +------------------------------------------------------------------------------+
 ```
 
-> **Artifact Identity vs. Invocation Authority.** Artifact identity and invocation authority are strictly independent optional boundaries. [`PROFILE-registry-service-v1.md`](profiles/PROFILE-registry-service-v1.md) owns signed Curator transparency and revocation records under `curator-v2`. [`PROFILE-seallink-artifact-v1.md`](profiles/PROFILE-seallink-artifact-v1.md) (external artifact evidence) and [`PROFILE-seallink-authority-v1.md`](profiles/PROFILE-seallink-authority-v1.md) (delegated invocation using the explicit `draft.27` compatibility profile) are separate opt-in modules with zero runtime dependency on an external SealLink SDK. Live Wave `14B` external SealLink `draft.29` exchanges remain deferred and reserved; see [`OPEN-QUESTIONS.md`](OPEN-QUESTIONS.md).
+> **Artifact Identity vs. Invocation Authority.** Artifact identity and invocation authority are strictly independent optional boundaries. [`PROFILE-registry-service-v1.md`](profiles/PROFILE-registry-service-v1.md) owns signed Curator transparency and revocation records under `curator-v2`. [`PROFILE-seallink-artifact-v1.md`](profiles/PROFILE-seallink-artifact-v1.md) (external artifact evidence) and [`PROFILE-seallink-authority-v1.md`](profiles/PROFILE-seallink-authority-v1.md) (delegated invocation using `seallink_v2` or the explicit draft.27 compatibility profile) are separate opt-in modules with zero runtime dependency on an external SealLink SDK. The [offline adapter](vectors/RUNNERS.md#seallink-v2-adapter-abi) signs and verifies SealLink v2 envelopes, translates provider observations and evaluates authority and recovery. The local F7 file belongs to the optional authority module. Independent recovery and joint qualification remain separate.
 
 ---
 
@@ -253,7 +253,7 @@ Every operational verb supports `--json`, emitting a single closed `curator-cli-
 | **Exploratory Drafts** | [`profiles/drafts/`](profiles/drafts/) | Strictly non-normative working drafts, mechanically quarantined from `registry/` |
 | **SSOT Registries** | [`registry/`](registry/) | `17` authoritative JSON registries: commands, refusal codes, knobs, crypto algorithms, object types, modules, provider roles, limits, scopes, env allowlist, capabilities, trust tiers, toolchains, OS files |
 | **Closed Schemas** | [`schemas/`](schemas/) | `33` Draft 2020-12 JSON Schemas (`additionalProperties: false`, RE2-safe regex subset; [`schemas/README.md`](schemas/README.md)) |
-| **Executable Vectors** | [`vectors/`](vectors/) | `9` deterministic test suites (`6,699` cases) and pure-function runner contract ([`vectors/RUNNERS.md`](vectors/RUNNERS.md)) |
+| **Executable Vectors** | [`vectors/`](vectors/) | `9` deterministic test suites (`7,294` cases) and pure-function runner contract ([`vectors/RUNNERS.md`](vectors/RUNNERS.md)) |
 | **Conformance** | [`CONFORMANCE.md`](CONFORMANCE.md) & [`conformance/`](conformance/) | Conformance classes, monotonic [`floor.json`](conformance/floor.json), `19/19` legacy P1 tracker, `spec-graph.json`, and 18-scenario differential catalog |
 | **Governance & Security** | [`GOVERNANCE.md`](GOVERNANCE.md), [`CIP-TEMPLATE.md`](CIP-TEMPLATE.md), [`SECURITY.md`](SECURITY.md) | `One Fact, One Home` policy, 3-tier post-freeze governance, PQC release signing, and security disclosure |
 | **Open Questions & ADRs** | [`OPEN-QUESTIONS.md`](OPEN-QUESTIONS.md), [`decisions/`](decisions/) | Tracked open normative items (`OQ-001`..`OQ-003`), Wave `14B` roadmap, and informative ADRs |
@@ -279,23 +279,27 @@ Start with the structured hub in [`guides/README.md`](guides/README.md):
 
 ## Local Verification & Conformance Toolchain
 
-Requires Python 3.11+ with the pinned development dependencies installed. The pure-function verifier uses checked-in known-answer tests and has zero runtime dependency on any external SealLink SDK.
+Requires Python 3.11+ with the pinned development dependencies installed. The verifier uses checked-in known answers. Tests run offline without an external SealLink checkout. Live signing uses OpenSSL 3.5 or newer. Envelope verification uses the bundled pure-Python verifier. See the [adapter inputs, outputs and recovery examples](vectors/RUNNERS.md#seallink-v2-adapter-abi).
 
 ```bash
 python3 -m pip install -r requirements-dev.txt
 make lint                 # validate registries, schemas, Rule IDs, links, and prose hygiene
-make check                # verify spec-graph.json, all 6,699 vectors, delegation, mutation audit, and gate self-tests
+make check                # verify spec-graph.json, all 7,294 vectors, delegation, mutation audit, and gate self-tests
 make determinism-check    # regenerate across two pinned hash seeds and confirm zero byte diff
 ```
 
 | Verification Entry Point | Purpose |
 | --- | --- |
 | `python3 tools/generate_vectors.py [--check]` | Regenerate or byte-compare all `9` canonical vector suites under `vectors/`. |
-| `python3 tools/speclint.py [--emit-graph \| --check-graph]` | Validate all `17` registries, `33` closed RE2-safe schemas, `182` Rule IDs, links, drafts quarantine, and `conformance/spec-graph.json`. |
+| `python3 tools/speclint.py [--emit-graph \| --check-graph]` | Validate all `17` registries, `33` closed RE2-safe schemas, `183` Rule IDs, links, drafts quarantine, and `conformance/spec-graph.json`. |
 | `python3 tools/curator_verifier.py [--class core-store \| core-launch] [--emit-ndjson]` | Execute the pure-function reference verifier (`--self-test-delegation` checks subprocess `trust-verifier/1` parity over stdio). |
 | `python3 tools/verify_rc1_gate.py --self-test` | Exercise the `curator-rc1-evidence/2` schema and signature gate (live candidates require `--evidence` and `--pinned-signers`). |
 | `python3 tools/differential_gate.py --self-test` | Exercise the differential comparator (`--compare-matrix A.json B.json` compares captured multi-implementation runs). |
-| `python3 tools/mutation_audit.py --show-survivors` | Run the 5-mode AST mutation audit against `tools/curator_verifier.py` and verify thresholds in [`conformance/floor.json`](conformance/floor.json). |
+| `python3 tools/mutation_audit.py --show-survivors` | Run the 5-mode AST mutation audit against the reference verifier, PQ primitives and v2 adapter and verify thresholds in [`conformance/floor.json`](conformance/floor.json). |
+| `python3 tools/seallink_v2_adapter.py sign-v2 --input request.json --key-pem key.pem` | Sign an authorized payload with OpenSSL 3.5+ and verify before emitting its compact envelope on stdout. |
+| `python3 tools/seallink_v2_adapter.py verify-v2 --input signed.json` | Verify the envelope with pure Python and emit the three identifiers. |
+| `python3 tools/seallink_v2_adapter.py consume-artifact-v2 --input observation.json` | Project verified facts and emit the local decision and store delta. |
+| `python3 tools/seallink_v2_adapter.py eval-authority-v2 --input action.json` | Evaluate identity, membership or invocation state. Optional `--state-file FILE` durably updates an existing F7 journal. |
 | `make determinism-check` | Confirm zero byte diff across vector suites, `spec-graph.json`, and all three canonical NDJSON transcripts under independent hash seeds. |
 
 > **Draft Status & Open Base URL (`OQ-001`).** `spec-config.json` currently uses the placeholder `spec_base_url` `https://curator.example/spec/v2`. Once the canonical public domain is chosen, update all schema `$id` URIs atomically via:

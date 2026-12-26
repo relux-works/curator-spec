@@ -893,7 +893,7 @@ def _make_cli_envelope(
 ) -> dict[str, Any]:
     env: dict[str, Any] = {
         "type": "curator-cli-envelope/2",
-        "spec_version": str(_CATALOG.get("version", "2.0.0-draft.14")),
+        "spec_version": str(_CATALOG.get("version", "2.0.0-draft.15")),
         "verb": verb,
         "verdict": verdict,
         "exit_code": exit_code,

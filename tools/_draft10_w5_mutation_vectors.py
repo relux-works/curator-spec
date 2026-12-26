@@ -18,6 +18,7 @@ from typing import Any, Callable
 
 import curator_pqc as pqc
 import _vector_expectations as vx
+from fixture_migration import HISTORICAL_INPUT_VERSION
 from _draft9_vectors import (
     _TRUST_KATS,
     _assemble_ticket,
@@ -1821,7 +1822,7 @@ def build_draft10_w5_mutation_cases(
             {
                 "doc": {
                     "type": "curator-cli-envelope/2",
-                    "spec_version": ctx.cfg["version"],
+                    "spec_version": HISTORICAL_INPUT_VERSION,
                     "verb": "run",
                     "verdict": "refuse",
                     "exit_code": 6,
@@ -3573,7 +3574,7 @@ def build_draft10_w5_mutation_cases(
             {
                 "doc": {
                     "type": "curator-cli-envelope/2",
-                    "spec_version": ctx.cfg["version"],
+                    "spec_version": HISTORICAL_INPUT_VERSION,
                     "verb": "run",
                     "verdict": "refuse",
                     "exit_code": 6,
@@ -6413,7 +6414,7 @@ def build_draft10_w5_mutation_cases(
     }
     cli_env_bad_rc: dict[str, Any] = {
         "type": "curator-cli-envelope/2",
-        "spec_version": ctx.cfg["version"],
+        "spec_version": HISTORICAL_INPUT_VERSION,
         "verb": "status",
         "verdict": "refuse",
         "exit_code": 3,
@@ -6426,7 +6427,7 @@ def build_draft10_w5_mutation_cases(
     }
     cli_env_bad_sec_rc: dict[str, Any] = {
         "type": "curator-cli-envelope/2",
-        "spec_version": ctx.cfg["version"],
+        "spec_version": HISTORICAL_INPUT_VERSION,
         "verb": "status",
         "verdict": "refuse",
         "exit_code": 3,

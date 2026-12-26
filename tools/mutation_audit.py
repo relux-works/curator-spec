@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Curator v2 Honest Five-Mode AST Mutation Audit (CONFORMANCE.md §4, HIGH-3, B-T01, D9-N1, XC-02).
 
-Mutates pure-function runners (`run_*`) and ALL security helpers in
-`tools/curator_verifier.py` across 5 deterministic AST mutation classes:
+Mutates the reference verifier, its PQ entry points, and the SealLink v2
+adapter across 5 deterministic AST mutation classes:
   1. refusal-return: replace `return _refuse(...)`, literal registered refusal-code string returns,
                      and `>=2`-tuple refusal returns (including inside nested `def`s) with admit/`None`
-  2. wrong-code:     swap literal registered refusal code across `_refuse(...)`, string returns,
-                     and `>=2`-tuple refusal returns (including inside nested `def`s)
+  2. wrong-code:     swap a registered refusal code in a return or adapter ContractError
+                     (including inside nested `def`s)
   3. boundary:       flip `<`/`<=` and `>`/`>=` on ALL boundary comparisons inside `if`-tests
                      (incl. nested BoolOp/UnaryOp & chained `a <= b <= c`)
   4. logic:          flip `==`/`!=` and `in`/`not in` on ALL non-dispatcher comparisons inside `if`-tests
@@ -16,7 +16,7 @@ Mutates pure-function runners (`run_*`) and ALL security helpers in
 
 All pure-spec runners and pure-spec helpers are audited STRICTLY against public conformance
 vectors (`vectors/*.json`, including `vectors/refusal-coverage-matrix.json`). The `__delegation__`
-harness is strictly restricted to the four OS/IPC boundary helpers (`_open_and_verify_trust_verifier_bin`,
+harness is strictly restricted to the OS/IPC boundary helpers (`_open_and_verify_trust_verifier_bin`,
 `_run_bounded_subprocess`, `_delegate_verify_signature`, `_serve_trust_verifier_stdio`). Alarm/timeout hits are NEVER counted as
 vector kills and are reported separately (`D9-N1`). Enforces unrounded vector-only, overall and per-mode floors.
 """
@@ -25,12 +25,14 @@ from __future__ import annotations
 
 import argparse
 import ast
+import functools
 import hashlib
 import io
 import json
 import multiprocessing as mp
 import os
 import signal
+import subprocess
 import sys
 import tempfile
 import time
@@ -42,6 +44,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import curator_pqc as pqc  # noqa: E402
 import curator_verifier as cv  # noqa: E402
+import seallink_v2_adapter as adapter  # noqa: E402
 
 
 def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -73,8 +76,9 @@ def _load_registered_refusal_codes() -> frozenset[str]:
 
 
 # All pure-spec helpers map STRICTLY to public conformance vector runners (zero __delegation__!).
-# ONLY the four OS/IPC boundary helpers map to __delegation__.
+# ONLY the OS/IPC boundary helpers map to __delegation__.
 HELPER_TO_RUNNERS: dict[str, tuple[str, ...]] = {
+    "_fixture_extensions": ("profile_gate", "trust_proof_gate"),
     "h_tag": ("artifact_target_id", "digest_compute", "trust_proof_gate"),
     "jcs_encode": ("jcs_canonical", "jcs_pretty", "digest_compute", "artifact_target_id", "v1_translate", "wire_validate"),
     "jcs_pretty_encode": ("jcs_pretty", "v1_translate", "wire_validate"),
@@ -99,7 +103,6 @@ HELPER_TO_RUNNERS: dict[str, tuple[str, ...]] = {
     "_signed_null_error": ("wire_validate", "trust_proof_gate"),
     "_extract_object_type": ("v1_translate", "wire_validate"),
     "_operation_modules_satisfied": ("wire_validate",),
-    "_reserved_capability": ("wire_validate",),
     "_module_closure_satisfied": ("provider_gate", "profile_gate", "trust_proof_gate", "v1_translate", "wire_validate"),
     "_allowed_lf_tab_signed_specs": ("digest_compute", "v1_translate", "wire_validate"),
     "_check_typed_lf_tab_and_signed": ("digest_compute", "v1_translate", "wire_validate"),
@@ -297,6 +300,156 @@ _MODE_MIN = {"refusal-return": 97, "wrong-code": 95, "boundary": 88, "logic": 98
 _MIN_PQC_KILL_PCT = 77
 
 
+# The CLI and durable/cryptographic I/O have real fixture-backed controls.
+# Every other adapter helper must be exercised by public runner inputs.
+_ADAPTER_IO = frozenset({
+    "_openssl", "_public_key", "sign_seallink_v2_envelope", "_read_bytes", "_persist_transition", "_command", "main",
+})
+_ADAPTER_PURE = frozenset({
+    "_refuse", "_ok", "_bound_to", "_pairs", "_invalid_number", "_integer", "_strict", "_jcs", "_validate_value",
+    "_sha", "_tagged", "_matches", "valid", "signing_digest", "_policy_keys", "_policy_digest", "verify_seallink_v2_envelope",
+    "ordered_state", "_fits_state", "_state_ok", "valid_invocation_state", "_deny", "_resolve_name",
+    "_affiliated", "_continuity", "_bucket", "_held_buckets",
+    "_settle", "_record", "_reconcile", "seallink_authority_v2", "_head_fields", "_age", "_provider_code",
+    "_check_point", "_check_log_head", "_check_presentations", "_observed_logs",
+    "project_seallink_result", "_target", "interchange_target", "_check_artifact_frame", "_checkpoint", "_compare_heads",
+    "_head_delta", "_adverse", "_fact_id", "_merge_facts", "_scope", "_effective", "_local_policy",
+    "_artifact_decision", "consume_seallink_artifact_result",
+})
+_ADAPTER_TARGETS = {**{name: ("__adapter_vectors__",) for name in _ADAPTER_PURE},
+                    **{name: ("__adapter_io__",) for name in _ADAPTER_IO}}
+_ADAPTER_LIVE = False
+_ADAPTER_INPUTS = {}
+
+
+def _adapter_case(ctx, arguments):
+    runner, data = arguments
+    return cv.RUNNERS[runner](ctx, data)
+
+
+def _adapter_io() -> bool:
+    """Run the real CLI parser, atomically persist F7, and use local OpenSSL where available."""
+    import contextlib
+    from types import SimpleNamespace
+
+    def invoke(argv, data):
+        stdin, stdout, args = sys.stdin, sys.stdout, sys.argv
+        try:
+            sys.stdin = SimpleNamespace(buffer=io.BytesIO(data))
+            sys.stdout = SimpleNamespace(buffer=io.BytesIO())
+            sys.argv = ["seallink_v2_adapter.py", *argv]
+            with contextlib.redirect_stderr(io.StringIO()):
+                status = adapter.main()
+            return status, _loads_strict_json(sys.stdout.buffer.getvalue())
+        finally:
+            sys.stdin, sys.stdout, sys.argv = stdin, stdout, args
+
+    with tempfile.TemporaryDirectory(prefix="curator-adapter-") as scratch:
+        root = Path(scratch)
+        # Raw CLI size boundaries are independent of the mapped provider ceiling.
+        record = _ADAPTER_INPUTS["d14b-p1-nested"]
+        raw = adapter._jcs(record).ljust(16777216)
+        argv = ["eval-authority-v2", "--input", "-"]
+        if invoke(argv, raw)[0] != 0 or invoke(argv, raw + b" ")[1].get("refusal_code") != "WIRE_SIZE":
+            return False
+        if invoke(argv, b"[]")[1].get("refusal_code") != "WIRE_MEMBER":
+            return False
+        if hasattr(os, "mkfifo"):
+            channel = root / "fifo"
+            os.mkfifo(channel, 0o600)
+            if invoke(["eval-authority-v2", "--input", str(channel)], b"")[1].get("refusal_code") != "WIRE_SIZE":
+                return False
+        envelope = _ADAPTER_INPUTS["d14b-p2-b-ml-dsa-65-invocation"]["envelope"]
+        if invoke(["verify-v2", "--input", "-"], adapter._jcs(envelope))[0] != 0:
+            return False
+        artifact = _ADAPTER_INPUTS["d14b-f1-published"]
+        opts = ["consume-artifact-v2", "--input", "-"]
+        if "outputs" not in invoke(opts, adapter._jcs(artifact))[1]:
+            return False
+        if invoke(opts + ["--emit-envelope"], adapter._jcs(artifact))[1].get("role") != "trust-verifier/1":
+            return False
+        # Apply one valid transition, then check interruption and a corrupt
+        # prior file. All failure paths must preserve the original bytes.
+        prepare = dict(_ADAPTER_INPUTS["d14b-f7-prepare"])
+        old = adapter._jcs(prepare.pop("state"))
+        journal = root / "state"
+        journal.write_bytes(old)
+        args = argv + ["--state-file", str(journal)]
+        if invoke(args, adapter._jcs(prepare))[0] != 0 or journal.read_bytes() == old:
+            return False
+        # Noncanonical and truncated journals must both survive intact.
+        for broken in (old + b"\n", old[:-1]):
+            journal.write_bytes(broken)
+            result = invoke(args, adapter._jcs(prepare))[1]
+            if (result.get("refusal_code") != "DELEGATION_VERIFICATION_FAILED"
+                    or result.get("outputs") != {"writes": 0, "reason": "f7_recovery_incomplete"}
+                    or journal.read_bytes() != broken):
+                return False
+        # Canonical serialization alone cannot establish journal integrity.
+        # Even session close must reject malformed persisted state in place.
+        for cid, data in _ADAPTER_INPUTS.items():
+            if not cid.startswith("d14b-f7-recover-bad-"):
+                continue
+            request = dict(data)
+            broken = adapter._jcs(request.pop("state"))
+            journal.write_bytes(broken)
+            before = journal.stat()
+            status, result = invoke(args, adapter._jcs(request))
+            after = journal.stat()
+            if (status != 1 or result.get("refusal_code") != "DELEGATION_VERIFICATION_FAILED"
+                    or result.get("outputs") != {"writes": 0, "reason": "f7_recovery_incomplete"}
+                    or (before.st_ino, before.st_mtime_ns) != (after.st_ino, after.st_mtime_ns)
+                    or journal.read_bytes() != broken):
+                return False
+        journal.write_bytes(old)
+        if invoke(args, adapter._jcs(record))[1].get("refusal_code") != "DELEGATION_VERIFICATION_FAILED":
+            return False
+        # Interrupt the actual replacement, leaving the previously published
+        # file untouched. This is a local fault injection, not an alternate signer.
+        def interrupted(*_args):
+            raise OSError("replacement interrupted")
+
+        original = os.replace
+        try:
+            os.replace = interrupted
+            failed = invoke(args, adapter._jcs(prepare))[1]
+        finally:
+            os.replace = original
+        if failed.get("refusal_code") != "OUTCOME_UNKNOWN" or journal.read_bytes() != old:
+            return False
+        sign_args = ["sign-v2", "--input", "-", "--key-pem", str(root / "absent")]
+        seed = {"payload": envelope["payload"], "algorithm": "ml-dsa-65"}
+        for request, code in [({"unknown": 0}, "WIRE_MEMBER"), (seed, "CRYPTO_KEY_INVALID"),
+                              (dict(seed, algorithm="ed25519"), "CUSTODY_CALLER_UNAUTHORIZED")]:
+            result = invoke(sign_args, adapter._jcs(request))[1]
+            if result.get("refusal_code") != code or "sigs" in result:
+                return False
+        if _ADAPTER_LIVE:
+            # A full local sign/verify path with a fresh private key. No key
+            # material is persisted outside this private temporary directory.
+            private = root / "ephemeral.pem"
+            subprocess.run(["openssl", "genpkey", "-algorithm", "ML-DSA-65", "-out", str(private)],
+                           capture_output=True, check=True, timeout=5)
+            public = adapter._public_key(private, "ml-dsa-65")
+            policy = {"alg": "ml-dsa-65", "pk": pqc.b64url_encode(public)}
+            body = dict(envelope["payload"], caller_policy_sha256=hashlib.sha256(adapter._jcs(policy)).hexdigest())
+            request = adapter._jcs({"payload": body, "policy": policy, "algorithm": "ml-dsa-65"})
+            status, signed = invoke(["sign-v2", "--input", "-", "--key-pem", str(private)], request)
+            if status or adapter.verify_seallink_v2_envelope(signed)["verdict"] != "admit":
+                return False
+            # Reject an incompatible key type, a cross-algorithm request and
+            # an unrelated public policy before releasing any signed bytes.
+            for test, expected in [
+                (dict(seed, algorithm="slh-dsa-sha2-192s"), "CRYPTO_KEY_INVALID"),
+                (dict(seed, policy=dict(policy, alg="slh-dsa-sha2-192s")), "CUSTODY_CALLER_UNAUTHORIZED"),
+                (dict(seed, policy=envelope["policy"]), "CRYPTO_KEY_INVALID"),
+            ]:
+                rejected = invoke([*sign_args[:-1], str(private)], adapter._jcs(test))[1]
+                if rejected.get("refusal_code") != expected or "sigs" in rejected:
+                    return False
+    return True
+
+
 def _mapping_errors(tree: ast.Module, pqc_tree: ast.Module | None = None) -> list[str]:
     functions = {n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
     runners = {"run_" + key for key in cv.RUNNERS}
@@ -422,7 +575,7 @@ def _iter_mutants(
         ast.NotIn: ast.In,
     }
     active_helpers = HELPER_TO_RUNNERS if helper_map is None else helper_map
-    desc_prefix = "pqc:" if target_module == "curator_pqc" else ""
+    desc_prefix = {"curator_pqc": "pqc:", "seallink_v2_adapter": "adapter:"}.get(target_module, "")
 
     def _compile_func(fn_node: ast.FunctionDef) -> Any:
         ast.fix_missing_locations(fn_node)
@@ -445,24 +598,35 @@ def _iter_mutants(
         if (
             isinstance(expr, ast.Call)
             and isinstance(expr.func, ast.Name)
-            and expr.func.id == "_refuse"
+            and (expr.func.id == "_refuse" or (target_module == "seallink_v2_adapter" and expr.func.id == "_deny"))
             and expr.args
             and isinstance(expr.args[0], ast.Constant)
             and isinstance(expr.args[0].value, str)
         ):
-            orig_code = expr.args[0].value
+            # The adapter's _deny(reason) is a typed delegation refusal.
+            is_delegation = expr.func.id == "_deny"
+            orig_code = "DELEGATION_VERIFICATION_FAILED" if is_delegation else expr.args[0].value
             if orig_code == "WIRE_MEMBER" and is_last_stmt:
                 return
             setattr(parent, attr, ast.Call(func=ast.Name(id="_ok", ctx=ast.Load()), args=[], keywords=[]))
             co1 = _compile_func(fn_node)
             setattr(parent, attr, expr)
-            yield ("refusal-return", runner_keys, f"{desc_prefix}{func_name}:L{lineno} _refuse({orig_code!r})->_ok()", func_name, co1, is_helper, target_module)
+            label = f"{expr.func.id}({expr.args[0].value!r})"
+            yield ("refusal-return", runner_keys, f"{desc_prefix}{func_name}:L{lineno} {label}->_ok()", func_name, co1, is_helper, target_module)
 
             alt = "WIRE_TYPE" if orig_code == "WIRE_JSON" else "WIRE_JSON"
             orig_arg0 = expr.args[0]
-            expr.args[0] = ast.Constant(value=alt)
+            if is_delegation:
+                expr.func.id = "_refuse"
+                expr.args.insert(0, ast.Constant(value=alt))
+            else:
+                expr.args[0] = ast.Constant(value=alt)
             co2 = _compile_func(fn_node)
-            expr.args[0] = orig_arg0
+            if is_delegation:
+                expr.func.id = "_deny"
+                expr.args.pop(0)
+            else:
+                expr.args[0] = orig_arg0
             yield ("wrong-code", runner_keys, f"{desc_prefix}{func_name}:L{lineno} {orig_code}->{alt}", func_name, co2, is_helper, target_module)
 
         elif (
@@ -624,6 +788,19 @@ def _iter_mutants(
                 yield ("boolop", runner_keys, f"{desc_prefix}{func_name}:L{bop.lineno}{bsuffix} {bname}", func_name, co5, is_helper, target_module)
 
         for sub in list(ast.walk(node)):
+            # Adapter helpers propagate typed refusals through ContractError.
+            # Mutate their registered codes at the original throw site.
+            if (target_module == "seallink_v2_adapter" and isinstance(sub, ast.Raise)
+                    and isinstance(sub.exc, ast.Call) and isinstance(sub.exc.func, ast.Name)
+                    and sub.exc.func.id == "ContractError" and sub.exc.args
+                    and isinstance(sub.exc.args[0], ast.Constant) and sub.exc.args[0].value in valid_refusal_codes):
+                code = sub.exc.args[0]
+                alt = "WIRE_TYPE" if code.value == "WIRE_JSON" else "WIRE_JSON"
+                sub.exc.args[0] = ast.Constant(value=alt)
+                mutant = _compile_func(node)
+                sub.exc.args[0] = code
+                label = f"{desc_prefix}{func_name}:L{sub.lineno} raise {code.value}->{alt}"
+                yield ("wrong-code", runner_keys, label, func_name, mutant, is_helper, target_module)
             # Mode 1 & 2 across BOTH runners and helpers AND nested `def`s (incl. Return IfExp branches)
             if isinstance(sub, ast.Return) and sub.value is not None:
                 if isinstance(sub.value, ast.IfExp):
@@ -818,13 +995,13 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
     ok_sha = _write_exec_shim(
         ok_shim,
         f"#!/bin/sh\nexec {py} -B -S -c '"
-        "import json,os,sys;"
-        "req=json.loads(sys.stdin.read());"
+        f"import json,os,sys; {cv.SHIM_READ_REQUEST}"
         "assert \"CURATOR_MUT_SECRET\" not in os.environ;"
         "p=req[\"payload\"];"
         "alg=p[\"signature\"][\"alg\"] if \"signature\" in p else p[\"signature_set\"][\"policy\"][\"alg\"];"
         "kid=p[\"anchor\"][\"key_id\"];"
         "assert (p[\"domain_prefix\"]!=\"seallink-v1\" or p[\"domain_tag\"]==\"seallink-kat/1\") and (p[\"domain_prefix\"]!=\"curator-v2\" or p[\"domain_tag\"]==\"curator-kat/2\") and (p[\"domain_prefix\"]!=\"git\" or p[\"domain_tag\"]==\"curator-git-sshsig/2\");"
+        "assert p[\"domain_prefix\"]!=\"seallink-v2\" or p[\"domain_tag\"]==\"seallink-kat/2\";"
         "assert alg!=\"ml-dsa-65\" or \"signature\" not in p or (len(p[\"anchor\"][\"pubkey\"])==2603 and len(p[\"signature\"][\"sig\"])==4412);"
         "assert alg!=\"ed25519\" or \"signature\" not in p or (len(p[\"anchor\"][\"pubkey\"])==64 and len(p[\"signature\"][\"sig\"])==128);"
         "assert kid!=\"zero-bounds\" or (p[\"anchor\"].get(\"not_before_unix\")==0 and p[\"anchor\"].get(\"not_after_unix\")==0 and p[\"anchor\"].get(\"revoked_at_unix\")==0 and p.get(\"now_utc\")==0 and p[\"crypto_policy\"].get(\"clock_skew_seconds\")==0);"
@@ -844,7 +1021,7 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
     refuse_valid_false_sha = _write_exec_shim(
         refuse_valid_false_shim,
         f"#!/bin/sh\nexec {py} -B -S -c '"
-        "import json,sys; req=json.loads(sys.stdin.read()); p=req[\"payload\"];"
+        f"import json,sys; {cv.SHIM_READ_REQUEST} p=req[\"payload\"];"
         "out={\"binding\":{\"request_digest\":req[\"binding\"][\"request_digest\"]},"
         "\"direction\":\"response\",\"operation\":\"verify-signature\","
         "\"operation_id\":req[\"operation_id\"],"
@@ -858,7 +1035,7 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
     env_refuse_sha = _write_exec_shim(
         env_refuse_shim,
         f"#!/bin/sh\nexec {py} -B -S -c '"
-        "import json,sys; req=json.loads(sys.stdin.read());"
+        f"import json,sys; {cv.SHIM_READ_REQUEST}"
         "out={\"binding\":{\"request_digest\":req[\"binding\"][\"request_digest\"]},"
         "\"direction\":\"response\",\"operation\":\"verify-signature\","
         "\"operation_id\":req[\"operation_id\"],"
@@ -909,7 +1086,7 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
         (
             "nonzero_with_valid_resp",
             f"#!/bin/sh\nexec {py} -B -S -c '"
-            "import json,sys; req=json.loads(sys.stdin.read()); p=req[\"payload\"];"
+            f"import json,sys; {cv.SHIM_READ_REQUEST} p=req[\"payload\"];"
             "out={\"binding\":{\"request_digest\":req[\"binding\"][\"request_digest\"]},"
             "\"direction\":\"response\",\"operation\":\"verify-signature\","
             "\"operation_id\":req[\"operation_id\"],"
@@ -928,7 +1105,7 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
         (
             "non_canon_spaces",
             f"#!/bin/sh\nexec {py} -B -S -c '"
-            "import json,sys; req=json.loads(sys.stdin.read());"
+            f"import json,sys; {cv.SHIM_READ_REQUEST}"
             "sys.stdout.write(json.dumps({\"type\":\"curator-provider-envelope/2\",\"direction\":\"response\","
             "\"role\":\"trust-verifier/1\",\"provider_id\":\"b\",\"operation\":\"verify-signature\","
             "\"operation_id\":req[\"operation_id\"],\"binding\":{\"request_digest\":req[\"binding\"][\"request_digest\"]},"
@@ -938,7 +1115,7 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
         (
             "bad_digest",
             f"#!/bin/sh\nexec {py} -B -S -c '"
-            "import json,sys; req=json.loads(sys.stdin.read());"
+            f"import json,sys; {cv.SHIM_READ_REQUEST}"
             "out={\"binding\":{\"request_digest\":\"sha256:\"+(\"0\"*64)},"
             "\"direction\":\"response\",\"operation\":\"verify-signature\","
             "\"operation_id\":req[\"operation_id\"],"
@@ -951,7 +1128,7 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
         (
             "bad_opid",
             f"#!/bin/sh\nexec {py} -B -S -c '"
-            "import json,sys; req=json.loads(sys.stdin.read());"
+            f"import json,sys; {cv.SHIM_READ_REQUEST}"
             "out={\"binding\":{\"request_digest\":req[\"binding\"][\"request_digest\"]},"
             "\"direction\":\"response\",\"operation\":\"verify-signature\","
             "\"operation_id\":\"0\"*32,"
@@ -964,7 +1141,7 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
         (
             "bad_alg",
             f"#!/bin/sh\nexec {py} -B -S -c '"
-            "import json,sys; req=json.loads(sys.stdin.read());"
+            f"import json,sys; {cv.SHIM_READ_REQUEST}"
             "out={\"binding\":{\"request_digest\":req[\"binding\"][\"request_digest\"]},"
             "\"direction\":\"response\",\"operation\":\"verify-signature\","
             "\"operation_id\":req[\"operation_id\"],"
@@ -977,7 +1154,7 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
         (
             "admit_refcode",
             f"#!/bin/sh\nexec {py} -B -S -c '"
-            "import json,sys; req=json.loads(sys.stdin.read());"
+            f"import json,sys; {cv.SHIM_READ_REQUEST}"
             "out={\"binding\":{\"request_digest\":req[\"binding\"][\"request_digest\"]},"
             "\"direction\":\"response\",\"operation\":\"verify-signature\","
             "\"operation_id\":req[\"operation_id\"],"
@@ -990,7 +1167,7 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
         (
             "verdict_close",
             f"#!/bin/sh\nexec {py} -B -S -c '"
-            "import json,sys; req=json.loads(sys.stdin.read());"
+            f"import json,sys; {cv.SHIM_READ_REQUEST}"
             "out={\"binding\":{\"request_digest\":req[\"binding\"][\"request_digest\"]},"
             "\"direction\":\"response\",\"operation\":\"verify-signature\","
             "\"operation_id\":req[\"operation_id\"],"
@@ -1003,7 +1180,7 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
         (
             "bad_env_schema",
             f"#!/bin/sh\nexec {py} -B -S -c '"
-            "import json,sys; req=json.loads(sys.stdin.read());"
+            f"import json,sys; {cv.SHIM_READ_REQUEST}"
             "out={\"binding\":{\"request_digest\":req[\"binding\"][\"request_digest\"]},"
             "\"direction\":\"response\",\"extra_key\":1,\"operation\":\"verify-signature\","
             "\"operation_id\":req[\"operation_id\"],"
@@ -1016,7 +1193,7 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
         (
             "bad_payload_schema",
             f"#!/bin/sh\nexec {py} -B -S -c '"
-            "import json,sys; req=json.loads(sys.stdin.read());"
+            f"import json,sys; {cv.SHIM_READ_REQUEST}"
             "out={\"binding\":{\"request_digest\":req[\"binding\"][\"request_digest\"]},"
             "\"direction\":\"response\",\"operation\":\"verify-signature\","
             "\"operation_id\":req[\"operation_id\"],"
@@ -1029,7 +1206,7 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
         (
             "refuse_bad_payload",
             f"#!/bin/sh\nexec {py} -B -S -c '"
-            "import json,sys; req=json.loads(sys.stdin.read());"
+            f"import json,sys; {cv.SHIM_READ_REQUEST}"
             "out={\"binding\":{\"request_digest\":req[\"binding\"][\"request_digest\"]},"
             "\"direction\":\"response\",\"operation\":\"verify-signature\","
             "\"operation_id\":req[\"operation_id\"],"
@@ -1041,7 +1218,7 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
         (
             "refuse_bad_code",
             f"#!/bin/sh\nexec {py} -B -S -c '"
-            "import json,sys; req=json.loads(sys.stdin.read());"
+            f"import json,sys; {cv.SHIM_READ_REQUEST}"
             "out={\"binding\":{\"request_digest\":req[\"binding\"][\"request_digest\"]},"
             "\"direction\":\"response\",\"operation\":\"verify-signature\","
             "\"operation_id\":req[\"operation_id\"],"
@@ -1053,7 +1230,7 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
         (
             "bad_verdict_close",
             f"#!/bin/sh\nexec {py} -B -S -c '"
-            "import json,sys; req=json.loads(sys.stdin.read());"
+            f"import json,sys; {cv.SHIM_READ_REQUEST}"
             "out={\"binding\":{\"request_digest\":req[\"binding\"][\"request_digest\"]},"
             "\"direction\":\"response\",\"operation\":\"verify-signature\","
             "\"operation_id\":req[\"operation_id\"],"
@@ -1065,7 +1242,7 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
         (
             "bad_refcode",
             f"#!/bin/sh\nexec {py} -B -S -c '"
-            "import json,sys; req=json.loads(sys.stdin.read());"
+            f"import json,sys; {cv.SHIM_READ_REQUEST}"
             "out={\"binding\":{\"request_digest\":req[\"binding\"][\"request_digest\"]},"
             "\"direction\":\"response\",\"operation\":\"verify-signature\","
             "\"operation_id\":req[\"operation_id\"],"
@@ -1078,7 +1255,7 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
         (
             "refuse_closing_code",
             f"#!/bin/sh\nexec {py} -B -S -c '"
-            "import json,sys; req=json.loads(sys.stdin.read());"
+            f"import json,sys; {cv.SHIM_READ_REQUEST}"
             "out={\"binding\":{\"request_digest\":req[\"binding\"][\"request_digest\"]},"
             "\"direction\":\"response\",\"operation\":\"verify-signature\","
             "\"operation_id\":req[\"operation_id\"],"
@@ -1090,7 +1267,7 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
         (
             "valid_false_closing_code",
             f"#!/bin/sh\nexec {py} -B -S -c '"
-            "import json,sys; req=json.loads(sys.stdin.read());"
+            f"import json,sys; {cv.SHIM_READ_REQUEST}"
             "out={\"binding\":{\"request_digest\":req[\"binding\"][\"request_digest\"]},"
             "\"direction\":\"response\",\"operation\":\"verify-signature\","
             "\"operation_id\":req[\"operation_id\"],"
@@ -1103,7 +1280,7 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
         (
             "unregistered_warning_code",
             f"#!/bin/sh\nexec {py} -B -S -c '"
-            "import json,sys; req=json.loads(sys.stdin.read());"
+            f"import json,sys; {cv.SHIM_READ_REQUEST}"
             "out={\"binding\":{\"request_digest\":req[\"binding\"][\"request_digest\"]},"
             "\"direction\":\"response\",\"operation\":\"verify-signature\","
             "\"operation_id\":req[\"operation_id\"],"
@@ -1121,7 +1298,7 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
         (
             "closing_verdict",
             f"#!/bin/sh\nexec {py} -B -S -c '"
-            "import json,sys; req=json.loads(sys.stdin.read());"
+            f"import json,sys; {cv.SHIM_READ_REQUEST}"
             "out={\"binding\":{\"request_digest\":req[\"binding\"][\"request_digest\"]},"
             "\"direction\":\"response\",\"operation\":\"verify-signature\","
             "\"operation_id\":req[\"operation_id\"],"
@@ -1175,6 +1352,15 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
         {"kind": "deleg_direct", "bin": str(ok_shim), "sha": ok_sha, "inp": sample_kat_inp,
          "kw": {"alg": "ml-dsa-65", "digest_b": sample_dig_b, "domain_prefix": "bogus", "pk_raw": sample_pk_b, "sig_raw": sample_sig_b},
          "exp_ok": False, "exp_err": "CRYPTO_SIGNATURE_INVALID"},
+        # Legacy raw signatures cannot be re-labelled as v2, even with a
+        # cooperating transport. A valid digest still needs the PQ profile.
+        {"kind": "deleg_direct", "bin": str(ok_shim), "sha": ok_sha, "inp": sample_kat_inp,
+         "kw": {"alg": "ed25519", "digest_b": bytes(32), "domain_prefix": "seallink-v2"},
+         "exp_ok": False, "exp_err": "CRYPTO_SIGNATURE_INVALID"},
+        {"kind": "deleg_direct", "bin": str(ok_shim), "sha": ok_sha, "inp": sample_kat_inp,
+         "kw": {"alg": "ml-dsa-65", "digest_b": sample_dig_b, "domain_prefix": "seallink-v2",
+                "pk_raw": sample_pk_b, "sig_raw": sample_sig_b},
+         "exp_ok": True, "exp_err": None},
         {"kind": "deleg_direct", "bin": str(ok_shim), "sha": ok_sha, "inp": sample_kat_inp,
          "kw": {"alg": "ssh-mldsa44-ed25519", "digest_b": None, "domain_prefix": "git", "pk_raw": sample_pk_b, "sig_raw": sample_sig_b, "raw_payload_sha512_b": b"\x00" * 32},
          "exp_ok": False, "exp_err": "CRYPTO_DIGEST_MISMATCH"},
@@ -1374,14 +1560,16 @@ def _build_delegation_harness(td: Path) -> list[dict[str, Any]]:
                       "expect_no_suite": variant in ("unknown", "denied"),
                       "expect_pq_cat": 1 if variant == "valid_cat1" else (0 if variant == "valid_ed25519" else None)})
     # The actual stdio server must preserve the requested operation and
-    # return the selected module refusal without emitting any evidence.
+    # report a missing ledger without emitting any evidence.
     for fixture in _loads_strict_json((ROOT / "vectors/security-conformance.json").read_bytes())["cases"]:
-        if fixture["case_id"] not in ("d14a-04-reserved-seallink-direct-release", "d14a-04-reserved-seallink-transparency",
+        if fixture["case_id"] not in ("d14b-f1-direct-request", "d14b-f2-transparency-request",
                                      "d14a-04-registry-prefix"):
             continue
         req = dict(fixture["inputs"]["doc"], operation_id="a" * 32)
         cases.append({"kind": "stdio", "input": cv.jcs_encode(req).encode() + b"\n",
-                      "digest": req["binding"]["request_digest"], "error": fixture["expected"]["refusal_code"]})
+                      "digest": req["binding"]["request_digest"],
+                      "error": "TRUST_VERIFICATION_UNAVAILABLE" if req["operation"] == "verify-artifact"
+                      else fixture["expected"]["refusal_code"]})
 
     # Exact max_provider_payload_bytes (4 MiB) boundary & valid-JSON oversize/multiline checks
     _op_pfx = b'{"operation_id":"' + b"a" * 32 + b'","x":"'
@@ -1427,9 +1615,9 @@ def _eval_delegation_case(base_ctx: cv.SpecContext, case: dict[str, Any]) -> boo
                 or doc.get("operation_id") != "a" * 32 or cv.run_wire_validate(base_ctx, {"doc": doc})["verdict"] != "admit"):
             return False
         error = case["error"]
-        if error == "MODULE_UNSUPPORTED":
+        if error == "TRUST_VERIFICATION_UNAVAILABLE":
             return (doc.get("verdict") == "refuse" and doc.get("refusal_code") == error
-                    and doc.get("operation") == "verify-artifact" and doc.get("reason") == "module_unimplemented"
+                    and doc.get("operation") == "verify-artifact" and doc.get("reason") == "verifier_unreachable"
                     and doc.get("payload") == {})
         if error in ("WIRE_MEMBER", "WIRE_NOT_CANONICAL"):
             return doc.get("verdict") == "refuse" and doc.get("refusal_code") == error
@@ -1594,12 +1782,29 @@ def _eval_mutant_chunk(indices: list[int]) -> list[tuple[int, str, str, bool, st
     results: list[tuple[int, str, str, bool, str, str]] = []
     for idx in indices:
         mode, runner_keys, desc, func_name, code_obj, is_helper, target_module = _FORK_MUTANTS[idx]
-        is_deleg = "__delegation__" in runner_keys
+        is_deleg = bool({"__delegation__", "__adapter_io__"}.intersection(runner_keys))
         if use_alarm:
             signal.setitimer(signal.ITIMER_REAL, 10.0)
         outcome = "survived"
         try:
-            if target_module == "curator_pqc":
+            if target_module == "seallink_v2_adapter":
+                ns = dict(vars(adapter))
+                exec(code_obj, ns)
+                original = getattr(adapter, func_name)
+                setattr(adapter, func_name, ns[func_name])
+                try:
+                    if is_deleg:
+                        if not _adapter_io():
+                            outcome = "killed"
+                    else:
+                        hot = _WORKER_HOT_CASES.setdefault(("adapter", func_name), [])
+                        if _is_killed(_adapter_case, _FORK_CTX, _FORK_CASES["__adapter_vectors__"], hot):
+                            outcome = "killed"
+                except SystemExit:
+                    outcome = "killed"
+                finally:
+                    setattr(adapter, func_name, original)
+            elif target_module == "curator_pqc":
                 ns = dict(_FORK_PQC_BASE_NS)
                 exec(code_obj, ns)
                 mfn = ns[func_name]
@@ -1655,6 +1860,7 @@ def _eval_mutant_chunk(indices: list[int]) -> list[tuple[int, str, str, bool, st
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Curator v2 Honest 5-mode AST mutation audit (HIGH-3, B-T01, D9-N1)")
+    parser.add_argument("--adapter-only", action="store_true", help="Filtered adapter diagnostic only")
     parser.add_argument("--show-survivors", action="store_true", help="Print surviving and timed-out mutants for test tightening")
     parser.add_argument("--filter-func", default=None, help="Optional single function name to audit (debugging)")
     parser.add_argument(
@@ -1671,7 +1877,12 @@ def main() -> int:
     pqc_path = ROOT / "tools" / "curator_pqc.py"
     pqc_source = pqc_path.read_text(encoding="utf-8")
     pqc_tree = ast.parse(pqc_source, filename=str(pqc_path))
+    adapter_path = ROOT / "tools" / "seallink_v2_adapter.py"
+    adapter_tree = ast.parse(adapter_path.read_text(encoding="utf-8"), filename=str(adapter_path))
+    helpers = {node.name for node in adapter_tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
     errors = _mapping_errors(tree, pqc_tree)
+    if helpers != _ADAPTER_TARGETS.keys():
+        errors.append(f"unmapped or stale adapter functions: {sorted(helpers ^ _ADAPTER_TARGETS.keys())}")
     if errors:
         for error in errors:
             print(f"mutation_audit FAILED: {error}", file=sys.stderr)
@@ -1690,6 +1901,8 @@ def main() -> int:
     # high-level PQC verification across unchanged curator_pqc (bypassed when auditing curator_pqc!)
     orig_mldsa = pqc.mldsa_verify
     orig_slhdsa = pqc.slhdsa_verify
+    orig_p256_mul = pqc._p256_mul
+    orig_p384_mul = pqc._p384_mul
     orig_verify_sig = pqc.verify_signature_bytes
     orig_verify_git = pqc.verify_git_sshsig_sha512_bytes
     mldsa_cache: dict[tuple[Any, ...], bool] = {}
@@ -1752,6 +1965,13 @@ def main() -> int:
     pqc.verify_signature_bytes = _cached_verify_sig
     pqc.verify_git_sshsig_sha512_bytes = _cached_verify_git
     try:
+        # Repeated public fixtures dominate the per-mutant wall clock. Cache
+        # only unchanged arithmetic on identical scalar/point tuples. Every
+        # mutated decoder and signature verifier still executes on each input.
+        if PQC_TARGET_TO_RUNNERS.keys().isdisjoint({"_p256_mul", "_p256_add"}):
+            pqc._p256_mul = functools.lru_cache(maxsize=128)(orig_p256_mul)
+        if PQC_TARGET_TO_RUNNERS.keys().isdisjoint({"_p384_mul", "_p384_add"}):
+            pqc._p384_mul = functools.lru_cache(maxsize=128)(orig_p384_mul)
         with tempfile.TemporaryDirectory(prefix="curator-mut-deleg-") as td_str:
             deleg_cases = _build_delegation_harness(Path(td_str))
             for idx_dc, dc in enumerate(deleg_cases):
@@ -1784,6 +2004,29 @@ def main() -> int:
                 timed_cases.sort(key=lambda pair: pair[0])
                 cases_by_runner[rk] = [c for _, c in timed_cases]
 
+            # Use all public cases that exercise the adapter, keeping real I/O
+            # out of vector-only figures. Never use expected results as inputs.
+            global _ADAPTER_LIVE, _ADAPTER_INPUTS
+            adapter_rows = []
+            for runner, values in cases_by_runner.items():
+                for case in values:
+                    data = case["inputs"]
+                    if case["case_id"].startswith("d14b-"):
+                        _ADAPTER_INPUTS[case["case_id"]] = data
+                        adapter_rows.append({"inputs": (runner, data), "expected": case["expected"]})
+            if not adapter_rows:
+                print("mutation_audit FAILED: missing adapter cases", file=sys.stderr)
+                return 1
+            cases_by_runner["__adapter_vectors__"] = adapter_rows
+            try:
+                algs = subprocess.check_output(["openssl", "list", "-signature-algorithms"], stderr=subprocess.DEVNULL)
+            except (OSError, subprocess.CalledProcessError):
+                algs = b""
+            _ADAPTER_LIVE = b"ML-DSA-65" in algs
+            if not _adapter_io():
+                print("mutation_audit FAILED: adapter I/O baseline", file=sys.stderr)
+                return 1
+            print(f"adapter: public_cases={len(adapter_rows)}, live_openssl={_ADAPTER_LIVE}", flush=True)
             # Per-mode [killed, timeouts, total]
             stats: dict[str, list[int]] = {
                 "refusal-return": [0, 0, 0],
@@ -1796,6 +2039,7 @@ def main() -> int:
             mod_stats: dict[str, list[int]] = {
                 "curator_verifier": [0, 0, 0],
                 "curator_pqc": [0, 0, 0],
+                "seallink_v2_adapter": [0, 0, 0],
             }
             vec_killed = 0
             vec_timeouts = 0
@@ -1818,6 +2062,15 @@ def main() -> int:
                     helper_map=PQC_TARGET_TO_RUNNERS,
                 )
             )
+            if args.adapter_only:
+                mutants = []
+            adapter_mutants = list(_iter_mutants(
+                adapter_tree, str(adapter_path), valid_refusal_codes, filter_func=args.filter_func,
+                target_module="seallink_v2_adapter", helper_map=_ADAPTER_TARGETS))
+            if not _ADAPTER_LIVE:
+                # Keep the full denominator even if live I/O is unavailable.
+                print("OpenSSL PQ signer unavailable: live signing I/O remains unqualified", file=sys.stderr)
+            mutants.extend(adapter_mutants)
             global _FORK_MUTANTS, _FORK_BASE_NS, _FORK_PQC_BASE_NS, _FORK_CTX, _FORK_CASES, _FORK_DELEG_CASES
             global _FORK_ORIG_VERIFY_SIG, _FORK_ORIG_VERIFY_GIT, _FORK_CACHED_VERIFY_SIG, _FORK_CACHED_VERIFY_GIT
             _FORK_MUTANTS = mutants
@@ -1873,6 +2126,8 @@ def main() -> int:
     finally:
         pqc.mldsa_verify = orig_mldsa
         pqc.slhdsa_verify = orig_slhdsa
+        pqc._p256_mul = orig_p256_mul
+        pqc._p384_mul = orig_p384_mul
         pqc.verify_signature_bytes = orig_verify_sig
         pqc.verify_git_sshsig_sha512_bytes = orig_verify_git
 
@@ -1905,7 +2160,7 @@ def main() -> int:
               f"overall={k}/{t} ({100*k/(t or 1):.3f}%, to={to}), "
               f"delegation={k-vk}/{t-vt} (to={to-vto}), floor={floor}% {label}")
     print(f"mapping: unmapped=0, delegation={len(_IPC)}, public_helpers={len(HELPER_TO_RUNNERS)-len(_IPC)}, pqc_core={len(PQC_TARGET_TO_RUNNERS)}")
-    for mod_name in ("curator_verifier", "curator_pqc"):
+    for mod_name in ("curator_verifier", "curator_pqc", "seallink_v2_adapter"):
         mk, mto, mt = mod_stats[mod_name]
         if mod_name == "curator_pqc":
             pqc_passed = bool(mt and mk * 100 >= _MIN_PQC_KILL_PCT * mt)
@@ -1932,7 +2187,7 @@ def main() -> int:
         or total_timeouts != 0
     ):
         failed = True
-    if args.filter_func:
+    if args.filter_func or args.adapter_only:
         print("Filtered diagnostic only. A complete audit is required to certify floors.")
         return 0 if total_mutants else 1
     pqc_k, pqc_to, pqc_t = mod_stats["curator_pqc"]

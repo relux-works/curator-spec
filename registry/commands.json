@@ -1,7 +1,7 @@
 {
   "$comment": "Authoritative verb inventory. SPEC-07 defines shared flags and conditional feature checks. A read-only invocation suppresses all mutation roots.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.14",
+  "version": "2.0.0-draft.15",
   "commands": [
     {
       "verb": "status",

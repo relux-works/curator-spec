@@ -1,6 +1,6 @@
 # Platform-qualified launcher formats
 
-- **Version:** `2.0.0-draft.14`
+- **Version:** `2.0.0-draft.15`
 - **Status:** `decided`
 - **Applies to** the selected export and OS under [SPEC-03 §4.2](SPEC-03-state-locks-and-store.md) and [SPEC-06 §3.3](SPEC-06-homes-generations-and-run.md).
 

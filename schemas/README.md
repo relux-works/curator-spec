@@ -1,8 +1,8 @@
 # Curator v2 Closed JSON Schemas (`schemas/`)
 
-- **Specification Version:** `2.0.0-draft.14`
+- **Specification Version:** `2.0.0-draft.15`
 
-All 33 schemas in this directory follow **JSON Schema Draft 2020-12** with strict `additionalProperties: false`, RE2-safe regex patterns, pure ASCII keys, reverse-DNS recursive `extensions`, and registry-backed open grammar for evolution axes (verified mechanically by [`tools/speclint.py`](../tools/speclint.py)). Every canonical object type in [`registry/object-types.json`](../registry/object-types.json) (54/54 types) maps to an exact closed schema or `#/$defs/<Type>` fragment here, and every registered operation in [`registry/provider-roles.json`](../registry/provider-roles.json) (70/70 operations) maps 1-to-1 into [`curator-provider-ops.schema.json`](curator-provider-ops.schema.json).
+All 33 schemas in this directory follow **JSON Schema Draft 2020-12** with strict `additionalProperties: false`, RE2-safe regex patterns, pure ASCII keys, reverse-DNS recursive `extensions`, and registry-backed open grammar for evolution axes (verified mechanically by [`tools/speclint.py`](../tools/speclint.py)). Every canonical object type in [`registry/object-types.json`](../registry/object-types.json) (55/55 types) maps to an exact closed schema or `#/$defs/<Type>` fragment here, and every registered operation in [`registry/provider-roles.json`](../registry/provider-roles.json) (70/70 operations) maps 1-to-1 into [`curator-provider-ops.schema.json`](curator-provider-ops.schema.json).
 
 | Schema | Owning Spec / Profile | Canonical Object Types |
 | --- | --- | --- |
@@ -15,7 +15,7 @@ All 33 schemas in this directory follow **JSON Schema Draft 2020-12** with stric
 | [`curator-ownership.schema.json`](curator-ownership.schema.json) | `SPEC-03` / `SPEC-06` | `curator-ownership/2` (unified `whole_file` / `seed_once` / `entry_owned` / `tree_copy` ledger) |
 | [`curator-journal.schema.json`](curator-journal.schema.json) | `SPEC-03` | `curator-journal/2` (multi-step `steps[]` with `linearization_step_index`, `parent_dir_file_id` & `staging_file_id`) |
 | [`curator-consumer-registry.schema.json`](curator-consumer-registry.schema.json) | `SPEC-03` | `curator-consumer-registry/2` |
-| [`curator-state-internal.schema.json`](curator-state-internal.schema.json) | `SPEC-02` / `SPEC-03` / `SPEC-04` / `SPEC-06` | `curator-effective-context/2`, `curator-store-meta/2`, `curator-trust-state/2`, `curator-generation-pointer/2`, `curator-lock-holder/2`, `curator-consumed-launches/2`, `curator-claims-index/2` |
+| [`curator-state-internal.schema.json`](curator-state-internal.schema.json) | `SPEC-02` / `SPEC-03` / `SPEC-04` / `SPEC-06` / `PROFILE-seallink-authority-v1` | `curator-effective-context/2`, `curator-store-meta/2`, `curator-trust-state/2`, `curator-seallink-invocation-state/2`, `curator-generation-pointer/2`, `curator-lock-holder/2`, `curator-consumed-launches/2`, `curator-claims-index/2` |
 | [`curator-config-system.schema.json`](curator-config-system.schema.json) | `SPEC-04` | `curator-config-system/2` |
 | [`curator-config-machine.schema.json`](curator-config-machine.schema.json) | `SPEC-04` | `curator-config-machine/2`, `curator-config-profile/2` |
 | [`curator-workspace-trust.schema.json`](curator-workspace-trust.schema.json) | `SPEC-04` | `curator-workspace-trust/2` (subject-scoped `DigestConsent`, two-way `worktree_derived`) |

@@ -26,6 +26,7 @@ import hashlib
 from typing import Any, Callable
 
 import _vector_expectations as vx
+from fixture_migration import HISTORICAL_INPUT_VERSION
 
 
 def build_draft10_w4a_security_cases(
@@ -37,7 +38,7 @@ def build_draft10_w4a_security_cases(
     h_a: str,
     h_b: str,
 ) -> list[dict[str, Any]]:
-    spec_ver = ctx.cfg["version"]
+    spec_ver = HISTORICAL_INPUT_VERSION
     sid_1 = "ses-" + "a" * 16
     lid_1 = "1" * 32
     op_id_32 = "a" * 32

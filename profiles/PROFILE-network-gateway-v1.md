@@ -1,6 +1,6 @@
 # PROFILE-network-gateway-v1: Managed Network Gateway, Optional CONNECT Relay, Catalog Slot DI & Local Loopback Models
 
-- **Version:** `2.0.0-draft.14`
+- **Version:** `2.0.0-draft.15`
 - **Status:** `decided`
 - **Module ID:** `network-gateway-v1` (registered in [`registry/modules.json`](../registry/modules.json))
 - **Provider Role:** `network-gateway/1` (8th registered role in [`registry/provider-roles.json`](../registry/provider-roles.json))

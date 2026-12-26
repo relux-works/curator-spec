@@ -343,26 +343,6 @@ def _interop(c):
           dict(gate, enabled_modules=["core", "seallink-authority-v1", "service-broker-v1", "custody-signer-v1"]),
           control=valid, code="MODULE_UNSUPPORTED", outputs={"reason": "module_disabled"})
 
-    # Selector recognition alone reaches the unsupported gate. No live 14B exchange is constructed.
-    for mode in ("seallink_direct_release", "seallink_transparency"):
-        inp = c.inputs(valid)
-        del inp["doc"]["payload"]["seallink_ticket"]
-        inp["doc"]["payload"]["evidence_mode"] = mode
-        inp["doc"] = _request(inp["doc"])
-        c.add("04-reserved-" + mode.replace("_", "-"), "Recognize and refuse reserved evidence selection " + mode,
-              inp, control=valid, code="MODULE_UNSUPPORTED", outputs={"reason": "module_unimplemented"})
-    for name in ("list-keys", "get-pubkey", "sign-seallink-bip340"):
-        cid = "d13-wire-cs-" + name + "-req-admit"
-        inp = c.inputs(cid)
-        inp["doc"]["payload"]["profile"] = "seallink_v2"
-        inp["doc"] = _request(inp["doc"])
-        c.add("04-reserved-signing-" + name, "The reserved signer selector cannot downgrade to compatibility",
-              inp, control=cid, code="MODULE_UNSUPPORTED", outputs={"reason": "module_unimplemented"})
-    cid = "d13-custody-sign-seallink-bip340-admit"
-    c.add("04-no-classical-retry", "A reserved signer request produces no classical signing digest",
-          dict(c.inputs(cid), request_profile="seallink_v2"), control=cid,
-          code="MODULE_UNSUPPORTED", outputs={"reason": "module_unimplemented"})
-
     # Verify positive signatures and negative context controls independently for all four families.
     for name, env in [("release", DRAFT14_WIRE["release"]), ("notary", DRAFT14_WIRE["notary"]),
                       ("revocation", c.inputs("d11-wire-direct-revocation")["doc"]),
@@ -638,7 +618,8 @@ def _boundaries(c):
         c.add("03-provider-" + slug, "Reject an envelope with " + slug, inp, control=verified, code="WIRE_MEMBER")
     for slug, change in [
         ("missing-coverage", {"per_authority_status": []}),
-        ("observed-break", {"break_status": "broken"}),
+        ("observed-break", {"break_status": "unavailable", "break_details": [
+            {"subject_kind": "release", "assessment": "unavailable", "missing_proof": "controller_or_break"}]}),
     ]:
         inp = c.inputs(verified)
         inp["response"]["payload"].update(change)
@@ -708,29 +689,6 @@ def _separation(c):
         c.add("04-custody-policy-" + name, "An authorized handle cannot bypass the registry " + name + " check",
               policy, control=local, code="CUSTODY_CALLER_UNAUTHORIZED",
               outputs={"reason": "signer_profile_role_mismatch"})
-    # A well-formed selector is recognized before checking for disabled services.
-    profile = c.inputs("d14a-04-reserved-signing-sign-seallink-bip340")
-    profile["enabled_modules"] = ["core"]
-    c.add("04-disabled-reserved", "Recognition does not depend on provisioning a classical signer",
-          profile, control=wire, code="MODULE_UNSUPPORTED", outputs={"reason": "module_unimplemented"})
-    malformed = c.inputs("d14a-04-reserved-signing-sign-seallink-bip340")
-    malformed["doc"]["payload"]["jcs_payload_b64"] = "!"
-    malformed["doc"] = _request(malformed["doc"])
-    c.add("04-malformed-reserved", "Malformed framing remains a wire error",
-          malformed, control=wire, code="WIRE_MEMBER")
-    reserved = c.inputs("d14a-04-no-classical-retry")
-    reserved["raw_hash_sign_attempted"] = True
-    c.add("04-reserved-raw-hash", "A profile selector does not authorize raw-hash requests",
-          reserved, control=local, code="WIRE_MEMBER")
-    for key, role in (("04-reserved-signing-sign-seallink-bip340", "signer"),
-                      ("04-reserved-seallink-direct-release", "verifier")):
-        inp = c.inputs("d14a-" + key)
-        request = inp["doc"]
-        response = {k: request[k] for k in ("type", "role", "provider_id", "operation", "operation_id", "binding")}
-        response.update(direction="response", verdict="refuse", refusal_code="MODULE_UNSUPPORTED",
-                        reason="module_unimplemented", payload={})
-        c.add("04-reserved-response-" + role, "Closed " + role + " refusal returns no signature, grant or evidence",
-              dict(inp, doc=response), runner="wire_validate", cls="core-store", rules=["CR-PROV-002", "CR-WIRE-009"])
     # Only the matching request predicate activates the registry. No registry is necessary for an opaque reference.
     request = c.inputs("d14a-04-unsigned-ticket-ref")["doc"]
     del request["payload"]["seallink_ticket"]

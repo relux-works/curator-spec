@@ -12,12 +12,10 @@ Every normative rule tagged `open` across `spec/` and decided `profiles/` MUST h
 | `OQ-002` | `PR-SLNK-006` | [Exploratory compute](profiles/drafts/seallink-examples.md) | `open` | The 32 bearer-session examples remain outside normative qualification pending upstream stabilization. |
 | `OQ-003` | `PR-SLNK-007` | [Exploratory wallet](profiles/drafts/seallink-examples.md) | `open` | Three sovereign wallet examples remain outside normative qualification. |
 
-## Wave 14B roadmap
+## Wave 14B Part A
 
-After ADR-039, Wave 14B follows the SealLink draft.29 deliverables. PR 2 covers signatures, the signer and signed wire fixtures. PR 3 covers controller continuity. PR 4 supplies membership and artifact evidence. PR 5 qualifies the seven shared fixture families across both projects. Each capability requires its own upstream contract and matching fixtures before activation. Wave 14A assumes no upstream publication, implementation or SDK. It reserves selectors and describes boundaries only. No live signed SealLink v2 schema, exchange fixture, runtime enrollment enforcement or live direct/transparency vector is included.
+`2.0.0-draft.15` activates external signing, artifact consumption, authority and the broker recovery format against [SealLink draft.29 at 5f3f26d5](https://github.com/relux-works/seallink-spec/tree/5f3f26d5740131b34a66f108711449ffa05bf98a). The [adapter ABI](vectors/RUNNERS.md#seallink-v2-adapter-abi) and [F7 contract](profiles/PROFILE-seallink-authority-v1.md) define the exchange. Stream C separately implements the independent recovery reader. PR 5B qualifies both sides live. Offline qualification does not complete those steps or authorize a release candidate.
 
-- **Joint ADR 1** fixes the shared artifact target in [the artifact profile](profiles/PROFILE-seallink-artifact-v1.md).
-- **Joint ADR 2** reserves the nested name discriminator `{"link":{"c":"r","ctrl":"<64hex>","v":2},"m":{"h":"<64hex>","s":1}}`.
-- **Joint ADR 3** reserves `H_tag512(payload.type, JCS(payload))` with `ctx = ASCII("seallink-v2:" || alg)`. Never downgrade to the draft.27 compatibility profile.
-- **Joint ADR 4** reserves `actor_ref` with `actor_id` and `controller_epoch`, and `affiliation_ref` with `org_actor_id`, `org_controller_epoch`, `member_entry_id`, `reciprocal_statement_id` and `required_roles[]`. A scoped `0x0b` single-role break does not increment `controller_epoch`.
-- **Joint ADR 5** distinguishes direct release from transparency evidence. Before activation, PR 4 must align `presented_acts[]` (claims and revocation status), `per_authority_status[]` (evidence for each authority), `break_status` (including `compromised_at_cutoff` and `unavailable`) and the shared formula identifier in `subject_mapping_version`. Activation requires upstream agreement and live signed fixtures. In 14A both selectors and the v2 signing profile refuse `MODULE_UNSUPPORTED` with `reason: "module_unimplemented"` and zero effects.
+### Edition and migration notes
+
+Wave 14C (`2.0.0-draft.16`) remains independent. The tool provisioning and sandbox runtime profiles and the trust tier and knob registries retain their published `2.0.0-draft.14` component headers. The lock schema remains unchanged. The linter pins all five files byte-for-byte. The version in `spec-config.json` identifies the composed specification.

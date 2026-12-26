@@ -3,6 +3,3865 @@
   "$id": "https://curator.example/spec/v2/schemas/curator-provider-ops.schema.json",
   "title": "Curator v2 Closed Per-Operation Payloads for All 70 Provider Role Operations (SPEC-05 §4.1–§4.12, 1-to-1 with registry/provider-roles.json)",
   "$defs": {
+    "SealLinkControllerRecordPayloadV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "network",
+        "genesis",
+        "actor_id",
+        "controller_epoch",
+        "controller_policy_sha256",
+        "recovery_policy_sha256",
+        "role_policies_sha256",
+        "created_at",
+        "genesis_nonce"
+      ],
+      "properties": {
+        "type": {
+          "const": "seallink-controller-record/2"
+        },
+        "network": {
+          "enum": [
+            "namecoin:main",
+            "namecoin:regtest"
+          ]
+        },
+        "genesis": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "actor_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "controller_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "controller_policy_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "recovery_policy_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "role_policies_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "created_at": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "genesis_nonce": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "prev_ctrl_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "terminated": {
+          "type": "boolean"
+        }
+      }
+    },
+    "SealLinkCredentialBreakPayloadV2": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/SealLinkRoleBreakPayloadV2"
+        },
+        {
+          "$ref": "#/$defs/SealLinkLogSealFreezePayloadV2"
+        }
+      ]
+    },
+    "SealLinkRoleBreakPayloadV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "network",
+        "genesis",
+        "actor_id",
+        "controller_epoch",
+        "authorizing_policy_sha256",
+        "role",
+        "broken_policy_sha256",
+        "cutoff_height"
+      ],
+      "properties": {
+        "type": {
+          "const": "seallink-credential-break/2"
+        },
+        "network": {
+          "enum": [
+            "namecoin:main",
+            "namecoin:regtest"
+          ]
+        },
+        "genesis": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "actor_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "controller_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "authorizing_policy_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "role": {
+          "enum": [
+            "control",
+            "manifest",
+            "grant",
+            "cred",
+            "notary",
+            "release"
+          ]
+        },
+        "broken_policy_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "cutoff_height": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "SealLinkLogSealFreezePayloadV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "network",
+        "genesis",
+        "actor_id",
+        "controller_epoch",
+        "authorizing_policy_sha256",
+        "role",
+        "log_id",
+        "affected_role",
+        "cutoff_height"
+      ],
+      "properties": {
+        "type": {
+          "const": "seallink-credential-break/2"
+        },
+        "network": {
+          "enum": [
+            "namecoin:main",
+            "namecoin:regtest"
+          ]
+        },
+        "genesis": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "actor_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "controller_epoch": {
+          "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+        },
+        "authorizing_policy_sha256": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "role": {
+          "const": "log_seal"
+        },
+        "log_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "affected_role": {
+          "enum": [
+            "notary",
+            "release",
+            "cred"
+          ]
+        },
+        "cutoff_height": {
+          "$ref": "curator-common.schema.json#/$defs/Uint53"
+        }
+      }
+    },
+    "SealLinkInvocationPayloadV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "network",
+        "genesis",
+        "actor_id",
+        "controller_epoch",
+        "caller_policy_sha256",
+        "grant_id",
+        "action",
+        "target",
+        "arguments_sha256",
+        "nonce",
+        "issued_at"
+      ],
+      "properties": {
+        "type": {
+          "const": "seallink-invocation/2"
+        },
+        "network": {
+          "enum": [
+            "namecoin:main",
+            "namecoin:regtest"
+          ]
+        },
+        "genesis": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "actor_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "controller_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "caller_policy_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "grant_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "action": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*(/[a-z0-9._-]+)+$",
+          "maxLength": 128
+        },
+        "target": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "arguments_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "nonce": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "issued_at": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "purpose": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140000
+        },
+        "executor_actor_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "arguments": {
+          "type": "object",
+          "maxProperties": 64,
+          "additionalProperties": {
+            "$ref": "curator-common.schema.json#/$defs/ExtensionValue"
+          }
+        },
+        "expires_at": {
+          "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+        },
+        "requested_debits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SealLinkQuotaDebitInputV2"
+          },
+          "minItems": 0,
+          "maxItems": 64
+        },
+        "session_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        }
+      }
+    },
+    "SealLinkQuotaDebitInputV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scope",
+        "kind",
+        "resource",
+        "unit",
+        "window",
+        "amount"
+      ],
+      "properties": {
+        "scope": {
+          "enum": [
+            "grant",
+            "capability"
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/SealLinkQuotaKindStr"
+        },
+        "resource": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "not": {
+            "pattern": "\n"
+          }
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "not": {
+            "pattern": "\n"
+          }
+        },
+        "window": {
+          "$ref": "#/$defs/SealLinkWindowStr"
+        },
+        "amount": {
+          "$ref": "#/$defs/SealLinkUint64Str"
+        }
+      }
+    },
+    "SealLinkQuotaKindStr": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 128,
+      "pattern": "^(seallink/[a-z0-9._-]+|[a-z0-9-]+(\\.[a-z0-9-]+)+/[a-z0-9._-]+)$",
+      "not": {
+        "pattern": "\n"
+      }
+    },
+    "SealLinkWindowStr": {
+      "type": "string",
+      "pattern": "^(term|blocks:[1-9][0-9]{0,8}|seconds:[1-9][0-9]{0,9})$",
+      "not": {
+        "pattern": "\n"
+      }
+    },
+    "SealLinkUint64Str": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,18}|1([0-7][0-9]{18}|8([0-3][0-9]{17}|4([0-3][0-9]{16}|4([0-5][0-9]{15}|6([0-6][0-9]{14}|7([0-3][0-9]{13}|4([0-3][0-9]{12}|40([0-6][0-9]{10}|7([0-2][0-9]{9}|3([0-6][0-9]{8}|70([0-8][0-9]{6}|9([0-4][0-9]{5}|5([0-4][0-9]{4}|5(0[0-9]{3}|1([0-5][0-9]{2}|6(0[0-9]|1[0-5])))))))))))))))))$",
+      "not": {
+        "pattern": "\n"
+      },
+      "description": "Exact unsigned 64-bit integer encoded as canonical decimal string (0 <= v <= 18446744073709551615)."
+    },
+    "SealLinkReceiptPayloadV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "network",
+        "genesis",
+        "actor_id",
+        "controller_epoch",
+        "executor_policy_sha256",
+        "invocation_id",
+        "result_sha256",
+        "verdict",
+        "issued_at"
+      ],
+      "properties": {
+        "type": {
+          "const": "seallink-receipt/2"
+        },
+        "network": {
+          "enum": [
+            "namecoin:main",
+            "namecoin:regtest"
+          ]
+        },
+        "genesis": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "actor_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "controller_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "executor_policy_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "invocation_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "result_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "verdict": {
+          "enum": [
+            "ADMIT",
+            "REFUSE",
+            "UNCERTAIN"
+          ]
+        },
+        "issued_at": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "diagnostic": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140000
+        },
+        "refusal_code": {
+          "$ref": "#/$defs/SealLinkRefusalCodeStr"
+        },
+        "grant_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "settlements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SealLinkSettlementLineV2"
+          },
+          "minItems": 0,
+          "maxItems": 64
+        },
+        "tip_height": {
+          "$ref": "curator-common.schema.json#/$defs/Uint53"
+        },
+        "tip_hash": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        }
+      },
+      "if": {
+        "required": [
+          "refusal_code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "verdict": {
+            "const": "REFUSE"
+          }
+        },
+        "required": [
+          "verdict"
+        ]
+      },
+      "dependentRequired": {
+        "tip_height": [
+          "tip_hash"
+        ],
+        "tip_hash": [
+          "tip_height"
+        ]
+      }
+    },
+    "SealLinkRefusalCodeStr": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]{3,63}$",
+      "not": {
+        "pattern": "\n"
+      }
+    },
+    "SealLinkSettlementLineV2": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/SealLinkOwnSettlementLineV2"
+        },
+        {
+          "$ref": "#/$defs/SealLinkRowSettlementLineV2"
+        },
+        {
+          "$ref": "#/$defs/SealLinkSessionSettlementLineV2"
+        }
+      ]
+    },
+    "SealLinkOwnSettlementLineV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "account",
+        "scope",
+        "kind",
+        "resource",
+        "unit",
+        "window",
+        "reserved",
+        "settled",
+        "released"
+      ],
+      "properties": {
+        "account": {
+          "const": "own"
+        },
+        "scope": {
+          "enum": [
+            "grant",
+            "capability"
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/SealLinkQuotaKindStr"
+        },
+        "resource": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "not": {
+            "pattern": "\n"
+          }
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "not": {
+            "pattern": "\n"
+          }
+        },
+        "window": {
+          "$ref": "#/$defs/SealLinkWindowStr"
+        },
+        "reserved": {
+          "$ref": "#/$defs/SealLinkUint64Str"
+        },
+        "settled": {
+          "$ref": "#/$defs/SealLinkUint64Str"
+        },
+        "released": {
+          "$ref": "#/$defs/SealLinkUint64Str"
+        }
+      }
+    },
+    "SealLinkRowSettlementLineV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "account",
+        "scope",
+        "kind",
+        "resource",
+        "unit",
+        "window",
+        "reserved",
+        "settled",
+        "released",
+        "parent_grant_id",
+        "row_ordinal"
+      ],
+      "properties": {
+        "account": {
+          "const": "row"
+        },
+        "scope": {
+          "enum": [
+            "grant",
+            "capability"
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/SealLinkQuotaKindStr"
+        },
+        "resource": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "not": {
+            "pattern": "\n"
+          }
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "not": {
+            "pattern": "\n"
+          }
+        },
+        "window": {
+          "$ref": "#/$defs/SealLinkWindowStr"
+        },
+        "reserved": {
+          "$ref": "#/$defs/SealLinkUint64Str"
+        },
+        "settled": {
+          "$ref": "#/$defs/SealLinkUint64Str"
+        },
+        "released": {
+          "$ref": "#/$defs/SealLinkUint64Str"
+        },
+        "parent_grant_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "row_ordinal": {
+          "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+        }
+      }
+    },
+    "SealLinkSessionSettlementLineV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "account",
+        "scope",
+        "kind",
+        "resource",
+        "unit",
+        "window",
+        "reserved",
+        "settled",
+        "released",
+        "session_id"
+      ],
+      "properties": {
+        "account": {
+          "const": "session"
+        },
+        "scope": {
+          "enum": [
+            "grant",
+            "capability"
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/SealLinkQuotaKindStr"
+        },
+        "resource": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "not": {
+            "pattern": "\n"
+          }
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "not": {
+            "pattern": "\n"
+          }
+        },
+        "window": {
+          "$ref": "#/$defs/SealLinkWindowStr"
+        },
+        "reserved": {
+          "$ref": "#/$defs/SealLinkUint64Str"
+        },
+        "settled": {
+          "$ref": "#/$defs/SealLinkUint64Str"
+        },
+        "released": {
+          "$ref": "#/$defs/SealLinkUint64Str"
+        },
+        "session_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        }
+      }
+    },
+    "SealLinkArtifactIdentityV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scheme", "digest"],
+      "properties": {
+        "scheme": { "enum": ["sha256", "fsverity-sha256", "works.relux.curator/dir-tree-sha256"] },
+        "digest": { "$ref": "curator-common.schema.json#/$defs/Hex64", "maxLength": 64 }
+      }
+    },
+    "SealLinkReleasePayloadV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "network",
+        "genesis",
+        "actor_id",
+        "controller_epoch",
+        "role_policy_sha256",
+        "target_sha256",
+        "artifact",
+        "product",
+        "version",
+        "sequence"
+      ],
+      "properties": {
+        "type": {
+          "const": "seallink-release/2"
+        },
+        "network": {
+          "enum": [
+            "namecoin:main",
+            "namecoin:regtest"
+          ]
+        },
+        "genesis": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "actor_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "controller_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "role_policy_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "target_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "artifact": { "$ref": "#/$defs/SealLinkArtifactIdentityV2" },
+        "product": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "release_notes": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140000
+        },
+        "log_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "lifecycle": {
+          "enum": [
+            "eternal",
+            "log_tracked"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "lifecycle": {
+                "const": "log_tracked"
+              }
+            },
+            "required": [
+              "lifecycle"
+            ]
+          },
+          "then": {
+            "required": [
+              "log_id"
+            ]
+          },
+          "else": {
+            "properties": {
+              "log_id": false
+            }
+          }
+        }
+      ]
+    },
+    "SealLinkNotaryPayloadV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "network",
+        "genesis",
+        "actor_id",
+        "controller_epoch",
+        "role_policy_sha256",
+        "target_sha256",
+        "act_kind"
+      ],
+      "properties": {
+        "type": {
+          "const": "seallink-notary/2"
+        },
+        "network": {
+          "enum": [
+            "namecoin:main",
+            "namecoin:regtest"
+          ]
+        },
+        "genesis": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "actor_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "controller_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "role_policy_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "target_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "act_kind": {
+          "enum": [
+            "artifact-review",
+            "artifact-withdrawal",
+            "document-approval",
+            "contract-notarization",
+            "certified-copy",
+            "fact-attestation",
+            "child-within-parent"
+          ]
+        },
+        "claims": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "evidence_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "statement": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140000
+        },
+        "log_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "notary_seal": {
+          "$ref": "#/$defs/SealLinkRevocableSeal"
+        },
+        "lifecycle": {
+          "enum": [
+            "eternal",
+            "revocable",
+            "log_tracked"
+          ]
+        },
+        "withdrawn_act_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "purpose": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "not": {
+            "pattern": "\n"
+          }
+        },
+        "approval_scope": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "not": {
+            "pattern": "\n"
+          }
+        },
+        "policy_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "not": {
+            "pattern": "\n"
+          }
+        },
+        "source_sha256": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "parent_grant_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "row_ordinal": {
+          "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "lifecycle": {
+                "const": "log_tracked"
+              }
+            },
+            "required": [
+              "lifecycle"
+            ]
+          },
+          "then": {
+            "required": [
+              "log_id"
+            ]
+          },
+          "else": {
+            "properties": {
+              "log_id": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "lifecycle": {
+                "const": "revocable"
+              }
+            },
+            "required": [
+              "lifecycle"
+            ]
+          },
+          "then": {
+            "required": [
+              "notary_seal"
+            ]
+          },
+          "else": {
+            "properties": {
+              "notary_seal": false
+            }
+          }
+        }
+      ],
+      "oneOf": [
+        {
+          "properties": {
+            "act_kind": {
+              "const": "artifact-review"
+            },
+            "withdrawn_act_id": false,
+            "purpose": false,
+            "approval_scope": false,
+            "policy_ref": false,
+            "source_sha256": false,
+            "parent_grant_id": false,
+            "row_ordinal": false
+          },
+          "required": [
+            "claims"
+          ]
+        },
+        {
+          "properties": {
+            "act_kind": {
+              "const": "artifact-withdrawal"
+            },
+            "purpose": false,
+            "approval_scope": false,
+            "policy_ref": false,
+            "source_sha256": false,
+            "parent_grant_id": false,
+            "row_ordinal": false
+          },
+          "required": [
+            "claims"
+          ]
+        },
+        {
+          "properties": {
+            "act_kind": {
+              "const": "document-approval"
+            },
+            "withdrawn_act_id": false,
+            "source_sha256": false,
+            "parent_grant_id": false,
+            "row_ordinal": false
+          },
+          "required": [
+            "purpose",
+            "approval_scope"
+          ]
+        },
+        {
+          "properties": {
+            "act_kind": {
+              "const": "contract-notarization"
+            },
+            "withdrawn_act_id": false,
+            "purpose": false,
+            "approval_scope": false,
+            "policy_ref": false,
+            "source_sha256": false,
+            "parent_grant_id": false,
+            "row_ordinal": false
+          }
+        },
+        {
+          "properties": {
+            "act_kind": {
+              "const": "certified-copy"
+            },
+            "withdrawn_act_id": false,
+            "purpose": false,
+            "approval_scope": false,
+            "policy_ref": false,
+            "parent_grant_id": false,
+            "row_ordinal": false
+          }
+        },
+        {
+          "properties": {
+            "act_kind": {
+              "const": "fact-attestation"
+            },
+            "withdrawn_act_id": false,
+            "purpose": false,
+            "approval_scope": false,
+            "policy_ref": false,
+            "source_sha256": false,
+            "parent_grant_id": false,
+            "row_ordinal": false
+          }
+        },
+        {
+          "properties": {
+            "act_kind": {
+              "const": "child-within-parent"
+            },
+            "withdrawn_act_id": false,
+            "purpose": false,
+            "approval_scope": false,
+            "policy_ref": false,
+            "source_sha256": false
+          },
+          "required": [
+            "parent_grant_id",
+            "row_ordinal"
+          ]
+        }
+      ]
+    },
+    "SealLinkRevocableSeal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "txid",
+        "vout",
+        "script_policy"
+      ],
+      "description": "Revocable UTXO seal for revocable grants, credentials, notary acts, manifest set entries, and statements; forbids single_use_1_of_2 and guardian_slot_pending templates so an unrelated party cannot alias a grantee-spendable single-use seal as a revocable seal (SPEC-02 §3.1, D17-H02).",
+      "properties": {
+        "txid": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "vout": {
+          "$ref": "#/$defs/SealLinkSealVout"
+        },
+        "script_policy": {
+          "$ref": "#/$defs/SealLinkOwnerScriptPolicy"
+        }
+      }
+    },
+    "SealLinkSealVout": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967294,
+      "description": "Non-wrapping uint32 seal output index (0..0xFFFFFFFE) so linkage output seal.vout + 1 never overflows uint32 (D25-FIX-08 / C2-04a)."
+    },
+    "SealLinkOwnerScriptPolicy": {
+      "description": "Allowed ScriptPolicy templates for name ownership (NamePin.owner_policy) and contract termination seals (forbids single_use_1_of_2 and guardian_slot_pending).",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/SealLinkP2wpkhScriptPolicy"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "m",
+            "pks"
+          ],
+          "properties": {
+            "kind": {
+              "const": "multisig"
+            },
+            "m": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 15
+            },
+            "pks": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 15,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/$defs/SealLinkCompressedPubkey66"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "template",
+            "keys"
+          ],
+          "properties": {
+            "kind": {
+              "const": "branch"
+            },
+            "template": {
+              "const": "either_of_2"
+            },
+            "keys": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "a",
+                "b"
+              ],
+              "properties": {
+                "a": {
+                  "$ref": "#/$defs/SealLinkBranchKeySpec"
+                },
+                "b": {
+                  "$ref": "#/$defs/SealLinkBranchKeySpec"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "template",
+            "keys"
+          ],
+          "properties": {
+            "kind": {
+              "const": "branch"
+            },
+            "template": {
+              "const": "both_of_2"
+            },
+            "keys": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "a",
+                "b"
+              ],
+              "properties": {
+                "a": {
+                  "$ref": "#/$defs/SealLinkBranchKeySpec"
+                },
+                "b": {
+                  "$ref": "#/$defs/SealLinkBranchKeySpec"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "template",
+            "keys"
+          ],
+          "properties": {
+            "kind": {
+              "const": "branch"
+            },
+            "template": {
+              "const": "arbiter_or_both"
+            },
+            "keys": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "a",
+                "b",
+                "arbiter"
+              ],
+              "properties": {
+                "a": {
+                  "$ref": "#/$defs/SealLinkCompressedPubkey66"
+                },
+                "b": {
+                  "$ref": "#/$defs/SealLinkCompressedPubkey66"
+                },
+                "arbiter": {
+                  "$ref": "#/$defs/SealLinkBranchKeySpec"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "SealLinkP2wpkhScriptPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "pk"
+      ],
+      "properties": {
+        "kind": {
+          "const": "key"
+        },
+        "pk": {
+          "$ref": "#/$defs/SealLinkCompressedPubkey66"
+        }
+      }
+    },
+    "SealLinkCompressedPubkey66": {
+      "type": "string",
+      "pattern": "^0[23][0-9a-f]{64}$",
+      "not": {
+        "pattern": "\n"
+      },
+      "description": "Valid compressed secp256k1 public key (SEC 1)."
+    },
+    "SealLinkBranchKeySpec": {
+      "description": "Canonical ECDSA branch signer: either a single compressed secp256k1 key (including MPC/threshold-ECDSA per OQ-007) or a compact native P2WSH m-of-n multisig (2 <= n <= 5, 1 <= m <= n, strictly sorted pks; single-key object form forbidden to prevent dual encoding).",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/SealLinkCompressedPubkey66"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "m",
+            "pks"
+          ],
+          "properties": {
+            "m": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 5
+            },
+            "pks": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 5,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/$defs/SealLinkCompressedPubkey66"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "SealLinkGrantPayloadV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "network",
+        "genesis",
+        "actor_id",
+        "controller_epoch",
+        "role_policy_sha256",
+        "recipient",
+        "capabilities",
+        "not_before_height",
+        "not_after_height",
+        "recent_block",
+        "revocation"
+      ],
+      "properties": {
+        "type": {
+          "const": "seallink-grant/2"
+        },
+        "network": {
+          "enum": [
+            "namecoin:main",
+            "namecoin:regtest"
+          ]
+        },
+        "genesis": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "actor_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "controller_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "role_policy_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "recipient": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/SealLinkGrantRecipientV2"
+            },
+            {
+              "$ref": "#/$defs/SealLinkAuthSetRecipientV2"
+            }
+          ]
+        },
+        "capabilities": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/SealLinkCapabilityV2"
+          }
+        },
+        "not_before_height": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "not_after_height": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "recent_block": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "revocation": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/SealLinkOutpointV2"
+            },
+            {
+              "$ref": "#/$defs/SealLinkSealRevocationV2"
+            },
+            {
+              "$ref": "#/$defs/SealLinkWindowOnlyRevocationV2"
+            }
+          ]
+        },
+        "terms_text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 210000
+        },
+        "affiliation_ref": {
+          "$ref": "#/$defs/SealLinkAffiliationRefV2"
+        },
+        "executor": {
+          "$ref": "#/$defs/SealLinkGrantRecipientV2"
+        },
+        "quotas": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SealLinkQuota"
+          },
+          "minItems": 1,
+          "maxItems": 32
+        },
+        "min_depth": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1440
+        },
+        "not_after_unix": {
+          "$ref": "curator-common.schema.json#/$defs/Uint53"
+        },
+        "contract_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "framework_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "delegate": {
+          "$ref": "#/$defs/SealLinkDelegateV2"
+        },
+        "parent": {
+          "$ref": "#/$defs/SealLinkParentV2"
+        },
+        "config_sha256": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        }
+      },
+      "dependentRequired": {
+        "framework_id": [
+          "contract_id"
+        ]
+      },
+      "not": {
+        "required": [
+          "delegate",
+          "parent"
+        ]
+      }
+    },
+    "SealLinkGrantRecipientV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "actor_id",
+        "controller_epoch",
+        "policy_sha256"
+      ],
+      "properties": {
+        "actor_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "controller_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "policy_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        }
+      }
+    },
+    "SealLinkAuthSetRecipientV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "actor_id",
+        "controller_epoch"
+      ],
+      "properties": {
+        "mode": {
+          "const": "auth_set"
+        },
+        "actor_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "controller_epoch": {
+          "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "not": {
+            "pattern": "\n"
+          }
+        }
+      }
+    },
+    "SealLinkCapabilityV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "target"
+      ],
+      "properties": {
+        "action": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*(/[a-z0-9._-]+)+$",
+          "maxLength": 128
+        },
+        "target": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "where": {
+          "type": "object",
+          "maxProperties": 32,
+          "additionalProperties": {
+            "$ref": "#/$defs/SealLinkConstraintPredicate"
+          }
+        },
+        "quotas": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SealLinkQuota"
+          },
+          "minItems": 1,
+          "maxItems": 32
+        }
+      }
+    },
+    "SealLinkConstraintPredicate": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "eq"
+          ],
+          "properties": {
+            "eq": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "maxLength": 512,
+                  "not": {
+                    "pattern": "\n"
+                  }
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "in"
+          ],
+          "properties": {
+            "in": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 256,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "maxLength": 512,
+                "not": {
+                  "pattern": "\n"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "not_in"
+          ],
+          "properties": {
+            "not_in": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 256,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "maxLength": 512,
+                "not": {
+                  "pattern": "\n"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "prefix"
+          ],
+          "properties": {
+            "prefix": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "not": {
+                "pattern": "\n"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "suffix"
+          ],
+          "properties": {
+            "suffix": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "not": {
+                "pattern": "\n"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "range"
+          ],
+          "properties": {
+            "range": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "$ref": "#/$defs/SealLinkUint64Str"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "hash_eq"
+          ],
+          "properties": {
+            "hash_eq": {
+              "$ref": "curator-common.schema.json#/$defs/Hex64"
+            }
+          }
+        }
+      ]
+    },
+    "SealLinkQuota": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "resource",
+        "unit",
+        "max",
+        "window"
+      ],
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/SealLinkQuotaKindStr"
+        },
+        "resource": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "not": {
+            "pattern": "\n"
+          }
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "not": {
+            "pattern": "\n"
+          }
+        },
+        "max": {
+          "$ref": "#/$defs/SealLinkUint64Str"
+        },
+        "window": {
+          "type": "string",
+          "pattern": "^(term|blocks:[1-9][0-9]{0,8}|seconds:[1-9][0-9]{0,9})$",
+          "not": {
+            "pattern": "\n"
+          }
+        }
+      }
+    },
+    "SealLinkOutpointV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "txid",
+        "vout"
+      ],
+      "properties": {
+        "txid": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "vout": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      }
+    },
+    "SealLinkSealRevocationV2": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "mode",
+            "kind",
+            "seal"
+          ],
+          "properties": {
+            "mode": {
+              "const": "seal"
+            },
+            "kind": {
+              "const": "revocable"
+            },
+            "seal": {
+              "$ref": "#/$defs/SealLinkRevocableSeal"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "mode",
+            "kind",
+            "seal"
+          ],
+          "properties": {
+            "mode": {
+              "const": "seal"
+            },
+            "kind": {
+              "const": "single_use"
+            },
+            "seal": {
+              "$ref": "#/$defs/SealLinkSingleUseSealV2"
+            }
+          }
+        }
+      ]
+    },
+    "SealLinkSingleUseSealV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "txid",
+        "vout",
+        "script_policy"
+      ],
+      "properties": {
+        "txid": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "vout": {
+          "$ref": "#/$defs/SealLinkSealVout"
+        },
+        "script_policy": {
+          "$ref": "#/$defs/SealLinkSingleUseScriptPolicy"
+        }
+      }
+    },
+    "SealLinkSingleUseScriptPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "template",
+        "keys"
+      ],
+      "properties": {
+        "kind": {
+          "const": "branch"
+        },
+        "template": {
+          "const": "single_use_1_of_2"
+        },
+        "keys": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "issuer",
+            "grantee"
+          ],
+          "properties": {
+            "issuer": {
+              "$ref": "#/$defs/SealLinkCompressedPubkey66"
+            },
+            "grantee": {
+              "$ref": "#/$defs/SealLinkCompressedPubkey66"
+            }
+          }
+        }
+      }
+    },
+    "SealLinkWindowOnlyRevocationV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode"
+      ],
+      "properties": {
+        "mode": {
+          "const": "window_only"
+        }
+      }
+    },
+    "SealLinkDelegateV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rows",
+        "pools"
+      ],
+      "properties": {
+        "rows": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/SealLinkPoolRowV2"
+          }
+        },
+        "pools": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/SealLinkQuota"
+          }
+        },
+        "required_act": {
+          "type": "boolean"
+        },
+        "notary_actor_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        }
+      },
+      "if": {
+        "properties": {
+          "required_act": {
+            "const": true
+          }
+        },
+        "required": [
+          "required_act"
+        ]
+      },
+      "then": {
+        "required": [
+          "notary_actor_id"
+        ]
+      }
+    },
+    "SealLinkPoolRowV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "row_ordinal",
+        "row_coin",
+        "stop_coin",
+        "quotas",
+        "capabilities"
+      ],
+      "properties": {
+        "row_ordinal": {
+          "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+        },
+        "row_coin": {
+          "$ref": "#/$defs/SealLinkRevocableSeal"
+        },
+        "stop_coin": {
+          "$ref": "#/$defs/SealLinkRevocableSeal"
+        },
+        "quotas": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/SealLinkQuota"
+          }
+        },
+        "capabilities": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/SealLinkCapabilityV2"
+          }
+        }
+      }
+    },
+    "SealLinkParentV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "grant_id",
+        "row_ordinal"
+      ],
+      "properties": {
+        "grant_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "row_ordinal": {
+          "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+        }
+      }
+    },
+    "SealLinkLogRevocationPayloadV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "network",
+        "genesis",
+        "actor_id",
+        "controller_epoch",
+        "role_policy_sha256",
+        "role",
+        "log_id",
+        "denial_key",
+        "state_seq",
+        "reason_code",
+        "issued_at"
+      ],
+      "properties": {
+        "type": {
+          "const": "seallink-log-revocation/2"
+        },
+        "network": {
+          "enum": [
+            "namecoin:main",
+            "namecoin:regtest"
+          ]
+        },
+        "genesis": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "actor_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "controller_epoch": {
+          "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+        },
+        "role_policy_sha256": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "role": {
+          "enum": [
+            "notary",
+            "release",
+            "cred"
+          ]
+        },
+        "log_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "denial_key": {
+          "$ref": "#/$defs/SealLinkDenialKeyStr"
+        },
+        "state_seq": {
+          "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+        },
+        "reason_code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "not": {
+            "pattern": "\n"
+          }
+        },
+        "issued_at": {
+          "$ref": "curator-common.schema.json#/$defs/Uint53"
+        },
+        "prev_record_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        }
+      },
+      "if": {
+        "properties": {
+          "state_seq": {
+            "const": 1
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "prev_record_id": false
+        }
+      },
+      "else": {
+        "required": [
+          "prev_record_id"
+        ]
+      }
+    },
+    "SealLinkDenialKeyStr": {
+      "type": "string",
+      "pattern": "^(act|rel|cred|target):[0-9a-f]{64}\\|\\*$",
+      "maxLength": 80,
+      "not": {
+        "pattern": "\n"
+      }
+    },
+    "SealLinkLogReinstatementPayloadV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "network",
+        "genesis",
+        "actor_id",
+        "controller_epoch",
+        "role_policy_sha256",
+        "role",
+        "log_id",
+        "denial_key",
+        "state_seq",
+        "reason_code",
+        "issued_at"
+      ],
+      "properties": {
+        "type": {
+          "const": "seallink-log-reinstatement/2"
+        },
+        "network": {
+          "enum": [
+            "namecoin:main",
+            "namecoin:regtest"
+          ]
+        },
+        "genesis": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "actor_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "controller_epoch": {
+          "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+        },
+        "role_policy_sha256": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "role": {
+          "enum": [
+            "notary",
+            "release",
+            "cred"
+          ]
+        },
+        "log_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "denial_key": {
+          "$ref": "#/$defs/SealLinkDenialKeyStr"
+        },
+        "state_seq": {
+          "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+        },
+        "reason_code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "not": {
+            "pattern": "\n"
+          }
+        },
+        "issued_at": {
+          "$ref": "curator-common.schema.json#/$defs/Uint53"
+        },
+        "prev_record_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        }
+      },
+      "if": {
+        "properties": {
+          "state_seq": {
+            "const": 1
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "prev_record_id": false
+        }
+      },
+      "else": {
+        "required": [
+          "prev_record_id"
+        ]
+      }
+    },
+    "SealLinkSessionOpenPayloadV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "network",
+        "genesis",
+        "actor_id",
+        "controller_epoch",
+        "session_id",
+        "grant_id",
+        "action",
+        "seq",
+        "nonce",
+        "issued_at",
+        "expires_at"
+      ],
+      "properties": {
+        "type": {
+          "const": "seallink-session-open/2"
+        },
+        "network": {
+          "enum": [
+            "namecoin:main",
+            "namecoin:regtest"
+          ]
+        },
+        "genesis": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "actor_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "controller_epoch": {
+          "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+        },
+        "caller_policy_sha256": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "session_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "grant_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "action": {
+          "enum": [
+            "open",
+            "extend",
+            "close"
+          ]
+        },
+        "seq": {
+          "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+        },
+        "nonce": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "issued_at": {
+          "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+        },
+        "expires_at": {
+          "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+        },
+        "quotas": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/SealLinkQuota"
+          }
+        },
+        "role_policy_sha256": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "caller_policy_sha256"
+          ]
+        },
+        {
+          "required": [
+            "role_policy_sha256"
+          ]
+        }
+      ]
+    },
+    "SealLinkNameStr": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255,
+      "pattern": "^[a-z0-9][a-z0-9./_-]{0,254}$",
+      "not": {
+        "pattern": "\n"
+      }
+    },
+    "CuratorIssuerV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "actor_id",
+        "controller_epoch",
+        "name",
+        "role_policy_sha256"
+      ],
+      "properties": {
+        "actor_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "controller_epoch": {
+          "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+        },
+        "name": {
+          "$ref": "#/$defs/SealLinkNameStr"
+        },
+        "role_policy_sha256": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        }
+      }
+    },
+    "CuratorObservationPointV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "network",
+        "genesis",
+        "eval_height",
+        "eval_block_hash",
+        "block_height",
+        "block_hash",
+        "timestamp"
+      ],
+      "properties": {
+        "network": {
+          "enum": [
+            "namecoin:main",
+            "namecoin:regtest"
+          ]
+        },
+        "genesis": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "eval_height": {
+          "$ref": "curator-common.schema.json#/$defs/Uint53"
+        },
+        "eval_block_hash": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "block_height": {
+          "$ref": "curator-common.schema.json#/$defs/Uint53"
+        },
+        "block_hash": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "timestamp": {
+          "$ref": "curator-common.schema.json#/$defs/Uint53"
+        }
+      }
+    },
+    "CuratorLineageV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "root_log_id",
+        "checkpoint_ids"
+      ],
+      "properties": {
+        "root_log_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "checkpoint_ids": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 17,
+          "items": {
+            "$ref": "curator-common.schema.json#/$defs/Hex64"
+          },
+          "uniqueItems": true
+        },
+        "trusted_epoch_anchor_sha256": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        }
+      }
+    },
+    "CuratorCheckpointV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "log_id",
+        "seq",
+        "batch_count",
+        "cumulative_entries_count",
+        "checkpoint_state_id",
+        "checkpoint_id",
+        "content_addr",
+        "txid",
+        "block_height",
+        "block_hash",
+        "batch_root",
+        "denials_root",
+        "checkpoints_root",
+        "checkpoints_peaks",
+        "lineage"
+      ],
+      "properties": {
+        "log_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "seq": {
+          "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+        },
+        "batch_count": {
+          "$ref": "curator-common.schema.json#/$defs/Uint53"
+        },
+        "cumulative_entries_count": {
+          "$ref": "curator-common.schema.json#/$defs/Uint53"
+        },
+        "checkpoint_state_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "checkpoint_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "content_addr": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "txid": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "block_height": {
+          "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+        },
+        "block_hash": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "batch_root": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "denials_root": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "checkpoints_root": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "checkpoints_peaks": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 12,
+          "items": {
+            "$ref": "curator-common.schema.json#/$defs/Hex64"
+          }
+        },
+        "lineage": {
+          "$ref": "#/$defs/CuratorLineageV2"
+        }
+      }
+    },
+    "CuratorSubjectV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "status"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^(act|rel|target):[0-9a-f]{64}\\|\\*$",
+          "not": {
+            "pattern": "\n"
+          }
+        },
+        "status": {
+          "enum": [
+            "clear",
+            "revoked",
+            "vetoed",
+            "unavailable",
+            "compromised",
+            "frozen"
+          ]
+        },
+        "issuance": {
+          "$ref": "#/$defs/CuratorCheckpointV2"
+        },
+        "batch_proof_sha256": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "proof_sha256": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "status_checkpoint_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "denial_state_seq": {
+          "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+        },
+        "record_content_addr": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "record_checkpoint_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "record_batch_proof_sha256": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "record_kind": {
+          "enum": [
+            "revocation",
+            "reinstatement"
+          ]
+        }
+      },
+      "dependentRequired": {
+        "denial_state_seq": [
+          "record_content_addr",
+          "record_checkpoint_id",
+          "record_batch_proof_sha256",
+          "record_kind"
+        ],
+        "record_content_addr": [
+          "denial_state_seq",
+          "record_checkpoint_id",
+          "record_batch_proof_sha256",
+          "record_kind"
+        ],
+        "record_checkpoint_id": [
+          "denial_state_seq",
+          "record_content_addr",
+          "record_batch_proof_sha256",
+          "record_kind"
+        ],
+        "record_batch_proof_sha256": [
+          "denial_state_seq",
+          "record_content_addr",
+          "record_checkpoint_id",
+          "record_kind"
+        ],
+        "record_kind": [
+          "denial_state_seq",
+          "record_content_addr",
+          "record_checkpoint_id",
+          "record_batch_proof_sha256"
+        ]
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "key": {
+                "type": "string",
+                "pattern": "^(target):[0-9a-f]{64}\\|\\*$",
+                "not": {
+                  "pattern": "\n"
+                }
+              }
+            },
+            "required": [
+              "key"
+            ]
+          },
+          "then": {
+            "properties": {
+              "issuance": false,
+              "batch_proof_sha256": false
+            },
+            "not": {
+              "properties": {
+                "status": {
+                  "const": "revoked"
+                }
+              }
+            }
+          },
+          "else": {
+            "required": [
+              "issuance",
+              "batch_proof_sha256"
+            ],
+            "not": {
+              "properties": {
+                "status": {
+                  "const": "vetoed"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "unavailable",
+                  "compromised",
+                  "frozen"
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "proof_sha256": false,
+              "status_checkpoint_id": false,
+              "denial_state_seq": false,
+              "record_content_addr": false,
+              "record_checkpoint_id": false,
+              "record_batch_proof_sha256": false,
+              "record_kind": false
+            }
+          },
+          "else": {
+            "required": [
+              "proof_sha256",
+              "status_checkpoint_id"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "revoked",
+                  "vetoed"
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "required": [
+              "denial_state_seq",
+              "record_content_addr",
+              "record_checkpoint_id",
+              "record_batch_proof_sha256",
+              "record_kind"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "clear"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "record_kind": {
+                "const": "reinstatement"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "PerAuthorityStatusV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "authority_actor_id",
+        "role",
+        "log_id",
+        "lineage",
+        "head",
+        "fresh",
+        "coverage",
+        "subjects"
+      ],
+      "properties": {
+        "authority_actor_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "role": {
+          "enum": [
+            "release",
+            "notary"
+          ]
+        },
+        "log_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "lineage": {
+          "$ref": "#/$defs/CuratorLineageV2"
+        },
+        "head": {
+          "$ref": "#/$defs/CuratorCheckpointV2"
+        },
+        "fresh": {
+          "type": "boolean"
+        },
+        "coverage": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 2,
+          "items": {
+            "enum": [
+              "rel",
+              "act",
+              "target"
+            ]
+          },
+          "uniqueItems": true
+        },
+        "subjects": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 97,
+          "items": {
+            "$ref": "#/$defs/CuratorSubjectV2"
+          },
+          "uniqueItems": true
+        },
+        "name": {
+          "$ref": "#/$defs/SealLinkNameStr"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "role": {
+                "const": "release"
+              }
+            },
+            "required": [
+              "role"
+            ]
+          },
+          "then": {
+            "properties": {
+              "subjects": {
+                "minItems": 1,
+                "maxItems": 1,
+                "items": {
+                  "properties": {
+                    "key": {
+                      "type": "string",
+                      "pattern": "^(rel):[0-9a-f]{64}\\|\\*$",
+                      "not": {
+                        "pattern": "\n"
+                      }
+                    }
+                  }
+                }
+              },
+              "coverage": {
+                "items": {
+                  "const": "rel"
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "subjects": {
+                "items": {
+                  "properties": {
+                    "key": {
+                      "type": "string",
+                      "pattern": "^(act|target):[0-9a-f]{64}\\|\\*$",
+                      "not": {
+                        "pattern": "\n"
+                      }
+                    }
+                  }
+                }
+              },
+              "coverage": {
+                "items": {
+                  "enum": [
+                    "act",
+                    "target"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "fresh": {
+                "const": true
+              }
+            },
+            "required": [
+              "fresh"
+            ]
+          },
+          "then": {
+            "properties": {
+              "subjects": {
+                "items": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "clear",
+                        "revoked",
+                        "vetoed"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "CuratorActLogProofV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "head",
+        "subject"
+      ],
+      "properties": {
+        "kind": {
+          "const": "log"
+        },
+        "head": {
+          "$ref": "#/$defs/CuratorCheckpointV2"
+        },
+        "subject": {
+          "$ref": "#/$defs/CuratorSubjectV2"
+        }
+      }
+    },
+    "CuratorSealProofV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "seal"
+      ],
+      "properties": {
+        "kind": {
+          "const": "seal"
+        },
+        "seal": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "txid",
+            "vout"
+          ],
+          "properties": {
+            "txid": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$",
+              "minLength": 64,
+              "maxLength": 64
+            },
+            "vout": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            }
+          }
+        },
+        "spend_txid": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "effective_height": {
+          "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+        },
+        "cause_commitment": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "withdrawal_content_addr": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        }
+      },
+      "dependentRequired": {
+        "spend_txid": [
+          "effective_height"
+        ],
+        "effective_height": [
+          "spend_txid"
+        ],
+        "cause_commitment": [
+          "spend_txid"
+        ],
+        "withdrawal_content_addr": [
+          "cause_commitment"
+        ]
+      }
+    },
+    "CuratorActAnchorV2": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "opcode",
+            "txid",
+            "block_height",
+            "block_hash"
+          ],
+          "properties": {
+            "opcode": {
+              "const": "0x04"
+            },
+            "txid": {
+              "$ref": "curator-common.schema.json#/$defs/Hex64"
+            },
+            "block_height": {
+              "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+            },
+            "block_hash": {
+              "$ref": "curator-common.schema.json#/$defs/Hex64"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "opcode",
+            "txid",
+            "block_height",
+            "block_hash",
+            "log_id",
+            "checkpoint_id",
+            "checkpoint_content_addr",
+            "batch_proof_sha256"
+          ],
+          "properties": {
+            "opcode": {
+              "const": "0x14"
+            },
+            "txid": {
+              "$ref": "curator-common.schema.json#/$defs/Hex64"
+            },
+            "block_height": {
+              "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+            },
+            "block_hash": {
+              "$ref": "curator-common.schema.json#/$defs/Hex64"
+            },
+            "log_id": {
+              "$ref": "curator-common.schema.json#/$defs/Hex64"
+            },
+            "checkpoint_id": {
+              "$ref": "curator-common.schema.json#/$defs/Hex64"
+            },
+            "checkpoint_content_addr": {
+              "$ref": "curator-common.schema.json#/$defs/Hex64"
+            },
+            "batch_proof_sha256": {
+              "$ref": "curator-common.schema.json#/$defs/Hex64"
+            }
+          }
+        }
+      ]
+    },
+    "PresentedActV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "act_id",
+        "content_addr",
+        "target_sha256",
+        "notary_actor_id",
+        "notary_controller_epoch",
+        "role_policy_sha256",
+        "act_kind",
+        "claims",
+        "lifecycle",
+        "anchor",
+        "withdrawal_status",
+        "cause_verified",
+        "status_proof"
+      ],
+      "properties": {
+        "act_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "content_addr": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "target_sha256": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "notary_actor_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "notary_controller_epoch": {
+          "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+        },
+        "role_policy_sha256": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "act_kind": {
+          "enum": [
+            "artifact-review",
+            "artifact-withdrawal"
+          ]
+        },
+        "claims": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "lifecycle": {
+          "enum": [
+            "eternal",
+            "revocable",
+            "log_tracked"
+          ]
+        },
+        "anchor": {
+          "$ref": "#/$defs/CuratorActAnchorV2"
+        },
+        "withdrawal_status": {
+          "enum": [
+            "none",
+            "seal_spent",
+            "revoked_for_cause",
+            "log_revoked",
+            "unavailable"
+          ]
+        },
+        "cause_verified": {
+          "type": "boolean"
+        },
+        "status_proof": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "eternal"
+                }
+              }
+            },
+            {
+              "$ref": "#/$defs/CuratorSealProofV2"
+            },
+            {
+              "$ref": "#/$defs/CuratorActLogProofV2"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "reason"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "unavailable"
+                },
+                "reason": {
+                  "const": "SEAL_UNAVAILABLE"
+                }
+              }
+            }
+          ]
+        },
+        "notary_name": {
+          "$ref": "#/$defs/SealLinkNameStr"
+        },
+        "withdrawn_act_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "prior_content_addr": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        }
+      },
+      "dependentRequired": {
+        "withdrawn_act_id": [
+          "prior_content_addr"
+        ],
+        "prior_content_addr": [
+          "withdrawn_act_id"
+        ]
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "act_kind": {
+                "const": "artifact-review"
+              }
+            },
+            "required": [
+              "act_kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "withdrawn_act_id": false,
+              "prior_content_addr": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "lifecycle": {
+                "const": "eternal"
+              }
+            },
+            "required": [
+              "lifecycle"
+            ]
+          },
+          "then": {
+            "properties": {
+              "withdrawal_status": {
+                "const": "none"
+              },
+              "status_proof": {
+                "properties": {
+                  "kind": {
+                    "const": "eternal"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "lifecycle": {
+                "const": "log_tracked"
+              }
+            },
+            "required": [
+              "lifecycle"
+            ]
+          },
+          "then": {
+            "properties": {
+              "anchor": {
+                "properties": {
+                  "opcode": {
+                    "const": "0x14"
+                  }
+                }
+              },
+              "withdrawal_status": {
+                "enum": [
+                  "none",
+                  "log_revoked",
+                  "unavailable"
+                ]
+              },
+              "status_proof": {
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "log",
+                      "unavailable"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "anchor": {
+                "properties": {
+                  "opcode": {
+                    "const": "0x04"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "lifecycle": {
+                "const": "revocable"
+              }
+            },
+            "required": [
+              "lifecycle"
+            ]
+          },
+          "then": {
+            "properties": {
+              "withdrawal_status": {
+                "enum": [
+                  "none",
+                  "seal_spent",
+                  "revoked_for_cause",
+                  "unavailable"
+                ]
+              },
+              "status_proof": {
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "seal",
+                      "unavailable"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "withdrawal_status": {
+                "const": "revoked_for_cause"
+              }
+            },
+            "required": [
+              "withdrawal_status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "cause_verified": {
+                "const": true
+              },
+              "status_proof": {
+                "required": [
+                  "withdrawal_content_addr"
+                ]
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "cause_verified": {
+                "const": false
+              },
+              "status_proof": {
+                "properties": {
+                  "withdrawal_content_addr": false
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "withdrawal_status": {
+                "enum": [
+                  "seal_spent",
+                  "revoked_for_cause"
+                ]
+              }
+            },
+            "required": [
+              "withdrawal_status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "status_proof": {
+                "required": [
+                  "spend_txid",
+                  "effective_height"
+                ]
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "status_proof": {
+                "properties": {
+                  "spend_txid": false
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "withdrawal_status": {
+                "const": "unavailable"
+              }
+            },
+            "required": [
+              "withdrawal_status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "status_proof": {
+                "properties": {
+                  "kind": {
+                    "const": "unavailable"
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "status_proof": {
+                "not": {
+                  "properties": {
+                    "kind": {
+                      "const": "unavailable"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "withdrawal_status": {
+                "const": "log_revoked"
+              }
+            },
+            "required": [
+              "withdrawal_status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "status_proof": {
+                "properties": {
+                  "subject": {
+                    "properties": {
+                      "status": {
+                        "const": "revoked"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "withdrawal_status": {
+                "const": "none"
+              }
+            },
+            "required": [
+              "withdrawal_status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "status_proof": {
+                "properties": {
+                  "subject": {
+                    "properties": {
+                      "status": {
+                        "const": "clear"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "CuratorBreakDetailV2": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "subject_kind",
+            "logical_id",
+            "actor_id",
+            "role",
+            "role_policy_sha256",
+            "assessment",
+            "issuance_height",
+            "break_id",
+            "confirmation_height",
+            "cutoff_height"
+          ],
+          "properties": {
+            "subject_kind": {
+              "enum": [
+                "release",
+                "act",
+                "prior",
+                "checkpoint",
+                "status"
+              ]
+            },
+            "logical_id": {
+              "$ref": "curator-common.schema.json#/$defs/Hex64"
+            },
+            "actor_id": {
+              "$ref": "curator-common.schema.json#/$defs/Hex64"
+            },
+            "role": {
+              "enum": [
+                "release",
+                "notary",
+                "control"
+              ]
+            },
+            "role_policy_sha256": {
+              "$ref": "curator-common.schema.json#/$defs/Hex64"
+            },
+            "assessment": {
+              "const": "compromised_at_cutoff"
+            },
+            "issuance_height": {
+              "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+            },
+            "break_id": {
+              "$ref": "curator-common.schema.json#/$defs/Hex64"
+            },
+            "confirmation_height": {
+              "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+            },
+            "cutoff_height": {
+              "$ref": "curator-common.schema.json#/$defs/Uint53"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "subject_kind",
+            "assessment",
+            "missing_proof"
+          ],
+          "properties": {
+            "subject_kind": {
+              "enum": [
+                "release",
+                "act",
+                "prior",
+                "checkpoint",
+                "status"
+              ]
+            },
+            "assessment": {
+              "const": "unavailable"
+            },
+            "missing_proof": {
+              "enum": [
+                "controller",
+                "controller_or_break"
+              ]
+            },
+            "logical_id": {
+              "$ref": "curator-common.schema.json#/$defs/Hex64"
+            },
+            "actor_id": {
+              "$ref": "curator-common.schema.json#/$defs/Hex64"
+            },
+            "role": {
+              "enum": [
+                "release",
+                "notary",
+                "control"
+              ]
+            },
+            "role_policy_sha256": {
+              "$ref": "curator-common.schema.json#/$defs/Hex64"
+            }
+          }
+        }
+      ]
+    },
+    "CuratorLogFailureV2": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "log_id",
+            "actor_id",
+            "affected_role",
+            "break_id",
+            "confirmation_height",
+            "cutoff_height",
+            "txid",
+            "checkpoint_id",
+            "checkpoint_log_id",
+            "checkpoint_height"
+          ],
+          "properties": {
+            "status": {
+              "const": "frozen"
+            },
+            "log_id": {
+              "$ref": "curator-common.schema.json#/$defs/Hex64"
+            },
+            "actor_id": {
+              "$ref": "curator-common.schema.json#/$defs/Hex64"
+            },
+            "affected_role": {
+              "enum": [
+                "notary",
+                "release"
+              ]
+            },
+            "break_id": {
+              "$ref": "curator-common.schema.json#/$defs/Hex64"
+            },
+            "confirmation_height": {
+              "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+            },
+            "cutoff_height": {
+              "$ref": "curator-common.schema.json#/$defs/Uint53"
+            },
+            "txid": {
+              "$ref": "curator-common.schema.json#/$defs/Hex64"
+            },
+            "checkpoint_id": {
+              "$ref": "curator-common.schema.json#/$defs/Hex64"
+            },
+            "checkpoint_log_id": {
+              "$ref": "curator-common.schema.json#/$defs/Hex64"
+            },
+            "checkpoint_height": {
+              "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "log_id",
+            "reason",
+            "observed_height",
+            "evidence_sha256"
+          ],
+          "properties": {
+            "status": {
+              "const": "compromised"
+            },
+            "log_id": {
+              "$ref": "curator-common.schema.json#/$defs/Hex64"
+            },
+            "reason": {
+              "enum": [
+                "illegal_reversion",
+                "invalid_checkpoint_chain",
+                "head_equivocation",
+                "revocation_omission"
+              ]
+            },
+            "observed_height": {
+              "$ref": "curator-common.schema.json#/$defs/Uint53"
+            },
+            "evidence_sha256": {
+              "$ref": "curator-common.schema.json#/$defs/Hex64"
+            }
+          }
+        }
+      ]
+    },
+    "CuratorIssueV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "subject_kind",
+        "reason"
+      ],
+      "properties": {
+        "subject_kind": {
+          "enum": [
+            "release",
+            "act",
+            "prior",
+            "veto",
+            "composite"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{3,63}$",
+          "not": {
+            "pattern": "\n"
+          }
+        },
+        "logical_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "log_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "authority_actor_id": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "key": {
+          "type": "string",
+          "pattern": "^(act|rel|target):[0-9a-f]{64}\\|\\*$",
+          "not": {
+            "pattern": "\n"
+          }
+        }
+      }
+    },
+    "CuratorDiagnosticsV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "observation_point",
+        "presented_acts",
+        "break_status",
+        "reason",
+        "issues"
+      ],
+      "properties": {
+        "observation_point": {
+          "$ref": "#/$defs/CuratorObservationPointV2"
+        },
+        "presented_acts": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 96,
+          "items": {
+            "$ref": "#/$defs/PresentedActV2"
+          },
+          "uniqueItems": true
+        },
+        "break_status": {
+          "enum": [
+            "none",
+            "compromised_at_cutoff",
+            "unavailable"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{3,63}$",
+          "not": {
+            "pattern": "\n"
+          }
+        },
+        "issues": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 385,
+          "items": {
+            "$ref": "#/$defs/CuratorIssueV2"
+          },
+          "uniqueItems": true
+        },
+        "release": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "issuer",
+            "release_id",
+            "content_addr",
+            "target_sha256",
+            "issuance_height"
+          ],
+          "properties": {
+            "issuer": {
+              "$ref": "#/$defs/CuratorIssuerV2"
+            },
+            "release_id": {
+              "$ref": "curator-common.schema.json#/$defs/Hex64"
+            },
+            "content_addr": {
+              "$ref": "curator-common.schema.json#/$defs/Hex64"
+            },
+            "target_sha256": {
+              "$ref": "curator-common.schema.json#/$defs/Hex64"
+            },
+            "issuance_height": {
+              "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+            }
+          }
+        },
+        "per_authority_status": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 96,
+          "items": {
+            "$ref": "#/$defs/PerAuthorityStatusV2"
+          },
+          "uniqueItems": true
+        },
+        "log_failures": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 385,
+          "items": {
+            "$ref": "#/$defs/CuratorLogFailureV2"
+          },
+          "uniqueItems": true
+        },
+        "veto_coverage": {
+          "const": "incomplete"
+        },
+        "break_details": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 385,
+          "items": {
+            "$ref": "#/$defs/CuratorBreakDetailV2"
+          },
+          "uniqueItems": true
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "break_status": {
+                "const": "none"
+              }
+            },
+            "required": [
+              "break_status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "break_details": false
+            }
+          },
+          "else": {
+            "required": [
+              "break_details"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "break_status": {
+                "const": "compromised_at_cutoff"
+              }
+            },
+            "required": [
+              "break_status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "break_details": {
+                "contains": {
+                  "properties": {
+                    "assessment": {
+                      "const": "compromised_at_cutoff"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "break_status": {
+                "const": "unavailable"
+              }
+            },
+            "required": [
+              "break_status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "break_details": {
+                "items": {
+                  "properties": {
+                    "assessment": {
+                      "const": "unavailable"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "CuratorReleaseAnchorV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "txid",
+        "block_height",
+        "block_hash",
+        "seal_opcode"
+      ],
+      "properties": {
+        "txid": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "block_height": {
+          "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+        },
+        "block_hash": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "seal_opcode": {
+          "const": "0x09"
+        }
+      }
+    },
+    "CuratorActorBinding": {
+      "$ref": "curator-state-internal.schema.json#/$defs/CuratorActorBinding"
+    },
+    "SealLinkActorRefV2": {
+      "$ref": "curator-state-internal.schema.json#/$defs/SealLinkActorRefV2"
+    },
+    "SealLinkAffiliationRefV2": {
+      "$ref": "curator-state-internal.schema.json#/$defs/SealLinkAffiliationRefV2"
+    },
+    "CuratorRegistryAuthorityStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "authority_id",
+        "status"
+      ],
+      "properties": {
+        "authority_id": {
+          "$ref": "curator-common.schema.json#/$defs/SafeName"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "present",
+            "absent",
+            "unavailable"
+          ]
+        }
+      }
+    },
     "CryptoPolicyParam": {
       "type": "object",
       "additionalProperties": false,
@@ -47,10 +3906,31 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "details": { "type": "string", "maxLength": 1024 },
-        "retry_after_ms": { "type": "integer", "minimum": 1, "maximum": 3600000 },
-        "missing_commands": { "type": "array", "maxItems": 64, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 128 } },
-        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+        "details": {
+          "type": "string",
+          "maxLength": 1024
+        },
+        "retry_after_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600000
+        },
+        "missing_commands": {
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "extensions": {
+          "$ref": "curator-common.schema.json#/$defs/Extensions"
+        },
+        "diagnostics": {
+          "$ref": "#/$defs/CuratorDiagnosticsV2"
+        }
       }
     },
     "ProviderDescribeRequest": {
@@ -491,7 +4371,7 @@
       }
     },
     "TrustVerifierVerifySignatureRequest": {
-      "description": "Signature verification request for trust-verifier/1 (DEC-02, DEC-16, DEC-28) supporting either a single SignatureEntry (requiring a single-key pubkey TrustAnchor, forbidding policy_sha256-only anchors) OR a SealLinkSignatureSet (mutually exclusive; if both anchor.policy_sha256 and pinned_policy_sha256 are supplied, verifiers MUST verify BOTH match SHA256(JCS(signature_set.policy))). For domain_prefix in {'seallink-v1', 'curator-v2'}, message_bytes_b64 is REQUIRED and raw_payload_sha512_hex is FORBIDDEN: exact 86-char unpadded base64url of 64-byte signing_digest_512 = H_tag512(record_type, JCS(body)) for all pq_category >= 1 algorithms and all signature_set requests, or exact 43-char unpadded base64url of 32-byte digest_32B = H_tag(record_type, JCS(body)) strictly for pq_category == 0 legacy-ecc-v1 algorithms. For domain_prefix == 'git' (Core-native Git SSHSIG delegation), raw_payload_sha512_hex (128-hex SHA-512 of unsigned M_git) and single-key SignatureEntry (ssh-mldsa44-ed25519 or legacy ssh-ed25519) are REQUIRED while message_bytes_b64 and signature_set are FORBIDDEN. Optional client_version forwards the observed SSH version for min_client_version enforcement; required_role and now_utc are optional (if anchor.revoked_at_unix is set while now_utc is omitted, verifiers MUST fail closed with CRYPTO_KEY_INVALID); when delegating raw KATs without a key_id, Core synthesizes anchor.key_id = 'kat-ephemeral-key'.",
+      "description": "Signature verification request for trust-verifier/1 (DEC-02, DEC-16, DEC-28) supporting either a single SignatureEntry (requiring a single-key pubkey TrustAnchor, forbidding policy_sha256-only anchors) OR a SealLinkSignatureSet (mutually exclusive; if both anchor.policy_sha256 and pinned_policy_sha256 are supplied, verifiers MUST verify BOTH match SHA256(JCS(signature_set.policy))). For domain_prefix in {'seallink-v1', 'seallink-v2', 'curator-v2'}, message_bytes_b64 is REQUIRED and raw_payload_sha512_hex is FORBIDDEN: exact 86-char unpadded base64url of 64-byte signing_digest_512 = H_tag512(record_type, JCS(body)) for all pq_category >= 1 algorithms and all signature_set requests, or exact 43-char unpadded base64url of 32-byte digest_32B = H_tag(record_type, JCS(body)) strictly for pq_category == 0 legacy-ecc-v1 algorithms. For domain_prefix == 'git' (Core-native Git SSHSIG delegation), raw_payload_sha512_hex (128-hex SHA-512 of unsigned M_git) and single-key SignatureEntry (ssh-mldsa44-ed25519 or legacy ssh-ed25519) are REQUIRED while message_bytes_b64 and signature_set are FORBIDDEN. Optional client_version forwards the observed SSH version for min_client_version enforcement; required_role and now_utc are optional (if anchor.revoked_at_unix is set while now_utc is omitted, verifiers MUST fail closed with CRYPTO_KEY_INVALID); when delegating raw KATs without a key_id, Core synthesizes anchor.key_id = 'kat-ephemeral-key'.",
       "type": "object",
       "additionalProperties": false,
       "required": ["domain_tag", "domain_prefix", "anchor", "crypto_policy"],
@@ -503,7 +4383,7 @@
           "pattern": "^(curator|seallink)-[a-z0-9-]+/[1-9][0-9]{0,3}$",
           "description": "Registered Curator or SealLink canonical domain/object type tag (e.g., 'curator-registry-release/2', 'curator-registry-checkpoint/2', 'curator-git-commit/2', 'curator-git-tag/2', or 'seallink-kat/1' / 'curator-kat/2' for raw KAT delegation)."
         },
-        "domain_prefix": { "type": "string", "enum": ["seallink-v1", "curator-v2", "git"] },
+        "domain_prefix": { "type": "string", "enum": ["seallink-v1", "seallink-v2", "curator-v2", "git"] },
         "required_role": {
           "type": "string",
           "enum": ["release_issuer", "notary", "registry_witness", "revocation_authority", "qualification_signer", "bundle_signer", "git_maintainer", "git_commit_signer"]
@@ -598,6 +4478,23 @@
         },
         {
           "if": {
+            "required": ["domain_prefix"],
+            "properties": { "domain_prefix": { "const": "seallink-v2" } }
+          },
+          "then": {
+            "properties": {
+              "domain_tag": { "pattern": "^seallink-[a-z0-9-]+/2$" },
+              "message_bytes_b64": { "minLength": 86, "maxLength": 86 },
+              "signature": {
+                "properties": {
+                  "alg": { "enum": ["ml-dsa-44", "ml-dsa-65", "ml-dsa-87", "slh-dsa-sha2-128s", "slh-dsa-sha2-192s", "p256+ml-dsa-65", "ssh-mldsa44-ed25519"] }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
             "required": ["domain_prefix", "signature"],
             "properties": {
               "domain_prefix": { "enum": ["seallink-v1", "curator-v2"] },
@@ -663,7 +4560,7 @@
       ]
     },
     "TrustVerifierResultBody": {
-      "description": "Trust observation independent of local admission. Release modes are scoped to present artifact evidence. Generic queries need no release or log data. Direct and transparency selectors are reserved in Wave 14A.",
+      "description": "Trust observation independent of local admission. Release modes are scoped to present artifact evidence. Generic queries need no release or log data. SealLink v2 release modes carry verified evidence for independent local evaluation.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -737,7 +4634,7 @@
           "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
         },
         "tree_size": {
-          "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+          "$ref": "curator-common.schema.json#/$defs/Uint53"
         },
         "checkpoints_root": {
           "$ref": "curator-common.schema.json#/$defs/Hex64"
@@ -816,42 +4713,43 @@
         },
         "presented_acts": {
           "type": "array",
-          "items": {
-            "$ref": "curator-common.schema.json#/$defs/Hex64"
-          },
           "minItems": 0,
           "maxItems": 96,
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/PresentedActV2"
+              },
+              {
+                "$ref": "curator-common.schema.json#/$defs/Hex64"
+              }
+            ]
+          },
           "uniqueItems": true
         },
         "per_authority_status": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "authority_id",
-              "status"
-            ],
-            "properties": {
-              "authority_id": {
-                "$ref": "curator-common.schema.json#/$defs/SafeName"
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/CuratorRegistryAuthorityStatus"
               },
-              "status": {
-                "type": "string",
-                "enum": [
-                  "present",
-                  "absent",
-                  "unavailable"
-                ]
-              }
+              "minItems": 0,
+              "maxItems": 96,
+              "uniqueItems": true
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 96,
+              "items": {
+                "$ref": "#/$defs/PerAuthorityStatusV2"
+              },
+              "uniqueItems": true
             }
-          },
-          "minItems": 0,
-          "maxItems": 96,
-          "uniqueItems": true
+          ]
         },
         "veto_coverage": {
-          "type": "string",
           "enum": [
             "none",
             "presented_only",
@@ -866,12 +4764,62 @@
           ]
         },
         "break_status": {
-          "type": "string",
           "enum": [
             "none",
-            "broken",
-            "unknown"
-          ]
+            "compromised_at_cutoff",
+            "unavailable"
+          ],
+          "type": "string"
+        },
+        "issuer": {
+          "$ref": "#/$defs/CuratorIssuerV2"
+        },
+        "target_sha256": {
+          "$ref": "curator-common.schema.json#/$defs/Hex64"
+        },
+        "observation_point": {
+          "$ref": "#/$defs/CuratorObservationPointV2"
+        },
+        "product": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "sequence": {
+          "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+        },
+        "artifact_identity": { "$ref": "#/$defs/SealLinkArtifactIdentityV2" },
+        "release_anchor": {
+          "$ref": "#/$defs/CuratorReleaseAnchorV2"
+        },
+        "release_checkpoint": {
+          "$ref": "#/$defs/CuratorCheckpointV2"
+        },
+        "publisher_head": {
+          "$ref": "#/$defs/CuratorCheckpointV2"
+        },
+        "break_details": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 385,
+          "items": {
+            "$ref": "#/$defs/CuratorBreakDetailV2"
+          },
+          "uniqueItems": true
+        },
+        "log_failures": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 385,
+          "items": {
+            "$ref": "#/$defs/CuratorLogFailureV2"
+          },
+          "uniqueItems": true
         }
       },
       "allOf": [
@@ -892,17 +4840,24 @@
           },
           "then": {
             "required": [
-              "observation",
+              "evidence_mode",
+              "issuer",
+              "release_id",
+              "content_addr",
+              "target_sha256",
+              "observation_point",
+              "presented_acts",
+              "break_status",
+              "product",
+              "version",
+              "sequence",
+              "artifact_identity",
+              "subject_mapping_version",
+              "veto_coverage",
               "anchor_type",
               "verification_tier",
               "anchor_height",
-              "release_id",
-              "content_addr",
-              "presented_acts",
-              "per_authority_status",
-              "veto_coverage",
-              "subject_mapping_version",
-              "break_status"
+              "observation"
             ],
             "properties": {
               "observation": {
@@ -911,10 +4866,56 @@
               "anchor_type": {
                 "const": "seallink-ledger"
               },
+              "admission": {
+                "const": "admit"
+              },
               "subject_mapping_version": {
                 "const": "seallink-payload-sha256"
+              },
+              "presented_acts": {
+                "type": "array",
+                "minItems": 0,
+                "maxItems": 96,
+                "items": {
+                  "$ref": "#/$defs/PresentedActV2"
+                },
+                "uniqueItems": true
               }
-            }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "presented_acts": {
+                      "maxItems": 0
+                    }
+                  },
+                  "required": [
+                    "presented_acts"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "veto_coverage": {
+                      "enum": [
+                        "none",
+                        "complete"
+                      ]
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "veto_coverage": {
+                      "enum": [
+                        "presented_only",
+                        "complete"
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
           }
         },
         {
@@ -947,6 +4948,24 @@
               },
               "subject_mapping_version": {
                 "const": "curator-registry-id-v2"
+              },
+              "per_authority_status": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/CuratorRegistryAuthorityStatus"
+                },
+                "minItems": 0,
+                "maxItems": 96,
+                "uniqueItems": true
+              },
+              "presented_acts": {
+                "type": "array",
+                "items": {
+                  "$ref": "curator-common.schema.json#/$defs/Hex64"
+                },
+                "minItems": 0,
+                "maxItems": 96,
+                "uniqueItems": true
               }
             },
             "if": {
@@ -970,6 +4989,70 @@
                 "revocation_state_seq",
                 "checkpoint_digest",
                 "checkpoint_age_seconds"
+              ],
+              "properties": {
+                "tree_size": {
+                  "minimum": 1
+                }
+              }
+            },
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "issuer"
+                  ]
+                },
+                {
+                  "required": [
+                    "target_sha256"
+                  ]
+                },
+                {
+                  "required": [
+                    "observation_point"
+                  ]
+                },
+                {
+                  "required": [
+                    "product"
+                  ]
+                },
+                {
+                  "required": [
+                    "version"
+                  ]
+                },
+                {
+                  "required": [
+                    "sequence"
+                  ]
+                },
+                {
+                  "required": [
+                    "artifact_identity"
+                  ]
+                },
+                {
+                  "required": [
+                    "release_anchor"
+                  ]
+                },
+                {
+                  "required": [
+                    "release_checkpoint"
+                  ]
+                },
+                {
+                  "required": [
+                    "publisher_head"
+                  ]
+                },
+                {
+                  "required": [
+                    "log_failures"
+                  ]
+                }
               ]
             }
           }
@@ -986,8 +5069,26 @@
             }
           },
           "then": {
+            "required": [
+              "release_anchor"
+            ],
             "not": {
               "anyOf": [
+                {
+                  "required": [
+                    "per_authority_status"
+                  ]
+                },
+                {
+                  "required": [
+                    "release_checkpoint"
+                  ]
+                },
+                {
+                  "required": [
+                    "publisher_head"
+                  ]
+                },
                 {
                   "required": [
                     "log_id"
@@ -1036,18 +5137,18 @@
               ]
             },
             "properties": {
-              "witness_verified": {
-                "const": false
-              },
-              "witness_key_ids": {
-                "maxItems": 0
-              },
               "veto_coverage": {
                 "type": "string",
                 "enum": [
                   "none",
                   "presented_only"
                 ]
+              },
+              "witness_verified": {
+                "const": false
+              },
+              "witness_key_ids": {
+                "maxItems": 0
               }
             }
           }
@@ -1065,16 +5166,51 @@
           },
           "then": {
             "required": [
+              "per_authority_status",
+              "release_checkpoint",
+              "publisher_head",
               "log_id",
               "checkpoint_seq",
               "tree_size",
               "checkpoints_root",
               "batch_root",
               "denials_root",
-              "revocation_state_seq",
-              "checkpoint_digest",
-              "checkpoint_age_seconds"
-            ]
+              "checkpoint_digest"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "release_anchor"
+                  ]
+                },
+                {
+                  "required": [
+                    "revocation_state_seq"
+                  ]
+                }
+              ]
+            },
+            "properties": {
+              "per_authority_status": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 96,
+                "items": {
+                  "$ref": "#/$defs/PerAuthorityStatusV2"
+                },
+                "uniqueItems": true,
+                "contains": {
+                  "properties": {
+                    "role": {
+                      "const": "release"
+                    }
+                  }
+                },
+                "minContains": 1,
+                "maxContains": 1
+              }
+            }
           }
         },
         {
@@ -1090,6 +5226,11 @@
               "anyOf": [
                 {
                   "required": [
+                    "issuer"
+                  ]
+                },
+                {
+                  "required": [
                     "release_id"
                   ]
                 },
@@ -1100,17 +5241,42 @@
                 },
                 {
                   "required": [
+                    "target_sha256"
+                  ]
+                },
+                {
+                  "required": [
+                    "observation_point"
+                  ]
+                },
+                {
+                  "required": [
                     "presented_acts"
                   ]
                 },
                 {
                   "required": [
-                    "per_authority_status"
+                    "break_status"
                   ]
                 },
                 {
                   "required": [
-                    "veto_coverage"
+                    "product"
+                  ]
+                },
+                {
+                  "required": [
+                    "version"
+                  ]
+                },
+                {
+                  "required": [
+                    "sequence"
+                  ]
+                },
+                {
+                  "required": [
+                    "artifact_identity"
                   ]
                 },
                 {
@@ -1120,7 +5286,37 @@
                 },
                 {
                   "required": [
-                    "break_status"
+                    "veto_coverage"
+                  ]
+                },
+                {
+                  "required": [
+                    "release_anchor"
+                  ]
+                },
+                {
+                  "required": [
+                    "per_authority_status"
+                  ]
+                },
+                {
+                  "required": [
+                    "release_checkpoint"
+                  ]
+                },
+                {
+                  "required": [
+                    "publisher_head"
+                  ]
+                },
+                {
+                  "required": [
+                    "break_details"
+                  ]
+                },
+                {
+                  "required": [
+                    "log_failures"
                   ]
                 }
               ]
@@ -1166,32 +5362,18 @@
                 }
               },
               {
-                "anyOf": [
-                  {
-                    "required": [
-                      "anchor_type"
-                    ],
-                    "properties": {
-                      "anchor_type": {
-                        "type": "string",
-                        "enum": [
-                          "https-witness",
-                          "offline-bundle"
-                        ]
-                      }
-                    }
-                  },
-                  {
-                    "required": [
-                      "evidence_mode"
-                    ],
-                    "properties": {
-                      "evidence_mode": {
-                        "const": "seallink_transparency"
-                      }
-                    }
+                "required": [
+                  "anchor_type"
+                ],
+                "properties": {
+                  "anchor_type": {
+                    "type": "string",
+                    "enum": [
+                      "https-witness",
+                      "offline-bundle"
+                    ]
                   }
-                ]
+                }
               }
             ]
           },
@@ -1220,6 +5402,120 @@
                 "minItems": 1
               }
             }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "anchor_type"
+            ],
+            "properties": {
+              "anchor_type": {
+                "const": "https-witness"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "tree_size": {
+                "minimum": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "break_details"
+            ]
+          },
+          "then": {
+            "required": [
+              "break_status"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "break_status"
+            ]
+          },
+          "then": {
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "break_status": {
+                      "const": "none"
+                    }
+                  },
+                  "required": [
+                    "break_status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "break_details": false
+                  }
+                },
+                "else": {
+                  "required": [
+                    "break_details"
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "break_status": {
+                      "const": "compromised_at_cutoff"
+                    }
+                  },
+                  "required": [
+                    "break_status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "break_details": {
+                      "contains": {
+                        "properties": {
+                          "assessment": {
+                            "const": "compromised_at_cutoff"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "break_status": {
+                      "const": "unavailable"
+                    }
+                  },
+                  "required": [
+                    "break_status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "break_details": {
+                      "items": {
+                        "properties": {
+                          "assessment": {
+                            "const": "unavailable"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            ]
           }
         }
       ]
@@ -1319,6 +5615,14 @@
             }
           },
           "then": {
+            "properties": {
+              "artifact_identity": {
+                "properties": {
+                  "scheme": { "enum": ["sha256", "fsverity-sha256", "works.relux.curator/dir-tree-sha256"] },
+                  "digest": { "minLength": 64, "maxLength": 64 }
+                }
+              }
+            },
             "not": {
               "anyOf": [
                 {
@@ -1433,9 +5737,7 @@
         "evidence_mode": {
           "type": "string",
           "enum": [
-            "curator_registry",
-            "seallink_direct_release",
-            "seallink_transparency"
+            "curator_registry"
           ]
         }
       }
@@ -1484,9 +5786,7 @@
         "evidence_mode": {
           "type": "string",
           "enum": [
-            "curator_registry",
-            "seallink_direct_release",
-            "seallink_transparency"
+            "curator_registry"
           ]
         }
       }
@@ -1542,9 +5842,7 @@
         "evidence_mode": {
           "type": "string",
           "enum": [
-            "curator_registry",
-            "seallink_direct_release",
-            "seallink_transparency"
+            "curator_registry"
           ]
         }
       }
@@ -2720,6 +7018,14 @@
             "type": "object",
             "additionalProperties": false,
             "required": ["key_id", "profile", "key_role", "algorithm", "custody_tier", "exportable"],
+            "if": { "required": ["profile"], "properties": { "profile": { "const": "seallink_v2" } } },
+            "then": {
+              "properties": {
+                "algorithm": { "enum": ["ml-dsa-65", "slh-dsa-sha2-192s"] },
+                "rp_id": false,
+                "presence": false
+              }
+            },
             "properties": {
               "key_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
               "profile": { "type": "string", "enum": ["seallink_v1", "seallink_v2", "curator_v2"] },
@@ -2781,6 +7087,15 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["key_id", "profile", "key_role", "algorithm", "pubkey", "pubkey_encoding", "custody_tier"],
+      "if": { "required": ["profile"], "properties": { "profile": { "const": "seallink_v2" } } },
+      "then": {
+        "properties": {
+          "algorithm": { "enum": ["ml-dsa-65", "slh-dsa-sha2-192s"] },
+          "pubkey_encoding": { "const": "base64url" },
+          "rp_id": false,
+          "presence": false
+        }
+      },
       "properties": {
         "key_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
         "profile": { "type": "string", "enum": ["seallink_v1", "seallink_v2", "curator_v2"] },
@@ -2821,16 +7136,43 @@
       }
     },
     "CustodySignerSignRequest": {
-      "description": "Structured object signing request for custody-signer/1 with explicit profile ('seallink_v1', reserved 'seallink_v2', or 'curator_v2'), typed jcs_payload_b64 (never untagged raw hashes), and caller authorization_context verified against trusted IPC identity and Core-registered policy (PROFILE-custody-signer-v1).",
+      "description": "Structured object signing request for custody-signer/1 with explicit profile ('seallink_v1', 'seallink_v2', or 'curator_v2'), typed jcs_payload_b64 (never untagged raw hashes), and caller authorization_context verified against trusted IPC identity and Core-registered policy (PROFILE-custody-signer-v1).",
       "type": "object",
       "additionalProperties": false,
-      "required": ["operation_id", "key_id", "profile", "key_role", "object_type", "algorithm", "jcs_payload_b64", "authorization_context"],
+      "required": [
+        "operation_id",
+        "key_id",
+        "profile",
+        "key_role",
+        "object_type",
+        "algorithm",
+        "jcs_payload_b64",
+        "authorization_context"
+      ],
       "properties": {
-        "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
-        "key_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
-        "profile": { "type": "string", "enum": ["seallink_v1", "seallink_v2", "curator_v2"] },
-        "key_role": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,63}$" },
-        "object_type": { "type": "string", "pattern": "^(curator|seallink)-[a-z0-9-]+/[1-9][0-9]{0,3}$" },
+        "operation_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32,64}$"
+        },
+        "key_id": {
+          "$ref": "curator-common.schema.json#/$defs/SafeName"
+        },
+        "profile": {
+          "type": "string",
+          "enum": [
+            "seallink_v1",
+            "seallink_v2",
+            "curator_v2"
+          ]
+        },
+        "key_role": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+        },
+        "object_type": {
+          "type": "string",
+          "pattern": "^(curator|seallink)-[a-z0-9-]+/[1-9][0-9]{0,3}$"
+        },
         "algorithm": {
           "type": "string",
           "enum": [
@@ -2855,31 +7197,107 @@
           "minLength": 4,
           "maxLength": 262144
         },
-        "domain_separator": { "type": "string", "enum": ["seallink-v1", "seallink-v2", "curator-v2", "git"] },
-        "preimage_mode": { "type": "string", "enum": ["h_tag_32", "guardian_slot_bound", "h_tag512_64", "git_sshsig"] },
-        "rp_id": { "type": "string", "minLength": 1, "maxLength": 253 },
-        "presence": { "type": "string", "enum": ["up", "uv"] },
+        "domain_separator": {
+          "type": "string",
+          "enum": [
+            "seallink-v1",
+            "seallink-v2",
+            "curator-v2",
+            "git"
+          ]
+        },
+        "preimage_mode": {
+          "type": "string",
+          "enum": [
+            "h_tag_32",
+            "guardian_slot_bound",
+            "h_tag512_64",
+            "git_sshsig"
+          ]
+        },
+        "rp_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 253
+        },
+        "presence": {
+          "type": "string",
+          "enum": [
+            "up",
+            "uv"
+          ]
+        },
         "authorization_context": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["subject", "audience", "action"],
+          "required": [
+            "subject",
+            "audience",
+            "action"
+          ],
           "properties": {
-            "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
-            "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
-            "subject": { "type": "string", "minLength": 1, "maxLength": 256 },
-            "audience": { "type": "string", "minLength": 1, "maxLength": 256 },
-            "action": { "type": "string", "minLength": 1, "maxLength": 128 }
+            "session_id": {
+              "type": "string",
+              "pattern": "^ses-[0-9a-f]{16,64}$"
+            },
+            "launch_id": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32,64}$"
+            },
+            "subject": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "audience": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "action": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
           }
         },
-        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+        "extensions": {
+          "$ref": "curator-common.schema.json#/$defs/Extensions"
+        }
       },
       "allOf": [
         {
-          "if": { "required": ["algorithm"], "properties": { "algorithm": { "enum": ["fido2-es256", "fido2-eddsa"] } } },
-          "then": { "required": ["rp_id", "presence"] }
+          "if": {
+            "required": [
+              "algorithm"
+            ],
+            "properties": {
+              "algorithm": {
+                "enum": [
+                  "fido2-es256",
+                  "fido2-eddsa"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "rp_id",
+              "presence"
+            ]
+          }
         },
         {
-          "if": { "required": ["profile"], "properties": { "profile": { "const": "seallink_v1" } } },
+          "if": {
+            "required": [
+              "profile"
+            ],
+            "properties": {
+              "profile": {
+                "const": "seallink_v1"
+              }
+            }
+          },
           "then": {
             "properties": {
               "object_type": {
@@ -2891,18 +7309,141 @@
                   "seallink-guardian-approval/1"
                 ]
               },
-              "domain_separator": { "const": "seallink-v1" },
-              "preimage_mode": { "enum": ["h_tag_32", "guardian_slot_bound"] }
+              "domain_separator": {
+                "const": "seallink-v1"
+              },
+              "preimage_mode": {
+                "enum": [
+                  "h_tag_32",
+                  "guardian_slot_bound"
+                ]
+              }
             }
           }
         },
         {
-          "if": { "required": ["profile"], "properties": { "profile": { "const": "curator_v2" } } },
+          "if": {
+            "required": [
+              "profile"
+            ],
+            "properties": {
+              "profile": {
+                "const": "curator_v2"
+              }
+            }
+          },
           "then": {
             "properties": {
-              "object_type": { "pattern": "^curator-[a-z0-9-]+/[1-9][0-9]{0,3}$" },
-              "domain_separator": { "enum": ["curator-v2", "git"] },
-              "preimage_mode": { "enum": ["h_tag512_64", "git_sshsig"] }
+              "object_type": {
+                "pattern": "^curator-[a-z0-9-]+/[1-9][0-9]{0,3}$"
+              },
+              "domain_separator": {
+                "enum": [
+                  "curator-v2",
+                  "git"
+                ]
+              },
+              "preimage_mode": {
+                "enum": [
+                  "h_tag512_64",
+                  "git_sshsig"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "profile"
+            ],
+            "properties": {
+              "profile": {
+                "const": "seallink_v2"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "algorithm": {
+                "type": "string",
+                "enum": [
+                  "ml-dsa-65",
+                  "slh-dsa-sha2-192s"
+                ]
+              },
+              "domain_separator": {
+                "const": "seallink-v2"
+              },
+              "rp_id": false,
+              "presence": false,
+              "preimage_mode": {
+                "const": "h_tag512_64"
+              },
+              "object_type": {
+                "type": "string",
+                "enum": [
+                  "seallink-controller-record/2",
+                  "seallink-credential-break/2",
+                  "seallink-grant/2",
+                  "seallink-guardian-approval/2",
+                  "seallink-invocation/2",
+                  "seallink-log-reinstatement/2",
+                  "seallink-log-revocation/2",
+                  "seallink-notary/2",
+                  "seallink-receipt/2",
+                  "seallink-release/2",
+                  "seallink-session-open/2"
+                ]
+              },
+              "jcs_payload_b64": {
+                "contentEncoding": "base64",
+                "contentMediaType": "application/json",
+                "contentSchema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/SealLinkControllerRecordPayloadV2"
+                    },
+                    {
+                      "$ref": "#/$defs/SealLinkCredentialBreakPayloadV2"
+                    },
+                    {
+                      "$ref": "#/$defs/SealLinkInvocationPayloadV2"
+                    },
+                    {
+                      "$ref": "#/$defs/SealLinkReceiptPayloadV2"
+                    },
+                    {
+                      "$ref": "#/$defs/SealLinkReleasePayloadV2"
+                    },
+                    {
+                      "$ref": "#/$defs/SealLinkNotaryPayloadV2"
+                    },
+                    {
+                      "$ref": "#/$defs/SealLinkGrantPayloadV2"
+                    },
+                    {
+                      "$ref": "#/$defs/SealLinkLogRevocationPayloadV2"
+                    },
+                    {
+                      "$ref": "#/$defs/SealLinkLogReinstatementPayloadV2"
+                    },
+                    {
+                      "$ref": "#/$defs/SealLinkSessionOpenPayloadV2"
+                    },
+                    {
+                      "required": [
+                        "type"
+                      ],
+                      "properties": {
+                        "type": {
+                          "const": "seallink-guardian-approval/2"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
             }
           }
         }
@@ -2912,10 +7453,25 @@
       "description": "Closed signature response for custody-signer/1; alg is omitted on wire for seallink_v1 bip340 signatures, and WebAuthn/FIDO2 signatures carry authenticator_data_hex and client_data_hex.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["key_id", "profile", "signature", "signature_encoding", "custody_tier"],
+      "required": [
+        "key_id",
+        "profile",
+        "signature",
+        "signature_encoding",
+        "custody_tier"
+      ],
       "properties": {
-        "key_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
-        "profile": { "type": "string", "enum": ["seallink_v1", "seallink_v2", "curator_v2"] },
+        "key_id": {
+          "$ref": "curator-common.schema.json#/$defs/SafeName"
+        },
+        "profile": {
+          "type": "string",
+          "enum": [
+            "seallink_v1",
+            "seallink_v2",
+            "curator_v2"
+          ]
+        },
         "alg": {
           "type": "string",
           "enum": [
@@ -2933,8 +7489,20 @@
             "ssh-mldsa44-ed25519"
           ]
         },
-        "signature": { "type": "string", "minLength": 1, "maxLength": 65536, "pattern": "^[A-Za-z0-9_+/:=-]+$" },
-        "signature_encoding": { "type": "string", "enum": ["base64url", "hex", "sshsig"] },
+        "signature": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 65536,
+          "pattern": "^[A-Za-z0-9_+/:=-]+$"
+        },
+        "signature_encoding": {
+          "type": "string",
+          "enum": [
+            "base64url",
+            "hex",
+            "sshsig"
+          ]
+        },
         "custody_tier": {
           "type": "string",
           "enum": [
@@ -2945,18 +7513,101 @@
             "tier3_hardware_non_exportable"
           ]
         },
-        "authenticator_data_hex": { "type": "string", "minLength": 74, "maxLength": 4096, "pattern": "^[0-9a-f]+$" },
-        "client_data_hex": { "type": "string", "minLength": 2, "maxLength": 8192, "pattern": "^[0-9a-f]+$" },
-        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
+        "authenticator_data_hex": {
+          "type": "string",
+          "minLength": 74,
+          "maxLength": 4096,
+          "pattern": "^[0-9a-f]+$"
+        },
+        "client_data_hex": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 8192,
+          "pattern": "^[0-9a-f]+$"
+        },
+        "extensions": {
+          "$ref": "curator-common.schema.json#/$defs/Extensions"
+        }
       },
       "allOf": [
         {
-          "if": { "required": ["alg"], "properties": { "alg": { "enum": ["fido2-es256", "fido2-eddsa"] } } },
-          "then": { "required": ["authenticator_data_hex", "client_data_hex"] }
+          "if": {
+            "required": [
+              "alg"
+            ],
+            "properties": {
+              "alg": {
+                "enum": [
+                  "fido2-es256",
+                  "fido2-eddsa"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "authenticator_data_hex",
+              "client_data_hex"
+            ]
+          }
         },
         {
-          "if": { "anyOf": [{ "required": ["authenticator_data_hex"] }, { "required": ["client_data_hex"] }] },
-          "then": { "required": ["alg"], "properties": { "alg": { "enum": ["fido2-es256", "fido2-eddsa"] } } }
+          "if": {
+            "anyOf": [
+              {
+                "required": [
+                  "authenticator_data_hex"
+                ]
+              },
+              {
+                "required": [
+                  "client_data_hex"
+                ]
+              }
+            ]
+          },
+          "then": {
+            "required": [
+              "alg"
+            ],
+            "properties": {
+              "alg": {
+                "enum": [
+                  "fido2-es256",
+                  "fido2-eddsa"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "profile"
+            ],
+            "properties": {
+              "profile": {
+                "const": "seallink_v2"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "alg"
+            ],
+            "properties": {
+              "alg": {
+                "type": "string",
+                "enum": [
+                  "ml-dsa-65",
+                  "slh-dsa-sha2-192s"
+                ]
+              },
+              "signature_encoding": {
+                "const": "base64url"
+              }
+            }
+          }
         }
       ]
     },
@@ -3000,24 +7651,165 @@
       "description": "Per-(session, service) dedicated listener acquisition request for service-broker/1 hosting tool_auth_gateway, seallink_invocation_broker, signing_broker, mcp_bridge, mailbox_gateway, or allowlisted external_broker.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["operation_id", "session_id", "launch_id", "fencing_token", "service_id", "broker_kind", "transport"],
+      "required": [
+        "operation_id",
+        "session_id",
+        "launch_id",
+        "fencing_token",
+        "service_id",
+        "broker_kind",
+        "transport"
+      ],
       "properties": {
-        "operation_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
-        "session_id": { "type": "string", "pattern": "^ses-[0-9a-f]{16,64}$" },
-        "launch_id": { "type": "string", "pattern": "^[0-9a-f]{32,64}$" },
-        "fencing_token": { "$ref": "curator-common.schema.json#/$defs/PositiveUint53" },
-        "service_id": { "$ref": "curator-common.schema.json#/$defs/SafeName" },
+        "operation_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32,64}$"
+        },
+        "session_id": {
+          "type": "string",
+          "pattern": "^ses-[0-9a-f]{16,64}$"
+        },
+        "launch_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32,64}$"
+        },
+        "fencing_token": {
+          "$ref": "curator-common.schema.json#/$defs/PositiveUint53"
+        },
+        "service_id": {
+          "$ref": "curator-common.schema.json#/$defs/SafeName"
+        },
         "broker_kind": {
           "type": "string",
-          "enum": ["tool_auth_gateway", "seallink_invocation_broker", "signing_broker", "mcp_bridge", "mailbox_gateway", "external_broker"]
+          "enum": [
+            "tool_auth_gateway",
+            "seallink_invocation_broker",
+            "signing_broker",
+            "mcp_bridge",
+            "mailbox_gateway",
+            "external_broker"
+          ]
         },
-        "transport": { "type": "string", "enum": ["uds", "loopback_http", "vsock"] },
-        "auth_adapter_digest": { "$ref": "curator-common.schema.json#/$defs/TaggedDigest" },
-        "dummy_carrier": { "type": "string", "pattern": "^(bearer|basic_password|header:[A-Za-z][A-Za-z0-9-]{0,63})$" },
-        "ephemeral_tls": { "type": "boolean" },
-        "secret_return_channel": { "$ref": "#/$defs/SecretChannelDescriptor" },
-        "extensions": { "$ref": "curator-common.schema.json#/$defs/Extensions" }
-      }
+        "transport": {
+          "type": "string",
+          "enum": [
+            "uds",
+            "loopback_http",
+            "vsock"
+          ]
+        },
+        "auth_adapter_digest": {
+          "$ref": "curator-common.schema.json#/$defs/TaggedDigest"
+        },
+        "dummy_carrier": {
+          "type": "string",
+          "pattern": "^(bearer|basic_password|header:[A-Za-z][A-Za-z0-9-]{0,63})$"
+        },
+        "ephemeral_tls": {
+          "type": "boolean"
+        },
+        "secret_return_channel": {
+          "$ref": "#/$defs/SecretChannelDescriptor"
+        },
+        "extensions": {
+          "$ref": "curator-common.schema.json#/$defs/Extensions"
+        },
+        "seallink_profile": {
+          "type": "string",
+          "enum": [
+            "seallink_v1",
+            "seallink_v2"
+          ]
+        },
+        "caller_actor": {
+          "$ref": "#/$defs/CuratorActorBinding"
+        },
+        "executor_ref": {
+          "$ref": "#/$defs/SealLinkActorRefV2"
+        },
+        "affiliation_ref": {
+          "$ref": "#/$defs/SealLinkAffiliationRefV2"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "broker_kind"
+            ],
+            "properties": {
+              "broker_kind": {
+                "const": "seallink_invocation_broker"
+              }
+            }
+          },
+          "then": {
+            "if": {
+              "required": [
+                "seallink_profile"
+              ],
+              "properties": {
+                "seallink_profile": {
+                  "const": "seallink_v2"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "caller_actor",
+                "executor_ref"
+              ]
+            },
+            "else": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "caller_actor"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "executor_ref"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "affiliation_ref"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "seallink_profile"
+                  ]
+                },
+                {
+                  "required": [
+                    "caller_actor"
+                  ]
+                },
+                {
+                  "required": [
+                    "executor_ref"
+                  ]
+                },
+                {
+                  "required": [
+                    "affiliation_ref"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
     },
     "ServiceBrokerAcquireEndpointResponse": {
       "type": "object",

@@ -1,6 +1,6 @@
 # SPEC-00: Curator v2 Architecture, Ontology, Threat Model, and Governance
 
-- **Version:** `2.0.0-draft.14`
+- **Version:** `2.0.0-draft.15`
 - **Status:** `draft` (normative rules tagged `decided` or `open`; open items tracked in [`OPEN-QUESTIONS.md`](../OPEN-QUESTIONS.md))
 - **Evidence / Maturity:** `vectors`
 - **Authors:** Ivan Oparin, Alexey Grigorev
@@ -16,7 +16,7 @@
 
 Curator v2 is factored into three strictly bounded layers:
 1. **Curator Core (`SPEC-00`..`SPEC-07`):** Canonical wire encoding, digests, algorithm-agile cryptography, unified 2-scope manifests (`project`, `profile` with reserved `"default"`), byte-compatible store/locks/ownership/journals/GC, typed monotone configuration (48 knobs), twelve uniform out-of-process provider contracts (70 typed operations across 9 core/existing + 3 optional roles), immutable generation-digest generations + `leased-live` Depth-1 `HomeSlot` managed homes + `env materialize`, built-in `plan`/`exec`/`run`, and a canonical CLI contract.
-2. **Standard Profiles (`profiles/PROFILE-*.md`):** 21 opt-in domain extensions mapped 1-to-1 to fail-closed Optional Conformance Modules in [`registry/modules.json`](../registry/modules.json) (23 modules total including `core` and `v1-compat-v1`, 17 SSOT registries, 91 refusal codes [73 core + 18 optional], 54 registered wire types, 53 reserved internal digest domains, and 33 closed Draft 2020-12 schemas).
+2. **Standard Profiles (`profiles/PROFILE-*.md`):** 21 opt-in domain extensions mapped 1-to-1 to fail-closed Optional Conformance Modules in [`registry/modules.json`](../registry/modules.json) (23 modules total including `core` and `v1-compat-v1`, 17 SSOT registries, 91 refusal codes [73 core + 18 optional], 55 registered wire types (35 Core), 53 reserved internal digest domains, and 33 closed Draft 2020-12 schemas).
 3. **Out-of-Process Providers (`SPEC-05`):** Read-only vendor harness adapters, isolated language build drivers, availability-only tool catalog fetchers, cryptographic trust verifiers, persistent session hosts (including GUI hosts via `gui_host` capability), Core-mediated launch-time secret lease brokers (`credential-broker/1`), cross-vendor session converters, managed network gateways (`network-gateway/1`), zero-trust model weight fetchers (`model-fetcher/1`), orthogonal Tier 2 OS sandbox runtimes (`sandbox-runtime/1`), non-exporting local signing custodians (`custody-signer/1`), and sandbox-reachable outbound/invocation service brokers (`service-broker/1`).
 
 ### 1.1 Explicit Non-Goals (`CR-ARCH-011`, `decided`)

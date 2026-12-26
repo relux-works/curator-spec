@@ -8,9 +8,11 @@
 
 Keep the local content digest and recompute the shared target from `digest` and `scheme`. Check interchange compatibility first. The shared SHA-256 target in [the artifact profile](../profiles/PROFILE-seallink-artifact-v1.md) is an interoperability test. It conveys no invocation rights.
 
-Curator registry release, notary, revocation and reinstatement records have their own signed payloads under `curator-v2`. Reissue signatures, addresses, proof paths and checkpoints when records change. Never present a local unsigned ticket reference as an external ticket. Keep per-log high-water marks and permanent closures across migrations. [Invocation authority](../profiles/PROFILE-seallink-authority-v1.md) is separate. Live v2 signing and external release modes await Wave 14B.
+Curator registry release, notary, revocation and reinstatement records have their own signed payloads under `curator-v2`. Reissue signatures, addresses, proof paths and checkpoints when records change. Never present a local unsigned ticket reference as an external ticket. Keep per-log high-water marks and permanent closures across migrations. [Invocation authority](../profiles/PROFILE-seallink-authority-v1.md) is separate. Use the [v2 adapter](../vectors/RUNNERS.md) for signed payloads and direct or transparency evidence. Successful evidence still needs a local policy decision.
 
 ---
+
+Use the [offline adapter](../vectors/RUNNERS.md#seallink-v2-adapter-abi) with an authenticated result. A direct publication has a release anchor and cannot establish complete veto coverage. For a tracked publication compare the selected publisher head against its stored mark. At checkpoint one, the history contains zero earlier checkpoints. An empty second batch advances the history by one even when the number of entries stays fixed. On refusal retain any independently verified adverse facts and discard provisional heads.
 
 ## 2. Recommended PQC Suite Configuration
 

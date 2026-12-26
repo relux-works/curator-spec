@@ -36,6 +36,7 @@ from referencing import Registry, Resource
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import curator_pqc as pqc  # noqa: E402
+import seallink_v2_adapter as sl  # noqa: E402
 
 MAX_UINT53 = (1 << 53) - 1
 MAX_UINT64 = (1 << 64) - 1
@@ -1504,14 +1505,6 @@ def _operation_modules_satisfied(ctx: SpecContext, role: dict, op: str, payload:
     return True
 
 
-def _reserved_capability(role: str, payload: dict) -> bool:
-    if role == "custody-signer/1":
-        return payload.get("profile") == "seallink_v2"
-    return role == "trust-verifier/1" and payload.get("evidence_mode") in (
-        "seallink_direct_release", "seallink_transparency",
-    )
-
-
 SEMVER_MAX_LEN = 256
 _SEMVER_U64_MAX_STR = str(MAX_UINT64)
 _SEMVER_STRICT_RE = re.compile(
@@ -2123,13 +2116,12 @@ def run_wire_validate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
         env_role_meta = ctx.provider_roles.get(env_role) if isinstance(env_role, str) else None
         req_role_mod = env_role_meta.get("module") if isinstance(env_role_meta, dict) else None
         env_payload = obj.get("payload")
-        # Well-formed reserved selectors have a fixed result even if the role
-        # is disabled. Parse their frame and request binding before refusing.
-        reserved = isinstance(env_payload, dict) and _reserved_capability(env_role, env_payload)
-        if not reserved and isinstance(req_role_mod, str) and req_role_mod != "core":
+        if isinstance(req_role_mod, str) and req_role_mod != "core":
             if not _module_closure_satisfied(ctx, req_role_mod, enabled):
+                if isinstance(env_payload, dict) and env_payload.get("profile") == "seallink_v2":
+                    return _refuse("MODULE_UNSUPPORTED", outputs={"reason": "module_disabled"})
                 return _refuse("MODULE_UNSUPPORTED")
-        if isinstance(env_payload, dict) and not reserved:
+        if isinstance(env_payload, dict):
             if (env_role_meta and obj.get("direction") == "request"
                     and not _operation_modules_satisfied(ctx, env_role_meta, obj.get("operation"), env_payload, enabled)):
                 return _refuse("MODULE_UNSUPPORTED", outputs={"reason": "module_disabled"})
@@ -2266,11 +2258,14 @@ def run_wire_validate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
 
     if obj_type == "curator-provider-envelope/2":
         payload = obj["payload"]
-        if reserved:
-            return _refuse("MODULE_UNSUPPORTED", outputs={"reason": "module_unimplemented"})
         if obj["role"] == "trust-verifier/1" and obj["direction"] == "request":
             if payload.get("domain_tag") in WRAPPED_REGISTRY_TYPES and payload.get("domain_prefix") != "curator-v2":
                 return _refuse("WIRE_MEMBER")
+            if payload.get("evidence_mode") in sl.MODES:
+                try:
+                    sl.interchange_target(payload["artifact_identity"])
+                except sl.ContractError as exc:
+                    return _refuse(exc.code)
             if "seallink_ticket" in payload:
                 ai = payload["artifact_identity"]
                 if not ctx.artifact_schemes.get(ai["scheme"], {}).get("seallink_v1_compatible"):
@@ -2278,6 +2273,13 @@ def run_wire_validate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                 pair = {"scheme": ai["scheme"], "digest": ai["digest"]}
                 if h_tag("seallink-artifact-id/1", jcs_encode(pair).encode()).hex() != payload["seallink_ticket"]["target_sha256"]:
                     return _refuse("TICKET_PROOF_INVALID")
+
+    if obj_type == sl.STATE_TYPE and not sl.valid_invocation_state(obj):
+        return _refuse("WIRE_MEMBER")
+    if obj_type == "curator-trust-state/2":
+        for mark in obj["log_high_water_marks"]:
+            if mark.get("evidence_mode") == sl.TRANSPARENT and mark["tree_size"] != mark["checkpoint_seq"] - 1:
+                return _refuse("WIRE_MEMBER")
 
     if obj_type == "curator-lock/2":
         lock_body = {k: v for k, v in obj.items() if k != "lock_digest"}
@@ -5859,7 +5861,9 @@ def _delegate_verify_signature(
     tv_sha256 = getattr(ctx, "trust_verifier_sha256", None)
     if tv_bin is None:
         return False, "PROVIDER_PROTOCOL_ERROR"
-    if domain_prefix not in ("seallink-v1", "curator-v2", "git"):
+    if domain_prefix not in ("seallink-v1", "seallink-v2", "curator-v2", "git"):
+        return False, "CRYPTO_SIGNATURE_INVALID"
+    if domain_prefix == "seallink-v2" and alg not in pqc.PQ_SIGNATURE_ALGS:
         return False, "CRYPTO_SIGNATURE_INVALID"
     if domain_prefix == "git":
         if raw_payload_sha512_b is None or len(raw_payload_sha512_b) != 64:
@@ -6005,7 +6009,8 @@ def _delegate_verify_signature(
         elif domain_prefix == "git":
             domain_tag = "curator-git-sshsig/2"
         else:
-            domain_tag = "seallink-kat/1" if domain_prefix == "seallink-v1" else "curator-kat/2"
+            domain_tag = {"seallink-v1": "seallink-kat/1", "seallink-v2": "seallink-kat/2",
+                          "curator-v2": "curator-kat/2"}[domain_prefix]
 
         payload: dict[str, Any] = {
             "domain_tag": domain_tag,
@@ -9775,6 +9780,16 @@ def _check_custody_sign_payload_w3(
             return None, "WIRE_NOT_CANONICAL", None
     except ValueError as exc:
         return None, str(exc), None
+    if profile == "seallink_v2":
+        if (algorithm not in sl.SIGNING_KEYS or object_type not in sl.SIGNING_ROLES
+                or key_role != sl.SIGNING_ROLES[object_type] or domain_separator not in (None, "seallink-v2")
+                or preimage_mode not in (None, "h_tag512_64")):
+            return None, "CUSTODY_CALLER_UNAUTHORIZED", "signer_profile_role_mismatch"
+        try:
+            sl.signing_digest(parsed_p)
+        except sl.ContractError as exc:
+            return None, exc.code, None
+        return raw_pb, None, None
     meta = ctx.object_types.get(object_type)
     if meta is not None:
         schema_ref = meta["schema"]
@@ -9816,7 +9831,7 @@ def _check_custody_sign_payload_w3(
             )
         )
     )
-    if prof_bad or profile not in ("seallink_v1", "curator_v2", "seallink_v2"):
+    if prof_bad or profile not in ("seallink_v1", "curator_v2"):
         return None, "CUSTODY_CALLER_UNAUTHORIZED", "signer_profile_role_mismatch"
     return raw_pb, None, None
 
@@ -13586,6 +13601,13 @@ def _go_embed_seg_matches_dotgit(seg: str, *, has_all_prefix: bool = False) -> b
     return False
 
 
+def _fixture_extensions(inputs: dict) -> dict:
+    """Expand the compact RUNNERS byte-budget recipe before any size measurement."""
+    groups = {str(i): ["x" * 4096] * n for i, n in enumerate(inputs["extension_chunks"])}
+    groups["tail"] = "x" * inputs["extension_tail"]
+    return {"non_critical": {"curator.example/padding": groups}}
+
+
 def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
     """Pure-function Wave 3.5 Standard Profile verifier (tool, script, go/swift/rust builds, MCP, project-context, OSC, GUI, qual, attended-SSH)."""
     op = inp.get("op")
@@ -15665,9 +15687,10 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
         return _ok({"sandbox_admitted": True, "realized_containment_tier": tier})
 
     if op == "custody_signer":
-        reserved_sign = inp.get("action") == "sign" and inp.get("request_profile") == "seallink_v2"
         enabled = set(inp.get("enabled_modules", ["core", "custody-signer-v1"]))
-        if not reserved_sign and not _module_closure_satisfied(ctx, "custody-signer-v1", enabled):
+        if not _module_closure_satisfied(ctx, "custody-signer-v1", enabled):
+            if inp.get("request_profile") == "seallink_v2":
+                return _refuse("MODULE_UNSUPPORTED", outputs={"reason": "module_disabled"})
             return _refuse("MODULE_UNSUPPORTED")
 
         def _check_custody_caller() -> dict[str, Any] | None:
@@ -15711,8 +15734,6 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             )
             if cs_err is not None:
                 return _refuse(cs_err, outputs={"reason": cs_reason} if cs_reason else None)
-            if reserved_sign:
-                return _refuse("MODULE_UNSUPPORTED", outputs={"reason": "module_unimplemented"})
             assert raw_pb is not None
             allowed_ots = inp.get("allowed_object_types")
             tuple_bad = (
@@ -15742,6 +15763,8 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
                 "preimage_digest": pre_hex,
                 "preimage_bytes": pre_len,
             }
+            if req_prof == "seallink_v2":
+                out_s.update(signing_digest_hex=pre_hex, ctx_hex=("seallink-v2:" + req_alg).encode("ascii").hex())
             if not (req_prof == "seallink_v1" and req_alg == "bip340"):
                 out_s["alg"] = req_alg
             return _ok(out_s)
@@ -15815,6 +15838,10 @@ def run_profile_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any]:
             return _ok({"broker_admitted": True, "action": "request_scope"})
 
     if op == "seallink_interop":
+        if inp.get("action") in ("v2_name_resolve", "v2_continuity_eval", "v2_invoke_reconcile"):
+            if "extension_chunks" in inp:
+                inp = dict(inp, state=dict(inp["state"], extensions=_fixture_extensions(inp)))
+            return sl.seallink_authority_v2(inp)
         enabled = set(inp.get("enabled_modules", ["core", "seallink-authority-v1"]))
         if not _module_closure_satisfied(ctx, "seallink-authority-v1", enabled):
             return _refuse("MODULE_UNSUPPORTED")
@@ -15896,6 +15923,21 @@ def run_trust_proof_gate(ctx: SpecContext, inp: dict[str, Any]) -> dict[str, Any
     op = inp.get("op")
     if not _check_strict_bools(inp, _TRUST_PROOF_BOOL_KEYS.get(op, ()) if isinstance(op, str) else ()):
         return _refuse("WIRE_MEMBER")
+
+    if op == "seallink_envelope_v2":
+        if "custody-signer-v1" not in inp.get("enabled_modules", ["custody-signer-v1"]):
+            return _refuse("MODULE_UNSUPPORTED", outputs={"reason": "module_disabled"})
+        envelope = inp["envelope"]
+        if "diagnostic_bytes" in inp:
+            pairs, odd = divmod(inp["diagnostic_bytes"], 2)
+            envelope = dict(envelope, payload=dict(envelope["payload"], diagnostic="é" * pairs + "x" * odd))
+        return sl.verify_seallink_v2_envelope(envelope)
+    if op == "seallink_artifact_v2":
+        if "extension_chunks" in inp:
+            # Compact fixture notation expands to real typed extension bytes.
+            # The consumer measures the entire serialized response itself.
+            inp = dict(inp, envelope=dict(inp["envelope"], extensions=_fixture_extensions(inp)))
+        return sl.consume_seallink_artifact_result(inp)
 
     if op in ("merkle_inclusion", "merkle_consistency", "smt256_verify", "witness_quorum"):
         enabled = set(inp.get("enabled_modules", ["core", "registry-service-v1"]))
@@ -17280,7 +17322,7 @@ def execute_suites(
 
 
 def _serve_trust_verifier_stdio(ctx: SpecContext) -> int:
-    """Signature helper and fail-closed recognition of reserved artifact requests."""
+    """Signature helper. It has no live ledger connection for verify-artifact."""
     max_provider_bytes = int(ctx.limits.get("max_provider_payload_bytes", 4194304))
     raw_in = sys.stdin.buffer.read(max_provider_bytes + 1)
     if not raw_in or len(raw_in) > max_provider_bytes:
@@ -17340,14 +17382,14 @@ def _serve_trust_verifier_stdio(ctx: SpecContext) -> int:
     except ValueError:
         return _emit_refuse("WIRE_NOT_CANONICAL", "request cannot be canonicalized")
 
-    # Recognize reserved evidence modes even on a signature-only provider.
-    # The normal envelope validator checks canonical input and the binding.
-    if (req.get("role") == "trust-verifier/1" and req.get("direction") == "request"
-            and req.get("operation") in ("verify-artifact", "verify-bundle", "check-revocation", "sync-state")
-            and isinstance(req.get("payload"), dict) and _reserved_capability(req["role"], req["payload"])):
-        result = run_wire_validate(ctx, {"doc": req})
-        return _emit_refuse(result["refusal_code"], "invalid evidence request", operation=req["operation"],
-                            reason=result.get("outputs", {}).get("reason"))
+    # A configured signature-only process cannot supply a ChainView.
+    # Validate the request and echo the actual binding even on this path.
+    if req.get("role") == "trust-verifier/1" and req.get("operation") == "verify-artifact":
+        result = run_wire_validate(ctx, {"doc": req, "enabled_modules": ["core", "seallink-artifact-v1"]})
+        if result["refusal_code"]:
+            return _emit_refuse(result["refusal_code"], "invalid evidence request", operation="verify-artifact")
+        return _emit_refuse("TRUST_VERIFICATION_UNAVAILABLE", "no attached ledger", operation="verify-artifact",
+                            reason="verifier_unreachable")
 
     if (
         list(env_val.iter_errors(req))
@@ -17494,6 +17536,14 @@ def _serve_trust_verifier_stdio(ctx: SpecContext) -> int:
     return 0
 
 
+# Test providers run with a clean environment, including no import path.
+# Reject duplicate members even in the deliberately faulty response shims.
+SHIM_READ_REQUEST = (
+    "req=json.loads(sys.stdin.read(), object_pairs_hook=lambda pairs: "
+    "dict(pairs) if len(dict(pairs)) == len(pairs) else sys.exit(1));"
+)
+
+
 def _run_self_test_delegation(root: Path = ROOT) -> int:
     """Prove DEC-02/DEC-16/W1.3 --trust-verifier-bin + --trust-verifier-sha256 delegation achieves 100% NDJSON parity + hardened fail-closed security."""
     import os
@@ -17502,18 +17552,21 @@ def _run_self_test_delegation(root: Path = ROOT) -> int:
 
     vector_paths = sorted((root / "vectors").glob("*.json"))
     crypto_cases: list[tuple[str, dict[str, Any]]] = []
-    reserved_requests = []
+    external_cases = []
+    artifact_requests = []
     sample_kat_inp: dict[str, Any] | None = None
     for vp in vector_paths:
         doc = load_json(vp)
         suite = doc["suite"]
         for case in doc["cases"]:
-            if case["case_id"] in ("d14a-04-reserved-seallink-direct-release", "d14a-04-reserved-seallink-transparency"):
-                reserved_requests.append(case["inputs"]["doc"])
+            if case["case_id"] in ("d14b-f1-direct-request", "d14b-f2-transparency-request"):
+                artifact_requests.append(case["inputs"]["doc"])
             if case.get("runner") == "crypto_policy" and _case_matches_class(case, "core-store"):
                 crypto_cases.append((suite, case))
                 if case.get("case_id") == "sec-d4-pqc-kat-real-ml-dsa-65-admit":
                     sample_kat_inp = case["inputs"]
+            elif case["runner"] == "crypto_policy" and case["inputs"].get("domain_prefix") == "seallink-v2":
+                external_cases.append((suite, case))
 
     if not crypto_cases or sample_kat_inp is None:
         print("delegation self-test FAILED: no core-store crypto_policy KATs found", file=sys.stderr)
@@ -17522,7 +17575,7 @@ def _run_self_test_delegation(root: Path = ROOT) -> int:
     def _eval_cases(ctx_obj: SpecContext) -> tuple[int, str]:
         rows: list[tuple[str, str, dict[str, Any]]] = []
         fails = 0
-        for suite, case in crypto_cases:
+        for suite, case in crypto_cases + external_cases:
             cid = case["case_id"]
             got = run_crypto_policy(ctx_obj, case["inputs"])
             exp = case["expected"]
@@ -17609,7 +17662,7 @@ def _run_self_test_delegation(root: Path = ROOT) -> int:
         env_probe.write_text(
             "#!/bin/sh\nexec "
             + json.dumps(sys.executable)
-            + " -B -c 'import json,os,sys; req=json.loads(sys.stdin.read()); "
+            + f" -B -c 'import json,os,sys; {SHIM_READ_REQUEST} "
             + "assert \"CURATOR_SECRET_PROBE\" not in os.environ, os.environ; "
             + "out={\"binding\":{\"request_digest\":req[\"binding\"][\"request_digest\"]},"
             + "\"direction\":\"response\",\"operation\":\"verify-signature\",\"operation_id\":req[\"operation_id\"],"
@@ -17692,7 +17745,7 @@ def _run_self_test_delegation(root: Path = ROOT) -> int:
                 "missing_binding",
                 "#!/bin/sh\nexec "
                 + json.dumps(sys.executable)
-                + " -B -c 'import json,sys; req=json.loads(sys.stdin.read()); "
+                + f" -B -c 'import json,sys; {SHIM_READ_REQUEST} "
                 + "print(json.dumps({\"type\":\"curator-provider-envelope/2\",\"direction\":\"response\","
                 + "\"role\":\"trust-verifier/1\",\"provider_id\":\"bad\",\"operation\":\"verify-signature\","
                 + "\"operation_id\":req[\"operation_id\"],\"verdict\":\"admit\","
@@ -17703,7 +17756,7 @@ def _run_self_test_delegation(root: Path = ROOT) -> int:
                 "wrong_binding_digest",
                 "#!/bin/sh\nexec "
                 + json.dumps(sys.executable)
-                + " -B -c 'import json,sys; req=json.loads(sys.stdin.read()); "
+                + f" -B -c 'import json,sys; {SHIM_READ_REQUEST} "
                 + "print(json.dumps({\"binding\":{\"request_digest\":\"sha256:\"+\"0\"*64},\"type\":\"curator-provider-envelope/2\",\"direction\":\"response\","
                 + "\"role\":\"trust-verifier/1\",\"provider_id\":\"bad\",\"operation\":\"verify-signature\","
                 + "\"operation_id\":req[\"operation_id\"],\"verdict\":\"admit\","
@@ -17714,7 +17767,7 @@ def _run_self_test_delegation(root: Path = ROOT) -> int:
                 "unknown_critical_extension",
                 "#!/bin/sh\nexec "
                 + json.dumps(sys.executable)
-                + " -B -c 'import json,sys; req=json.loads(sys.stdin.read()); "
+                + f" -B -c 'import json,sys; {SHIM_READ_REQUEST} "
                 + "print(json.dumps({\"binding\":{\"request_digest\":req[\"binding\"][\"request_digest\"]},"
                 + "\"extensions\":{\"critical\":{\"vendor.example/unknown-flag\":{\"v\":1}}},\"type\":\"curator-provider-envelope/2\",\"direction\":\"response\","
                 + "\"role\":\"trust-verifier/1\",\"provider_id\":\"bad\",\"operation\":\"verify-signature\","
@@ -17726,7 +17779,7 @@ def _run_self_test_delegation(root: Path = ROOT) -> int:
                 "payload_unknown_critical_extension",
                 "#!/bin/sh\nexec "
                 + json.dumps(sys.executable)
-                + " -B -c 'import json,sys; req=json.loads(sys.stdin.read()); "
+                + f" -B -c 'import json,sys; {SHIM_READ_REQUEST} "
                 + "print(json.dumps({\"binding\":{\"request_digest\":req[\"binding\"][\"request_digest\"]},"
                 + "\"type\":\"curator-provider-envelope/2\",\"direction\":\"response\","
                 + "\"role\":\"trust-verifier/1\",\"provider_id\":\"bad\",\"operation\":\"verify-signature\","
@@ -17738,7 +17791,7 @@ def _run_self_test_delegation(root: Path = ROOT) -> int:
                 "refuse_closing_code",
                 "#!/bin/sh\nexec "
                 + json.dumps(sys.executable)
-                + " -B -c 'import json,sys; req=json.loads(sys.stdin.read()); "
+                + f" -B -c 'import json,sys; {SHIM_READ_REQUEST} "
                 + "print(json.dumps({\"binding\":{\"request_digest\":req[\"binding\"][\"request_digest\"]},"
                 + "\"type\":\"curator-provider-envelope/2\",\"direction\":\"response\","
                 + "\"role\":\"trust-verifier/1\",\"provider_id\":\"bad\",\"operation\":\"verify-signature\","
@@ -17750,7 +17803,7 @@ def _run_self_test_delegation(root: Path = ROOT) -> int:
                 "valid_false_closing_code",
                 "#!/bin/sh\nexec "
                 + json.dumps(sys.executable)
-                + " -B -c 'import json,sys; req=json.loads(sys.stdin.read()); "
+                + f" -B -c 'import json,sys; {SHIM_READ_REQUEST} "
                 + "print(json.dumps({\"binding\":{\"request_digest\":req[\"binding\"][\"request_digest\"]},"
                 + "\"type\":\"curator-provider-envelope/2\",\"direction\":\"response\","
                 + "\"role\":\"trust-verifier/1\",\"provider_id\":\"bad\",\"operation\":\"verify-signature\","
@@ -17762,7 +17815,7 @@ def _run_self_test_delegation(root: Path = ROOT) -> int:
                 "non_canonical_jcs",
                 "#!/bin/sh\nexec "
                 + json.dumps(sys.executable)
-                + " -B -c 'import json,sys; req=json.loads(sys.stdin.read()); "
+                + f" -B -c 'import json,sys; {SHIM_READ_REQUEST} "
                 + "print(json.dumps({\"binding\":{\"request_digest\":req[\"binding\"][\"request_digest\"]},\"type\":\"curator-provider-envelope/2\",\"direction\":\"response\","
                 + "\"role\":\"trust-verifier/1\",\"provider_id\":\"bad\",\"operation\":\"verify-signature\","
                 + "\"operation_id\":req[\"operation_id\"],\"verdict\":\"admit\","
@@ -17773,7 +17826,7 @@ def _run_self_test_delegation(root: Path = ROOT) -> int:
                 "admit_with_outer_refusal_code",
                 "#!/bin/sh\nexec "
                 + json.dumps(sys.executable)
-                + " -B -c 'import json,sys; req=json.loads(sys.stdin.read()); "
+                + f" -B -c 'import json,sys; {SHIM_READ_REQUEST} "
                 + "print(json.dumps({\"binding\":{\"request_digest\":req[\"binding\"][\"request_digest\"]},\"type\":\"curator-provider-envelope/2\",\"direction\":\"response\","
                 + "\"role\":\"trust-verifier/1\",\"provider_id\":\"bad\",\"operation\":\"verify-signature\","
                 + "\"operation_id\":req[\"operation_id\"],\"verdict\":\"admit\",\"refusal_code\":\"CRYPTO_KEY_INVALID\","
@@ -17784,7 +17837,7 @@ def _run_self_test_delegation(root: Path = ROOT) -> int:
                 "valid_true_with_refusal_code",
                 "#!/bin/sh\nexec "
                 + json.dumps(sys.executable)
-                + " -B -c 'import json,sys; req=json.loads(sys.stdin.read()); "
+                + f" -B -c 'import json,sys; {SHIM_READ_REQUEST} "
                 + "print(json.dumps({\"binding\":{\"request_digest\":req[\"binding\"][\"request_digest\"]},\"type\":\"curator-provider-envelope/2\",\"direction\":\"response\","
                 + "\"role\":\"trust-verifier/1\",\"provider_id\":\"bad\",\"operation\":\"verify-signature\","
                 + "\"operation_id\":req[\"operation_id\"],\"verdict\":\"admit\","
@@ -17795,7 +17848,7 @@ def _run_self_test_delegation(root: Path = ROOT) -> int:
                 "valid_false_missing_refusal_code",
                 "#!/bin/sh\nexec "
                 + json.dumps(sys.executable)
-                + " -B -c 'import json,sys; req=json.loads(sys.stdin.read()); "
+                + f" -B -c 'import json,sys; {SHIM_READ_REQUEST} "
                 + "print(json.dumps({\"binding\":{\"request_digest\":req[\"binding\"][\"request_digest\"]},\"type\":\"curator-provider-envelope/2\",\"direction\":\"response\","
                 + "\"role\":\"trust-verifier/1\",\"provider_id\":\"bad\",\"operation\":\"verify-signature\","
                 + "\"operation_id\":req[\"operation_id\"],\"verdict\":\"admit\","
@@ -17806,7 +17859,7 @@ def _run_self_test_delegation(root: Path = ROOT) -> int:
                 "unregistered_refusal_code",
                 "#!/bin/sh\nexec "
                 + json.dumps(sys.executable)
-                + " -B -c 'import json,sys; req=json.loads(sys.stdin.read()); "
+                + f" -B -c 'import json,sys; {SHIM_READ_REQUEST} "
                 + "print(json.dumps({\"binding\":{\"request_digest\":req[\"binding\"][\"request_digest\"]},\"type\":\"curator-provider-envelope/2\",\"direction\":\"response\","
                 + "\"role\":\"trust-verifier/1\",\"provider_id\":\"bad\",\"operation\":\"verify-signature\","
                 + "\"operation_id\":req[\"operation_id\"],\"verdict\":\"admit\","
@@ -17817,7 +17870,7 @@ def _run_self_test_delegation(root: Path = ROOT) -> int:
                 "unregistered_warning_code",
                 "#!/bin/sh\nexec "
                 + json.dumps(sys.executable)
-                + " -B -c 'import json,sys; req=json.loads(sys.stdin.read()); "
+                + f" -B -c 'import json,sys; {SHIM_READ_REQUEST} "
                 + "print(json.dumps({\"binding\":{\"request_digest\":req[\"binding\"][\"request_digest\"]},\"type\":\"curator-provider-envelope/2\",\"direction\":\"response\","
                 + "\"role\":\"trust-verifier/1\",\"provider_id\":\"bad\",\"operation\":\"verify-signature\","
                 + "\"operation_id\":req[\"operation_id\"],\"verdict\":\"admit\","
@@ -17828,7 +17881,7 @@ def _run_self_test_delegation(root: Path = ROOT) -> int:
                 "mismatched_operation_id",
                 "#!/bin/sh\nexec "
                 + json.dumps(sys.executable)
-                + " -B -c 'import json,sys; req=json.loads(sys.stdin.read()); "
+                + f" -B -c 'import json,sys; {SHIM_READ_REQUEST} "
                 + "print(json.dumps({\"binding\":{\"request_digest\":req[\"binding\"][\"request_digest\"]},\"type\":\"curator-provider-envelope/2\",\"direction\":\"response\","
                 + "\"role\":\"trust-verifier/1\",\"provider_id\":\"bad\",\"operation\":\"verify-signature\","
                 + "\"operation_id\":\"0\"*32,\"verdict\":\"admit\","
@@ -17859,12 +17912,12 @@ def _run_self_test_delegation(root: Path = ROOT) -> int:
                 )
                 return 1
 
-        # Both future modes must survive actual stdio framing as bound,
+        # Both active modes must survive actual stdio framing as bound,
         # effect-free refusals. A malformed binding must remain a wire error.
-        if len(reserved_requests) != 2:
-            print("delegation self-test FAILED: missing reserved mode fixtures", file=sys.stderr)
+        if len(artifact_requests) != 2:
+            print("delegation self-test FAILED: missing artifact mode fixtures", file=sys.stderr)
             return 1
-        for request in reserved_requests:
+        for request in artifact_requests:
             for valid in (True, False):
                 probe = request if valid else {**request, "binding": {"request_digest": "sha256:" + "0" * 64}}
                 rc, raw, timeout, overflow = _run_bounded_subprocess(
@@ -17875,10 +17928,10 @@ def _run_self_test_delegation(root: Path = ROOT) -> int:
                 if (rc or timeout or overflow or err or reply is None or reply.get("verdict") != "refuse"
                         or reply.get("operation") != "verify-artifact" or reply.get("operation_id") != request["operation_id"]
                         or reply.get("binding") != request["binding"]
-                        or reply.get("refusal_code") != ("MODULE_UNSUPPORTED" if valid else "WIRE_MEMBER")
-                        or (valid and (reply.get("reason") != "module_unimplemented" or reply.get("payload") != {}))
+                        or reply.get("refusal_code") != ("TRUST_VERIFICATION_UNAVAILABLE" if valid else "WIRE_MEMBER")
+                        or (valid and (reply.get("reason") != "verifier_unreachable" or reply.get("payload") != {}))
                         or run_wire_validate(ctx_inproc, {"doc": reply})["verdict"] != "admit"):
-                    print("delegation self-test FAILED: reserved mode response or binding", file=sys.stderr)
+                    print("delegation self-test FAILED: artifact mode response or binding", file=sys.stderr)
                     return 1
 
         # HIGH-2 (F-C1B-03): verify --serve-trust-verifier mandates binding.request_digest and runs semantic schema checks
@@ -17980,7 +18033,8 @@ def _run_self_test_delegation(root: Path = ROOT) -> int:
 
     print(
         f"curator_verifier --self-test-delegation OK: core_store_crypto_cases={len(crypto_cases)}, "
-        f"delegated_calls={deleg_calls}, reserved_mode_probes={2 * len(reserved_requests)}, custody_checks={len(custody_cases)}, "
+        f"seallink_v2_cases={len(external_cases)}, delegated_calls={deleg_calls}, "
+        f"artifact_mode_probes={2 * len(artifact_requests)}, custody_checks={len(custody_cases)}, "
         f"fail_closed_rogue_shims={len(bad_scripts)}, schema_valid_negatives={len(srv_neg_reqs)}, ndjson_parity_sha256={deleg_sha[:16]}..."
     )
     return 0

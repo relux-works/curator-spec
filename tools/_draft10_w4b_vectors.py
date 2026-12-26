@@ -13,6 +13,7 @@ import hashlib
 from typing import Any, Callable
 
 import _vector_expectations as vx
+from fixture_migration import HISTORICAL_INPUT_VERSION
 
 
 def _req_digest(operation: str, payload: dict[str, Any]) -> str:
@@ -30,7 +31,7 @@ def build_draft10_w4b_security_cases(
     h_b: str,
 ) -> list[dict[str, Any]]:
     cases: list[dict[str, Any]] = []
-    spec_ver = ctx.cfg["version"]
+    spec_ver = HISTORICAL_INPUT_VERSION
     sid = "ses-" + "b" * 16
     lid = "2" * 32
     op_id = "c" * 32
@@ -1665,25 +1666,25 @@ def build_draft10_w4b_security_cases(
             rule_ids=["CR-CLI-001", "CR-CLI-002"],
         ),
         case_fn(
-            "w4b-wire-min-spec-ver-exact-draft14-admit",
+            "w4b-wire-min-spec-ver-exact-draft15-admit",
             "wire_validate",
-            "wire_validate min_spec_version='2.0.0-draft.14' matches default supported_spec_version and admits",
-            {"doc": {"type": "curator-skill/2", "name": "s", "version": "1.0.0", "min_spec_version": "2.0.0-draft.14"}},
+            "wire_validate min_spec_version='2.0.0-draft.15' matches default supported_spec_version and admits",
+            {"doc": {"type": "curator-skill/2", "name": "s", "version": "1.0.0", "min_spec_version": "2.0.0-draft.15"}},
             {"verdict": "admit", "refusal_code": None},
             module="core",
             conformance_class="core-store",
             rule_ids=["CR-MNFT-003"],
         ),
         case_fn(
-            "w4b-wire-min-spec-ver-future-draft15-refused",
+            "w4b-wire-min-spec-ver-future-draft16-refused",
             "wire_validate",
-            "wire_validate min_spec_version='2.0.0-draft.15' > default 2.0.0-draft.14 refuses MANIFEST_INVALID",
-            {"doc": {"type": "curator-skill/2", "name": "s", "version": "1.0.0", "min_spec_version": "2.0.0-draft.15"}},
+            "wire_validate min_spec_version='2.0.0-draft.16' > default 2.0.0-draft.15 refuses MANIFEST_INVALID",
+            {"doc": {"type": "curator-skill/2", "name": "s", "version": "1.0.0", "min_spec_version": "2.0.0-draft.16"}},
             {"verdict": "refuse", "refusal_code": "MANIFEST_INVALID"},
             module="core",
             conformance_class="core-store",
             rule_ids=["CR-MNFT-003"],
-            positive_control_id="w4b-wire-min-spec-ver-exact-draft14-admit",
+            positive_control_id="w4b-wire-min-spec-ver-exact-draft15-admit",
         ),
     ])
 

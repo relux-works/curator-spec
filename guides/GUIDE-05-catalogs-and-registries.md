@@ -1,6 +1,6 @@
 # GUIDE-05: Team Git Catalogs & Replayable Locks
 
-> **Status:** Informative (non-normative) for **Curator `2.0.0-draft.14`**. Normative requirements live in [`SPEC-02`](../spec/SPEC-02-manifests-and-scopes.md), [`SPEC-03`](../spec/SPEC-03-state-locks-and-store.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md), [`SPEC-07`](../spec/SPEC-07-cli-contract.md), [`PROFILE-network-gateway-v1`](../profiles/PROFILE-network-gateway-v1.md), [`schemas/curator-catalog.schema.json`](../schemas/curator-catalog.schema.json), [`schemas/curator-lock.schema.json`](../schemas/curator-lock.schema.json), and [`registry/commands.json`](../registry/commands.json).
+> **Status:** Informative (non-normative) for **Curator `2.0.0-draft.15`**. Normative requirements live in [`SPEC-02`](../spec/SPEC-02-manifests-and-scopes.md), [`SPEC-03`](../spec/SPEC-03-state-locks-and-store.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md), [`SPEC-07`](../spec/SPEC-07-cli-contract.md), [`PROFILE-network-gateway-v1`](../profiles/PROFILE-network-gateway-v1.md), [`schemas/curator-catalog.schema.json`](../schemas/curator-catalog.schema.json), [`schemas/curator-lock.schema.json`](../schemas/curator-lock.schema.json), and [`registry/commands.json`](../registry/commands.json).
 
 Engineering teams rarely maintain skills, role profiles, overlays, gateway templates, and local model definitions one Git URL at a time. Curator's **unified Git catalog** (`catalog.json`, `curator-catalog/2`) lets platform teams publish a single curated index while preserving strict supply-chain isolation: catalogs never supply executable paths or arbitrary CLI flags, updates never silently escalate privileges, and `curator-lock/2` replays deterministically even after upstream Git tags are deleted.
 
@@ -230,7 +230,7 @@ Both `project` (`.agents/curator-lock.json`) and `profile` (`<manager-home>/scop
     "version": "2.0.0"
   },
   "scope": "project",
-  "spec_version": "2.0.0-draft.14",
+  "spec_version": "2.0.0-draft.15",
   "type": "curator-lock/2"
 }
 ```

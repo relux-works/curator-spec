@@ -30,7 +30,7 @@ from typing import Any
 
 B64URL_RE = re.compile(r"^[A-Za-z0-9_-]+\Z")
 HEX_LOWER_RE = re.compile(r"^[0-9a-f]+\Z")
-VALID_DOMAIN_PREFIXES = frozenset({"seallink-v1", "curator-v2"})
+VALID_DOMAIN_PREFIXES = frozenset({"seallink-v1", "seallink-v2", "curator-v2"})
 VALID_GIT_SSHSIG_ALGS = frozenset({"ssh-mldsa44-ed25519", "ssh-ed25519"})
 PQ_SIGNATURE_ALGS = frozenset(
     {
@@ -1496,6 +1496,10 @@ def verify_signature_bytes(
     if not isinstance(digest, (bytes, bytearray)) or len(digest) != expected_digest_len:
         return (False, "CRYPTO_DIGEST_MISMATCH")
     if not isinstance(domain_prefix, str) or domain_prefix not in VALID_DOMAIN_PREFIXES:
+        return (False, "CRYPTO_SIGNATURE_INVALID")
+    # Classical raw-signature primitives do not all consume a context string.
+    # Reject the v2 label before dispatching to any such primitive.
+    if domain_prefix == "seallink-v2" and alg not in PQ_SIGNATURE_ALGS:
         return (False, "CRYPTO_SIGNATURE_INVALID")
     if not isinstance(pk_raw, (bytes, bytearray)):
         return (False, "CRYPTO_KEY_INVALID")

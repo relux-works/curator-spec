@@ -1,16 +1,17 @@
 {
   "canonical_ndjson_sha256": {
-    "all": "cd9beca45e932ef02a3be35c34650e6e9118e4b2e1c49c94a09bc444989ab761",
-    "core-launch": "99b375a9a5558268f6d430f70939255f8e87d648fa569f739fdec25eea3e0e7b",
-    "core-store": "23f628ae3c5842f07007d02785f90c3112dede5ee6a79057436d4d6a8afc1445"
+    "all": "d7424ab7d92fe905b69d3b6f6e5783dbb0f7130cc44adeef850e9e37f57177b1",
+    "core-launch": "ff498c117596959360b23a639834dc00b934cc03e5f0295b24fed826390a98aa",
+    "core-store": "0319bd234ecf7012728f6b9398b06e49d54e1cd48b2db7cf21001cff6405ffeb"
   },
   "counts": {
     "commands": 101,
+    "core_object_types": 35,
     "core_refusal_codes": 73,
     "crypto_algorithms": 27,
     "modules": 23,
     "mti_pqc_signatures": 7,
-    "object_types": 54,
+    "object_types": 55,
     "optional_refusal_codes": 18,
     "profiles": 21,
     "provider_operations": 70,
@@ -18,12 +19,12 @@
     "refusal_codes": 91,
     "refusal_coverage_pct": 100,
     "registries": 17,
-    "rules": 182,
+    "rules": 183,
     "schemas": 33,
     "trust_tiers": 4,
-    "vector_cases": 6699,
+    "vector_cases": 7294,
     "vector_suites": 9,
-    "wire_types_covered": 54
+    "wire_types_covered": 55
   },
   "fixture_dispositions": {
     "moved-to-non-normative-drafts": 35,
@@ -64,7 +65,7 @@
     "tool-provisioning-v1",
     "v1-compat-v1"
   ],
-  "normative_tree_sha256": "9d945e3afdab4504e5db2d9d303e69a678799344a12526f4f3ae9d3f638f523c",
+  "normative_tree_sha256": "ab38bcc3847d2f17bb2cf5538ec5b0040a7322c970e3dceef4d0b6e464aff7e7",
   "protocol": "Curator",
   "rules": {
     "CR-ARCH-001": {
@@ -775,6 +776,10 @@
       "doc": "profiles/PROFILE-seallink-authority-v1.md",
       "state": "decided"
     },
+    "PR-SLNK-008": {
+      "doc": "profiles/PROFILE-seallink-authority-v1.md",
+      "state": "decided"
+    },
     "PR-TOOL-001": {
       "doc": "profiles/PROFILE-tool-provisioning-v1.md",
       "state": "decided"
@@ -797,6 +802,6 @@
     }
   },
   "spec_base_url": "https://curator.example/spec/v2",
-  "vectors_tree_sha256": "17ba3667d5daa83ebecb88919c0ae2a2f67b1f0df5a4f758ef22b3aaec3ad9cf",
-  "version": "2.0.0-draft.14"
+  "vectors_tree_sha256": "b6a9ca8bf174d93ee00e261f092df15065f1ba4c394bc64fc2df5cb41c68a8ea",
+  "version": "2.0.0-draft.15"
 }

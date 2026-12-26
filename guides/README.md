@@ -1,6 +1,6 @@
 # Curator Protocol v2 Guides (`guides/`)
 
-> **Status:** Informative (non-normative) for **Curator `2.0.0-draft.14`**. Normative requirements live exclusively in [`spec/`](../spec/), [`profiles/`](../profiles/), [`registry/`](../registry/), [`schemas/`](../schemas/), and [`vectors/`](../vectors/). If a guide ever disagrees with the normative tree, the normative tree prevails ([`GOVERNANCE.md`](../GOVERNANCE.md)).
+> **Status:** Informative (non-normative) for **Curator `2.0.0-draft.15`**. Normative requirements live exclusively in [`spec/`](../spec/), [`profiles/`](../profiles/), [`registry/`](../registry/), [`schemas/`](../schemas/), and [`vectors/`](../vectors/). If a guide ever disagrees with the normative tree, the normative tree prevails ([`GOVERNANCE.md`](../GOVERNANCE.md)).
 
 These guides translate Curator's normative wire contracts, registries, and security profiles into practical workflows for operators, platform teams, security architects, and provider authors.
 

@@ -1,7 +1,7 @@
 {
   "$comment": "Module requires lists are unconditional. operation_kind_requires applies only to the exact selected provider request. owning_doc and descriptive links create no edges.",
   "protocol": "Curator",
-  "version": "2.0.0-draft.14",
+  "version": "2.0.0-draft.15",
   "disabled_refusal_code": "MODULE_UNSUPPORTED",
   "modules": [
     {
@@ -56,6 +56,22 @@
           "evidence_mode": "curator_registry",
           "requires_modules": [
             "registry-service-v1"
+          ]
+        },
+        {
+          "role": "trust-verifier/1",
+          "op": "verify-artifact",
+          "evidence_mode": "seallink_direct_release",
+          "requires_modules": [
+            "seallink-artifact-v1"
+          ]
+        },
+        {
+          "role": "trust-verifier/1",
+          "op": "verify-artifact",
+          "evidence_mode": "seallink_transparency",
+          "requires_modules": [
+            "seallink-artifact-v1"
           ]
         }
       ]

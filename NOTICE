@@ -1,2 +1,7 @@
 Curator Protocol Specification
 Copyright 2026 Alexey Grigorev and Ivan Oparin
+
+SealLink v2 schema projections and public conformance examples
+Derived from relux-works/seallink-spec, revision 5f3f26d5740131b34a66f108711449ffa05bf98a.
+Copyright (c) 2026 Ivan Oparin, Alexey Grigorev
+Distributed under the MIT License in LICENSE.

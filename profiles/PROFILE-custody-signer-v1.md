@@ -1,12 +1,12 @@
 # PROFILE-custody-signer-v1: Five-Tier Key Custody, Crash-Safe Envelope Vault & Isolated Cryptographic Signer
 
-- **Version:** `2.0.0-draft.14`
+- **Version:** `2.0.0-draft.15`
 - **Status:** `decided`
 - **Module ID:** `custody-signer-v1` (registered in [`registry/modules.json`](../registry/modules.json))
 - **Provider Role:** `custody-signer/1` (11th registered role in [`registry/provider-roles.json`](../registry/provider-roles.json))
 - **Related specifications:** [`SPEC-00`](../spec/SPEC-00-architecture.md), [`SPEC-01`](../spec/SPEC-01-wire-and-crypto.md), [`SPEC-03`](../spec/SPEC-03-state-locks-and-store.md), [`SPEC-04`](../spec/SPEC-04-config-policy-and-trust.md), [`SPEC-05`](../spec/SPEC-05-providers-and-drivers.md), [`SPEC-07`](../spec/SPEC-07-cli-contract.md), [`PROFILE-seallink-authority-v1`](PROFILE-seallink-authority-v1.md), [`PROFILE-legacy-ecc-v1`](PROFILE-legacy-ecc-v1.md), [`PROFILE-service-broker-v1`](PROFILE-service-broker-v1.md)
 
-Dependency links are informational unless named in the registries. The role's own module gates every operation. Only `service-broker/1 acquire-endpoint` with `broker_kind == "seallink_invocation_broker"` additionally requires `custody-signer-v1` and `seallink-authority-v1`. A `tool_auth_gateway` request needs neither. The classical draft.27 `seallink_v1` compatibility profile is explicit. A well-formed `seallink_v2` signing request MUST refuse `MODULE_UNSUPPORTED` with `reason: "module_unimplemented"`, without accessing a key, opening an endpoint or falling back.
+Dependency links are informational unless named in the registries. The role's own module gates every operation. Only `service-broker/1 acquire-endpoint` with `broker_kind == "seallink_invocation_broker"` additionally requires `custody-signer-v1` and `seallink-authority-v1`. A `tool_auth_gateway` request needs neither. The classical draft.27 `seallink_v1` compatibility profile is explicit. The `seallink_v2` profile uses the independent signed SealLink v2 domain. A disabled module refuses before any key access, endpoint acquisition or fallback.
 
 ---
 
@@ -93,7 +93,7 @@ This profile specifies Curator v2's five-tier key custody taxonomy (`security.mi
      3. **Trusted Caller & Policy Authorization:** Independently verify against BOTH the **trusted IPC caller identity** (`PR-CUST-001`) AND the **Core-registered session/policy authorization context** (NEVER trusting unauthenticated fields inside the payload alone!) that THIS caller is authorized to sign THIS exact **`(object_type, subject, audience, action)`** under the target key. Unauthorized signing requests MUST refuse **`CUSTODY_CALLER_UNAUTHORIZED`** (`reason: "signer_policy_unauthorized"`).
   3. **Canonical Wire Encodings (`pubkey_encoding` & `signature_encoding`):** On `get-public-key` and `sign` responses, `"base64url"` carries strict unpadded RFC 4648 §5 base64url, `"hex"` carries strict lowercase hexadecimal, **`pubkey_encoding == "ssh"`** carries canonical RFC 4648 base64 of the raw binary RFC 4253 SSH public-key wire blob (matching `^[A-Za-z0-9_+/:=-]+$` with zero OpenSSH ASCII line spaces, key-type prefixes, or comments), and **`signature_encoding == "sshsig"`** carries canonical RFC 4648 base64 of the raw binary SSHSIG wire blob (matching `^[A-Za-z0-9_+/:=-]+$` with zero PEM armor headers or newlines).
 
-- `PR-CUST-004` (`decided`) **Strict Profile Separation (`profile: "seallink_v1"` vs `profile: "curator_v2"`):**
+- `PR-CUST-004` (`decided`) **Explicit signing profiles**
   1. **`profile: "seallink_v1"` (SealLink `v1.0-draft.27` Invocation Interoperability):**
      - Admits strictly SealLink `v1.0-draft.27` active classical `DeviceKeySpec` algorithms:
        - `bip340` *(wire output MUST omit `alg` per SealLink `v1.0-draft.27`)*,
@@ -108,11 +108,31 @@ This profile specifies Curator v2's five-tier key custody taxonomy (`security.mi
      - Preserves 64-byte **`H_tag512`** (`signing_digest_512`) and ALL **7 MTI algorithms** (`ml-dsa-44`, `ml-dsa-65`, `ml-dsa-87`, `slh-dsa-sha2-128s`, `slh-dsa-sha2-192s`, `p256+ml-dsa-65`, `ssh-mldsa44-ed25519`) plus Git SSHSIG (`domain_separator: "git"`).
      - Standalone classical `ed25519` / `ssh-ed25519` stays restricted strictly to `legacy-ecc-v1` under `crypto.min_suite == "transitional"`; `bip340` is unconditionally forbidden under `profile: "curator_v2"` (`CRYPTO_ALG_UNSUPPORTED` / `CUSTODY_CALLER_UNAUTHORIZED`, `reason: "signer_profile_role_mismatch"`).
 
+  3. **`profile: "seallink_v2"` (SealLink draft.29)**
+
+     Require the registered external `/2` type, matching key role, pinned key algorithm and explicit profile. Only `ml-dsa-65` and `slh-dsa-sha2-192s` may sign. The only valid optional overrides are `domain_separator = "seallink-v2"` and `preimage_mode = "h_tag512_64"`. The signer MUST reject cross-profile keys, unapproved types, wrong roles, raw-hash requests and classical downgrades without retrying through `seallink_v1`. Require trusted IPC identity, signature, peer credentials, caller hardening and local policy approval just as for `curator_v2`.
+
+     Decode canonical padded base64 `jcs_payload_b64`. Require the exact compact Restricted JCS bytes of an object with matching `type`. Let `T = SHA512(ASCII(payload.type))` and `B = UTF8(JCS(payload))`. Sign `signing_digest_512 = SHA512(T || T || B)`, exactly 64 bytes, with `ctx = ASCII("seallink-v2:" || algorithm)`. Return the verified signature as unpadded base64url and include `alg`. The proof of possession MUST be checked against the actual signing key before returning an envelope.
+
+     | External type stem | `key_role` |
+     | --- | --- |
+     | `controller-record`, `credential-break` | `controller`, `credential_break` respectively |
+     | `invocation`, `grant`, `receipt` | `invocation`, `grant`, `receipt` respectively |
+     | `release`, `notary` | `release`, `notary` respectively |
+     | `session-open`, `guardian-approval` | `session_open`, `guardian_approval` respectively |
+     | `log-revocation`, `log-reinstatement` | `log_revocation`, `log_reinstatement` respectively |
+
+     The [external type registry](../registry/object-types.json) owns these domain assignments. A named domain alone supplies no approval to sign a particular action. Check the operation payload under the external profile, including separate guardian authorization where applicable. For a single-key `{alg,pk}` policy use index zero. A threshold `{alg,m,pks}` policy uses distinct public keys and strictly increasing `sigs[].i`, at least `m` valid signatures and no invalid extras. The key limits are 16 for ML-DSA-65 and four for SLH-DSA-SHA2-192s. The two composite verification controls do not add signing algorithms.
+
+     Hash the exact presented policy as `SHA256(UTF8(JCS(policy)))`. A one-of-one threshold and a direct public key are distinct commitments. Match the hash to `caller_policy_sha256` for an invocation, `executor_policy_sha256` for a receipt, `authorizing_policy_sha256` for a credential break and `role_policy_sha256` for a role-issued record. A genesis controller has epoch one and binds `controller_policy_sha256`. A controller successor can name a replacement policy while the previous controller authorizes it. Verify that continuity separately before use. A public key or inventory reply for this profile MUST name one of the two signing algorithms. Key and signature bytes use unpadded base64url.
+
+     Qualify against `conformance/joint-interop-v2-signer.json` at the pinned revision (SHA-256 `d5eaeed4fc4da1dccfe0f86120adda95e4bb98e67fdd03b9b16cce1b7da71f08`). All sixteen envelopes must verify. A signature from a different domain or algorithm context fails with `CRYPTO_SIGNATURE_INVALID`.
+
 ---
 
 ## 5. Exact Refusal Precedence Order
 
-1. `MODULE_UNSUPPORTED` — a recognized reserved profile uses `module_unimplemented`. An otherwise supported request to a disabled module uses `module_disabled`. An enabled but unreachable credential channel uses `CREDENTIAL_CHANNEL_UNAVAILABLE`.
+1. Disabled `custody-signer-v1` returns `MODULE_UNSUPPORTED` with `module_disabled`. An enabled but unreachable credential channel returns `CREDENTIAL_CHANNEL_UNAVAILABLE`.
 2. `WIRE_NOT_CANONICAL` / `WIRE_MEMBER` / `WIRE_SIZE` / `RESOURCE_LIMIT_EXCEEDED` — malformed `custody-signer/1` envelope, missing explicit `profile`, invalid `jcs_payload_b64` for `object_type`, raw-hash signing attempt, or vault ciphertext exceeding `max_vault_ciphertext_bytes` (`262144` bytes).
 3. `CUSTODY_TIER_INSUFFICIENT` — `provider_below_min_custody_tier` or `tier1_5_refused_for_tier2_floor` when realized custody tier is below effective `security.min_custody_tier`.
 4. `CUSTODY_CALLER_UNAUTHORIZED` — `caller_signature_invalid`, `caller_debugged_or_unhardened`, `caller_peer_cred_mismatch`, `signer_profile_role_mismatch`, or `signer_policy_unauthorized`.
@@ -125,4 +145,4 @@ This profile specifies Curator v2's five-tier key custody taxonomy (`security.mi
 ## 6. Conformance & Vector Mapping
 
 - **Required For:** Optional (`custody-signer-v1` module).
-- **Vectors:** `d13-cust-*` and `d13-wire-custody-signer-*` cases in `vectors/security-conformance.json`, `vectors/providers-and-envelopes.json`, and `vectors/wire-jcs-and-hashes.json`, covering the 5-tier custody floor (including `tier1_5_refused_for_tier2_floor`), platform caller verification, `curator-vault-entry/2` AAD & crash-safe two-phase vault recovery + post-crash nonce uniqueness, all 5 `custody-signer/1` ops, signing-oracle caller-policy refusal (`signer_policy_unauthorized`), and strict `seallink_v1` vs `curator_v2` profile separation.
+- **Vectors:** `d14b-p2-*`, `d13-cust-*` and `d13-wire-custody-signer-*` cases in `vectors/security-conformance.json`, `vectors/providers-and-envelopes.json`, and `vectors/wire-jcs-and-hashes.json`, covering the 5-tier custody floor (including `tier1_5_refused_for_tier2_floor`), platform caller verification, `curator-vault-entry/2` AAD & crash-safe two-phase vault recovery + post-crash nonce uniqueness, all 5 `custody-signer/1` ops, signing-oracle caller-policy refusal (`signer_policy_unauthorized`), and strict `seallink_v1` vs `curator_v2` profile separation.

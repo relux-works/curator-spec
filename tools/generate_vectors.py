@@ -42,6 +42,7 @@ from _draft11_vectors import build_draft11_cases  # noqa: E402
 from _draft12_vectors import build_draft12_cases  # noqa: E402
 from _draft13_vectors import build_draft13_cases  # noqa: E402
 from _draft14_vectors import build_draft14_cases  # noqa: E402
+from _draft15_vectors import build_draft15_cases  # noqa: E402
 from _draft10_w5_mutation_vectors import build_draft10_w5_mutation_cases  # noqa: E402
 from _go_vendor_fixtures import XCRYPTO_SHA3_V0380_FILES, XSYS_CPU_V0430_FILES, XSYS_UNIX_V0430_FILES  # noqa: E402
 from _pqc_kats import DRAFT14_WIRE, DRAFT5_KATS, DRAFT6_KATS, PQC_KATS  # noqa: E402
@@ -8592,6 +8593,7 @@ def build_security_conformance_suite(ctx: vx.FixtureContext) -> dict[str, Any]:
     cases.extend(build_draft12_cases(case, cases))
     cases.extend(build_draft13_cases(case, cases))
     cases.extend(build_draft14_cases(case, cases))
+    cases.extend(build_draft15_cases(case, cases))
     return {
         "protocol": "Curator",
         "version": ctx.cfg["version"],
