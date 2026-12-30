@@ -1784,7 +1784,7 @@ def _eval_mutant_chunk(indices: list[int]) -> list[tuple[int, str, str, bool, st
         mode, runner_keys, desc, func_name, code_obj, is_helper, target_module = _FORK_MUTANTS[idx]
         is_deleg = bool({"__delegation__", "__adapter_io__"}.intersection(runner_keys))
         if use_alarm:
-            signal.setitimer(signal.ITIMER_REAL, 10.0)
+            signal.setitimer(signal.ITIMER_REAL, 30.0)
         outcome = "survived"
         try:
             if target_module == "seallink_v2_adapter":
