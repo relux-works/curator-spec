@@ -313,9 +313,11 @@ def verify_seallink_v2_envelope(envelope: dict) -> dict:
             ok, err = pqc.verify_signature_bytes(policy["alg"], keys[i], raw, digest, domain_prefix="seallink-v2")
             if not ok:
                 return _refuse(err)
+        ctx = (b"COMPSIG-MLDSA44-Ed25519-SHA512" if policy["alg"] == "ssh-mldsa44-ed25519"
+               else ("seallink-v2:" + policy["alg"]).encode())
         return _ok(object_id=_sha(_jcs(payload)), content_addr=_sha(_jcs(envelope)),
                    role_policy_sha256=policy_digest, signing_digest_hex=digest.hex(),
-                   ctx_hex=("seallink-v2:" + policy["alg"]).encode().hex(), profile=PROFILE)
+                   ctx_hex=ctx.hex(), profile=PROFILE)
     except ContractError as exc:
         return _refuse(exc.code)
     except (TypeError, KeyError, AttributeError, ValueError):

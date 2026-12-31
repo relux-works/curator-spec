@@ -83,9 +83,8 @@ def _signer(c):
     controls = {}
     for key, golden in DRAFT15_WIRE.items():
         env = golden["envelope"]
-        out = {k: golden[k] for k in ("object_id", "content_addr", "signing_digest_hex")}
-        out.update(role_policy_sha256=_sha(jcs(env["policy"])), profile="seallink_v2",
-                   ctx_hex=("seallink-v2:" + env["policy"]["alg"]).encode().hex())
+        out = {k: golden[k] for k in ("object_id", "content_addr", "signing_digest_hex", "ctx_hex")}
+        out.update(role_policy_sha256=_sha(jcs(env["policy"])), profile="seallink_v2")
         controls[key] = verify(key.lower().replace("+", "-plus-"), "Verify the signed SealLink v2 control " + key,
                                env, out=out)
     for key, (original, sig) in DRAFT15_CONTEXTS.items():

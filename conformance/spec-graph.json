@@ -1,6 +1,6 @@
 {
   "canonical_ndjson_sha256": {
-    "all": "d7424ab7d92fe905b69d3b6f6e5783dbb0f7130cc44adeef850e9e37f57177b1",
+    "all": "5274c0a5266cded5cdd756fe65dd706f18fd2b95b464c6418c99266a13c06868",
     "core-launch": "ff498c117596959360b23a639834dc00b934cc03e5f0295b24fed826390a98aa",
     "core-store": "0319bd234ecf7012728f6b9398b06e49d54e1cd48b2db7cf21001cff6405ffeb"
   },
@@ -65,7 +65,7 @@
     "tool-provisioning-v1",
     "v1-compat-v1"
   ],
-  "normative_tree_sha256": "ab38bcc3847d2f17bb2cf5538ec5b0040a7322c970e3dceef4d0b6e464aff7e7",
+  "normative_tree_sha256": "6a7629441bd8c898ed8464ece2cf33122a46862fb2b871cc1c5534830e3126bf",
   "protocol": "Curator",
   "rules": {
     "CR-ARCH-001": {
@@ -802,6 +802,6 @@
     }
   },
   "spec_base_url": "https://curator.example/spec/v2",
-  "vectors_tree_sha256": "b6a9ca8bf174d93ee00e261f092df15065f1ba4c394bc64fc2df5cb41c68a8ea",
+  "vectors_tree_sha256": "a73b0b7b1fe9a48189a3481943a9c40b1ceffd3fb1f85329ac30718f731ac1ab",
   "version": "2.0.0-draft.15"
 }

@@ -65,11 +65,11 @@ Every conforming runner MUST support `--emit-ndjson` writing one Restricted RFC 
 
 | Filter | Cases | Reference `canonical_ndjson_sha256` (`2.0.0-draft.15`) |
 | --- | --- | --- |
-| All suites (no `--class`) | `7294` | `d7424ab7d92fe905b69d3b6f6e5783dbb0f7130cc44adeef850e9e37f57177b1` |
+| All suites (no `--class`) | `7294` | `5274c0a5266cded5cdd756fe65dd706f18fd2b95b464c6418c99266a13c06868` |
 | `--class core-store` | `2742` | `0319bd234ecf7012728f6b9398b06e49d54e1cd48b2db7cf21001cff6405ffeb` |
 | `--class core-launch` | `3916` | `ff498c117596959360b23a639834dc00b934cc03e5f0295b24fed826390a98aa` |
 
-The `vectors_tree_sha256` pin for the nine JSON suites is `b6a9ca8bf174d93ee00e261f092df15065f1ba4c394bc64fc2df5cb41c68a8ea`. The `public_suffix_list_sha256` pin is `f549e050820914e0a3e6fef6867fcda950fe6a224dcb35c51a28c01e155171ba`. The [generated graph](../conformance/spec-graph.json) records `normative_tree_sha256` over the complete normative file set, including this contract and its migration tables. Recording that digest outside its own input keeps the calculation acyclic.
+The `vectors_tree_sha256` pin for the nine JSON suites is `a73b0b7b1fe9a48189a3481943a9c40b1ceffd3fb1f85329ac30718f731ac1ab`. The `public_suffix_list_sha256` pin is `f549e050820914e0a3e6fef6867fcda950fe6a224dcb35c51a28c01e155171ba`. The [generated graph](../conformance/spec-graph.json) records `normative_tree_sha256` over the complete normative file set, including this contract and its migration tables. Recording that digest outside its own input keeps the calculation acyclic.
 
 ---
 

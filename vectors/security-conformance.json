@@ -356568,7 +356568,7 @@
       "expected": {
         "outputs": {
           "content_addr": "613396782ad39e3d902b5a93b1418077782e523624e3799cf1d62507fb6d8fd5",
-          "ctx_hex": "7365616c6c696e6b2d76323a7373682d6d6c64736134342d65643235353139",
+          "ctx_hex": "434f4d505349472d4d4c44534134342d456432353531392d534841353132",
           "object_id": "73168366a5e34eb6f15a479d7819cf5b03030bd2bbf9a904c035ade99f78cd1a",
           "profile": "seallink_v2",
           "role_policy_sha256": "fc958056f381c0613a62db9bed976c22a2a9d6a14e4ea864a7bdec8229cf3c9b",
